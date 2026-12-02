@@ -13,8 +13,10 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cxx=$(command -v "${HOST_CXX:-clang++}")
 # With USE_CCACHE=1 the objects are compiled through ccache; the link is not.
+cc=$(command -v "${HOST_CC:-clang}")
 compile=$cxx
-[[ ${USE_CCACHE:-0} == 0 ]] || compile="ccache $cxx"
+compile_c=$cc
+[[ ${USE_CCACHE:-0} == 0 ]] || { compile="ccache $cxx"; compile_c="ccache $cc"; }
 build="$root/build/launcher-host"
 kit="$root/third_party/ps5-homebrew-ui"
 mkdir -p "$build/obj"
@@ -27,6 +29,10 @@ sources=("$root"/tools/launcher-host/*.cpp "$root/src/launcher/launcher_model.cp
 while IFS= read -r -d '' source; do
     sources+=("$source")
 done < <(find "$kit/gfx" "$kit/ui" "$kit/core" "$kit/audio" -type f -name '*.cpp' -print0 | sort -z)
+# The kit's C libraries (utf8proc, for text editing) are compiled as C.
+while IFS= read -r -d '' source; do
+    sources+=("$source")
+done < <(find "$kit/third_party" -type f -name '*.c' -print0 | sort -z)
 
 flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/include -I$kit -I$root/tools/launcher-host -I$root/third_party/stb -I$root/third_party/moonlight-common-c/src"
 {
@@ -36,8 +42,13 @@ flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/
         relative=${source#"$root/"}
         object="$build/obj/${relative//\//_}.o"
         objects+=("$object")
-        printf '%s: %s\n\t@%s %s -MD -MF %s.d -c %s -o %s\n' "$object" "$source" "$compile" "$flags" \
-            "$object" "$source" "$object"
+        if [[ $source == *.c ]]; then
+            printf '%s: %s\n\t@%s %s -MD -MF %s.d -c %s -o %s\n' "$object" "$source" "$compile_c" \
+                "-std=c11 -O2 -I$kit" "$object" "$source" "$object"
+        else
+            printf '%s: %s\n\t@%s %s -MD -MF %s.d -c %s -o %s\n' "$object" "$source" "$compile" \
+                "$flags" "$object" "$source" "$object"
+        fi
     done
     printf '%s: %s\n\t@%s %s -lEGL -lGL -lm -lpthread -o %s\n' "$build/launcher_host" \
         "${objects[*]}" "$cxx" "${objects[*]}" "$build/launcher_host"

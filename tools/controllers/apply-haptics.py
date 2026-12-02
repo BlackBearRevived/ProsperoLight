@@ -15,10 +15,13 @@ header = ''.join(line[1:] for line in header.splitlines(True) if line.startswith
 p = common / 'ControllerHaptics.h'
 if p.exists() and p.read_text() != header:
     raise SystemExit('Conflicting ControllerHaptics.h; refusing to overwrite')
-p.write_text(header)
+# Files are written only when they change: an unchanged mtime keeps make from
+# rebuilding the stream archives on every build.
+if not p.exists():
+    p.write_text(header)
 for name in ('Limelight.h', 'ControlStream.c', 'SdpGenerator.c'):
     p = common / name
-    s = p.read_text()
+    s = original = p.read_text()
     if name == 'Limelight.h':
         if 'ConnListenerControllerHaptics' not in s:
             anchor = 'typedef struct _CONNECTION_LISTENER_CALLBACKS {'
@@ -50,4 +53,5 @@ for name in ('Limelight.h', 'ControlStream.c', 'SdpGenerator.c'):
             if s.count(anchor) != 1:
                 raise SystemExit('Unrecognized control receive dispatch')
             s = s.replace(anchor, block + '            else if (needsAsyncCallback(ctlHdr->type)) {')
-    p.write_text(s)
+    if s != original:
+        p.write_text(s)

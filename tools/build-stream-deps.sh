@@ -59,6 +59,8 @@ options=$( {
 if [[ ${1:-} == --ensure && -f "$output/options" && $(<"$output/options") == "$options" &&
       -f "$output/libmoonlight-common-c.a" && -f "$output/libopus.a" &&
       -f "$output/libmbedtls.a" && -f "$output/libmbedx509.a" && -f "$output/libmbedcrypto.a" ]]; then
+    # Same inputs: the archives stand. Newer timestamps keep make from asking again.
+    touch "$output"/lib*.a
     exit 0
 fi
 [[ "$output" == "$root/build/stream-deps" ]] || exit 1

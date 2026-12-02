@@ -219,6 +219,16 @@ max_jobs=${BUILD_JOBS:-$(nproc 2>/dev/null || printf '2')}
 [[ $max_jobs =~ ^[1-9][0-9]*$ ]] || { echo "BUILD_JOBS must be positive" >&2; exit 2; }
 compile_failed=0
 objects=()
+declare -A object_args=()
+# Only objects whose source, headers (the -MMD dependency file) or flags changed
+# are compiled again (tools/stale-objects.py). The key names the flags and the
+# compiler, so a changed definition or toolchain recompiles everything it touches.
+toolchain_id=$( {
+    sha256sum "$root/tooling/prospero-clang18"
+    printf '%s\n' "$sdk_root"
+    "${PS5_CLANG:-$(command -v clang-18)}" --version
+} | sha256sum | cut -d' ' -f1)
+manifest=""
 for source in "${sources[@]}"; do
     [[ $source =~ ^(src|third_party/ps5-homebrew-ui|third_party/update-check)/[A-Za-z0-9_./-]+\.(c|cc|cpp)$ && -f $root/$source ]] || {
         echo "invalid source: $source" >&2; exit 2;
@@ -245,12 +255,28 @@ for source in "${sources[@]}"; do
         args+=("-I$root/$include")
     done
     args+=("${pacbrew_cflags[@]}" "${pyrowave_cflags[@]}")
+    key=$(printf '%s\0' "$toolchain_id" "${args[@]}" | sha256sum | cut -d' ' -f1)
+    # Kept as one shell-quoted string per object for the compile pass below.
+    object_args[$object]="$(printf '%q ' "$source" "$key" "${args[@]}")"
+    manifest+="$object"$'\t'"$key"$'\n'
+    objects+=("$object")
+done
+mapfile -t stale_objects < <(printf '%s' "$manifest" | python3 -B "$root/tools/stale-objects.py")
+printf '==> [app] %d of %d objects to compile\n' "${#stale_objects[@]}" "${#objects[@]}"
+for object in "${stale_objects[@]}"; do
+    eval "set -- ${object_args[$object]}"
+    source=$1 key=$2
+    shift 2
     while (( $(jobs -rp | wc -l) >= max_jobs )); do
         wait -n || compile_failed=1
     done
-    PS5_PAYLOAD_SDK="$sdk_root" sh "$root/tooling/prospero-clang18" \
-        "${args[@]}" -c "$root/$source" -o "$object" &
-    objects+=("$object")
+    rm -f -- "$object.key"
+    # The key is written only after a successful compile.
+    {
+        PS5_PAYLOAD_SDK="$sdk_root" sh "$root/tooling/prospero-clang18" \
+            "$@" -MMD -MF "$object.d" -c "$root/$source" -o "$object" &&
+            printf '%s\n' "$key" >"$object.key"
+    } &
 done
 while (( $(jobs -rp | wc -l) > 0 )); do
     wait -n || compile_failed=1

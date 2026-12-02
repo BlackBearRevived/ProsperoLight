@@ -892,6 +892,17 @@ class ToolTests(unittest.TestCase):
         )
         self.assertIn("- name: Restore downloaded dependencies\n", workflow)
         self.assertIn("hashFiles('tools/setup-native-dependencies.sh'", workflow)
+        # Stream archives and the Lapy helper come back from the cache; their scripts
+        # check that they were built from the same inputs before reusing them.
+        self.assertIn("- name: Restore built stream archives and Lapy helper\n", workflow)
+        self.assertIn("            build/stream-deps\n            build/lapy-owned-helper\n",
+                      workflow)
+        stream = (ROOT / "tools/build-stream-deps.sh").read_text(encoding="utf-8")
+        self.assertIn('touch "$output"/lib*.a', stream)
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("@bash tools/build-stream-deps.sh --ensure\n", makefile)
+        lapy = (ROOT / "tools/build-lapy-helper.py").read_text(encoding="utf-8")
+        self.assertIn('"inputs.json"', lapy)
         snapshot = (ROOT / ".github/workflows/build-cache.yml").read_text(encoding="utf-8")
         self.assertIn("github.event.workflow_run.event == 'schedule'", snapshot)
         needed = ("contents: read", "id-token: write", "attestations: write")

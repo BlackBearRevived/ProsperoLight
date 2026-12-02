@@ -879,10 +879,21 @@ class ToolTests(unittest.TestCase):
         self.assertLess(checked, workflow.index(attest))
         self.assertLess(workflow.index(attest), upload)
         self.assertIn("subject-path: dist/${{ env.TITLE_ID }}.zip\n", workflow)
+        # Not attested for pull requests, nor for the nightly cache-warming build.
         self.assertIn(
-            "if: github.event_name != 'pull_request' && !github.event.repository.private\n",
+            "if: github.event_name != 'pull_request' && github.event_name != 'schedule'"
+            " && !github.event.repository.private\n",
             workflow,
         )
+        # The nightly build keeps main's caches warm and refreshes the snapshot.
+        self.assertIn("  schedule:\n    - cron: ", workflow)
+        self.assertEqual(
+            workflow.count("|| github.event_name == 'schedule'\n"), 2
+        )
+        self.assertIn("- name: Restore downloaded dependencies\n", workflow)
+        self.assertIn("hashFiles('tools/setup-native-dependencies.sh'", workflow)
+        snapshot = (ROOT / ".github/workflows/build-cache.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event.workflow_run.event == 'schedule'", snapshot)
         needed = ("contents: read", "id-token: write", "attestations: write")
         for permission in needed:
             self.assertIn(f"      {permission}\n", workflow)

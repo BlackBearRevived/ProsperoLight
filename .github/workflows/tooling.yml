@@ -5,7 +5,8 @@
 name: Build
 
 on:
-  # A build on main is started by hand (Run workflow): pushes to main build nothing.
+  # A build on main is started by hand (Run workflow) or by the nightly schedule:
+  # pushes to main build nothing.
   push:
     branches:
       # Let contributors validate fork branches before upstream workflow approval.
@@ -21,6 +22,11 @@ on:
         description: "Also upload this run's compiler cache as the next build-cache snapshot (run it on main)"
         type: boolean
         default: false
+  # Nightly on main. A pull request only restores caches saved on main, and GitHub drops a
+  # cache nobody used for a week, so without this main's caches went cold between manual
+  # runs and pull requests fell back to an old snapshot. It also refreshes that snapshot.
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -76,9 +82,25 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ runner.arch }}-clang18-
 
+      # Pinned downloads (payload SDK, zlib, GoogleTest, ps5-opengl, PacBrew ports, Lapy).
+      # The key is the scripts that pin them, with no partial match: a changed pin starts
+      # from an empty cache, and each script still verifies what it finds.
+      - name: Restore downloaded dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .deps/native
+            .deps/test
+            .deps/ps5-opengl
+            .deps/pacbrew/*.tar.gz
+            .deps/lapy-*
+            .deps/PS5-Lapy-JB-Daemon-*
+          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-native-dependencies.sh', 'tools/setup-test-dependencies.sh', 'tools/prepare-opengl.sh', 'tools/setup-pacbrew-dependencies.sh') }}
+
       # GitHub drops a cache nobody used for a week, and a pull request only sees main's. When
       # nothing was restored, start from the snapshot kept as a file of the build-cache release;
-      # a manual run with "snapshot" ticked hands over a new one as the ccache-snapshot artifact.
+      # the nightly run, or a manual run with "snapshot" ticked, hands over a new one as the
+      # ccache-snapshot artifact.
       - name: Fetch the compiler cache snapshot
         run: |
           if [ -z "$(ls -A "$CCACHE_DIR" 2>/dev/null)" ]; then
@@ -169,11 +191,11 @@ jobs:
 
       # ccache compresses what it stores, so the snapshot is a plain tar.
       - name: Pack the compiler cache snapshot
-        if: github.event_name == 'workflow_dispatch' && inputs.snapshot
+        if: (github.event_name == 'workflow_dispatch' && inputs.snapshot) || github.event_name == 'schedule'
         run: tar -cf "$RUNNER_TEMP/ccache-clang18.tar" -C "$CCACHE_DIR" .
 
       - name: Upload the compiler cache snapshot
-        if: github.event_name == 'workflow_dispatch' && inputs.snapshot
+        if: (github.event_name == 'workflow_dispatch' && inputs.snapshot) || github.event_name == 'schedule'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ccache-snapshot
@@ -205,7 +227,7 @@ jobs:
       # downloaded copy with `gh attestation verify <file> -R <owner>/<repo>`. Not for pull requests
       # (a fork's run cannot sign), and not in a private repository (the plan does not include it).
       - name: Attest the release ZIP
-        if: github.event_name != 'pull_request' && !github.event.repository.private
+        if: github.event_name != 'pull_request' && github.event_name != 'schedule' && !github.event.repository.private
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/${{ env.TITLE_ID }}.zip

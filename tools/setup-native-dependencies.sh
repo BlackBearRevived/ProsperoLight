@@ -22,7 +22,7 @@ zlib_url="https://zlib.net/fossils/zlib-$zlib_version.tar.gz"
 zlib_mirror="https://github.com/madler/zlib/releases/download/v$zlib_version/zlib-$zlib_version.tar.gz"
 zlib_hash="bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
 lapy_commit="57fcc19b7f57e46c823d6f2a6c6233ebf3288079"
-lapy_source="$root/.deps/PS5-Lapy-JB-Daemon-57fcc19"
+lapy_source="$root/.deps/ps5-lapy-bootstrap-57fcc19"
 lapy_sdk="$root/.deps/lapy-ps5-payload-sdk-v0.42"
 lapy_sdk_archive="$root/.deps/lapy-ps5-payload-sdk-v0.42.zip"
 lapy_sdk_url="https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip"
@@ -125,7 +125,7 @@ if [[ -z $zlib_library ]]; then
 fi
 
 if ! $skip_sdk && [[ ! -f $lapy_source/source/lapy_elevation_protocol.h ]]; then
-    git clone -q https://github.com/LedyBacer/PS5-Lapy-JB-Daemon.git "$lapy_source"
+    git clone -q https://github.com/BlackBearRevived/ps5-lapy-bootstrap.git "$lapy_source"
     git -C "$lapy_source" fetch -q origin "$lapy_commit"
     git -C "$lapy_source" checkout -q --detach "$lapy_commit"
 fi

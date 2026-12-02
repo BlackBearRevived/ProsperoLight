@@ -134,7 +134,7 @@ class Ps5PacingReplay(unittest.TestCase):
             src=Path(td)/'pacing_replay.cpp'
             binary=Path(td)/'pacing_replay'
             src.write_text(SOURCE)
-            subprocess.run([cc,'-std=c++17','-O2','-Wall','-Wextra','-Werror',
+            subprocess.run([cc,'-std=c++20','-O2','-Wall','-Wextra','-Werror',
                             '-I',str(ROOT/'include'),str(src),'-o',str(binary)],check=True)
             subprocess.run([str(binary)],check=True)
 

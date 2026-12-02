@@ -96,5 +96,5 @@ int main() {
                 source = source.replace('    /* FIXED_MODE_PACING_TEST */',
                                         '// fixed scheduling tested on complete checkout')
             src.write_text(source)
-            subprocess.run([cc,'-std=c++17','-Wall','-Wextra','-Werror','-I',str(root/'include'),str(src),'-o',str(dst)],check=True)
+            subprocess.run([cc,'-std=c++20','-Wall','-Wextra','-Werror','-I',str(root/'include'),str(src),'-o',str(dst)],check=True)
             subprocess.run([str(dst)],check=True)

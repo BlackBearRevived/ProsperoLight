@@ -83,6 +83,15 @@ void DrawList::polygon(const float *xy, int count, Color fill)
     triangulate(xy, count, index_scratch_);
     if (index_scratch_.empty())
         return;
+    indexed_triangles({xy, static_cast<std::size_t>(count) * 2}, index_scratch_, fill);
+}
+
+void DrawList::indexed_triangles(std::span<const float> xy, std::span<const std::uint32_t> indices,
+                                 Color fill)
+{
+    if (indices.empty() || indices.size() % 3 != 0 ||
+        std::ranges::any_of(indices, [size = xy.size() / 2](auto i) { return i >= size; }))
+        return;
     const bool clipped = !clips_.empty();
     const Rect clip = clipped ? clips_.back() : Rect{};
     if (runs_.empty() || !runs_.back().mesh || !same_clip(runs_.back(), clipped, clip))
@@ -94,10 +103,10 @@ void DrawList::polygon(const float *xy, int count, Color fill)
         run.clip = clip;
         runs_.push_back(run);
     }
-    for (std::uint32_t index : index_scratch_)
+    for (std::uint32_t index : indices)
         mesh_.push_back({apply_x(xy[2 * index]), apply_y(xy[2 * index + 1]), fill.r, fill.g, fill.b,
                          fill.a * opacity_});
-    runs_.back().count += static_cast<std::uint32_t>(index_scratch_.size());
+    runs_.back().count += static_cast<std::uint32_t>(indices.size());
 }
 
 Rect DrawList::apply(const Rect &r) const
@@ -281,19 +290,20 @@ float DrawList::text(const Font &font, std::uint32_t font_texture, std::string_v
         const Rect clip = clips_.empty() ? Rect{0,0,kVirtualWidth,kVirtualHeight} : clips_.back();
         text_audit(text, bounds, clip, readable_depth_ > 0);
     }
-    const float range = font.sdf_range(size) * transform_.scale;
     // A font handle names a slot the shader samples by itself: such glyphs
     // join the current run. Any other texture is bound per run, as images are.
-    const bool slotted = is_font_handle(font_texture);
-    const float slot = slotted ? static_cast<float>(font_texture & 0xfu) : 0.0f;
+    // A glyph from a fallback face brings that face's atlas and spread.
     for (const GlyphQuad &q : glyph_scratch_)
     {
-        Instance &i = append(slotted ? 0u : font_texture);
+        const std::uint32_t texture = q.texture != 0 ? q.texture : font_texture;
+        const bool slotted = is_font_handle(texture);
+        const float slot = slotted ? static_cast<float>(texture & 0xfu) : 0.0f;
+        Instance &i = append(slotted ? 0u : texture);
         const Rect t = apply({q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0});
         set4(i.rect, t.x, t.y, t.w, t.h);
         set_color(i.color_top, color);
         set_color(i.color_bottom, color);
-        set4(i.params, range, 0.0f, slot, static_cast<float>(Shape::glyph));
+        set4(i.params, q.range * transform_.scale, 0.0f, slot, static_cast<float>(Shape::glyph));
         set4(i.extra, q.u0, q.v0, q.u1, q.v1);
     }
     return width;

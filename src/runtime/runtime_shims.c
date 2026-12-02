@@ -32,6 +32,12 @@ void prosperolight_release_splash(void)
     prosperolight_splash_released = 1;
 }
 
+/* ps5-homebrew-ui's sys::hide_splash_screen() releases the hold by this name. */
+void hui_release_splash(void)
+{
+    prosperolight_release_splash();
+}
+
 int __wrap_sceSystemServiceHideSplashScreen(void)
 {
     return prosperolight_splash_released ? __real_sceSystemServiceHideSplashScreen() : 0;

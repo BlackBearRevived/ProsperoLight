@@ -52,7 +52,7 @@ int main() {
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder)
             (path/'case.cpp').write_text(src)
-            cmd = [cc, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
+            cmd = [cc, '-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                    '-I', str(ROOT/'include'), str(path/'case.cpp'), '-o', str(path/'case')]
             subprocess.run(cmd, check=True)
             subprocess.run([str(path/'case')], check=True)

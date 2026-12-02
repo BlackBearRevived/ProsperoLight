@@ -91,7 +91,7 @@ jobs:
             .deps/ps5-opengl
             .deps/pacbrew/*.tar.gz
             .deps/lapy-*
-            .deps/PS5-Lapy-JB-Daemon-*
+            .deps/ps5-lapy-bootstrap-*
           key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-native-dependencies.sh', 'tools/setup-test-dependencies.sh', 'tools/prepare-opengl.sh', 'tools/setup-pacbrew-dependencies.sh') }}
 
       # GitHub drops a cache nobody used for a week, and a pull request only sees main's. When

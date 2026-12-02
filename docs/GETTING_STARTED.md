@@ -7,13 +7,24 @@ not configure or modify the PS5.
 
 Use an Ubuntu or Debian host directly, or follow Microsoft's
 [WSL installation guide](https://learn.microsoft.com/windows/wsl/install).
-Install the compiler, linker, Make, Python, and download/archive tools:
+From the repository root, install everything the build, lint and tests need:
 
 ```bash
-sudo apt update
-sudo apt install clang-18 clang-format-18 clang-tidy-18 llvm-18-dev cmake curl git lld-18 make \
-  pkg-config python3 python3-pip python3-venv tar unzip wget
+make host-deps          # same as: bash tools/install-host-dependencies.sh
 ```
+
+This installs, with `sudo apt-get`, the LLVM 18 toolchain, Make, CMake, the
+download/archive tools, the PyroWave/Mesa build tools (Ninja, Bison, Flex,
+glslang, SPIRV-Tools, libclc, the Clang and LLVM/SPIR-V translator development
+packages) and the libraries of the host launcher checks. It then creates
+`.deps/python`, a virtual environment holding the pinned Python packages of
+`tools/requirements-build.txt` (Meson, Mako, PyYAML, ...) and the Test Lab
+tools. `make` puts `.deps/python/bin` first on `PATH` automatically. CI runs
+the same script, so the list stays in one place. To see the package list
+without installing it, run `bash tools/install-host-dependencies.sh --print-packages`.
+
+On a distribution without `apt-get`, install the equivalents of that list and
+run `bash tools/install-host-dependencies.sh --python-only`.
 
 Confirm the expected compiler exists:
 

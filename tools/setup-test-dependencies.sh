@@ -24,6 +24,11 @@ for command in wget sha256sum tar; do
 done
 
 mkdir -p "$directory"
+# Parallel make targets may run this at once; one prepares the cache at a time.
+if command -v flock >/dev/null; then
+    exec {lock}>"$directory/.setup.lock"
+    flock "$lock"
+fi
 if [[ -f $archive ]] &&
     ! printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict >/dev/null 2>&1; then
     rm -f -- "$archive"

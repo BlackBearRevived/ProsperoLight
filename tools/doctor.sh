@@ -149,7 +149,7 @@ required_pkg_config libturbojpeg 'host box-art decoding'
 required_pkg_config libwebp 'host box-art decoding'
 required_python_modules 'Test Lab coordinator tests (tools/test-lab)' fastapi typer uvicorn httpx aiohttp
 
-optional ccache 'compiler cache (USE_CCACHE=1)'
+optional ccache 'compiler cache (used by default when installed; USE_CCACHE=0 turns it off)'
 optional curl 'FTP deployment'
 optional node 'browser-fixture tests (skipped without it)'
 optional ffmpeg 'presentation-audio preparation'

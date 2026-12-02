@@ -25,7 +25,33 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def build_inputs():
+    """What the helper is built from; the same inputs give the same verified helper."""
+    revision = subprocess.run(["git", "-C", str(LAPY), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    return {"revision": revision, "title": TITLE, "sdk": SDK.name, "ps5log": PS5LOG.name,
+            "protocol_sha256": digest(LAPY / "source/lapy_elevation_protocol.h")}
+
+
+def cached(inputs):
+    """True when OUTPUT holds a helper verified from these inputs and still intact."""
+    try:
+        if json.loads((OUTPUT / "inputs.json").read_text()) != inputs:
+            return False
+        manifest = json.loads((OUTPUT / "lapy-manifest.json").read_text())
+        return (manifest.get("elf_sha256") == digest(OUTPUT / "lapy.elf")
+                and manifest.get("protocol_sha256") == inputs["protocol_sha256"]
+                and (OUTPUT / "LICENSE.Lapy").is_file())
+    except (OSError, ValueError):
+        return False
+
+
 def main():
+    inputs = build_inputs()
+    if cached(inputs):
+        print("Lapy helper up to date")
+        return
+    (OUTPUT / "inputs.json").unlink(missing_ok=True)
     environment = os.environ.copy()
     environment.update(PS5_PAYLOAD_SDK=str(SDK), LOGGING_CLIENT=str(PS5LOG))
     subprocess.run(["make", "owned-helper", f"TARGET_TITLE={TITLE}"], cwd=LAPY,
@@ -60,6 +86,7 @@ def main():
     shutil.copy2(elf, OUTPUT / "lapy.elf")
     shutil.copy2(manifest_path, OUTPUT / "lapy-manifest.json")
     shutil.copy2(LAPY / "LICENSE", OUTPUT / "LICENSE.Lapy")
+    (OUTPUT / "inputs.json").write_text(json.dumps(inputs, sort_keys=True) + "\n")
     print(f"Lapy helper verified: {manifest['build_id']} {manifest['elf_sha256']}")
 
 

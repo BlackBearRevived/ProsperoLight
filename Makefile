@@ -118,8 +118,11 @@ HOST_TEST_CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra -Wpedantic -Werror \
 	-ffunction-sections -fdata-sections
 HOST_TEST_LDFLAGS ?= -Wl,--gc-sections
 GTEST_ARGS ?=
-# 1 sends the C and C++ compiles through ccache, which must then be installed.
-USE_CCACHE ?= 0
+# 1 sends the C and C++ compiles through ccache: on by default when ccache is
+# installed. USE_CCACHE=0 turns it off.
+ifeq ($(origin USE_CCACHE),undefined)
+USE_CCACHE := $(if $(shell command -v ccache 2>/dev/null),1,0)
+endif
 HOST_CCACHE := $(if $(filter-out 0,$(USE_CCACHE)),ccache)
 export FEC_SIMD OPUS_SIMD PYROWAVE USE_CCACHE
 export APP_DEFINITIONS APP_INCLUDE_PATHS APP_STATIC_ARCHIVES APP_IMPORT_STUBS APP_RUNTIME_MODULES
@@ -365,7 +368,7 @@ stream-deps: $(STREAM_ARCHIVES)
 
 $(STREAM_ARCHIVES) &: $(STREAM_INPUTS)
 	@printf '%s\n' '==> [stream] Building pinned Moonlight, mbedTLS, and Opus archives'
-	@bash tools/build-stream-deps.sh
+	@bash tools/build-stream-deps.sh --ensure
 
 deploy:
 	@printf '%s\n' '==> [deploy] Building and publishing the app folder over FTP'

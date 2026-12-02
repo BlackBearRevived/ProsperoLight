@@ -94,6 +94,20 @@ jobs:
             .deps/ps5-lapy-bootstrap-*
           key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-native-dependencies.sh', 'tools/setup-test-dependencies.sh', 'tools/prepare-opengl.sh', 'tools/setup-pacbrew-dependencies.sh') }}
 
+      # Built outputs that take minutes and change rarely: the stream archives and the Lapy
+      # helper. Each script reuses what it finds only when it was built from the same inputs
+      # (build/stream-deps/options, build/lapy-owned-helper/inputs.json), so an older entry
+      # from the partial match is safe: whatever no longer matches is built again.
+      - name: Restore built stream archives and Lapy helper
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            build/stream-deps
+            build/lapy-owned-helper
+          key: built-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-stream-deps.sh', 'tools/build-lapy-helper.py', 'tools/setup-native-dependencies.sh', 'tools/native-toolchain.sh', 'tools/pyrowave/patches/moonlight/**', 'tools/controllers/**', 'src/gamestream/**', 'platform/ps5/**', 'include/server_endpoint.h', 'third_party/moonlight-common-c/src/**', 'third_party/mbedtls/library/**', 'third_party/opus/src/**') }}
+          restore-keys: |
+            built-${{ runner.os }}-${{ runner.arch }}-
+
       # GitHub drops a cache nobody used for a week, and a pull request only sees main's. When
       # nothing was restored, start from the snapshot kept as a file of the build-cache release;
       # the nightly run, or a manual run with "snapshot" ticked, hands over a new one as the

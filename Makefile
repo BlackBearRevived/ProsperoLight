@@ -7,6 +7,12 @@ SHELL := /bin/bash
 
 -include .env
 
+# tools/install-host-dependencies.sh keeps the pinned Python packages (Meson,
+# Mako, ...) in .deps/python; every recipe sees it first on PATH when present.
+ifneq ($(wildcard $(CURDIR)/.deps/python/bin/python3),)
+export PATH := $(CURDIR)/.deps/python/bin:$(PATH)
+endif
+
 PYROWAVE ?= 1
 LAN_TELEMETRY ?= 0
 STREAM_SELF_TEST_FPS ?= 0
@@ -150,6 +156,11 @@ init:
 doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
+
+.PHONY: host-deps
+host-deps:
+	@printf '%s\n' '==> [host-deps] Installing host packages (sudo apt-get) and the Python environment'
+	@bash tools/install-host-dependencies.sh
 
 test: test-unit test-integration test-performance-guards test-self-update
 
@@ -396,6 +407,7 @@ help:
 	  'make                 Generate libc.prx and build the Hello World folder' \
 	  'make init TITLE_ID=PPSA12345 APP_NAME="My App"  Configure app identity' \
 	  'make doctor          Check required and optional Linux/WSL tools' \
+	  'make host-deps       Install host packages (Ubuntu/Debian) and .deps/python' \
 	  'make test            Run all host unit and integration tests' \
 	  'make test-deps       Fetch verified host-only GoogleTest source' \
 	  'make test-unit       Run host-native GoogleTest application tests' \

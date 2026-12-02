@@ -124,8 +124,11 @@ In addition to ProsperoLight's existing Clang/LLVM 18 toolchain, a clean RADV bu
 needs Ninja, Meson >=1.4 (CI pins 1.7.0), Bison, Flex, glslangValidator,
 SPIRV-Tools, Clang development libraries, libclc and the matching LLVM/SPIR-V
 translator development package. The Python environment used by Meson needs Mako,
-PyYAML and packaging. The CI workflow records the Ubuntu 24.04 package names and
-pinned Python versions.
+PyYAML and packaging. `make host-deps` (`tools/install-host-dependencies.sh`)
+installs all of them; the Python pins live in `tools/requirements-build.txt`, and
+CI uses the same script. On Ubuntu releases after 24.04 the SPIRV-Tools
+pkg-config file moved to `spirv-tools-dev`, which the script adds when available.
+`make doctor` reports anything still missing.
 
 Run `git submodule update --init --recursive` before building. Lint/host-test
 entry points prepare the pinned moonlight-common-c protocol patch; console build

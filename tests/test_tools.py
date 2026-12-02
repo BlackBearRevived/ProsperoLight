@@ -920,7 +920,16 @@ class ToolTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/tooling.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn('"Jinja2==3.1.6" "jsonschema==4.25.1"', workflow)
+        # CI installs the same host packages and Python pins as developers do.
+        self.assertIn("bash tools/install-host-dependencies.sh --system-python", workflow)
+        self.assertIn("run: make doctor", workflow)
+        requirements = (ROOT / "tools/requirements-build.txt").read_text(encoding="utf-8")
+        for pin in ("Jinja2==3.1.6", "jsonschema==4.25.1", "Mako==1.3.10",
+                    "PyYAML==6.0.2", "meson==1.7.0", "packaging==25.0"):
+            self.assertIn(pin + "\n", requirements)
+        installer = (ROOT / "tools/install-host-dependencies.sh").read_text(encoding="utf-8")
+        self.assertIn("tools/requirements-build.txt", installer)
+        self.assertIn("spirv-tools-dev", installer)
         self.assertIn('python3 -m zipfile -c "$TITLE_ID.zip" "$TITLE_ID"', workflow)
         self.assertIn('sha256sum "$TITLE_ID.zip" > SHA256SUMS', workflow)
         self.assertIn("dist/${{ env.TITLE_ID }}.zip", workflow)

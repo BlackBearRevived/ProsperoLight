@@ -54,6 +54,13 @@ ranlib=$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranli
 }
 
 mkdir -p "$cache"
+# Several targets of a parallel make run this script at once; they would share the
+# same download and extraction paths. One runs at a time, the others then find the
+# finished cache.
+if command -v flock >/dev/null; then
+    exec {lock}>"$cache/.setup.lock"
+    flock "$lock"
+fi
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" ]]; then
     archive="$cache/ps5-payload-sdk.zip"
     temporary="$archive.download"

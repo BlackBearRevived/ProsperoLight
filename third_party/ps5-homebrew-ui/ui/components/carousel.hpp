@@ -13,6 +13,8 @@
 namespace hui::ui
 {
 
+inline constexpr float kCarouselFocusMargin = 16.0f;
+
 enum class CarouselMode : std::uint8_t
 {
     leading,  // the focused item stays near the left edge and the row scrolls under it
@@ -166,6 +168,7 @@ class Carousel
     tween::Spring active_amount_{1.0f, 0.0f, 1.0f};
     Pulse press_;
     Pulse refusal_;
+    float entry_light_ = 0.0f;
 };
 
 } // namespace hui::ui

@@ -586,5 +586,5 @@ int main() {
 }
 ''')
             binary = pathlib.Path(directory) / 'pacing'
-            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'include'), str(source), '-o', str(binary)], check=True)
+            subprocess.run(['c++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'include'), str(source), '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True)

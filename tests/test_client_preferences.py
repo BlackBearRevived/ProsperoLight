@@ -24,6 +24,6 @@ int main(int argc,char **argv) {
 }'''
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/'test.cpp';source.write_text(code);exe=Path(tmp)/'test'
-            subprocess.run([compiler,'-std=c++17','-I'+str(ROOT/'include'),str(source),'-o',str(exe)],check=True)
+            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'include'),str(source),'-o',str(exe)],check=True)
             subprocess.run([str(exe),tmp],check=True)
             subprocess.run([str(exe),tmp,'reload'],check=True)

@@ -1,7 +1,7 @@
 # C++20 boilerplate port
 
 This repository began as a clean clone of
-[`ps5-native-app-boilerplate`](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)
+[`ps5-native-app-boilerplate`](https://github.com/BlackBearRevived/ps5-native-app-boilerplate)
 at commit `a15ab71d1a5ba6d37c6af28f65bb51520a588005`.
 
 The ProsperoLight application logic was brought over from the earlier native

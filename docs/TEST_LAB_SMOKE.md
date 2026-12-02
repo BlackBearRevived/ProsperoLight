@@ -10,8 +10,8 @@ or production installation. Keep configuration/pairing outside the app folder.
 ## Prepare artifacts and environment
 
 Use the documented Linux SDK environment and the pinned dependencies in the
-current checkout. OpenGL SDK 1.0.2 and its archive/manifest hashes are pinned by
-`tools/fetch-opengl-sdk.sh`; shader cache uses `opengl-1.0.2`. Build once:
+current checkout. OpenGL SDK 1.0.4 and its archive/manifest hashes are pinned by
+`tools/fetch-opengl-sdk.sh`; shader cache uses `opengl-1.0.4`. Build once:
 
 ```sh
 BUILD_JOBS=2 CMAKE_BUILD_PARALLEL_LEVEL=2 make app TEST_LAB=1 LAN_TELEMETRY=0 BUILD_LABEL=test-lab-smoke-MY_COMMIT

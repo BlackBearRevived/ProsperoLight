@@ -160,6 +160,16 @@ struct World
 {
     Console *console = nullptr;
     std::string manifest, signature = std::string(64, 'S'), app_file, archive;
+    std::string extra; // more members for the app's catalog file, each starting with a comma
+    // The catalog's site: reachable, unreachable, or answering with a page that isn't the catalog.
+    enum class Site
+    {
+        working,
+        unreachable,
+        block_page
+    } site = Site::working;
+    bool mirror = false; // whether the mirror holds the same catalog
+    int site_requests = 0, mirror_requests = 0;
     int app_status = 200;
     uint64_t stored_sequence = 0;
     bool has_sequence = false, loader = true;
@@ -173,9 +183,30 @@ World *world = nullptr;
 
 int fake_fetch(void *, const char *url, char *body, size_t capacity, size_t *length, int *status)
 {
-    const std::string address = url;
+    std::string address = url;
     const std::string *source = nullptr;
+    static const std::string blocked = "<html>This site is blocked</html>";
     *status = 200;
+    const std::string mirror_api = UPDATE_CHECK_MIRROR_API;
+    if (address.rfind(mirror_api, 0) == 0)
+    {
+        ++world->mirror_requests;
+        if (!world->mirror)
+            return -1;
+        address = SELF_UPDATE_API + address.substr(mirror_api.size()); // the same catalog
+    }
+    else
+    {
+        ++world->site_requests;
+        if (world->site == World::Site::unreachable)
+            return -1;
+        if (world->site == World::Site::block_page)
+        {
+            std::memcpy(body, blocked.data(), blocked.size());
+            *length = blocked.size();
+            return 0;
+        }
+    }
     if (address == SELF_UPDATE_API "manifest.json")
         source = &world->manifest;
     else if (address == SELF_UPDATE_API "manifest.sig")
@@ -293,7 +324,7 @@ void publish(World &w, const std::string &version, const std::string &archive, u
                  "\"sha256\":\"" +
                  digest_of(archive) + "\",\"status\":\"available\",\"content_version\":\"" +
                  version + "\",\"format\":\"zip\",\"size\":" + std::to_string(archive.size()) +
-                 ",\"page\":\"https://prosperostore.net/app/PPSA12345/\"}";
+                 ",\"page\":\"https://prosperostore.net/app/PPSA12345/\"" + w.extra + "}";
     w.manifest = std::string("{\"commit\":\"abc\",\"files\":{\"apps/") + title + ".json\":\"" +
                  digest_of(w.app_file) + "\",\"index.json\":\"" + std::string(64, '0') +
                  "\"},\"schema\":3,\"sequence\":" + std::to_string(sequence) + "}";
@@ -371,6 +402,57 @@ void test_pieces()
     CHECK(!member_number(real.data(), real.size(), "size", &number));
 }
 
+// The catalog's mirror: asked when the site gives no catalog that verifies, trusted no further.
+void test_mirror()
+{
+    Console console;
+    World w;
+    w.console = &console;
+    world = &w;
+    const std::string archive = make_archive(title, "01.000.010", "new program");
+    publish(w, "01.000.010", archive, 80);
+    self_update_offer offer;
+
+    // The site answers: the mirror is never asked.
+    w.mirror = true;
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+    CHECK(w.site_requests == 3 && w.mirror_requests == 0);
+
+    // The site can't be reached: the mirror's signed catalog gives the same offer.
+    w.site = World::Site::unreachable;
+    w.site_requests = w.mirror_requests = 0;
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+    CHECK(std::string(offer.available) == "01.000.010" &&
+          std::string(offer.sha256) == digest_of(archive));
+    CHECK(w.site_requests == 1 && w.mirror_requests == 3);
+    CHECK(self_update_check(&platform, title, "01.000.010", &offer) == SELF_UPDATE_UP_TO_DATE);
+
+    // A network's block page answers for the site; it isn't the catalog, so the mirror is asked.
+    w.site = World::Site::block_page;
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+
+    // The mirror is held to the same rules: an older catalog than one accepted is refused...
+    w.site = World::Site::unreachable;
+    publish(w, "01.000.010", archive, 79);
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_UNKNOWN);
+    CHECK(offer.artifact[0] == '\0' && offer.available[0] == '\0');
+    // ...and so is one whose signature doesn't verify, or whose app file isn't the one it lists.
+    publish(w, "01.000.010", archive, 80);
+    w.signature = std::string(64, 'X');
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_UNKNOWN);
+    w.signature = std::string(64, 'S');
+    w.app_file += " ";
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_UNKNOWN);
+
+    // Neither place answers: the result is the site's, and nothing is offered.
+    publish(w, "01.000.010", archive, 80);
+    w.mirror = false;
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_UNKNOWN);
+    w.site = World::Site::block_page;
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_UNTRUSTED);
+    CHECK(offer.artifact[0] == '\0');
+}
+
 void test_check()
 {
     Console console;
@@ -386,6 +468,20 @@ void test_check()
     CHECK(std::string(offer.available) == "01.000.010" && std::string(offer.version) == "1.1.0");
     CHECK(offer.size == archive.size() && std::string(offer.sha256) == digest_of(archive));
     CHECK(w.has_sequence && w.stored_sequence == 72);
+    // No release notes in the catalog file: none in the offer.
+    CHECK(offer.notes[0] == '\0' && offer.notes_truncated == 0);
+    // Release notes arrive as the catalog's plain text, escapes decoded.
+    w.extra =
+        ",\"release_notes\":\"Fixes\\n- one\\n- caf\\u00e9\",\"release_notes_truncated\": true";
+    publish(w, "01.000.010", archive, 72);
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+    CHECK(std::string(offer.notes) == "Fixes\n- one\n- caf\xc3\xa9" && offer.notes_truncated == 1);
+    w.extra = ",\"release_notes\":null,\"release_notes_truncated\":null";
+    publish(w, "01.000.010", archive, 72);
+    CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+    CHECK(offer.notes[0] == '\0' && offer.notes_truncated == 0);
+    w.extra.clear();
+    publish(w, "01.000.010", archive, 72);
     CHECK(self_update_check(&platform, title, "01.000.010", &offer) == SELF_UPDATE_UP_TO_DATE);
     CHECK(self_update_check(&platform, "bad", "01.000.000", &offer) == SELF_UPDATE_UNKNOWN);
 
@@ -437,6 +533,13 @@ void test_update_applies()
     World w;
     w.console = &console;
     world = &w;
+    // The version an update replaces is kept here; what an earlier update kept goes.
+    const std::string previous = console.drive + "/previous",
+                      kept = previous + "/" + title + "-backup";
+    console.environment.previous = previous;
+    CHECK(mkdir(previous.c_str(), 0755) == 0 && mkdir(kept.c_str(), 0755) == 0);
+    write_file(kept + "/eboot.bin", "the version before the old one");
+    write_file(kept + "/stale.txt", "from an earlier update");
     publish(w, "01.000.010", make_archive(title, "01.000.010", "new program"), 5);
     self_update_offer offer;
     CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
@@ -474,6 +577,12 @@ void test_update_applies()
     CHECK(self_update::kind(console.target + "/assets/old.txt") == self_update::Kind::absent);
     CHECK(read_file(console.target + "/user-note.txt") == "keep me");
     CHECK(self_update::kind(console.drive + "/self-update") == self_update::Kind::absent);
+    // The replaced version is kept whole; what the release did not replace was never moved.
+    CHECK(read_file(kept + "/eboot.bin") == "old program");
+    CHECK(read_file(kept + "/sce_sys/param.json") == param_json(title, "01.000.000"));
+    CHECK(read_file(kept + "/assets/old.txt") == "left over from the old version");
+    CHECK(self_update::kind(kept + "/user-note.txt") == self_update::Kind::absent);
+    CHECK(self_update::kind(kept + "/stale.txt") == self_update::Kind::absent);
     CHECK(read_file(console.registered + "/appmeta/" + title + "/param.json") ==
           param_json(title, "01.000.010"));
     CHECK(console.notices.size() == 1 &&
@@ -573,6 +682,39 @@ void test_refusals()
         CHECK(console.untouched());
     }
     {
+        // Two copies, but ShadowMountPlus recorded which one it mounted: that one is updated
+        // (checked up to staging; nothing is replaced before apply).
+        Console console;
+        World w;
+        w.console = &console;
+        world = &w;
+        const std::string second = console.drive + "/homebrew/copy";
+        CHECK(mkdir(second.c_str(), 0755) == 0 && mkdir((second + "/sce_sys").c_str(), 0755) == 0);
+        write_file(second + "/sce_sys/param.json", param_json(title, "01.000.000"));
+        const std::string record = console.registered + "/app";
+        CHECK(mkdir(record.c_str(), 0755) == 0 && mkdir((record + "/" + title).c_str(), 0755) == 0);
+        write_file(record + "/" + title + "/mount.lnk", console.target + "\n");
+        publish(w, "01.000.010", make_archive(title, "01.000.010", "new program"), 5);
+        CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+        CHECK(failing_job(w, offer, SELF_UPDATE_READY).empty());
+        CHECK(console.untouched());
+    }
+    {
+        // Installed as an image (mount_img.lnk, no folder record): refused with the reason.
+        Console console;
+        World w;
+        w.console = &console;
+        world = &w;
+        const std::string record = console.registered + "/app";
+        CHECK(mkdir(record.c_str(), 0755) == 0 && mkdir((record + "/" + title).c_str(), 0755) == 0);
+        write_file(record + "/" + title + "/mount_img.lnk", "/mnt/usb0/homebrew/app.ffpfsc\n");
+        publish(w, "01.000.010", make_archive(title, "01.000.010", "new program"), 5);
+        CHECK(self_update_check(&platform, title, "01.000.000", &offer) == SELF_UPDATE_AVAILABLE);
+        CHECK(failing_job(w, offer, SELF_UPDATE_FAILED) ==
+              "The app is installed as an image; update it by replacing the image");
+        CHECK(console.untouched());
+    }
+    {
         // No payload loader is listening.
         Console console;
         World w;
@@ -634,28 +776,98 @@ void test_cancel_and_stuck_app()
     world = nullptr;
 }
 
+enum class SwapFault
+{
+    stage_first,
+    stage_second,
+    restore_first,
+    none
+};
+SwapFault swap_fault = SwapFault::none;
+
+int faulted_rename(const char *from, const char *to)
+{
+    const std::string source(from);
+    const bool first = source.ends_with("/staged/eboot.bin");
+    const bool second = source.ends_with("/staged/sce_sys");
+    if ((swap_fault == SwapFault::stage_first && first) ||
+        (swap_fault == SwapFault::stage_second && second) ||
+        (swap_fault == SwapFault::restore_first &&
+         (second || source.ends_with("/backup/eboot.bin"))))
+        return -1;
+    return std::rename(from, to);
+}
+
 void test_swap_rolls_back()
 {
+    using self_update::SwapResult;
     Console console;
-    const std::string staged = console.drive + "/staged", backup = console.drive + "/backup";
+    const std::string work = console.drive + "/self-update/" + title;
+    const std::string staged = work + "/staged", backup = work + "/backup";
+    CHECK(mkdir((console.drive + "/self-update").c_str(), 0755) == 0);
+    CHECK(mkdir(work.c_str(), 0755) == 0);
     CHECK(mkdir(staged.c_str(), 0755) == 0);
+    CHECK(mkdir((staged + "/sce_sys").c_str(), 0755) == 0);
     write_file(staged + "/eboot.bin", "new program");
-    // The app's folder can't be changed: nothing moves, and no backup is left behind.
-    CHECK(chmod(console.target.c_str(), 0555) == 0);
-    if (geteuid() != 0)
+    write_file(staged + "/sce_sys/param.json", param_json(title, "02.000.000"));
+    std::string error;
+
+    for (const auto fault : {SwapFault::stage_first, SwapFault::stage_second})
     {
-        CHECK(!self_update::swap_entries(console.target, staged, backup));
+        swap_fault = fault;
+        CHECK(self_update::swap_entries(console.target, staged, backup, error, faulted_rename) ==
+              SwapResult::restored);
         CHECK(read_file(console.target + "/eboot.bin") == "old program");
         CHECK(read_file(staged + "/eboot.bin") == "new program");
-        CHECK(self_update::kind(backup) == self_update::Kind::absent);
+        CHECK(unlink((backup + ".restored").c_str()) == 0);
+        CHECK(rmdir(backup.c_str()) == 0);
     }
-    CHECK(chmod(console.target.c_str(), 0755) == 0);
-    CHECK(self_update::swap_entries(console.target, staged, backup));
-    CHECK(read_file(console.target + "/eboot.bin") == "new program");
+
+    swap_fault = SwapFault::restore_first;
+    CHECK(self_update::swap_entries(console.target, staged, backup, error, faulted_rename) ==
+          SwapResult::recovery_needed);
+    CHECK(error == "eboot.bin");
     CHECK(read_file(backup + "/eboot.bin") == "old program");
+    CHECK(self_update::kind(backup + ".pending") == self_update::Kind::file);
+
+    // The helper must preserve the journal while the app is open. Once closed,
+    // it recovers before checking whether there is an update to receive.
+    const auto restart = [&]
+    {
+        std::string request = std::string(SELF_UPDATE_MAGIC) + "\nupdate\n" + title +
+                              "\n01.000.000\n02.000.000\n0\n" + std::string(64, 'a') +
+                              "\nTest App\n2\n";
+        std::string response;
+        const self_update::Io io{[&](void *out, std::size_t count)
+                                 {
+                                     const auto size = std::min(count, request.size());
+                                     std::memcpy(out, request.data(), size);
+                                     request.erase(0, size);
+                                     return static_cast<long>(size);
+                                 },
+                                 [&](const void *data, std::size_t count)
+                                 {
+                                     response.append(static_cast<const char *>(data), count);
+                                     return static_cast<long>(count);
+                                 }};
+        CHECK(self_update::run(console.environment, io) == 1);
+        return response;
+    };
+    CHECK(restart().find("needs recovery") != std::string::npos);
+    CHECK(read_file(backup + "/eboot.bin") == "old program");
+    console.close_app();
+    CHECK(restart().starts_with("ready\n"));
+    CHECK(read_file(console.target + "/eboot.bin") == "old program");
+    CHECK(restart().starts_with("ready\n"));
+    CHECK(read_file(console.target + "/eboot.bin") == "old program");
     CHECK(read_file(console.target + "/assets/old.txt") == "left over from the old version");
     CHECK(read_file(console.target + "/user-note.txt") == "keep me");
+    CHECK(self_update::kind(work) == self_update::Kind::absent);
+}
 
+void test_title_running()
+{
+    Console console;
     CHECK(self_update::title_running(console.sandboxes, title) == 1);
     console.close_app();
     CHECK(self_update::title_running(console.sandboxes, title) == 0);
@@ -664,16 +876,61 @@ void test_swap_rolls_back()
     CHECK(mkdir(console.sandbox.c_str(), 0755) == 0); // for the fixture's own cleanup
     CHECK(rmdir(console.sandbox.c_str()) == 0);
 }
+// The kept version goes to another drive as a copy: every file with its mode, links left out.
+void test_move_to_another_drive()
+{
+    char here_pattern[] = "/tmp/self-update-move-XXXXXX",
+         there_pattern[] = "/dev/shm/self-update-move-XXXXXX";
+    const char *here = mkdtemp(here_pattern);
+    const char *there = mkdtemp(there_pattern);
+    struct stat a
+    {
+    };
+    struct stat b
+    {
+    };
+    if (here == nullptr || there == nullptr || stat(here, &a) != 0 || stat(there, &b) != 0 ||
+        a.st_dev == b.st_dev)
+    {
+        std::fprintf(stderr, "no second drive here: the copy to another drive was not checked\n");
+        if (here != nullptr)
+            (void)self_update::remove_tree(here);
+        if (there != nullptr)
+            (void)self_update::remove_tree(there);
+        return;
+    }
+    const std::string from = std::string(here) + "/backup", to = std::string(there) + "/kept";
+    CHECK(mkdir(from.c_str(), 0755) == 0 && mkdir((from + "/sce_sys").c_str(), 0777) == 0);
+    write_file(from + "/eboot.bin", "old program");
+    write_file(from + "/sce_sys/param.json", param_json(title, "01.000.000"));
+    CHECK(chmod((from + "/eboot.bin").c_str(), 0777) == 0 &&
+          chmod((from + "/sce_sys").c_str(), 0777) == 0);
+    CHECK(symlink("/etc/passwd", (from + "/link").c_str()) == 0);
+    CHECK(self_update::move_tree(from, to));
+    CHECK(read_file(to + "/eboot.bin") == "old program");
+    CHECK(read_file(to + "/sce_sys/param.json") == param_json(title, "01.000.000"));
+    CHECK(stat((to + "/eboot.bin").c_str(), &a) == 0 && (a.st_mode & 0777) == 0777);
+    CHECK(stat((to + "/sce_sys").c_str(), &a) == 0 && (a.st_mode & 0777) == 0777);
+    CHECK(self_update::kind(to + "/link") == self_update::Kind::absent);
+    CHECK(self_update::kind(from) == self_update::Kind::absent);
+    // Nothing is moved onto a folder that exists.
+    CHECK(mkdir(from.c_str(), 0755) == 0 && !self_update::move_tree(from, to));
+    CHECK(self_update::remove_tree(here) && self_update::remove_tree(there));
+}
+
 } // namespace
 
 int main()
 {
     test_pieces();
     test_check();
+    test_mirror();
     test_update_applies();
     test_refusals();
     test_cancel_and_stuck_app();
     test_swap_rolls_back();
+    test_title_running();
+    test_move_to_another_drive();
     if (failures != 0)
     {
         std::fprintf(stderr, "%d self-update check(s) failed\n", failures);

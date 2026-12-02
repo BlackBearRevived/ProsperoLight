@@ -7,10 +7,10 @@ ProsperoLight exists thanks to the maintainers and contributors of:
 - [Moonlight](https://github.com/moonlight-stream/moonlight-common-c) and
   [Sunshine](https://github.com/LizardByte/Sunshine) for the open streaming
   protocol ecosystem;
-- [PS5 Native App Boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)
+- [PS5 Native App Boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate)
   and the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) for the
   reproducible native foundation and public target integration;
-- [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl) and
+- [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) and
   [Mesa](https://www.mesa3d.org/), which the launcher draws with;
 - [mbedTLS](https://github.com/Mbed-TLS/mbedtls) and
   [Opus](https://github.com/xiph/opus) for secure protocol and audio support;
@@ -35,7 +35,7 @@ this repository. No Sony SDK file is included.
 ## Lapy elevation helper
 
 The build pins revision `57fcc19b7f57e46c823d6f2a6c6233ebf3288079` of
-[BlackBearReloaded's PS5-Lapy-JB-Daemon](https://github.com/blackbearreloaded/PS5-Lapy-JB-Daemon),
+[ps5-lapy-bootstrap](https://github.com/BlackBearRevived/ps5-lapy-bootstrap),
 which incorporates work from mpereiraesaa and ArkSama's project. Its exact-title
 one-shot helper is MIT licensed, verified against its build manifest, and ships
 with `Lapy-MIT.txt`.
@@ -102,7 +102,7 @@ claimed to be project-authored.
 
 `third_party/update-check/` and `third_party/self-update-helper/` are the update check, the
 self-update engine and its helper of
-[ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)
+[ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate)
 (`examples/update-check`, `examples/self-update`, `examples/self-update-helper`),
 Copyright (C) 2026 BlackBearReloaded, GPL-3.0-or-later. The helper reads ZIP archives with
 [miniz](https://github.com/richgel999/miniz) (`third_party/miniz`, MIT; its licence is
@@ -136,9 +136,9 @@ Scaling and the 64 MiB pixel allocation limit remain in the application worker.
 ## Launcher
 
 The launcher is drawn with OpenGL through the
-[ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl) SDK 1.0.2
+[ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) SDK 1.0.4
 (GPL-3.0-or-later), which the build downloads after verifying SHA-256
-`30d8e51dd062739b629346102be5932728ba714bc50b1bdcdf08306c8843d9a4` and links
+`503dd4b62b497b065caeb67655e3f7c949bd72f055f5d9da248c14f1d45653f3` and links
 statically. The SDK contains Mesa 26.2.0 (primarily MIT, with file-specific
 licences), OpenGNM and OpenGNM PSBC (MIT), SPIRV-Headers and Vulkan-Headers;
 its own `LICENSE`, `LICENSES/` and `THIRD_PARTY_NOTICES.md` are unpacked beside
@@ -147,8 +147,12 @@ repository. `src/runtime/app_heap.c` and `src/runtime/runtime_shims.c` are
 adapted from that SDK's native application recipe.
 
 `third_party/ps5-homebrew-ui/` is the UI kit the launcher's widgets come from:
-ps5-homebrew-ui, Copyright (C) 2026 BlackBearReloaded, GPL-3.0-or-later. Its
-shader distance functions follow Inigo Quilez's published formulas (MIT).
+[ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) 1.000.020,
+Copyright (C) 2026 BlackBearReloaded, GPL-3.0-or-later. Its shader distance
+functions follow Inigo Quilez's published formulas (MIT). Its text editing uses
+[utf8proc](https://github.com/JuliaStrings/utf8proc) 2.12
+(`third_party/ps5-homebrew-ui/third_party/utf8proc`, MIT, with Unicode data under
+the Unicode licence); its licence ships with the app as `utf8proc-LICENSE.md`.
 
 The launcher's fonts in `assets/fonts/` are distance-field renderings, made
 by `tools/bake-fonts.sh`, of the typefaces in `third_party/fonts/`: Inter and

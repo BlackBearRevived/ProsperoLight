@@ -49,5 +49,5 @@ int main(int argc,char **argv) {
         self.assertIsNotNone(compiler)
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'host.cpp';src.write_text(code);exe=Path(tmp)/'host'
-            subprocess.run([compiler,'-std=c++17','-I'+str(ROOT/'include'),'-I'+str(ROOT/'src/gamestream'),str(src),'-o',str(exe)],check=True)
+            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'include'),'-I'+str(ROOT/'src/gamestream'),str(src),'-o',str(exe)],check=True)
             subprocess.run([str(exe),tmp],check=True)

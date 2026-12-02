@@ -1,15 +1,13 @@
 # Update check and self-update
 
-From [ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate)
-at f98de73 (GPL-3.0-or-later): `examples/update-check` (`update_check.*`, `console_curl.*`) and
+From [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate)
+at 73ff15d (GPL-3.0-or-later): `examples/update-check` (`update_check.*`, `console_curl.*`) and
 `examples/self-update` (`self_update*.{h,c}`). The guides are the boilerplate's
 `docs/UPDATE_CHECK.md` and `docs/SELF_UPDATE.md`.
 
-`self_update.c` and `self_update.h` are ProsperoEden's copies: `self_update_check` also puts the
-catalog entry's `release_notes` and `release_notes_truncated` into the offer (`notes`,
-`notes_truncated`), for the update dialog's What's new view.
+These files differ from the boilerplate's:
 
-Two more files differ from the boilerplate's:
+- `update_check.h` and `self_update.h` name the catalog's site as prosperostore.net.
 
 - `console_curl.c` leaves out the functions ProsperoLight already defines (listed at the top
   of the file).

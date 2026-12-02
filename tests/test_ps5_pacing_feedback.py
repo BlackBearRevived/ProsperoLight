@@ -82,5 +82,5 @@ int main() {
     std::cout << "PASS: receive deadlines, readiness p95, attributed spacing reserve\n";
 }
 ''')
-            subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'include'),str(source),'-o',str(exe)],check=True)
+            subprocess.run([compiler,'-std=c++20','-Wall','-Wextra','-Werror','-I',str(ROOT/'include'),str(source),'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)

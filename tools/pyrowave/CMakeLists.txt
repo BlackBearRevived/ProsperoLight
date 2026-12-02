@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(prosperolight_pyrowave LANGUAGES C CXX)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(DEPS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.deps" CACHE PATH "Pinned sources")
 set(PYRO "${DEPS_ROOT}/pyrowave")
 set(GRANITE "${DEPS_ROOT}/Granite")

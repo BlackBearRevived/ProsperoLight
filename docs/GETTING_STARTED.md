@@ -217,10 +217,11 @@ dist/PPSA99999/
   sce_sys/snd0.at9
 ```
 
-The app folder is the only build output; see
-[The app folder and the release ZIP](RELEASE_ZIP.md).
+The app folder is the only local build output; see
+[The app folder, the release ZIP and the PKG](RELEASE_ZIP.md).
 
 `runtime/libc.prx` is a generated, ignored file included inside the application
-folder. Tagged GitHub Releases publish the app-folder ZIP and `SHA256SUMS`.
+folder. Tagged GitHub Releases publish the app-folder ZIP, a PKG built from it, and
+`SHA256SUMS`.
 
 Continue with [Deployment](DEPLOYMENT.md).

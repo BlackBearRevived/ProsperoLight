@@ -10,7 +10,7 @@
 namespace hui
 {
 
-// The "contentVersion" value (PlayStation NN.NNN.NNN, e.g. "01.000.000") from
+// The "contentVersion" value (N.NNN.NNN or NN.NNN.NNN, e.g. "1.000.200") from
 // param.json text, or "" when it is missing or malformed.
 std::string content_version(std::string_view param_json);
 

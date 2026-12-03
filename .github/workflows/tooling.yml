@@ -14,6 +14,7 @@ on:
       - dev
       - codex/test-lab
     tags:
+      - "[0-9].[0-9][0-9][0-9].[0-9][0-9][0-9]"
       - "[0-9][0-9].[0-9][0-9][0-9].[0-9][0-9][0-9]"
   pull_request:
   workflow_dispatch:
@@ -136,7 +137,7 @@ jobs:
           metadata=$(python3 -c 'import json; p=json.load(open("sce_sys/param.json")); print(p["titleId"], p["contentVersion"])')
           read -r title_id content_version <<< "$metadata"
           [[ $title_id =~ ^PPSA[0-9]{5}$ ]] || exit 2
-          [[ $content_version =~ ^[0-9]{2}\.[0-9]{3}\.[0-9]{3}$ ]] || exit 2
+          [[ $content_version =~ ^[0-9]{1,2}\.[0-9]{3}\.[0-9]{3}$ ]] || exit 2
           if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$content_version" ]]; then
             echo "Release tag must exactly match param.json contentVersion: $content_version" >&2
             exit 2
@@ -188,7 +189,7 @@ jobs:
         run: |
           # Validated streaming releases retain the measured build settings.
           case "$CONTENT_VERSION" in
-            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110)
+            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200)
               make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
               ;;
             *)
@@ -225,7 +226,7 @@ jobs:
       - name: Install ps5-pkgkit
         run: |
           python -m pip install --no-index --no-deps --require-hashes \
-            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/download/v0.2.0/ps5_pkgkit-0.2.0-py3-none-any.whl#sha256=b82cc3ca4d0fad3f55b88b6c256b4a34fab4a3ee08490b00b8c3328f1b85bcf7'
+            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/download/v0.2.1/ps5_pkgkit-0.2.1-py3-none-any.whl#sha256=a6cf8633a91871dcb828246d8c8720aec19f279263602dd1b02ec5bbd7333d0d'
 
       - name: Build and verify the PS5 package
         run: |

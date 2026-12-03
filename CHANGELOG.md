@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.000.200
+
+### Stable: DualSense haptics, Wake-on-LAN, faster decoder recovery, and a PKG
+
+### New
+
+- **DualSense waveform haptics:** with Vibepollo 2.0.1, the host's haptic audio drives the DualSense's own vibration at 48 kHz instead of plain rumble. When the host stops sending it, the last rumble the host asked for comes back.
+- **Adaptive triggers:** multi-zone trigger effects now work. The app and its runtime declare a newer SDK, which the console needs before it accepts them.
+- **Wake-on-LAN:** a saved PC that is offline shows **Wake PC**. ProsperoLight learns the PC's MAC address from Sunshine while it is paired, sends the magic packet, and switches to **Open games** once the PC is up. A PC counts as offline only after three failed checks in a row.
+- **PS5 package:** releases now include `PPSA99002.pkg`, the same app as a fake-signed package for package installers. Install either the folder or the package, not both.
+
+### Changed
+
+- **Decoder recovery:** after a picture error, the decoder asks the host for a keyframe again every second until one arrives, and it no longer refuses keyframes and P-frames whose slice header crosses a read window or packet boundary. Streams that used to freeze after an error now recover.
+- **Stream-aware decoder setup:** the native decoder is sized from the stream's own H.264/HEVC parameters instead of a fixed picture count, recovers with a larger configuration when it runs out of room, and recovers from ordinary corruption at the next keyframe.
+- **Intel hosts:** QSV H.264 streams no longer end with a parameter error after a few hundred frames.
+- **Launch errors:** when a host refuses to start or resume a game, the launcher shows the host's reason (for example, a missing **Launch applications** permission) instead of a generic error.
+- **"Host ready":** the launcher footer says "Host ready" instead of "Sunshine ready", since Punktfunk, Apollo and Vibepollo answer the same way. All 31 languages are updated.
+- Built on ps5-opengl SDK 1.0.4; the shader cache is rebuilt once on first start. The UI kit, Lapy and the update helper are updated, and an interrupted in-app update now recovers.
+- Versions are written without a leading zero from this release on: `1.000.200` follows `01.000.110`.
+
+### Installation / update
+
+Title ID remains `PPSA99002`; saved PCs, settings and pairing are kept. Close the app before updating. Extract `PPSA99002.zip` and copy the complete `PPSA99002/` folder to `/data/homebrew/`, or install `PPSA99002.pkg` with a package installer instead. Keep only one installation for this title. `SHA256SUMS` verifies both downloads.
+
 ## 01.000.110
 
 ### Stable: Punktfunk hosts, more box art, no wait before the stream

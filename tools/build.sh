@@ -50,8 +50,8 @@ if not re.fullmatch(r"\d{5}", concept_id):
 if (not re.fullmatch(r"[A-Z]{2}\d{4}-PPSA\d{5}_00-[A-Z0-9]{16}", content_id)
         or title_id not in content_id):
     raise SystemExit("param.json contentId must be valid and contain titleId")
-if not re.fullmatch(r"\d{2}\.\d{3}\.\d{3}", value.get("contentVersion", "")):
-    raise SystemExit("param.json contentVersion must use NN.NNN.NNN")
+if not re.fullmatch(r"\d{1,2}\.\d{3}\.\d{3}", value.get("contentVersion", "")):
+    raise SystemExit("param.json contentVersion must use N.NNN.NNN or NN.NNN.NNN")
 if not re.fullmatch(r"\d{2}\.\d{2}", value.get("masterVersion", "")):
     raise SystemExit("param.json masterVersion must use NN.NN")
 size = value.get("downloadDataSize")

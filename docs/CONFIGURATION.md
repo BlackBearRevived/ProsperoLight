@@ -15,7 +15,7 @@ Change these fields together when creating a new application:
 | `titleId` | Unique `PPSA` plus five-digit application identifier. |
 | `conceptId` | Five numeric characters; normally the numeric title-ID portion. |
 | `contentId` | Package identity containing the title ID and a 16-character suffix. |
-| `contentVersion` | Application and repository release version in `NN.NNN.NNN` form. |
+| `contentVersion` | Application and repository release version in `N.NNN.NNN` form (`NN.NNN.NNN` is also accepted). |
 | `masterVersion` | Compatible release baseline in `NN.NN` form. |
 | `downloadDataSize` | Reservation that makes `/download0` available. |
 
@@ -36,13 +36,13 @@ It derives the 16-character content suffix from the app name unless
 ## One version everywhere
 
 This project does not use Semantic Versioning. `contentVersion` is the only
-release number and must use the PS5 `NN.NNN.NNN` format, for example
-`01.002.003`. Use that exact value for the Git tag and GitHub Release name—do
-not add a `v` prefix:
+release number, written `N.NNN.NNN` without a leading zero, for example
+`1.002.003` (the older `NN.NNN.NNN` form is still accepted). Use that exact
+value for the Git tag and GitHub Release name—do not add a `v` prefix:
 
 ```bash
-git tag 01.002.003
-git push origin 01.002.003
+git tag 1.002.003
+git push origin 1.002.003
 ```
 
 The release workflow rejects a tag that differs from

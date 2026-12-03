@@ -851,24 +851,47 @@ class ToolTests(unittest.TestCase):
         # "VRR 120 Hz" bit (0x80000) as an unknown VRR parameter and turns VRR off.
         self.assertEqual(configured["attribute3"], 0x40040)
 
-    def test_automation_builds_the_zip_only(self):
-        # Builds and releases carry the app-folder ZIP and SHA256SUMS; no image is
-        # built anywhere, by the automation or by a local target.
+    def test_automation_builds_the_zip_and_pkg(self):
+        # Builds and releases carry the app-folder ZIP, a PS5 package built by the
+        # pinned ps5-pkgkit, and SHA256SUMS. No disk image is built anywhere, by the
+        # automation or by a local target.
         workflow = (ROOT / ".github/workflows/tooling.yml").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("exfat", workflow.lower())
         self.assertNotIn("ffpfsc", workflow.lower())
         self.assertNotIn("ffpkg", workflow.lower())
-        self.assertIn('sha256sum "$TITLE_ID.zip" > SHA256SUMS', workflow)
-        self.assertIn("if (( ${#files[@]} != 2 )); then", workflow)
-        self.assertIn('assets=("release/$ARCHIVE" "release/$CHECKSUM")', workflow)
+        # ps5-pkgkit is installed from a pinned wheel and checked by hash.
+        self.assertIn(
+            "python -m pip install --no-index --no-deps --require-hashes \\\n"
+            "            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/"
+            "download/v0.2.0/ps5_pkgkit-0.2.0-py3-none-any.whl#sha256="
+            "b82cc3ca4d0fad3f55b88b6c256b4a34fab4a3ee08490b00b8c3328f1b85bcf7'\n",
+            workflow,
+        )
+        self.assertIn(
+            'ps5-pkgkit build "dist/$TITLE_ID" -o "dist/$TITLE_ID.pkg" --level fast\n',
+            workflow,
+        )
+        self.assertIn('ps5-pkgkit verify "dist/$TITLE_ID.pkg"\n', workflow)
+        # The package is built from the folder the ZIP holds, and both are checksummed.
+        self.assertLess(
+            workflow.index("- name: Archive app folder\n"),
+            workflow.index("- name: Build and verify the PS5 package\n"),
+        )
+        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" > SHA256SUMS', workflow)
+        self.assertIn("if (( ${#files[@]} != 3 )); then", workflow)
+        self.assertIn(
+            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$CHECKSUM")', workflow
+        )
         upload = workflow.split("- name: Upload build\n", 1)[1].split("\n\n", 1)[0]
         paths = [line.strip() for line in upload.splitlines() if "dist/" in line]
         self.assertEqual(
-            paths, ["dist/${{ env.TITLE_ID }}.zip", "dist/SHA256SUMS"]
+            paths,
+            ["dist/${{ env.TITLE_ID }}.zip", "dist/${{ env.TITLE_ID }}.pkg",
+             "dist/SHA256SUMS"],
         )
-        # The ZIP is attested (signed provenance) once final, before the upload.
+        # The ZIP and PKG are attested (signed provenance) once final, before the upload.
         attest = (
             "uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6"
             " # v4.2.2"
@@ -878,7 +901,12 @@ class ToolTests(unittest.TestCase):
         upload = workflow.index("- name: Upload build provenance\n")
         self.assertLess(checked, workflow.index(attest))
         self.assertLess(workflow.index(attest), upload)
-        self.assertIn("subject-path: dist/${{ env.TITLE_ID }}.zip\n", workflow)
+        self.assertIn(
+            "subject-path: |\n"
+            "            dist/${{ env.TITLE_ID }}.zip\n"
+            "            dist/${{ env.TITLE_ID }}.pkg\n",
+            workflow,
+        )
         # Not attested for pull requests, nor for the nightly cache-warming build.
         self.assertIn(
             "if: github.event_name != 'pull_request' && github.event_name != 'schedule'"
@@ -942,16 +970,20 @@ class ToolTests(unittest.TestCase):
         self.assertIn("tools/requirements-build.txt", installer)
         self.assertIn("spirv-tools-dev", installer)
         self.assertIn('python3 -m zipfile -c "$TITLE_ID.zip" "$TITLE_ID"', workflow)
-        self.assertIn('sha256sum "$TITLE_ID.zip" > SHA256SUMS', workflow)
+        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" > SHA256SUMS', workflow)
         self.assertIn("dist/${{ env.TITLE_ID }}.zip", workflow)
+        self.assertIn("dist/${{ env.TITLE_ID }}.pkg", workflow)
         self.assertIn("dist/SHA256SUMS", workflow)
-        self.assertIn("Expected one app-folder ZIP and SHA256SUMS.", workflow)
+        self.assertIn("Expected one app-folder ZIP, one PKG and SHA256SUMS.", workflow)
         self.assertNotIn("ffpfsc", workflow.lower())
         self.assertIn("find . -type f -name 'PPSA*.zip' -print0", workflow)
+        self.assertIn("find . -type f -name 'PPSA*.pkg' -print0", workflow)
         self.assertIn("find . -type f -name 'SHA256SUMS' -print0", workflow)
         self.assertIn('sha256sum -c "$(basename "${checksums[0]}")"', workflow)
-        self.assertIn('assets=("release/$ARCHIVE" "release/$CHECKSUM")', workflow)
-        # A release that already has a ZIP is never changed; one without gets the two files.
+        self.assertIn(
+            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$CHECKSUM")', workflow
+        )
+        # A release that already has a ZIP is never changed; one without gets the three files.
         self.assertNotIn("--clobber", workflow)
         self.assertNotIn("delete-asset", workflow)
         self.assertNotIn("gh release edit", workflow)

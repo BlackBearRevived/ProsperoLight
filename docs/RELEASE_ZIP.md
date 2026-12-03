@@ -1,7 +1,7 @@
-# The app folder and the release ZIP
+# The app folder, the release ZIP and the PKG
 
 Every build creates and validates `dist/<TITLE_ID>/`, the complete title
-folder. It is the only build output:
+folder:
 
 ```bash
 make app
@@ -9,10 +9,18 @@ make app
 
 On Windows, `./build.ps1` runs the same build through WSL.
 
-Tagged GitHub Releases and every CI build attach a `.zip` containing that
-folder and its `SHA256SUMS`, and nothing else. To install a release, extract
-the ZIP and upload its `<TITLE_ID>/` folder to `/data/homebrew`; see
-[Deployment](DEPLOYMENT.md).
+Tagged GitHub Releases and every CI build attach three files:
+
+- `<TITLE_ID>.zip`, the app folder. To install it, extract the ZIP and upload
+  its `<TITLE_ID>/` folder to `/data/homebrew`; see [Deployment](DEPLOYMENT.md).
+- `<TITLE_ID>.pkg`, a fake-signed PS5 package (FPKG) of the same folder, built
+  and verified in CI by a pinned, hash-checked
+  [ps5-pkgkit](https://github.com/BlackBearRevived/ps5-pkgkit) release. Install
+  it with a package installer instead of copying the folder.
+- `SHA256SUMS`, the checksums of the ZIP and the PKG.
+
+Install one or the other, not both: the folder and the package register the
+same title ID.
 
 No filesystem image is built. The `.ffpkg` (UFS2) image, the raw `.exfat` image
 and the compressed `.ffpfsc` image of earlier versions are gone, with
@@ -22,4 +30,5 @@ and the compressed `.ffpfsc` image of earlier versions are gone, with
 installing the folder: a folder and an image with the same title ID must not
 both be in the loader's scan paths.
 
-This project does not create a signed retail PKG/FPKG container.
+The PKG is fake-signed, not a signed retail package. CI builds it; no local
+target does.

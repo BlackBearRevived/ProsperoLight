@@ -24,12 +24,16 @@ std::string content_version(std::string_view param_json)
     if (close == std::string_view::npos)
         return {};
     const std::string_view value = param_json.substr(open + 1, close - open - 1);
-    // NN.NNN.NNN, as the build and release tooling require.
-    if (value.size() != 10 || value[2] != '.' || value[6] != '.')
+    // N.NNN.NNN or NN.NNN.NNN, as the build and release tooling require.
+    if (value.size() != 9 && value.size() != 10)
+        return {};
+    const std::size_t major = value.size() - 8;
+    if (value[major] != '.' || value[major + 4] != '.')
         return {};
     for (std::size_t i = 0; i < value.size(); ++i)
     {
-        if (i != 2 && i != 6 && std::isdigit(static_cast<unsigned char>(value[i])) == 0)
+        if (i != major && i != major + 4 &&
+            std::isdigit(static_cast<unsigned char>(value[i])) == 0)
             return {};
     }
     return std::string(value);

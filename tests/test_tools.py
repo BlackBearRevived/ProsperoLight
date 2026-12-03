@@ -865,8 +865,8 @@ class ToolTests(unittest.TestCase):
         self.assertIn(
             "python -m pip install --no-index --no-deps --require-hashes \\\n"
             "            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/"
-            "download/v0.2.0/ps5_pkgkit-0.2.0-py3-none-any.whl#sha256="
-            "b82cc3ca4d0fad3f55b88b6c256b4a34fab4a3ee08490b00b8c3328f1b85bcf7'\n",
+            "download/v0.2.1/ps5_pkgkit-0.2.1-py3-none-any.whl#sha256="
+            "a6cf8633a91871dcb828246d8c8720aec19f279263602dd1b02ec5bbd7333d0d'\n",
             workflow,
         )
         self.assertIn(

@@ -10,18 +10,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LedyBacer/ProsperoLight/releases"><img src="https://img.shields.io/github/v/release/LedyBacer/ProsperoLight?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://github.com/BlackBearRevived/ProsperoLight/releases"><img src="https://img.shields.io/github/v/release/BlackBearRevived/ProsperoLight?include_prereleases&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-PS5%20homebrew-003791" alt="PS5 homebrew">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
-</br>
-<a href="https://discord.gg/xermTyfngt"><img src="https://dcbadge.limes.pink/api/server/https://discord.gg/xermTyfngt" alt="Latest release"></a>
+<br>
+  <a href="https://discord.gg/xermTyfngt"><img src="https://dcbadge.limes.pink/api/server/https://discord.gg/xermTyfngt" alt="Discord server"></a>
 </p>
 
 <p align="center">
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/LedyBacer/ProsperoLight/releases). Check the [changelog](CHANGELOG.md) and the release notes before updating.
+Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/BlackBearRevived/ProsperoLight/releases). Check the [changelog](CHANGELOG.md) and the release notes before updating.
 
 ## Features
 
@@ -35,12 +35,10 @@ Features and fixes in the `main` branch may not be available in the [latest publ
 - **Wake an offline PC:** after pairing with Sunshine and refreshing once while the PC is awake, its MAC is remembered; an offline PC with that MAC offers an explicit IPv4 **Wake PC** action. Packet emission and the PC coming online are reported separately.
 - **Updates and diagnostics:** in-app update support for compatible folder installations, performance overlay, and optional timing/log capture.
 
-
-
 ## Get started
 
 1. **Prepare your PS5.** You need a console with a compatible homebrew environment and title loader already configured. ProsperoLight does not install or provide an exploit.
-2. **Install ProsperoLight.** Get `PPSA99002.zip` from [Releases](https://github.com/LedyBacer/ProsperoLight/releases), extract it, and copy the complete `PPSA99002/` folder to `/data/homebrew/`. Close the app before replacing an older installation; refresh your homebrew loader's title registration.
+2. **Install ProsperoLight.** Get `PPSA99002.zip` from [Releases](https://github.com/BlackBearRevived/ProsperoLight/releases), extract it, and copy the complete `PPSA99002/` folder to `/data/homebrew/`. Close the app before replacing an older installation; refresh your homebrew loader's title registration.
 3. **Start Sunshine** (or a compatible host) on your PC. A wired local network is strongly recommended.
 4. **Pair and play.** Open ProsperoLight, select a discovered PC or add its address, and enter the pairing PIN in your host's web interface. Open **Games** and choose an app or Desktop.
 
@@ -50,7 +48,6 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 
 ## Controls
 
-
 | During streaming        | Action                            |
 | ----------------------- | --------------------------------- |
 | **Touchpad + L1**       | Return to ProsperoLight           |
@@ -58,12 +55,9 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 | **Touchpad + Square**   | Toggle controller/mouse mode      |
 | **Touchpad + Triangle** | Open/close the on-screen keyboard |
 
-
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 
 ## Video quality and compatibility
-
-
 
 ### Bitrate limits
 
@@ -77,7 +71,6 @@ VRR support depends on the console, firmware, TV and actual output mode; a succe
 
 ## Documentation
 
-
 | For                | Start here                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Players**        | [User guide](docs/USER_GUIDE.md) · [Performance guide](docs/PERFORMANCE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)                         |
@@ -85,9 +78,6 @@ VRR support depends on the console, firmware, TV and actual output mode; a succe
 | **Developers**     | [Getting started](docs/GETTING_STARTED.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md)      |
 | **Maintainers**    | [Configuration](docs/CONFIGURATION.md) · [Validation](docs/VALIDATION.md) · [Release packaging](docs/RELEASE_ZIP.md) · [Contributing](CONTRIBUTING.md) |
 | **Project**        | [Changelog](CHANGELOG.md) · [Roadmap / ideas](docs/ROADMAP.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)                                         |
-
-
-
 
 ## Build from source
 
@@ -103,23 +93,26 @@ The build produces a complete `dist/PPSA99002/` app directory. For the safe FTP 
 
 ## Support and contributions
 
-Found a bug? [Open an issue](https://github.com/LedyBacer/ProsperoLight/issues) with your PS5 firmware, host version, codec/settings and reproduction steps. For stream problems, enable **Diagnostic logs** and attach relevant logs after reviewing [Troubleshooting](docs/TROUBLESHOOTING.md). Logs can contain local host addresses and app names; review them before sharing.
+Found a bug? [Open an issue](https://github.com/BlackBearRevived/ProsperoLight/issues) with your PS5 firmware, host version, codec/settings and reproduction steps. For stream problems, enable **Diagnostic logs** and attach relevant logs after reviewing [Troubleshooting](docs/TROUBLESHOOTING.md). Logs can contain local host addresses and app names; review them before sharing.
 
 Contributions and testing across different TVs, firmwares and network setups are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!IMPORTANT]
 > This is an independent homebrew project, not an official Sony, Moonlight or Sunshine product. It requires a compatible homebrew-enabled console and includes no exploits, proprietary Sony SDK, firmware, keys or game assets. Use at your own risk and only with hardware and content you are entitled to use.
 
-
 ## Credits
 
-**Original creator:** [BlackBearReloaded](https://github.com/blackbearreloaded).
+ProsperoLight is created and maintained by BlackBearReloaded ([@BlackBearRevived](https://github.com/BlackBearRevived)).
 
-**Current maintainer (since October 2026):** [LedyBacer](https://github.com/LedyBacer).
+### Thanks to our contributors
 
-Special thanks to BlackBearReloaded for creating ProsperoLight, building its native PS5 foundation, and entrusting the project's continued development to a new maintainer. The original author's contributions remain credited throughout the repository.
+- **[Nikita Dybov](https://github.com/LedyBacer)**: PyroWave, extended DualSense support and waveform haptics, frame pacing, VRR and 120 Hz output, localization, per-PC settings, decoder recovery and the Test Lab.
+- **[KrisEnigma](https://github.com/KrisEnigma)**: V-Sync frame submission, the six-picture decoder slot, punktfunk PyroWave support and JPEG/WebP box art.
+- **[Marcelo Cerqueira Jr.](https://github.com/jmarcelocjr)**: native decoder keyframe recovery, split-slice handling and the moonlight-common-c update.
+- **[Brian Valente](https://github.com/BrianValente)**: native adaptive trigger effects.
+- **[anthonymelendez650](https://github.com/anthonymelendez650)**: Wake-on-LAN for offline PCs.
 
-Thanks to ProsperoLight contributors, including Nikita Dybov, KrisEnigma, and everyone who has contributed code, testing, and feedback.
+And thanks to everyone who has tested builds, reported issues and shared feedback.
 
 Built with the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) by John Törnblom (ps5-payload-dev).
 Third-party components, authors and licenses are listed in
@@ -144,10 +137,3 @@ may void its warranty, breach the platform's terms of service, or cause data
 loss.
 - **Legal use only.** Use it only with hardware, accounts and content you own.
 This project does not support or enable piracy.
-
-
-
-## AI assistance
-
-This project was developed with AI assistance from OpenAI and/or Anthropic tools.
-

@@ -1067,10 +1067,13 @@ class ToolTests(unittest.TestCase):
         # C++ concatenates adjacent literals, including across formatted lines.
         about = re.sub(r'"\s*"', "", about)
         for text in ("Powered by Moonlight", "moonlight-stream.org", "Sunshine developers",
-                     "Original creator: BlackBearReloaded", "Current maintainer: LedyBacer",
-                     "Nikita Dybov, KrisEnigma", "made with ElevenLabs",
+                     "Original creator: BlackBearReloaded",
+                     "Nikita Dybov, KrisEnigma, Marcelo Cerqueira Jr., Brian Valente, "
+                     "anthonymelendez650.", "made with ElevenLabs",
                      '"Version " + version_', "files_.draw(canvas);"):
             self.assertCodeContains(text, about)
+        # The original creator maintains the project again.
+        self.assertNotIn("Current maintainer", about)
         self.assertIn("view.set_storage(StorageFolders());", platform)
         self.assertCodeContains('form_.add_header("Diagnostics");', view)
 

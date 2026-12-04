@@ -68,12 +68,12 @@ int main(int argc,char **argv) {
   std::ifstream text(argv[i]);
   std::string value((std::istreambuf_iterator<char>(text)),{});
   const auto lines=font.wrap(value,22,852-2*24-2*14);
-  assert(lines.size()==2);
+  assert(lines.size()==1);
   for(const auto &line:lines) assert(font.measure(line,22)<=852-2*24-2*14);
  }
 }
 '''
-        key="Original creator: BlackBearReloaded\nCurrent maintainer: LedyBacer"
+        key="Original creator: BlackBearReloaded"
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder);(path/'check.cpp').write_text(code)
             texts=[]

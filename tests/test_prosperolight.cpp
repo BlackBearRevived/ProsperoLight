@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "host_session_exit.hpp"
 #include "connecting_plate.hpp"
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
@@ -2494,4 +2495,16 @@ TEST(WakeOnLan, SenderInterfaceFailureKeepsBroadcast)
     EXPECT_EQ(result.successful_datagrams, 7U);
     EXPECT_EQ(result.interface_enumeration_failed, 1);
     EXPECT_EQ(result.error, MOONLIGHT_WOL_SEND_ERROR_PARTIAL);
+}
+
+TEST(HostSessionExit, OnlyExplicitDisconnectHonorsQuitPreference)
+{
+    using moonlight::HostSessionExit;
+    using moonlight::should_quit_host;
+    EXPECT_FALSE(should_quit_host(true, HostSessionExit::Interrupted, false, false));
+    EXPECT_FALSE(should_quit_host(true, HostSessionExit::Interrupted, true, false));
+    EXPECT_FALSE(should_quit_host(true, HostSessionExit::PlayerDisconnect, false, false));
+    EXPECT_TRUE(should_quit_host(true, HostSessionExit::PlayerDisconnect, true, false));
+    EXPECT_TRUE(should_quit_host(true, HostSessionExit::Interrupted, false, true));
+    EXPECT_FALSE(should_quit_host(false, HostSessionExit::Interrupted, true, true));
 }

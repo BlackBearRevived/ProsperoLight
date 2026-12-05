@@ -210,7 +210,7 @@ test-unit: $(HOST_UNIT_TEST) $(HOST_RUNTIME_TEST) $(HOST_ELEVATION_TEST)
 	@printf '%s\n' '==> [test-unit] Running Lapy one-host elevation client tests'
 	@$(HOST_ELEVATION_TEST)
 
-$(HOST_UNIT_TEST): tests/test_prosperolight.cpp include/moonlight_config.hpp \
+$(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
 		include/moonlight_pipeline.hpp \
 		include/native_agc_output.hpp \

@@ -1449,10 +1449,25 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     else if (switch_dialog_.is_open())
     {
         if (switch_dialog_.handle(input, feedback) == ui::Event::activated &&
-            switch_dialog_.choice() == 1 && launch_target_matches() && model_.RequestStream())
+            launch_target_matches())
         {
-            confirmed_app_ = running_at_prompt_;
-            begin_stream(feedback);
+            if (switch_dialog_.choice() == 1 && model_.RequestStream())
+            {
+                confirmed_app_ = running_at_prompt_;
+                begin_stream(feedback);
+            }
+            else if (switch_dialog_.choice() == 2 &&
+                     model_.backend().current_app_id == running_at_prompt_)
+            {
+                const auto &apps = model_.backend().apps;
+                for (unsigned i = 0; i < apps.size(); ++i)
+                    if (apps[i].id == running_at_prompt_)
+                    {
+                        model_.SelectApp(i);
+                        launch(feedback);
+                        break;
+                    }
+            }
         }
     }
     else if (unpair_dialog_.is_open())
@@ -1858,17 +1873,20 @@ void View::launch(ui::Feedback &feedback)
     launch_from_forwarder_ = forwarding_;
     if (!model_.session_only() && running_at_prompt_ && running_at_prompt_ != launch_target_)
     {
-        std::string running = std::to_string(running_at_prompt_);
-        for (const auto &app : backend.apps)
-            if (app.id == running_at_prompt_)
-                running = app.name;
+        const auto running =
+            std::find_if(backend.apps.begin(), backend.apps.end(),
+                         [&](const auto &app) { return app.id == running_at_prompt_; });
+        const auto name = running != backend.apps.end() ? std::string(running->name)
+                                                        : std::to_string(running_at_prompt_);
         ui::DialogContent content;
         content.icon = ui::StatusKind::question;
-        content.title = std::string(i18n::tr("Stop app")) + " — " + running + "?";
+        content.title = std::string(i18n::tr("Stop app")) + " — " + name + "?";
         content.body = std::string(i18n::tr("Unsaved progress may be lost.")) + "\n" +
                        i18n::tr("Start stream") + " — " + backend.apps[model_.selected_app()].name;
         content.buttons = {{i18n::tr("Cancel")},
                            {i18n::tr("Quit and switch"), ui::ButtonKind::primary, true}};
+        if (running != backend.apps.end())
+            content.buttons.push_back({i18n::tr("Resume stream")});
         end_forwarded();
         switch_dialog_.open(std::move(content), feedback);
         return;

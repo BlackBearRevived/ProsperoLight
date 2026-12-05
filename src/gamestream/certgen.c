@@ -270,39 +270,6 @@ int identity_init_existing(client_identity_t *identity, const char *key_director
     return identity_init_mode(identity, key_directory, 0);
 }
 
-int identity_forget(const char *key_directory)
-{
-    char certificate_path[256];
-    char certificate_temporary[256];
-    char key_path[256];
-    char key_temporary[256];
-
-    gs_error = "";
-    if (!key_directory || !key_directory[0] ||
-        snprintf(certificate_path, sizeof(certificate_path), "%s/%s", key_directory, CERT_FILE) >=
-            (int)sizeof(certificate_path) ||
-        snprintf(certificate_temporary, sizeof(certificate_temporary), "%s/%s.tmp", key_directory,
-                 CERT_FILE) >= (int)sizeof(certificate_temporary) ||
-        snprintf(key_path, sizeof(key_path), "%s/%s", key_directory, KEY_FILE) >=
-            (int)sizeof(key_path) ||
-        snprintf(key_temporary, sizeof(key_temporary), "%s/%s.tmp", key_directory, KEY_FILE) >=
-            (int)sizeof(key_temporary))
-    {
-        gs_error = "Identity path is too long";
-        return GS_INVALID;
-    }
-
-    (void)unlink(certificate_temporary);
-    (void)unlink(key_temporary);
-    if ((unlink(certificate_path) != 0 && errno != ENOENT) ||
-        (unlink(key_path) != 0 && errno != ENOENT))
-    {
-        gs_error = "Could not remove the local client identity";
-        return GS_IO_ERROR;
-    }
-    return GS_OK;
-}
-
 void identity_free(client_identity_t *identity)
 {
     mbedtls_pk_free(&identity->key);

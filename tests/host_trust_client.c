@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 #include "gs_errors.h"
+#include "client.h"
 #include "gs_http.h"
 #include "host_trust.h"
 #include <assert.h>
@@ -25,6 +26,22 @@ int main(int argc, char **argv)
     {
         assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
         assert(host_pin_save(path, pem) == GS_OK);
+    }
+    else if (strcmp(argv[3], "unpair") == 0)
+    {
+        gs_server_t server = {0};
+        server.identity = &identity;
+        server.paired = true;
+        server.http_port = port;
+        strcpy(server.address, "127.0.0.1");
+        strcpy(server.pin_path, path);
+        http_init(&identity, 0);
+        int result = gs_unpair_selected_host(&server);
+        assert(host_pin_load(path, pem) == GS_OK);
+        if (strcmp(argv[4], "reject") == 0)
+            assert(result != GS_OK && pem[0]);
+        else
+            assert(result == GS_OK && !pem[0] && !server.paired);
     }
     else if (strcmp(argv[3], "proof") == 0)
     {

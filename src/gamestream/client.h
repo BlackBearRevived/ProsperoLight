@@ -52,6 +52,7 @@ extern "C"
                 unsigned short http_port);
     int gs_pair(gs_server_t *server, const char pin[4]);
     int gs_unpair(gs_server_t *server);
+    int gs_unpair_selected_host(gs_server_t *server);
     int gs_applist(gs_server_t *server, app_entry_t **list);
     int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int app_id,
                      bool sops, bool local_audio, int gamepad_mask,

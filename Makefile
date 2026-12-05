@@ -259,7 +259,8 @@ test-host-trust:
 	@cmake -S third_party/mbedtls -B build/tests/host-mbedtls -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
 	@cmake --build build/tests/host-mbedtls --target mbedtls --parallel 4 >/dev/null
 	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
-		-Isrc/gamestream -Ithird_party/mbedtls/include tests/host_trust_client.c \
+		-ffunction-sections -Wl,--gc-sections -Isrc/gamestream -Ithird_party/moonlight-common-c/src \
+		-Ithird_party/mbedtls/include tests/host_trust_client.c src/gamestream/client.c src/gamestream/mini_xml.c \
 		src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/gs_log.c src/gamestream/certgen.c \
 		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
 	@python3 tests/paired_host_tls.py build/tests/host_trust_client

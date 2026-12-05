@@ -224,6 +224,13 @@ moonlight_backend_pair_state_t moonlight_backend_pair_poll(moonlight_backend_sna
     return static_cast<moonlight_backend_pair_state_t>(state);
 }
 
+int moonlight_backend_forget_pin(const char *host, uint16_t port)
+{
+    std::lock_guard<std::mutex> lock(guard);
+    if (Pc *pc = find(host, port))
+        pc->paired = false;
+    return 0;
+}
 int moonlight_backend_unpair(const char *host, uint16_t http_port,
                              moonlight_backend_snapshot_t *snapshot)
 {

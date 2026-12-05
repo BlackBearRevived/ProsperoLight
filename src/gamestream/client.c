@@ -548,6 +548,24 @@ int gs_unpair(gs_server_t *server)
     return result;
 }
 
+// Pairing failure cleanup calls gs_unpair() directly. Only an explicit player
+// action may remove a previously verified pin.
+int gs_unpair_selected_host(gs_server_t *server)
+{
+    int result = gs_unpair(server);
+    if (result != GS_OK && result != GS_UNSUPPORTED_VERSION && result != GS_HTTP_NOT_FOUND)
+        return result;
+    result = host_pin_forget(server->pin_path);
+    if (result != GS_OK)
+    {
+        gs_error = "Could not remove this PC's saved certificate";
+        return result;
+    }
+    server->paired = false;
+    server->server_certificate_pem[0] = 0;
+    return GS_OK;
+}
+
 int gs_applist(gs_server_t *server, app_entry_t **list)
 {
     char uuid[37];

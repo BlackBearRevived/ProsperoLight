@@ -45,7 +45,7 @@ Settings and pairing data are normally stored outside the application folder and
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
 
-Pairing identities are retained for up to eight saved PCs. If a PC is no longer needed, select it on the PCs page and hold **Cross** on **Remove**. This removes the local entry; it does not revoke the host's pairing record. A host advertising itself on the LAN may appear again after a new discovery scan.
+Pairing identities are retained for up to eight saved PCs. If a PC is no longer needed, select it on the PCs page and hold **Cross** on **Remove**. This removes the selected local entry and its certificate pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
 
 ### Sunshine on a non-default port
 

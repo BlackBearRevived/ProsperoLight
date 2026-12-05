@@ -18,5 +18,6 @@
 #define GS_ERROR -9
 #define GS_HOST_CERT_CHANGED -10
 #define GS_NOT_AUTHORIZED -11
+#define GS_HTTP_NOT_FOUND -12
 
 extern const char *gs_error;

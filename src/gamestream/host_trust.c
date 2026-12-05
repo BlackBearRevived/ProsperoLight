@@ -43,6 +43,13 @@ int host_pin_load(const char *path, char pem[GS_HOST_CERT_CAPACITY])
     return GS_OK;
 }
 
+int host_pin_forget(const char *path)
+{
+    if (remove(path) == 0 || errno == ENOENT)
+        return GS_OK;
+    return GS_IO_ERROR;
+}
+
 int host_pin_save(const char *path, const char *pem)
 {
     char temp[GS_HOST_PIN_PATH + 5];

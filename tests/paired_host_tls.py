@@ -24,13 +24,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class UnpairHandler(Handler):
+    def do_GET(self):
+        assert self.path.startswith("/unpair?")
+        body = f'<root status_code="{self.server.xml_status}"/>'.encode()
+        self.send_response(self.server.http_status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 def main(binary, root):
     with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.requests = 0
         port = server.server_port
 
-        def client(command, argument):
-            subprocess.run([binary, root, str(port), command, argument], check=True, timeout=10)
+        def client(command, argument, endpoint=port):
+            subprocess.run([binary, root, str(endpoint), command, argument], check=True, timeout=10)
 
         certs = []
         for name in ("first", "second"):
@@ -53,6 +63,24 @@ def main(binary, root):
             client("save", certs[1])
             client("get", "changed")
             assert server.requests == 1
+            client("save", certs[0])
+            identity = [(root / name).read_bytes() for name in ("cert.pem", "key.pem")]
+            with http.server.HTTPServer(("127.0.0.1", 0), UnpairHandler) as other:
+                thread = threading.Thread(target=other.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    for http_status, xml_status, outcome in (
+                            (500, 500, "reject"), (404, 404, "forget"),
+                            (200, 404, "forget"), (200, 200, "forget")):
+                        other.http_status, other.xml_status = http_status, xml_status
+                        client("save", certs[1], other.server_port)
+                        client("unpair", outcome, other.server_port)
+                        client("get", "trusted")  # new process, untouched PC and identity
+                        assert identity == [(root / name).read_bytes()
+                                            for name in ("cert.pem", "key.pem")]
+                finally:
+                    other.shutdown()
+                    thread.join()
             transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())

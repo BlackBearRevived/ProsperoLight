@@ -358,8 +358,15 @@ void Model::RemoveHost()
         return;
     const std::string name = host->name[0] ? host->name : host->address;
     moonlight_config_t updated = config_;
-    if (!moonlight_config_remove_host(&updated, config_.selected_host) ||
-        !moonlight_config_save(&updated))
+    if (!moonlight_config_remove_host(&updated, config_.selected_host))
+        return;
+    if (moonlight_backend_forget_pin(host->address, moonlight_config_host_port(host)) != 0)
+    {
+        Notify(NoticeKind::error, i18n::tr("Could not remove this PC"),
+               i18n::tr("Could not remove this PC's saved certificate"));
+        return;
+    }
+    if (!moonlight_config_save(&updated))
     {
         Notify(NoticeKind::error, i18n::tr("Could not remove this PC"),
                i18n::tr("The PC list was not saved."));
@@ -1158,7 +1165,8 @@ void Model::Apply(const Job &job, JobResult &result)
                    backend_.error[0] ? backend_.error : i18n::tr("Sunshine rejected the request."));
         else if (was_paired)
             Notify(NoticeKind::success, i18n::tr("Unpaired"),
-                   i18n::tr("Pair again to use this PC."));
+                   i18n::tr("Pair again to use this PC. To revoke host access, check its "
+                            "paired-client list."));
     }
     else if (job.kind == JobKind::stop)
     {

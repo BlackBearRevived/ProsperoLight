@@ -608,7 +608,9 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
     if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
-        result = (status == 401 || status == 403) ? GS_NOT_AUTHORIZED : GS_FAILED;
+        result = status == 404                      ? GS_HTTP_NOT_FOUND
+                 : (status == 401 || status == 403) ? GS_NOT_AUTHORIZED
+                                                    : GS_FAILED;
         goto done;
     }
     LOGI("HTTP %d response_bytes=%zu", status, response->length);

@@ -289,21 +289,17 @@ done:
 int moonlight_backend_unpair(const char *host, uint16_t http_port,
                              moonlight_backend_snapshot_t *snapshot)
 {
-    int result = run_paired_action(host, http_port, snapshot, gs_unpair, "Client is not paired");
-    if (result != GS_UNSUPPORTED_VERSION)
-        return result;
+    return run_paired_action(host, http_port, snapshot, gs_unpair_selected_host,
+                             "Client is not paired");
+}
 
-    /* Modern Sunshine has no NVHTTP unpair route. Forgetting our local
-       identity makes this host require a new PIN without web-admin access. */
-    result = identity_forget(MOONLIGHT_IDENTITY_DIRECTORY);
-    if (result != GS_OK)
-    {
-        snapshot->result = result;
-        snprintf(snapshot->error, sizeof(snapshot->error), "%s",
-                 gs_error ? gs_error : "Could not forget client identity");
-        return result;
-    }
-    return moonlight_backend_refresh(host, http_port, snapshot);
+int moonlight_backend_forget_pin(const char *host, uint16_t http_port)
+{
+    char hostname[128], path[GS_HOST_PIN_PATH];
+    if (!server_endpoint_parse(host, hostname, sizeof(hostname), http_port, &http_port) ||
+        host_pin_path(path, MOONLIGHT_IDENTITY_DIRECTORY, hostname, http_port) != GS_OK)
+        return GS_INVALID;
+    return host_pin_forget(path);
 }
 
 int moonlight_backend_stop_app(const char *host, uint16_t http_port,

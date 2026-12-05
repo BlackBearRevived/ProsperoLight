@@ -13,6 +13,7 @@ extern "C"
 #define GS_HOST_PIN_PATH 384
     int host_pin_path(char path[GS_HOST_PIN_PATH], const char *directory, const char *host,
                       uint16_t port);
+    int host_pin_forget(const char *path);
     int host_pin_load(const char *path, char pem[GS_HOST_CERT_CAPACITY]);
     int host_pin_save(const char *path, const char *pem);
     int host_pin_verify(void *expected, mbedtls_x509_crt *presented, int depth, uint32_t *flags);

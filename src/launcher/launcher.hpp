@@ -22,6 +22,7 @@ struct Selection
     std::uint16_t host_port = 0;
     char app_name[64] = {};
     int app_id = 0;
+    int confirmed_running_app_id = 0;
     unsigned bitrate_kbps = 20000;
     unsigned display_area = MOONLIGHT_DISPLAY_AREA_TV_SAFE;
     unsigned video_codec = MOONLIGHT_VIDEO_CODEC_H264;

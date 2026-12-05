@@ -39,6 +39,7 @@ extern "C"
         uint16_t host_port; /* Sunshine port of that PC; 0 selects the default */
         const char *app_name;
         int app_id;
+        int confirmed_running_app_id; /* one launch, zero unless the player approved a switch */
         uint32_t bitrate_kbps;
         uint32_t synthetic_motion;
         uint32_t display_area;

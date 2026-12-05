@@ -1383,6 +1383,16 @@ int main(int argc, char **argv)
     expect(fake::world()[0].current_app != 0, "a stop the PC ignores leaves the app shown as running");
     fake::world()[0].keeps_app = false;
     fake::world()[0].current_app = 0;
+    // A busy host must not be replaced by a forwarded launch without consent.
+    fake::world()[0].current_app = fake::world()[0].apps[0].id;
+    prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
+    expect(!session("forwarded", {{180, 0}, {1, confirm}, {60, 0}}, ""),
+           "Cancel is the safe default when a forwarder would switch host apps");
+    prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
+    expect(session("forwarded",
+                   {{180, 0}, {1, 0, Direction::right}, {10, 0}, {1, confirm}, {120, 0}}, ""),
+           "the player can confirm a forwarded host app switch");
+    fake::world()[0].current_app = 0;
     // ---- a home-screen forwarder names the stream ----
     {
         prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};

@@ -588,7 +588,6 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
             view.show_stream_error(stream_error);
             // What the app was started with is acted on once, by the first launcher.
             ForwardedStart forwarded;
-            bool forwarded_stream = false;
             if (first_start)
             {
                 forwarded.Begin(
@@ -813,7 +812,6 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
                     {
                         PL_LOG("[PL] launcher: forwarded launch starts app %u",
                                model.selected_app());
-                        forwarded_stream = true;
                         view.start_selected(feedback);
                     }
                     else if (step == ForwardedStart::Step::failed)
@@ -850,7 +848,8 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
                 if (selection_ready)
                 {
                     selection->exit_after_stream =
-                        forwarded_stream && forwarded.exit_after_stream();
+                        view.forwarded_launch() && forwarded.exit_after_stream();
+                    selection->confirmed_running_app_id = view.confirmed_running_app_id();
                     CaptureConnecting(renderer, view, frame, selection);
                     outcome = Result::start_stream;
                     break;

@@ -2287,7 +2287,8 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
         else if (!backend.paired)
         {
             state.title = i18n::tr("This PC is not paired");
-            state.body = i18n::tr("Pair it once with a PIN to see its apps.");
+            state.body = backend.error[0] ? i18n::tr(backend.error)
+                                          : i18n::tr("Pair it once with a PIN to see its apps.");
             state.action = i18n::tr("Pair this PC");
         }
         else

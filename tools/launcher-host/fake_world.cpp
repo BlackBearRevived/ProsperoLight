@@ -244,7 +244,7 @@ int moonlight_backend_stop_app(const char *host, uint16_t http_port,
     return describe(host, http_port, snapshot);
 }
 
-int moonlight_backend_fetch_app_artwork(const char *, uint16_t, int app_id)
+int moonlight_backend_fetch_app_artwork(const char *, uint16_t, uint16_t, int app_id)
 {
     usleep(1000);
     artwork_ready = app_id;

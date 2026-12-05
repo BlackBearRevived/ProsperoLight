@@ -28,6 +28,7 @@ extern "C"
         mbedtls_x509_crt cert;
         mbedtls_entropy_context entropy;
         mbedtls_ctr_drbg_context rng;
+        char directory[256];
         char cert_pem[4096];
         char key_pem[4096];
         char cert_hex[8193];

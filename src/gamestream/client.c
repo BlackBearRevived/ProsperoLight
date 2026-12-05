@@ -66,7 +66,8 @@ static int sign_message(client_identity_t *identity, const unsigned char *messag
 
 static bool verify_signature(const unsigned char *data, size_t data_length,
                              const unsigned char *signature, size_t signature_length,
-                             const char *certificate_pem)
+                             const char *certificate_pem, const unsigned char challenge[16],
+                             const unsigned char *response, int sha256)
 {
     mbedtls_x509_crt certificate;
     unsigned char hash[32];
@@ -78,7 +79,8 @@ static bool verify_signature(const unsigned char *data, size_t data_length,
     {
         (void)mbedtls_sha256(data, data_length, hash, 0);
         valid = mbedtls_pk_verify(&certificate.pk, MBEDTLS_MD_SHA256, hash, sizeof(hash), signature,
-                                  signature_length) == 0;
+                                  signature_length) == 0 &&
+                host_challenge_matches(&certificate, challenge, data, response, sha256);
     }
     mbedtls_x509_crt_free(&certificate);
     return valid;
@@ -99,8 +101,8 @@ api_get(gs_server_t *server, int https, http_response_t *response, const char *f
         gs_error = "NVHTTP request path is too long";
         return GS_INVALID;
     }
-    return http_get(server->address, https ? server->https_port : server->http_port, https, path,
-                    response);
+    return http_get(server->address, https ? server->https_port : server->http_port, https,
+                    server->server_certificate_pem, path, response);
 }
 
 static int response_field(http_response_t *response, const char *field, char **output)
@@ -136,8 +138,11 @@ static int load_server_info(gs_server_t *server, bool https)
     if (result != GS_OK)
         return result;
     result = GS_INVALID;
-    if (xml_status(response.body, response.length) != 200)
+    int status = xml_status(response.body, response.length);
+    if (status != 200)
     {
+        if (status == 401 || status == 403)
+            result = GS_NOT_AUTHORIZED;
         gs_error = "serverinfo returned an error status";
         goto done;
     }
@@ -225,8 +230,21 @@ int gs_init(gs_server_t *server, client_identity_t *identity, const char *addres
         return result;
     LOGI("HTTP serverinfo paired=%d https=%u app=%s codecs=0x%x", server->paired,
          server->https_port, server->app_version, server->server_codec_mode_support);
-    if (load_server_info(server, true) != GS_OK)
+    server->paired = false;
+    result =
+        host_pin_path(server->pin_path, identity->directory, server->address, server->http_port);
+    if (result == GS_OK)
+        result = host_pin_load(server->pin_path, server->server_certificate_pem);
+    if (result == GS_OK && server->server_certificate_pem[0])
+        result = load_server_info(server, true);
+    // A missing legacy pin or a rotated certificate requires a new PIN exchange.
+    if (result == GS_HOST_CERT_CHANGED || result == GS_NOT_AUTHORIZED)
+    {
+        server->certificate_changed = result == GS_HOST_CERT_CHANGED;
         server->paired = false;
+    }
+    else if (result != GS_OK)
+        return result;
     if (!server->paired)
         gs_error = "";
     LiInitializeServerInformation(&server->server_info);
@@ -443,9 +461,10 @@ int gs_pair(gs_server_t *server, const char pin[4])
         field = NULL;
         http_response_free(&response);
         if (!verify_signature(pairing_secret, 16, pairing_secret + 16, pairing_secret_length - 16,
-                              server->server_certificate_pem))
+                              server->server_certificate_pem, challenge, challenge_response,
+                              use_sha256))
         {
-            gs_error = "Sunshine pairing signature is invalid";
+            gs_error = "Sunshine pairing proof is invalid. Check the PIN and PC.";
             result = GS_FAILED;
             goto pairing_failed;
         }
@@ -480,6 +499,12 @@ int gs_pair(gs_server_t *server, const char pin[4])
                      GS_UNIQUE_ID, uuid);
     if (result != GS_OK || check_paired(&response) != GS_OK)
         goto pairing_failed;
+    result = host_pin_save(server->pin_path, server->server_certificate_pem);
+    if (result != GS_OK)
+    {
+        gs_error = "Could not save the paired PC certificate";
+        return result;
+    }
     server->paired = true;
     LOGI("pairing completed");
     return GS_OK;
@@ -695,13 +720,9 @@ int gs_quit_app(gs_server_t *server)
 
 int gs_refresh_status(gs_server_t *server)
 {
-    int result;
     if (!server)
         return GS_INVALID;
-    result = load_server_info(server, server->paired && server->https_port != 0);
-    if (result != GS_OK && server->paired)
-        result = load_server_info(server, false);
-    return result;
+    return load_server_info(server, server->paired && server->https_port != 0);
 }
 
 int gs_refresh_paired_status(gs_server_t *server)

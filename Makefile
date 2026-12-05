@@ -252,6 +252,18 @@ $(HOST_ELEVATION_TEST): tests/test_elevation.cpp src/elevation/elevation.cpp \
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc/elevation \
 		tests/test_elevation.cpp $(HOST_TEST_LDFLAGS) -o $@
 
+# Exercise the production NVHTTP handshake with the same pinned mbed TLS source.
+.PHONY: test-host-trust
+test-performance-guards: test-host-trust
+test-host-trust:
+	@cmake -S third_party/mbedtls -B build/tests/host-mbedtls -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
+	@cmake --build build/tests/host-mbedtls --target mbedtls --parallel 4 >/dev/null
+	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
+		-Isrc/gamestream -Ithird_party/mbedtls/include tests/host_trust_client.c \
+		src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/gs_log.c src/gamestream/certgen.c \
+		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
+	@python3 tests/paired_host_tls.py build/tests/host_trust_client
+
 test-integration:
 	@printf '%s\n' '==> [test-integration] Running host tooling integration tests'
 	@PYTHONPATH="$(CURDIR)/tools/test-lab/src:$(CURDIR)/tools/test-lab:$${PYTHONPATH}" python3 -m unittest discover -s tests -p 'test_*.py' -v

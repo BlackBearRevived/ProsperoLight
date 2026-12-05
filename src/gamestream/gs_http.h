@@ -25,8 +25,8 @@ extern "C"
     void http_set_timeout_ms(unsigned milliseconds);
     void http_interrupt(void);
     void http_clear_interrupt(void);
-    int http_get(const char *host, unsigned short port, int use_tls, const char *path,
-                 http_response_t *response);
+    int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                 const char *path, http_response_t *response);
     void http_response_free(http_response_t *response);
 
 #ifdef __cplusplus

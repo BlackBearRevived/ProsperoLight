@@ -12,6 +12,10 @@ ProsperoLight streams applications and the desktop from a compatible Sunshine ho
 - For Wake-on-LAN, a PC whose firmware/BIOS/UEFI, NIC driver and operating system support Wake on Magic Packet, on the same IPv4 broadcast domain as the PS5.
 - A DualSense controller for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
 
+### Confirming the PC certificate
+
+The PIN exchange saves a certificate for the PC address and Sunshine port you paired. On the first upgrade from a version without saved host certificates, pair each PC once. A changed address, port or host certificate also requires pairing again. Confirm the PIN on the intended PC. Your existing client key and other PCs' certificates are retained.
+
 ## Install or update
 
 ### Install from a published release

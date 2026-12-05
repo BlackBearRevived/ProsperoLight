@@ -151,6 +151,9 @@ jobs:
       - name: Run host GoogleTest suite
         run: make test-unit test-performance-guards
 
+      - name: Run updater and helper tests with sanitizers
+        run: make test-self-update
+
       - name: Run host integration tests
         run: make test-integration
 

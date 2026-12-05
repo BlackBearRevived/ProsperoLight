@@ -63,8 +63,8 @@ static int session_identity_init(client_identity_t *identity, const char *direct
     return identity_init(identity, directory);
 }
 
-int moonlight_backend_refresh(const char *host, uint16_t http_port,
-                              moonlight_backend_snapshot_t *snapshot)
+static int read_host(const char *host, uint16_t http_port, moonlight_backend_snapshot_t *snapshot,
+                     bool fetch_library)
 {
     client_identity_t identity;
     gs_server_t server;
@@ -115,9 +115,15 @@ int moonlight_backend_refresh(const char *host, uint16_t http_port,
         goto done;
     }
 
-    result = gs_applist(&server, &apps);
-    if (result != GS_OK)
+    if (!fetch_library)
         goto done;
+    if (gs_applist(&server, &apps) != GS_OK)
+    {
+        snprintf(snapshot->error, sizeof(snapshot->error), "Could not refresh app list: %s",
+                 gs_error ? gs_error : "Unknown error");
+        goto done;
+    }
+    snapshot->library_loaded = true;
     for (app = apps; app; app = app->next)
     {
         moonlight_backend_app_t output = {};
@@ -138,6 +144,18 @@ done:
     http_set_timeout_ms(0);
     identity_free(&identity);
     return result;
+}
+
+int moonlight_backend_refresh(const char *host, uint16_t http_port,
+                              moonlight_backend_snapshot_t *snapshot)
+{
+    return read_host(host, http_port, snapshot, true);
+}
+
+int moonlight_backend_health(const char *host, uint16_t http_port,
+                             moonlight_backend_snapshot_t *snapshot)
+{
+    return read_host(host, http_port, snapshot, false);
 }
 
 static void *pairing_thread(void *unused)

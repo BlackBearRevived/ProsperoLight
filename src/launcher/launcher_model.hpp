@@ -352,6 +352,7 @@ class Model
     bool backend_valid_ = false;
     MoonlightHealthState health_{};
     std::uint64_t health_due_ms_ = 0;
+    std::uint64_t library_due_ms_ = 0;
     std::uint64_t now_ms_ = 0;
     WakeState wake_state_ = WakeState::none;
     std::uint64_t wake_check_deadline_ms_ = 0;

@@ -36,6 +36,8 @@ std::atomic<int> wake_send_count{0};
 std::atomic<int> wake_last_mac_valid_count{0};
 std::atomic<bool> wake_failure{false};
 std::atomic<int> refresh_call_count{0};
+std::atomic<int> library_call_count{0};
+std::atomic<bool> library_failure{false};
 
 Pc *find(const char *host, std::uint16_t port)
 {
@@ -47,7 +49,8 @@ Pc *find(const char *host, std::uint16_t port)
     return nullptr;
 }
 
-int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t *snapshot)
+int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t *snapshot,
+             bool fetch_library = true)
 {
     *snapshot = {};
     std::snprintf(snapshot->host, sizeof(snapshot->host), "%s", host);
@@ -71,8 +74,15 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     std::snprintf(snapshot->name, sizeof(snapshot->name), "%s", pc->name.c_str());
     std::snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "id-%s", pc->name.c_str());
     std::snprintf(snapshot->server_version, sizeof(snapshot->server_version), "7.1.431.-1");
-    if (pc->paired)
+    if (pc->paired && fetch_library)
     {
+        ++library_call_count;
+        if (library_failure)
+        {
+            std::snprintf(snapshot->error, sizeof(snapshot->error), "App list timed out");
+            return 0;
+        }
+        snapshot->library_loaded = true;
         for (const App &app : pc->apps)
         {
             snapshot->apps.emplace_back();
@@ -162,6 +172,16 @@ int refresh_calls()
     return refresh_call_count.load();
 }
 
+int library_calls()
+{
+    return library_call_count.load();
+}
+
+void set_library_failure(bool fails)
+{
+    library_failure = fails;
+}
+
 void reset_refresh_calls()
 {
     refresh_call_count = 0;
@@ -200,6 +220,14 @@ int moonlight_backend_refresh(const char *host, uint16_t http_port,
     usleep(2000);
     std::lock_guard<std::mutex> lock(guard);
     return describe(host, http_port, snapshot);
+}
+
+int moonlight_backend_health(const char *host, uint16_t http_port,
+                             moonlight_backend_snapshot_t *snapshot)
+{
+    ++refresh_call_count;
+    std::lock_guard<std::mutex> lock(guard);
+    return describe(host, http_port, snapshot, false);
 }
 
 int moonlight_backend_pair_start(const char *host, uint16_t http_port)

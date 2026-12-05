@@ -145,11 +145,10 @@ class ToolTests(unittest.TestCase):
         self.assertIn(
             "moonlight_backend_stop_app(job.host, job.port, &result->snapshot)", run
         )
-        # A stop that failed but still listed the apps keeps that list.
-        self.assertIn(
-            "if (success || (job.kind != JobKind::health && result.snapshot.app_count))", apply
-        )
-        self.assertIn("backend_ = result.snapshot;", apply)
+        # Reachable status and any returned catalog survive a rejected stop.
+        self.assertIn("const bool success = result.snapshot.online != 0;", apply)
+        self.assertIn("moonlight_backend_snapshot_t next = result.snapshot;", apply)
+        self.assertIn("backend_ = std::move(next);", apply)
 
     def test_stop_status_renders_before_the_sunshine_request(self):
         source = (ROOT / "src/launcher/launcher_model.cpp").read_text(encoding="utf-8")

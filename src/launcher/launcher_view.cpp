@@ -319,6 +319,13 @@ bool View::take_start_stream()
 {
     const bool start = start_stream_;
     start_stream_ = false;
+    if (start && !launch_target_matches())
+    {
+        launching_ = false;
+        end_forwarded();
+        loader_.hide();
+        return false;
+    }
     return start;
 }
 
@@ -619,6 +626,7 @@ void View::build()
     host_prompt_.keyboard.set_layouts({address_layout()});
 
     unpair_dialog_.style.width = 720.0f;
+    switch_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -696,6 +704,7 @@ void View::restyle()
     port_prompt_.style.theme = t;
     host_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
+    switch_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1355,7 +1364,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     UpdateOffer offered;
     if (update_ui_ == UpdateUi::hidden && !launching_ && !pairing && age_ > 0.8f &&
         !host_prompt_.is_open() && !port_prompt_.is_open() && !unpair_dialog_.is_open() &&
-        model_.TakeUpdateOffer(&offered))
+        !switch_dialog_.is_open() && model_.TakeUpdateOffer(&offered))
     {
         update_offer_ = offered;
         // The notes as an article: list items, callouts, headings and text.
@@ -1434,6 +1443,30 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
             {
                 port_prompt_.open(feedback, text);
                 port_prompt_.field.set_error(error);
+            }
+        }
+    }
+    else if (switch_dialog_.is_open())
+    {
+        if (switch_dialog_.handle(input, feedback) == ui::Event::activated &&
+            launch_target_matches())
+        {
+            if (switch_dialog_.choice() == 1 && model_.RequestStream())
+            {
+                confirmed_app_ = running_at_prompt_;
+                begin_stream(feedback);
+            }
+            else if (switch_dialog_.choice() == 2 &&
+                     model_.backend().current_app_id == running_at_prompt_)
+            {
+                const auto &apps = model_.backend().apps;
+                for (unsigned i = 0; i < apps.size(); ++i)
+                    if (apps[i].id == running_at_prompt_)
+                    {
+                        model_.SelectApp(i);
+                        launch(feedback);
+                        break;
+                    }
             }
         }
     }
@@ -1522,6 +1555,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     port_prompt_.update(dt);
     host_prompt_.update(dt);
     unpair_dialog_.update(dt);
+    switch_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -1816,10 +1850,52 @@ void View::start_selected(ui::Feedback &feedback)
         end_forwarded();
 }
 
+bool View::launch_target_matches() const
+{
+    const auto *host = model_.selected_host();
+    const auto &backend = model_.backend();
+    return host && launch_host_ == host->address &&
+           launch_port_ == moonlight_config_host_port(host) &&
+           model_.selected_app() < backend.apps.size() &&
+           launch_target_ == backend.apps[model_.selected_app()].id;
+}
+
 void View::launch(ui::Feedback &feedback)
 {
-    if (!model_.RequestStream())
+    if (!model_.RequestStream() || !model_.selected_host())
         return;
+    const auto &backend = model_.backend();
+    launch_host_ = model_.selected_host()->address;
+    launch_port_ = moonlight_config_host_port(model_.selected_host());
+    launch_target_ = backend.apps[model_.selected_app()].id;
+    running_at_prompt_ = backend.current_app_id;
+    confirmed_app_ = 0;
+    launch_from_forwarder_ = forwarding_;
+    if (!model_.session_only() && running_at_prompt_ && running_at_prompt_ != launch_target_)
+    {
+        const auto running =
+            std::find_if(backend.apps.begin(), backend.apps.end(),
+                         [&](const auto &app) { return app.id == running_at_prompt_; });
+        const auto name = running != backend.apps.end() ? std::string(running->name)
+                                                        : std::to_string(running_at_prompt_);
+        ui::DialogContent content;
+        content.icon = ui::StatusKind::question;
+        content.title = std::string(i18n::tr("Stop app")) + " — " + name + "?";
+        content.body = std::string(i18n::tr("Unsaved progress may be lost.")) + "\n" +
+                       i18n::tr("Start stream") + " — " + backend.apps[model_.selected_app()].name;
+        content.buttons = {{i18n::tr("Cancel")},
+                           {i18n::tr("Quit and switch"), ui::ButtonKind::primary, true}};
+        if (running != backend.apps.end())
+            content.buttons.push_back({i18n::tr("Resume stream")});
+        end_forwarded();
+        switch_dialog_.open(std::move(content), feedback);
+        return;
+    }
+    begin_stream(feedback);
+}
+
+void View::begin_stream(ui::Feedback &feedback)
+{
     const moonlight_config_t &config = model_.config();
     const moonlight_backend_snapshot_t &backend = model_.backend();
     char text[2048];
@@ -1952,6 +2028,7 @@ void View::draw(Frame &frame) const
     port_prompt_.draw(above);
     host_prompt_.draw(above);
     unpair_dialog_.draw(above);
+    switch_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);

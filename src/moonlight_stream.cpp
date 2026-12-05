@@ -31,6 +31,7 @@
 #include <opus_multistream.h>
 
 #include "moonlight_stream.hpp"
+#include "host_session_exit.hpp"
 #include "stream_profile.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
@@ -4919,7 +4920,8 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
                                   STREAM_CONFIGURATION *configuration,
                                   const moonlight::ResolvedStreamProfile &profile, int gamepad_mask,
                                   const char *host, uint16_t host_port, const char *app_name,
-                                  int requested_app_id, prosperolight::HostPreferences &preferences,
+                                  int requested_app_id, int confirmed_running_app_id,
+                                  prosperolight::HostPreferences &preferences,
                                   const moonlight_session_overrides_t *overrides)
 {
     app_entry_t *apps = NULL;
@@ -5028,25 +5030,10 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         prosperolight::test_lab::context().host_cleanup_confirmed();
     }
 #endif
-    if (server->current_game && server->current_game != target_id)
-    {
-        if (overrides && overrides->enabled)
-        {
-            gs_error = "HOST_BUSY: another host app is active";
-            return GS_WRONG_STATE;
-        }
-        result = gs_quit_app(server);
-        if (result != GS_OK)
-            return result;
-        // Starting another app while the PC still holds the first one is refused with no
-        // reason given: ask what it runs now and say so here.
-        if (gs_refresh_status(server) == GS_OK && server->current_game != 0)
-        {
-            gs_error = "The PC kept its running app; close it on the PC or restart Sunshine";
-            return GS_FAILED;
-        }
-        server->current_game = 0;
-    }
+    result = gs_prepare_app_switch(server, target_id,
+                                   overrides && overrides->enabled ? 0 : confirmed_running_app_id);
+    if (result != GS_OK)
+        return result;
     resume_requested = server->current_game == target_id;
     gamepad_mask = prosperolight::dualsense::ActiveMask() & 0x0f;
     {
@@ -5118,6 +5105,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     int stream_started = 0;
     int identity_initialized = 0;
     int session_started = 0;
+    auto host_exit = moonlight::HostSessionExit::Interrupted;
     prosperolight::HostPreferences session_preferences;
     int controller_result = -1;
     int controller_ready = 0;
@@ -5477,10 +5465,11 @@ configure_stream:
         moonlight::client_refresh_x100(stream_fps, connecting_screen.output_refresh_x100);
     stream_config.clientRefreshRateX100 = (int)renderer.client_refresh_x100;
     identity_initialized = 1;
-    result = prepare_native_session(&client_identity, &gs_server, &stream_config, profile,
-                                    controller_ready ? prosperolight::dualsense::ActiveMask() : 0,
-                                    host, host_port, app_name, app_id, session_preferences,
-                                    options ? &options->session_overrides : nullptr);
+    result = prepare_native_session(
+        &client_identity, &gs_server, &stream_config, profile,
+        controller_ready ? prosperolight::dualsense::ActiveMask() : 0, host, host_port, app_name,
+        app_id, options ? options->confirmed_running_app_id : 0, session_preferences,
+        options ? &options->session_overrides : nullptr);
     if (result != GS_OK)
         goto done;
     session_started = 1;
@@ -5650,6 +5639,8 @@ configure_stream:
     result = first_frame_timed_out               ? GS_IO_ERROR
              : terminated && reported_error != 0 ? reported_error
                                                  : 0;
+    if (user_stop && !terminated && !first_frame_timed_out)
+        host_exit = moonlight::HostSessionExit::PlayerDisconnect;
     if (controller_ready)
         ps5_controller_stop(&controller);
     if (physical_input_ready)
@@ -5938,12 +5929,12 @@ done:
              (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
-    bool quit_host_on_stop = session_preferences.quit_host;
+    bool lab_owns_session = false;
 #if PROSPEROLIGHT_TEST_LAB
-    // A lab owns a bounded host session even when the saved Quit Host option is off.
-    quit_host_on_stop = quit_host_on_stop || prosperolight::test_lab::active();
+    lab_owns_session = prosperolight::test_lab::active();
 #endif
-    if (session_started && (!controller.requested_stop || quit_host_on_stop))
+    if (moonlight::should_quit_host(session_started, host_exit, session_preferences.quit_host,
+                                    lab_owns_session))
     {
         http_set_timeout_ms(2000);
         int quit_result = gs_quit_app(&gs_server);

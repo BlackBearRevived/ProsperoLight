@@ -215,7 +215,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("stream_config.clientRefreshRateX100 = (int)renderer.client_refresh_x100;", stream)
         negotiation = stream.index("stream_config.clientRefreshRateX100 =")
         self.assertLess(stream.index("result = connecting_screen_begin("), negotiation)
-        self.assertLess(negotiation, stream.index("result = prepare_native_session(&client_identity"))
+        self.assertLess(negotiation, stream.index("result = prepare_native_session("))
         self.assertLess(negotiation, stream.index("connection_result = LiStartConnection("))
         begin = stream[stream.index("static int connecting_screen_begin("):]
         self.assertLess(begin.index("native_agc_output_status("), begin.index("pthread_create("))

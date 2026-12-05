@@ -670,6 +670,7 @@ int main(int argc, char **argv)
     // it asked for a stream.
     // What the last session's forwarded launch came to (docs/FORWARDER.md).
     std::string forwarded_app;
+    int started_app_id = 0, approved_switch = 0;
     std::string forwarded_reason;
     const auto session = [&](const char *prefix, const std::vector<Step> &script,
                              const char *stream_error,
@@ -827,7 +828,12 @@ int main(int argc, char **argv)
                                  hui::audio::cue_name(event.cue));
                 }
             }
-            started = view.take_start_stream() || started;
+            if (view.take_start_stream())
+            {
+                started = true;
+                started_app_id = model.backend().apps[model.selected_app()].id;
+                approved_switch = view.confirmed_running_app_id();
+            }
             if (view.take_update_exit())
                 ++update_exits;
             usleep(400); // lets the worker thread answer between frames
@@ -1382,6 +1388,23 @@ int main(int argc, char **argv)
     session("games", {{30, next}, {90, 0}, {20, square}, {60, 0, Direction::none, "stop-kept"}}, "");
     expect(fake::world()[0].current_app != 0, "a stop the PC ignores leaves the app shown as running");
     fake::world()[0].keeps_app = false;
+    fake::world()[0].current_app = 0;
+    // A busy host must not be replaced by a forwarded launch without consent.
+    fake::world()[0].current_app = fake::world()[0].apps[0].id;
+    prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
+    expect(!session("forwarded", {{180, 0}, {1, confirm}, {60, 0}}, ""),
+           "Cancel is the safe default when a forwarder would switch host apps");
+    prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
+    expect(session("forwarded",
+                   {{180, 0}, {1, 0, Direction::right}, {10, 0}, {1, confirm}, {120, 0}}, ""),
+           "the player can confirm a forwarded host app switch");
+    expect(approved_switch == fake::world()[0].current_app,
+           "approval identifies the running game shown to the player");
+    prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
+    expect(session("forwarded", {{180, 0}, {1, 0, Direction::right}, {10, 0},
+                                {1, 0, Direction::right}, {10, 0}, {1, confirm}, {120, 0}}, "") &&
+               started_app_id == fake::world()[0].current_app && approved_switch == 0,
+           "Resume selects the active game without authorizing a switch");
     fake::world()[0].current_app = 0;
     // ---- a home-screen forwarder names the stream ----
     {

@@ -58,6 +58,7 @@ extern "C"
                      bool sops, bool local_audio, int gamepad_mask,
                      const gs_host_options_t *options);
     int gs_quit_app(gs_server_t *server);
+    int gs_prepare_app_switch(gs_server_t *server, int target_id, int confirmed_running_id);
     int gs_refresh_status(gs_server_t *server);
     /* No discovery fallback: test cleanup requires authenticated host status. */
     int gs_refresh_paired_status(gs_server_t *server);

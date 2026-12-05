@@ -955,6 +955,11 @@ class ToolTests(unittest.TestCase):
         self.assertIn('make -C "$root" --no-print-directory app\n', deploy)
         self.assertNotIn("$format", deploy)
 
+    def test_build_runs_updater_suite_before_packaging(self):
+        workflow = (ROOT / ".github/workflows/tooling.yml").read_text(encoding="utf-8")
+        build = workflow.split("  build:\n", 1)[1].split("      - name: Archive app folder\n", 1)[0]
+        self.assertRegex(build, r"(?m)^      - name: [^\n]+\n        run: make test-self-update$")
+
     def test_release_workflow_publishes_folder_zip_and_checksums(self):
         workflow = (ROOT / ".github/workflows/tooling.yml").read_text(
             encoding="utf-8"

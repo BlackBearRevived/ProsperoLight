@@ -124,6 +124,14 @@ class View
 
     // True once, when the stream should start.
     bool take_start_stream();
+    int confirmed_running_app_id() const
+    {
+        return confirmed_app_;
+    }
+    bool forwarded_launch() const
+    {
+        return launch_from_forwarder_;
+    }
     // A forwarded launch shows the connecting screen from the first frame, with no
     // sound and nothing of the launcher under it, until the stream takes over.
     void begin_forwarded(const std::string &app, const std::string &pc);
@@ -197,6 +205,8 @@ class View
     void update_games(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void set_games_zone(int zone, hui::ui::Feedback &feedback);
     void launch(hui::ui::Feedback &feedback);
+    void begin_stream(hui::ui::Feedback &feedback);
+    bool launch_target_matches() const;
     void update_settings(const hui::InputFrame &input, hui::ui::Feedback &feedback);
 
     void draw_header(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
@@ -286,6 +296,11 @@ class View
     hui::ui::InputPrompt port_prompt_;
     hui::ui::InputPrompt host_prompt_;
     hui::ui::Dialog unpair_dialog_;
+    hui::ui::Dialog switch_dialog_;
+    std::string launch_host_;
+    uint16_t launch_port_ = 0;
+    int launch_target_ = 0, running_at_prompt_ = 0, confirmed_app_ = 0;
+    bool launch_from_forwarder_ = false;
     // The update: the question, then the ring while the helper works.
     enum class UpdateUi : std::uint8_t
     {

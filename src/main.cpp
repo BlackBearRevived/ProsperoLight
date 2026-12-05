@@ -433,6 +433,7 @@ int main(int argc, char **argv)
         options.host_port = selection.host_port;
         options.app_name = selection.app_name;
         options.app_id = selection.app_id;
+        options.confirmed_running_app_id = selection.confirmed_running_app_id;
         options.bitrate_kbps = selection.bitrate_kbps;
         options.display_area = selection.display_area;
         options.video_codec = selection.video_codec;

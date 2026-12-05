@@ -4920,7 +4920,8 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
                                   STREAM_CONFIGURATION *configuration,
                                   const moonlight::ResolvedStreamProfile &profile, int gamepad_mask,
                                   const char *host, uint16_t host_port, const char *app_name,
-                                  int requested_app_id, prosperolight::HostPreferences &preferences,
+                                  int requested_app_id, int confirmed_running_app_id,
+                                  prosperolight::HostPreferences &preferences,
                                   const moonlight_session_overrides_t *overrides)
 {
     app_entry_t *apps = NULL;
@@ -5029,25 +5030,10 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         prosperolight::test_lab::context().host_cleanup_confirmed();
     }
 #endif
-    if (server->current_game && server->current_game != target_id)
-    {
-        if (overrides && overrides->enabled)
-        {
-            gs_error = "HOST_BUSY: another host app is active";
-            return GS_WRONG_STATE;
-        }
-        result = gs_quit_app(server);
-        if (result != GS_OK)
-            return result;
-        // Starting another app while the PC still holds the first one is refused with no
-        // reason given: ask what it runs now and say so here.
-        if (gs_refresh_status(server) == GS_OK && server->current_game != 0)
-        {
-            gs_error = "The PC kept its running app; close it on the PC or restart Sunshine";
-            return GS_FAILED;
-        }
-        server->current_game = 0;
-    }
+    result = gs_prepare_app_switch(server, target_id,
+                                   overrides && overrides->enabled ? 0 : confirmed_running_app_id);
+    if (result != GS_OK)
+        return result;
     resume_requested = server->current_game == target_id;
     gamepad_mask = prosperolight::dualsense::ActiveMask() & 0x0f;
     {
@@ -5479,10 +5465,11 @@ configure_stream:
         moonlight::client_refresh_x100(stream_fps, connecting_screen.output_refresh_x100);
     stream_config.clientRefreshRateX100 = (int)renderer.client_refresh_x100;
     identity_initialized = 1;
-    result = prepare_native_session(&client_identity, &gs_server, &stream_config, profile,
-                                    controller_ready ? prosperolight::dualsense::ActiveMask() : 0,
-                                    host, host_port, app_name, app_id, session_preferences,
-                                    options ? &options->session_overrides : nullptr);
+    result = prepare_native_session(
+        &client_identity, &gs_server, &stream_config, profile,
+        controller_ready ? prosperolight::dualsense::ActiveMask() : 0, host, host_port, app_name,
+        app_id, options ? options->confirmed_running_app_id : 0, session_preferences,
+        options ? &options->session_overrides : nullptr);
     if (result != GS_OK)
         goto done;
     session_started = 1;

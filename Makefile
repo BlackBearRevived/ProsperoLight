@@ -292,6 +292,10 @@ test-video-lifecycle:
 .PHONY: test-performance-guards
 test-performance-guards: test-video-lifecycle | transport-deps
 	@mkdir -p build/tests
+	@$(HOST_CC) -std=c11 -Isrc/gamestream -Iplatform/ps5 -Ithird_party/mbedtls/include \
+		-Ithird_party/moonlight-common-c/src tests/test_host_app_switch.c src/gamestream/app_switch.c \
+		-o build/tests/host_app_switch
+	@build/tests/host_app_switch
 	@clang -std=c11 -D_DEFAULT_SOURCE -DUSE_MBEDTLS -O2 -c third_party/moonlight-common-c/src/FakeCallbacks.c \
 		-Ithird_party/moonlight-common-c/src -Ithird_party/moonlight-common-c/enet/include \
 		-Ithird_party/mbedtls/include -o build/tests/fake_callbacks.o

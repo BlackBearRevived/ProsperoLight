@@ -309,20 +309,11 @@ static bool write_atomic(const void *data, size_t size)
             break;
         done += (size_t)count;
     }
-    sceKernelClose(descriptor);
-    if (done != size)
+    const int close_result = sceKernelClose(descriptor);
+    if (done != size || close_result < 0 || sceKernelRename(CONFIG_TEMP_PATH, CONFIG_PATH) < 0)
     {
         sceKernelUnlink(CONFIG_TEMP_PATH);
         return false;
-    }
-    if (sceKernelRename(CONFIG_TEMP_PATH, CONFIG_PATH) < 0)
-    {
-        sceKernelUnlink(CONFIG_PATH);
-        if (sceKernelRename(CONFIG_TEMP_PATH, CONFIG_PATH) < 0)
-        {
-            sceKernelUnlink(CONFIG_TEMP_PATH);
-            return false;
-        }
     }
     return true;
 }

@@ -1,3 +1,5 @@
+// ps5-native-app-boilerplate - host session exit.
+// Copyright (C) 2026 ProsperoLight contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

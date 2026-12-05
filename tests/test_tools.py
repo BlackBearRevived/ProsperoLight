@@ -434,7 +434,7 @@ class ToolTests(unittest.TestCase):
     def test_physical_input_loads_modules_and_batch_drains_all_handles(self):
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         start = source.index("static int ps5_physical_input_init(")
-        end = source.index("static ps5_pad_sample_t *", start)
+        end = source.index("static void ps5_physical_input_stop(", start)
         physical_input = source[start:end]
 
         self.assertLess(

@@ -1,3 +1,5 @@
+// ps5-native-app-boilerplate - app switch.
+// Copyright (C) 2026 ProsperoLight contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "client.h"
 #include "gs_errors.h"

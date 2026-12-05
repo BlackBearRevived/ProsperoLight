@@ -42,6 +42,9 @@ def main(binary, root):
         def client(command, argument, endpoint=port):
             subprocess.run([binary, root, str(endpoint), command, argument], check=True, timeout=10)
 
+        transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
+        # This first client process creates the same persistent identity used by the PS5.
+        client("proof", hashlib.sha256(transcript).hexdigest())
         certs = []
         for name in ("first", "second"):
             cert, key = root / (name + ".pem"), root / (name + ".key")
@@ -52,6 +55,8 @@ def main(binary, root):
             if name == "first":
                 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 ctx.load_cert_chain(cert, key)
+                ctx.load_verify_locations(cafile=root / "cert.pem")
+                ctx.verify_mode = ssl.CERT_REQUIRED
                 server.socket = ctx.wrap_socket(server.socket, server_side=True)
 
         worker = threading.Thread(target=server.serve_forever, daemon=True)
@@ -81,7 +86,6 @@ def main(binary, root):
                 finally:
                     other.shutdown()
                     thread.join()
-            transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())
         finally:

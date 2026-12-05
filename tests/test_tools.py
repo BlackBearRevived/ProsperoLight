@@ -397,15 +397,6 @@ class ToolTests(unittest.TestCase):
         self.assertLess(early_loading, early_loading_stop)
         self.assertLess(early_loading_stop, pad_init)
 
-    def test_stream_forwards_only_the_newest_pad_sample(self):
-        source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
-        start = source.index("static void ps5_controller_poll(")
-        end = source.index("static void ps5_controller_stop(", start)
-        poll = source[start:end]
-
-        self.assertIn("ps5_controller_newest_sample(state, count)", poll)
-        self.assertNotIn("&state->sample_batch[index]", poll)
-
     def test_stream_uses_one_mbedtls_layout_and_refuses_inputless_video(self):
         certgen = (ROOT / "src/gamestream/certgen.h").read_text(encoding="utf-8")
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
@@ -442,7 +433,7 @@ class ToolTests(unittest.TestCase):
     def test_physical_input_loads_modules_and_batch_drains_all_handles(self):
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         start = source.index("static int ps5_physical_input_init(")
-        end = source.index("static ps5_pad_sample_t *", start)
+        end = source.index("static void ps5_physical_input_stop(", start)
         physical_input = source[start:end]
 
         self.assertLess(

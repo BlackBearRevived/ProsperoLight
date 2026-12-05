@@ -66,6 +66,8 @@ struct MockPad
     uint32_t buttons;
 };
 static MockPad pads[10];
+static std::vector<PadSample> pending_samples[10];
+void test_primary_batch();
 static int32_t users[4];
 static int scan_result;
 static uint64_t clock_us;
@@ -120,6 +122,15 @@ extern "C"
         if (pad.silent)
             return 0;
         auto *sample = static_cast<PadSample *>(output);
+        auto &batch = pending_samples[handle - 100];
+        if (!batch.empty())
+        {
+            assert(batch.size() <= static_cast<unsigned>(capacity));
+            const int count = static_cast<int>(batch.size());
+            std::copy(batch.begin(), batch.end(), sample);
+            batch.clear();
+            return count;
+        }
         *sample = {};
         sample->buttons = pad.buttons;
         sample->left_x = sample->left_y = sample->right_x = sample->right_y = 128;
@@ -277,6 +288,44 @@ static void finish()
 }
 int main()
 {
+    begin({1, 2});
+    poll();
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        // Newest first; two complete taps and a local HUD chord in one read.
+        auto &batch = pending_samples[slot + 1];
+        for (unsigned buttons : {0u, 0x100800u, 0u, 0x80004000u, 0u, 0x4000u, 0u, 0x4000u})
+        {
+            PadSample sample{};
+            sample.connected = sample.connected_count = 1;
+            sample.buttons = buttons;
+            sample.timestamp_us = clock_us + 8 - batch.size();
+            sample.left_x = sample.left_y = sample.right_x = sample.right_y = 128;
+            batch.push_back(sample);
+        }
+        sent.clear();
+        if (slot == 0)
+            test_primary_batch();
+        else
+        {
+            Poll();
+            assert(TakeLocalActions() == ToggleStatistics);
+        }
+        std::vector<int> buttons;
+        for (const auto &e : sent)
+            if (!e.arrival && e.number == slot)
+                buttons.push_back(e.buttons);
+        assert((buttons == std::vector<int>{A_FLAG, 0, A_FLAG, 0}));
+    }
+    PadSample analog[3]{};
+    analog[0].timestamp_us = 2;
+    analog[1].timestamp_us = 3;
+    analog[2].timestamp_us = 1;
+    analog[1].left_x = 240;
+    PadSample *states[3];
+    assert(OrderedPadStates(analog, 3, states) == 1 && states[0]->left_x == 240);
+    finish();
+
     begin({1, 2, 3, 4});
     assert(ActiveMask() == 15);
     poll();

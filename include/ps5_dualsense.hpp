@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -35,6 +36,43 @@ static_assert(offsetof(PadSample, touches) == 0x3c);
 static_assert(offsetof(PadSample, connected) == 0x4c);
 static_assert(offsetof(PadSample, timestamp_us) == 0x50);
 static_assert(offsetof(PadSample, connected_count) == 0x68);
+// Keep the last analog reading for each consecutive button/contact state.
+template <std::size_t N>
+int OrderedPadStates(PadSample (&samples)[N], int count, PadSample *(&states)[N])
+{
+    if (count <= 0 || static_cast<std::size_t>(count) > N)
+        return 0;
+    for (int i = 0; i < count; ++i)
+        states[i] = &samples[i];
+    std::sort(states, states + count,
+              [](const PadSample *a, const PadSample *b)
+              {
+                  if (a->timestamp_us == b->timestamp_us)
+                      return a < b;
+                  return a->timestamp_us < b->timestamp_us;
+              });
+    int kept = 0;
+    for (int i = 0; i < count; ++i)
+    {
+        PadSample *sample = states[i];
+        if (kept)
+        {
+            const PadSample &previous = *states[kept - 1];
+            if (previous.buttons == sample->buttons && previous.connected == sample->connected &&
+                previous.connected_count == sample->connected_count &&
+                previous.touch_count == sample->touch_count &&
+                (!sample->touch_count || previous.touches[0].id == sample->touches[0].id) &&
+                (sample->touch_count < 2 || previous.touches[1].id == sample->touches[1].id))
+            {
+                states[kept - 1] = sample;
+                continue;
+            }
+        }
+        states[kept++] = sample;
+    }
+    return kept;
+}
+
 void Init(int32_t primary_user, int32_t primary_handle);
 uint16_t ActiveMask();
 struct Statistics

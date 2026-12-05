@@ -1,0 +1,55 @@
+// ps5-native-app-boilerplate - host trust client.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS
+#include "gs_errors.h"
+#include "gs_http.h"
+#include "host_trust.h"
+#include <assert.h>
+#include <psa/crypto.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv)
+{
+    assert(argc == 5);
+    assert(psa_crypto_init() == PSA_SUCCESS);
+    client_identity_t identity;
+    assert(identity_init(&identity, argv[1]) == GS_OK);
+    uint16_t port = (uint16_t)strtoul(argv[2], NULL, 10);
+    char path[GS_HOST_PIN_PATH], pem[GS_HOST_CERT_CAPACITY];
+    assert(host_pin_path(path, argv[1], "127.0.0.1", port) == GS_OK);
+    assert(host_pin_load(path, pem) == GS_OK);
+    if (strcmp(argv[3], "save") == 0)
+    {
+        assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
+        assert(host_pin_save(path, pem) == GS_OK);
+    }
+    else if (strcmp(argv[3], "proof") == 0)
+    {
+        // Independent SHA-1 and SHA-256 vectors over challenge || signature || secret.
+        unsigned char challenge[16] = {1}, secret[16] = {2}, sig[] = {3, 4, 5}, response[32];
+        size_t length;
+        mbedtls_x509_crt cert = {0};
+        cert.sig.p = sig;
+        cert.sig.len = sizeof(sig);
+        hex_to_bytes(argv[4], response, &length);
+        assert(host_challenge_matches(&cert, challenge, secret, response, length == 32));
+        ++challenge[0];
+        assert(!host_challenge_matches(&cert, challenge, secret, response, length == 32));
+    }
+    else
+    {
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        http_response_t response = {0};
+        int result = http_get("127.0.0.1", port, 1, pem, "/", &response);
+        if (strcmp(argv[4], "trusted") == 0)
+            assert(result == GS_OK && response.length == 2);
+        else
+            assert(result == GS_HOST_CERT_CHANGED);
+        http_response_free(&response);
+    }
+    identity_free(&identity);
+}

@@ -98,7 +98,8 @@ extern "C"
                                  moonlight_backend_snapshot_t *snapshot);
     int moonlight_backend_stop_app(const char *host, uint16_t http_port,
                                    moonlight_backend_snapshot_t *snapshot);
-    int moonlight_backend_fetch_app_artwork(const char *host, uint16_t https_port, int app_id);
+    int moonlight_backend_fetch_app_artwork(const char *host, uint16_t http_port,
+                                            uint16_t https_port, int app_id);
     const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size);
     void moonlight_backend_clear_app_artwork(void);
 

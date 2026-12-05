@@ -661,7 +661,8 @@ void Model::Run(const Job &job, JobResult *result)
         }
         // The backend keeps a few pictures; this is the only thread that
         // touches them, and each one is taken out as soon as it arrives.
-        result->result = moonlight_backend_fetch_app_artwork(job.host, job.https_port, job.app_id);
+        result->result =
+            moonlight_backend_fetch_app_artwork(job.host, job.port, job.https_port, job.app_id);
         std::size_t size = 0;
         const unsigned char *png = moonlight_backend_find_app_artwork(job.app_id, &size);
         if (png && size)

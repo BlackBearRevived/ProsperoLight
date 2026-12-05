@@ -108,7 +108,12 @@ int moonlight_backend_refresh(const char *host, uint16_t http_port,
              server.hostname[0] ? server.hostname : "Sunshine PC");
     snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "%s", server.unique_id);
     if (!server.paired)
+    {
+        if (server.certificate_changed)
+            snprintf(snapshot->error, sizeof(snapshot->error), "%s",
+                     "PC certificate changed. Verify the PC and pair again.");
         goto done;
+    }
 
     result = gs_applist(&server, &apps);
     if (result != GS_OK)
@@ -126,8 +131,9 @@ int moonlight_backend_refresh(const char *host, uint16_t http_port,
 
 done:
     snapshot->result = result;
-    snprintf(snapshot->error, sizeof(snapshot->error), "%s",
-             result == GS_OK ? "" : (gs_error ? gs_error : "Unknown error"));
+    if (result != GS_OK)
+        snprintf(snapshot->error, sizeof(snapshot->error), "%s",
+                 gs_error ? gs_error : "Unknown error");
     xml_applist_free(apps);
     http_set_timeout_ms(0);
     identity_free(&identity);
@@ -336,7 +342,8 @@ const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size
     return NULL;
 }
 
-int moonlight_backend_fetch_app_artwork(const char *host, uint16_t https_port, int app_id)
+int moonlight_backend_fetch_app_artwork(const char *host, uint16_t http_port, uint16_t https_port,
+                                        int app_id)
 {
     client_identity_t identity;
     http_response_t response = {};
@@ -360,13 +367,19 @@ int moonlight_backend_fetch_app_artwork(const char *host, uint16_t https_port, i
     http_set_timeout_ms(1500);
     snprintf(path, sizeof(path), "/appasset?appid=%d&AssetType=2&AssetIdx=0", app_id);
     char hostname[128];
-    uint16_t ignored_port;
-    if (!server_endpoint_parse(host, hostname, sizeof(hostname), 47989, &ignored_port))
+    if (!server_endpoint_parse(host, hostname, sizeof(hostname), http_port, &http_port))
     {
         identity_free(&identity);
         return GS_INVALID;
     }
-    result = http_get(hostname, https_port, 1, path, &response);
+    char pin_path[GS_HOST_PIN_PATH], peer_pem[GS_HOST_CERT_CAPACITY];
+    result = host_pin_path(pin_path, identity.directory, hostname, http_port);
+    if (result == GS_OK)
+        result = host_pin_load(pin_path, peer_pem);
+    if (result == GS_OK && !peer_pem[0])
+        result = GS_WRONG_STATE;
+    if (result == GS_OK)
+        result = http_get(hostname, https_port, 1, peer_pem, path, &response);
     http_set_timeout_ms(0);
     identity_free(&identity);
     if (result != GS_OK)

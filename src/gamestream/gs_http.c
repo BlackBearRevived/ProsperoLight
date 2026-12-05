@@ -7,6 +7,7 @@
 #include "gs_http.h"
 #include "gs_errors.h"
 #include "gs_log.h"
+#include "host_trust.h"
 
 #include <mbedtls/error.h>
 #include <mbedtls/net_sockets.h>
@@ -36,6 +37,7 @@ typedef struct
     int socket;
     int use_tls;
     int tls_initialized;
+    mbedtls_x509_crt peer_pin;
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config config;
 } http_connection_t;
@@ -243,6 +245,7 @@ static void connection_close(http_connection_t *connection)
         (void)mbedtls_ssl_close_notify(&connection->ssl);
         mbedtls_ssl_free(&connection->ssl);
         mbedtls_ssl_config_free(&connection->config);
+        mbedtls_x509_crt_free(&connection->peer_pin);
         connection->tls_initialized = 0;
     }
     if (connection->socket >= 0)
@@ -255,7 +258,7 @@ static void connection_close(http_connection_t *connection)
 }
 
 static int connection_open(http_connection_t *connection, const char *host, unsigned short port,
-                           int use_tls)
+                           int use_tls, const char *peer_pem)
 {
     int result;
 
@@ -278,12 +281,23 @@ static int connection_open(http_connection_t *connection, const char *host, unsi
 
     mbedtls_ssl_init(&connection->ssl);
     mbedtls_ssl_config_init(&connection->config);
+    mbedtls_x509_crt_init(&connection->peer_pin);
     connection->tls_initialized = 1;
+    if (!peer_pem || !peer_pem[0] ||
+        mbedtls_x509_crt_parse(&connection->peer_pin, (const unsigned char *)peer_pem,
+                               strlen(peer_pem) + 1) != 0)
+    {
+        connection_close(connection);
+        gs_error = "Pair this PC to verify its certificate";
+        return GS_HOST_CERT_CHANGED;
+    }
     result = mbedtls_ssl_config_defaults(&connection->config, MBEDTLS_SSL_IS_CLIENT,
                                          MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
     if (result == 0)
     {
-        mbedtls_ssl_conf_authmode(&connection->config, MBEDTLS_SSL_VERIFY_NONE);
+        mbedtls_ssl_conf_authmode(&connection->config, MBEDTLS_SSL_VERIFY_REQUIRED);
+        mbedtls_ssl_conf_ca_chain(&connection->config, &connection->peer_pin, NULL);
+        mbedtls_ssl_conf_verify(&connection->config, host_pin_verify, &connection->peer_pin);
         mbedtls_ssl_conf_rng(&connection->config, mbedtls_ctr_drbg_random, &http_identity->rng);
         mbedtls_ssl_conf_read_timeout(&connection->config, http_timeout_ms);
         result = mbedtls_ssl_conf_own_cert(&connection->config, &http_identity->cert,
@@ -311,6 +325,11 @@ static int connection_open(http_connection_t *connection, const char *host, unsi
             LOGE("TLS handshake failed: -0x%04x %s", (unsigned)-result, error);
         }
         connection_close(connection);
+        if (result == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED)
+        {
+            gs_error = "The PC certificate changed. Pair again to trust it.";
+            return GS_HOST_CERT_CHANGED;
+        }
         gs_error = "TLS handshake with Sunshine failed";
         return GS_IO_ERROR;
     }
@@ -417,8 +436,8 @@ static int parse_http_status(const char *line, int *status)
     return 0;
 }
 
-int http_get(const char *host, unsigned short port, int use_tls, const char *path,
-             http_response_t *response)
+int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+             const char *path, http_response_t *response)
 {
     http_connection_t connection;
     char request[HTTP_REQUEST_CAPACITY];
@@ -431,7 +450,7 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pat
     response->body = NULL;
     response->length = 0;
     LOGI("GET %s://%s:%u path_bytes=%zu", use_tls ? "https" : "http", host, port, strlen(path));
-    result = connection_open(&connection, host, port, use_tls);
+    result = connection_open(&connection, host, port, use_tls, peer_pem);
     if (result != GS_OK)
     {
         if (atomic_load_explicit(&http_interrupted, memory_order_relaxed))
@@ -589,7 +608,7 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pat
     if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
-        result = GS_FAILED;
+        result = (status == 401 || status == 403) ? GS_NOT_AUTHORIZED : GS_FAILED;
         goto done;
     }
     LOGI("HTTP %d response_bytes=%zu", status, response->length);

@@ -13,6 +13,7 @@
 #include "../../include/moonlight_wol.hpp"
 #include "certgen.h"
 #include "host_launch_options.h"
+#include "host_trust.h"
 #include "mini_xml.h"
 
 #ifdef __cplusplus
@@ -29,6 +30,7 @@ extern "C"
         unsigned short http_port;
         unsigned short https_port;
         bool paired;
+        bool certificate_changed;
         int current_game;
         int server_major_version;
         int server_codec_mode_support;
@@ -40,7 +42,8 @@ extern "C"
         char unique_id[48];
         char app_version[32];
         char gfe_version[32];
-        char server_certificate_pem[8192];
+        char server_certificate_pem[GS_HOST_CERT_CAPACITY];
+        char pin_path[GS_HOST_PIN_PATH];
         char rtsp_session_url[256];
         client_identity_t *identity;
     } gs_server_t;

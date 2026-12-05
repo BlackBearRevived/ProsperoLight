@@ -16,5 +16,7 @@
 #define GS_UNSUPPORTED_VERSION -7
 #define GS_NOT_SUPPORTED_MODE -8
 #define GS_ERROR -9
+#define GS_HOST_CERT_CHANGED -10
+#define GS_NOT_AUTHORIZED -11
 
 extern const char *gs_error;

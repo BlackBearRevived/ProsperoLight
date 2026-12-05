@@ -187,6 +187,12 @@ static int identity_init_mode(client_identity_t *identity, const char *key_direc
         gs_error = "Could not initialize client RNG";
         return GS_FAILED;
     }
+    if (snprintf(identity->directory, sizeof(identity->directory), "%s", key_directory) >=
+        (int)sizeof(identity->directory))
+    {
+        gs_error = "Identity directory path is too long";
+        return GS_INVALID;
+    }
     if (create && mkdir(key_directory, 0755) != 0 && errno != EEXIST)
     {
         gs_error = "Could not create identity directory";

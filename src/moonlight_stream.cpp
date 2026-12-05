@@ -31,6 +31,7 @@
 #include <opus_multistream.h>
 
 #include "moonlight_stream.hpp"
+#include "host_session_exit.hpp"
 #include "stream_profile.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
@@ -5118,6 +5119,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     int stream_started = 0;
     int identity_initialized = 0;
     int session_started = 0;
+    auto host_exit = moonlight::HostSessionExit::Interrupted;
     prosperolight::HostPreferences session_preferences;
     int controller_result = -1;
     int controller_ready = 0;
@@ -5650,6 +5652,8 @@ configure_stream:
     result = first_frame_timed_out               ? GS_IO_ERROR
              : terminated && reported_error != 0 ? reported_error
                                                  : 0;
+    if (user_stop && !terminated && !first_frame_timed_out)
+        host_exit = moonlight::HostSessionExit::PlayerDisconnect;
     if (controller_ready)
         ps5_controller_stop(&controller);
     if (physical_input_ready)
@@ -5938,12 +5942,12 @@ done:
              (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
-    bool quit_host_on_stop = session_preferences.quit_host;
+    bool lab_owns_session = false;
 #if PROSPEROLIGHT_TEST_LAB
-    // A lab owns a bounded host session even when the saved Quit Host option is off.
-    quit_host_on_stop = quit_host_on_stop || prosperolight::test_lab::active();
+    lab_owns_session = prosperolight::test_lab::active();
 #endif
-    if (session_started && (!controller.requested_stop || quit_host_on_stop))
+    if (moonlight::should_quit_host(session_started, host_exit, session_preferences.quit_host,
+                                    lab_owns_session))
     {
         http_set_timeout_ms(2000);
         int quit_result = gs_quit_app(&gs_server);

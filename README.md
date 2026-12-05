@@ -48,12 +48,12 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 
 ## Controls
 
-| During streaming        | Action                            |
-| ----------------------- | --------------------------------- |
-| **Touchpad + L1**       | Return to ProsperoLight           |
-| **Touchpad + R1**       | Toggle performance overlay        |
-| **Touchpad + Square**   | Toggle controller/mouse mode      |
-| **Touchpad + Triangle** | Open/close the on-screen keyboard |
+| During streaming | Action |
+| --- | --- |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + ![L1](docs/images/buttons/l1.svg) | Return to ProsperoLight |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + ![R1](docs/images/buttons/r1.svg) | Toggle performance overlay |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + ![Square](docs/images/buttons/square.svg) | Toggle controller/mouse mode |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + ![Triangle](docs/images/buttons/triangle.svg) | Open/close the on-screen keyboard |
 
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 

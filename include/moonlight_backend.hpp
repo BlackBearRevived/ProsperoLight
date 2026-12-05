@@ -60,6 +60,7 @@ extern "C"
         uint32_t pyrowave_profiles;
         uint32_t host_capabilities;
         uint32_t mac_valid;
+        bool library_loaded; // This snapshot carries a complete app list, which may be empty.
         uint32_t app_count;
         uint8_t mac[MOONLIGHT_WOL_MAC_BYTES];
         char host[128];
@@ -71,26 +72,33 @@ extern "C"
         // parsed list; copying a snapshot owns its entries independently.
         std::vector<moonlight_backend_app_t> apps;
 
-        bool operator==(const moonlight_backend_snapshot &other) const
+        bool same_host_state(const moonlight_backend_snapshot &other) const
         {
             return std::tie(result, online, paired, https_port, http_port, current_app_id,
                             hevc_supported, main10_supported, pyrowave_profiles, host_capabilities,
-                            mac_valid, app_count) ==
+                            mac_valid, library_loaded, app_count) ==
                        std::tie(other.result, other.online, other.paired, other.https_port,
                                 other.http_port, other.current_app_id, other.hevc_supported,
                                 other.main10_supported, other.pyrowave_profiles,
-                                other.host_capabilities, other.mac_valid, other.app_count) &&
+                                other.host_capabilities, other.mac_valid, other.library_loaded,
+                                other.app_count) &&
                    std::memcmp(mac, other.mac, sizeof(mac)) == 0 &&
                    std::strcmp(host, other.host) == 0 && std::strcmp(name, other.name) == 0 &&
                    std::strcmp(unique_id, other.unique_id) == 0 &&
                    std::strcmp(server_version, other.server_version) == 0 &&
-                   std::strcmp(error, other.error) == 0 && apps == other.apps;
+                   std::strcmp(error, other.error) == 0;
+        }
+        bool operator==(const moonlight_backend_snapshot &other) const
+        {
+            return same_host_state(other) && apps == other.apps;
         }
     } moonlight_backend_snapshot_t;
 
     /* http_port is the PC's Sunshine port; 0 selects the default. */
     int moonlight_backend_refresh(const char *host, uint16_t http_port,
                                   moonlight_backend_snapshot_t *snapshot);
+    int moonlight_backend_health(const char *host, uint16_t http_port,
+                                 moonlight_backend_snapshot_t *snapshot);
     int moonlight_backend_pair_start(const char *host, uint16_t http_port);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);

@@ -55,6 +55,8 @@ void set_wake_failure(bool fails);
 int wake_sends();
 int wake_last_mac_valid();
 int refresh_calls();
+int library_calls();
+void set_library_failure(bool fails);
 void reset_refresh_calls();
 // Deterministic scenario controls: change one pretend PC without touching live I/O.
 void set_pc_online(unsigned index, bool online);

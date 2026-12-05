@@ -96,7 +96,9 @@ class ForwarderCatalogTests(unittest.TestCase):
         self.assertIn("forwarder_catalog::prune(config_);", model)
         self.assertIn("forwarder_catalog::remove_pc(host->address", model)
         self.assertIn("forwarder_catalog::save_poster(job.host, job.port, job.app_id", model)
-        self.assertEqual(model.count("PublishCatalog(job.host, job.port,"), 2)
+        self.assertRegex(model, r"if \(result\.snapshot\.library_loaded\)\s*\{\s*PublishCatalog\(")
+        sweep = model.split("void Model::Apply(const Job", 1)[1].split("case JobKind::artwork:", 1)[0]
+        self.assertNotIn("PublishCatalog(", sweep)
         # Box art for the catalog waits behind everything the player asked for.
         order = model.split("bool Model::StartNext()")[1]
         self.assertLess(order.index("artwork_wanted_.empty()"), order.index("catalog_wanted_.empty()"))

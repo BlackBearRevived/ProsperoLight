@@ -71,6 +71,18 @@ int main() {
         self.assertNotIn('MOONLIGHT_BACKEND_MAX_APPS', source)
         self.assertIn('snapshot->apps.push_back(output)', source)
 
+    def test_backend_distinguishes_app_list_timeout_from_host_failure(self):
+        compiler = shutil.which('clang++') or shutil.which('g++')
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / 'health'
+            subprocess.run([compiler, '-std=c++20', '-ffunction-sections', '-fdata-sections',
+                            '-Iinclude', '-Isrc', '-Iplatform/ps5', '-Ithird_party/mbedtls/include',
+                            '-Ithird_party/moonlight-common-c/src', 'tests/test_backend_health.cpp',
+                            'src/moonlight_backend.cpp',
+                            '-Wl,-dead_strip' if __import__('sys').platform == 'darwin'
+                            else '-Wl,--gc-sections', '-o', str(exe)], cwd=ROOT, check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_sunshine_mac_path_preserves_http_and_reaches_unpaired_snapshots(self):
         client = (ROOT/'src/gamestream/client.c').read_text()
         client_header = (ROOT/'src/gamestream/client.h').read_text()
@@ -91,7 +103,7 @@ int main() {
         self.assertLess(init.index('load_server_info(server, false)'),
                         init.index('load_server_info(server, true)'))
 
-        refresh = backend[backend.index('int moonlight_backend_refresh('):
+        refresh = backend[backend.index('static int read_host('):
                           backend.index('static void *pairing_thread(')]
         self.assertLess(refresh.index('memcpy(snapshot->mac, server.mac'),
                         refresh.index('if (!server.paired)'))

@@ -26,6 +26,7 @@ namespace launcher
 
 namespace
 {
+constexpr std::uint64_t kLibraryRefreshMs = 60000;
 // The worker's stack: the TLS requests to Sunshine run on it.
 constexpr std::size_t kWorkerStackBytes = 1u << 20;
 // How long the notice of a newer version stays on screen.
@@ -203,6 +204,7 @@ void Model::ResetSelected()
     backend_valid_ = false;
     health_ = {};
     health_due_ms_ = 0;
+    library_due_ms_ = 0;
     ClearWakeState();
     selected_app_ = 0;
     artwork_wanted_.clear();
@@ -636,9 +638,11 @@ void Model::Run(const Job &job, JobResult *result)
             moonlight_discover_hosts(result->found, MOONLIGHT_DISCOVERY_MAX_HOSTS);
         break;
     case JobKind::refresh:
+        result->result = moonlight_backend_refresh(job.host, job.port, &result->snapshot);
+        break;
     case JobKind::health:
     case JobKind::sweep:
-        result->result = moonlight_backend_refresh(job.host, job.port, &result->snapshot);
+        result->result = moonlight_backend_health(job.host, job.port, &result->snapshot);
         break;
     case JobKind::wake:
         // The sender makes one pass and never sleeps or polls; recovery is
@@ -702,7 +706,9 @@ bool Model::StartNext()
     }
     else if (selected_host() && now_ms_ >= health_due_ms_ && backend_valid_)
     {
-        next.kind = JobKind::health;
+        next.kind = backend_.online && backend_.paired && now_ms_ >= library_due_ms_
+                        ? JobKind::refresh
+                        : JobKind::health;
         Copy(next.host, sizeof(next.host), selected_host()->address);
         next.port = moonlight_config_host_port(selected_host());
     }
@@ -910,6 +916,7 @@ void Model::PollPairing()
         // A failed attempt still tells whether the PC is online.
         const std::string name = backend_.name;
         backend_ = completed;
+        library_due_ms_ = now_ms_ + kLibraryRefreshMs;
         if (!backend_.name[0])
             Copy(backend_.name, sizeof(backend_.name), name.c_str());
         backend_valid_ = true;
@@ -950,9 +957,11 @@ bool Model::Remember(const char *host, std::uint16_t port,
     if (online)
     {
         status.paired = state.paired != 0;
-        status.app_count = state.app_count;
+        if (state.library_loaded || !state.paired)
+            status.app_count = state.app_count;
         status.current_app_id = state.current_app_id;
-        status.running[0] = '\0';
+        if (state.library_loaded || !state.paired || before.current_app_id != state.current_app_id)
+            status.running[0] = '\0';
         for (unsigned index = 0; index < state.app_count; ++index)
         {
             if (state.apps[index].id == state.current_app_id)
@@ -1043,11 +1052,10 @@ void Model::ApplyDiscovery(const JobResult &result)
 
 bool Model::ApplySelected(const Job &job, const JobResult &result)
 {
-    const moonlight_backend_snapshot_t before = backend_;
     const bool was_valid = backend_valid_;
     const bool was_reconnecting = health_.Reconnecting();
     bool changed = false;
-    const bool success = result.result == 0 && result.snapshot.online;
+    const bool success = result.snapshot.online != 0;
     health_due_ms_ = now_ms_ + health_.Record(success);
     const bool was_wake_checking = wake_state_ == WakeState::checking;
     if (was_wake_checking)
@@ -1057,11 +1065,27 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
         else
             health_due_ms_ = now_ms_ + 1000;
     }
-    if (success || (job.kind != JobKind::health && result.snapshot.app_count))
+    if (success)
     {
-        backend_ = result.snapshot;
-        changed = Upsert(job.host, job.port, backend_);
-        if (success)
+        moonlight_backend_snapshot_t next = result.snapshot;
+        const bool same_pc = std::strcmp(backend_.unique_id, next.unique_id) == 0;
+        if (job.kind == JobKind::health && next.paired &&
+            (!backend_.online || !backend_.paired || !same_pc))
+            QueueSelectedRefresh();
+        if (job.kind != JobKind::health)
+            library_due_ms_ = now_ms_ + kLibraryRefreshMs;
+        if (next.paired && backend_.paired && same_pc && !next.library_loaded)
+        {
+            next.app_count = backend_.app_count;
+            next.library_loaded = backend_.library_loaded;
+            changed = !backend_.same_host_state(next);
+            next.apps = std::move(backend_.apps);
+        }
+        else
+            changed = !(backend_ == next);
+        backend_ = std::move(next);
+        changed = Upsert(job.host, job.port, backend_) || changed;
+        if (result.snapshot.library_loaded)
         {
             PublishCatalog(job.host, job.port, backend_);
             // Each app's box art once per visit to this PC, when the catalog lacks it.
@@ -1079,11 +1103,13 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
     }
     else
     {
+        const char *error =
+            result.snapshot.error[0] ? result.snapshot.error : i18n::tr("Sunshine did not answer");
+        changed = backend_.online || backend_.result != result.snapshot.result ||
+                  std::strcmp(backend_.error, error) != 0;
         backend_.online = 0;
         backend_.result = result.snapshot.result;
-        Copy(backend_.error, sizeof(backend_.error),
-             result.snapshot.error[0] ? result.snapshot.error
-                                      : i18n::tr("Sunshine did not answer"));
+        Copy(backend_.error, sizeof(backend_.error), error);
     }
     backend_valid_ = true;
     if (selected_app_ >= backend_.app_count)
@@ -1092,7 +1118,7 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
     if (success || !health_.Reconnecting())
         changed = Remember(job.host, job.port, backend_, backend_.online != 0) || changed;
     return changed || !was_valid || was_reconnecting != health_.Reconnecting() ||
-           was_wake_checking != (wake_state_ == WakeState::checking) || !(before == backend_);
+           was_wake_checking != (wake_state_ == WakeState::checking);
 }
 
 void Model::PublishCatalog(const char *host, std::uint16_t port,
@@ -1124,7 +1150,6 @@ void Model::Apply(const Job &job, JobResult &result)
         if (online)
         {
             changed = Upsert(job.host, job.port, result.snapshot) || changed;
-            PublishCatalog(job.host, job.port, result.snapshot);
         }
         if (changed)
             ++revision_;
@@ -1183,6 +1208,9 @@ void Model::Apply(const Job &job, JobResult &result)
         else if (was_running)
             Notify(NoticeKind::success, i18n::tr("App stopped"));
     }
+    else if (job.kind == JobKind::refresh && job.announce && backend_.online && backend_.paired &&
+             !result.snapshot.library_loaded)
+        Notify(NoticeKind::warning, backend_.name, result.snapshot.error);
     else if (job.kind == JobKind::refresh && job.announce && !backend_.online)
     {
         Notify(NoticeKind::warning,

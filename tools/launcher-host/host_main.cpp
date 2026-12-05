@@ -352,6 +352,39 @@ int main(int argc, char **argv)
                        "three failed checks confirm the offline wake-test PC");
             }
         };
+        {
+            save_two_hosts();
+            auto second = office;
+            second.port = 47989;
+            second.paired = true;
+            fake::world() = {gaming, second};
+            launcher::Model model;
+            std::uint64_t now_ms = 100;
+            const int initial_lists = fake::library_calls();
+            start_model(model, now_ms);
+            pump_until(model, now_ms, [&] { return model.host_status(1).known; });
+            const auto apps = model.backend().apps;
+            expect(!apps.empty() && fake::library_calls() == initial_lists + 1,
+                   "initial refresh loads the selected library only");
+            fake::set_library_failure(true);
+            const int checks = fake::refresh_calls();
+            now_ms += 5000;
+            pump_until(model, now_ms, [&] { return fake::refresh_calls() > checks; });
+            expect(fake::library_calls() == initial_lists + 1 && model.backend().apps == apps,
+                   "health polls preserve titles without requesting a library");
+            model.Refresh(false);
+            pump_until(model, now_ms, [&] { return fake::library_calls() >= initial_lists + 2; });
+            expect(model.backend().online && model.host_status(0).online &&
+                       model.backend().apps == apps && model.backend().error[0],
+                   "an app-list failure keeps the PC online and preserves the last library");
+            fake::set_library_failure(false);
+            fake::world()[0].apps.clear();
+            now_ms += 60000;
+            pump_until(model, now_ms, [&] { return fake::library_calls() >= initial_lists + 3; });
+            expect(model.backend().online && model.backend().library_loaded &&
+                       model.backend().apps.empty() && model.host_status(0).app_count == 0,
+                   "the slower refresh accepts an empty library after recovery");
+        }
         const auto start_checking = [&](launcher::Model &model, std::uint64_t &now_ms)
         {
             save_one_host(true, 47989);

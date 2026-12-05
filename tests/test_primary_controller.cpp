@@ -1,0 +1,63 @@
+/*
+ * ps5-native-app-boilerplate - Exercise the primary pad's stream polling path.
+ * Copyright (C) 2026 ProsperoLight contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#define PROSPEROLIGHT_LAN_TELEMETRY 0
+#define PROSPEROLIGHT_PERFORMANCE_DETAIL 1
+#include "../src/moonlight_stream.cpp"
+#include <cassert>
+
+// The fixture stays in controller mode. Any keyboard or mouse output is a failure.
+extern "C"
+{
+    int32_t sceKernelSendNotificationRequest(uint32_t, void *, size_t, int32_t)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendScrollEvent(signed char)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendHScrollEvent(signed char)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendMouseMoveEvent(short, short)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendMouseButtonEvent(char, int)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendKeyboardEvent(short, char, char)
+    {
+        assert(false);
+        return -1;
+    }
+}
+static int hud_enabled;
+int native_agc_hud_enabled()
+{
+    return hud_enabled;
+}
+void native_agc_set_hud_enabled(int enabled)
+{
+    hud_enabled = enabled;
+}
+void native_agc_set_keyboard_state(int, uint32_t, int)
+{
+}
+void test_primary_batch()
+{
+    ps5_controller_state_t state{};
+    state.handle = 101;
+    ps5_controller_poll(&state);
+    assert(hud_enabled && !state.requested_stop && state.intercepted_samples == 1);
+}

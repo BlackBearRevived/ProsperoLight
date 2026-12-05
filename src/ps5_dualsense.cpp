@@ -738,58 +738,59 @@ void Poll()
             const int count = scePadRead(slot.handle, samples, 64);
             if (count > 0 && count <= 64)
             {
-                const PadSample *newest = &samples[0];
-                for (int n = 1; n < count; ++n)
-                    if (samples[n].timestamp_us >= newest->timestamp_us)
-                        newest = &samples[n];
-                PadSample forwarded = *newest;
-                const bool suppressed = (newest->buttons & 0x80000000u) != 0;
-                const uint32_t chords =
-                    !suppressed && (newest->buttons & 0x100000u) ? newest->buttons & 0xc00u : 0;
-                const uint32_t pressed = chords & ~slot.local_buttons;
-                slot.local_buttons = chords;
-                if (pressed & 0x800u)
-                    local_actions ^= ToggleStatistics;
-                if (pressed & 0x400u)
-                    local_actions |= StopStream;
-                if (chords)
-                    forwarded.buttons &= ~(0x100000u | 0xc00u);
-                newest = &forwarded;
-                ExtendedInput(i, *newest, suppressed);
-                if (slot.connected && Announce(i) == 0)
+                PadSample *states[64];
+                const int kept = OrderedPadStates(samples, count, states);
+                for (int n = 0; n < kept; ++n)
                 {
-                    const int buttons = suppressed ? 0 : Buttons(newest->buttons);
-                    const uint8_t triggers[2] = {
-                        static_cast<uint8_t>(suppressed ? 0 : newest->left_trigger),
-                        static_cast<uint8_t>(suppressed ? 0 : newest->right_trigger)};
-                    const int16_t axes[4] = {
-                        static_cast<int16_t>(suppressed ? 0 : Axis(newest->left_x, false)),
-                        static_cast<int16_t>(suppressed ? 0 : Axis(newest->left_y, true)),
-                        static_cast<int16_t>(suppressed ? 0 : Axis(newest->right_x, false)),
-                        static_cast<int16_t>(suppressed ? 0 : Axis(newest->right_y, true))};
-                    // A pad reports hundreds of samples a second. The host
-                    // hears of it when its state changes, and at the idle
-                    // interval otherwise.
-                    const bool changed =
-                        !slot.sent_valid || buttons != slot.sent_buttons ||
-                        memcmp(triggers, slot.sent_triggers, sizeof(triggers)) != 0 ||
-                        memcmp(axes, slot.sent_axes, sizeof(axes)) != 0;
-                    if (changed || now - slot.last_input >= 100000)
+                    PadSample forwarded = *states[n];
+                    const bool suppressed = (forwarded.buttons & 0x80000000u) != 0;
+                    const uint32_t chords = !suppressed && (forwarded.buttons & 0x100000u)
+                                                ? forwarded.buttons & 0xc00u
+                                                : 0;
+                    const uint32_t pressed = chords & ~slot.local_buttons;
+                    slot.local_buttons = chords;
+                    if (pressed & 0x800u)
+                        local_actions ^= ToggleStatistics;
+                    if (pressed & 0x400u)
+                        local_actions |= StopStream;
+                    if (chords)
+                        forwarded.buttons &= ~(0x100000u | 0xc00u);
+                    ExtendedInput(i, forwarded, suppressed);
+                    if (slot.connected && Announce(i) == 0)
                     {
-                        const int result = LiSendMultiControllerEvent(
-                            i, WireMask(), buttons, triggers[0], triggers[1], axes[0], axes[1],
-                            axes[2], axes[3]);
-                        if (result == 0)
+                        const int buttons = suppressed ? 0 : Buttons(forwarded.buttons);
+                        const uint8_t triggers[2] = {
+                            static_cast<uint8_t>(suppressed ? 0 : forwarded.left_trigger),
+                            static_cast<uint8_t>(suppressed ? 0 : forwarded.right_trigger)};
+                        const int16_t axes[4] = {
+                            static_cast<int16_t>(suppressed ? 0 : Axis(forwarded.left_x, false)),
+                            static_cast<int16_t>(suppressed ? 0 : Axis(forwarded.left_y, true)),
+                            static_cast<int16_t>(suppressed ? 0 : Axis(forwarded.right_x, false)),
+                            static_cast<int16_t>(suppressed ? 0 : Axis(forwarded.right_y, true))};
+                        // A pad reports hundreds of samples a second. The host
+                        // hears of it when its state changes, and at the idle
+                        // interval otherwise.
+                        const bool changed =
+                            !slot.sent_valid || buttons != slot.sent_buttons ||
+                            memcmp(triggers, slot.sent_triggers, sizeof(triggers)) != 0 ||
+                            memcmp(axes, slot.sent_axes, sizeof(axes)) != 0;
+                        if (changed || now - slot.last_input >= 100000)
                         {
-                            ++slot.input_events;
-                            slot.last_input = now;
-                            slot.sent_valid = true;
-                            slot.sent_buttons = buttons;
-                            memcpy(slot.sent_triggers, triggers, sizeof(triggers));
-                            memcpy(slot.sent_axes, axes, sizeof(axes));
+                            const int result = LiSendMultiControllerEvent(
+                                i, WireMask(), buttons, triggers[0], triggers[1], axes[0], axes[1],
+                                axes[2], axes[3]);
+                            if (result == 0)
+                            {
+                                ++slot.input_events;
+                                slot.last_input = now;
+                                slot.sent_valid = true;
+                                slot.sent_buttons = buttons;
+                                memcpy(slot.sent_triggers, triggers, sizeof(triggers));
+                                memcpy(slot.sent_axes, axes, sizeof(axes));
+                            }
+                            else
+                                ++statistics.send_errors;
                         }
-                        else
-                            ++statistics.send_errors;
                     }
                 }
             }

@@ -4323,18 +4323,6 @@ static void ps5_physical_input_shutdown(ps5_physical_input_state_t *state)
     state->initialization_attempted = 0;
 }
 
-static ps5_pad_sample_t *ps5_controller_newest_sample(ps5_controller_state_t *state, int count)
-{
-    ps5_pad_sample_t *newest = &state->sample_batch[0];
-
-    for (int index = 1; index < count; ++index)
-    {
-        if (state->sample_batch[index].timestamp_us > newest->timestamp_us)
-            newest = &state->sample_batch[index];
-    }
-    return newest;
-}
-
 static controller_event_t ps5_controller_map_sample(const ps5_pad_sample_t *sample, int neutral)
 {
     controller_event_t event = {};
@@ -4648,7 +4636,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         return;
     ++state->polls;
     count = scePadRead(state->handle, state->sample_batch, PS5_PAD_SAMPLE_CAPACITY);
-    if (count < 0)
+    if (count < 0 || count > PS5_PAD_SAMPLE_CAPACITY)
     {
         ++state->read_errors;
         return;
@@ -4669,8 +4657,11 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
     if ((uint32_t)count > state->max_batch)
         state->max_batch = (uint32_t)count;
 
+    ps5_pad_sample_t *states[PS5_PAD_SAMPLE_CAPACITY];
+    const int kept = prosperolight::dualsense::OrderedPadStates(state->sample_batch, count, states);
+    for (int index = 0; index < kept; ++index)
     {
-        ps5_pad_sample_t *sample = ps5_controller_newest_sample(state, count);
+        ps5_pad_sample_t *sample = states[index];
         controller_event_t event;
         uint32_t raw_buttons = sample->buttons;
         uint32_t mouse_buttons;
@@ -4726,7 +4717,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
                 ps5_controller_keyboard_input(state, raw_buttons, state->last_raw_buttons);
             state->last_raw_buttons = raw_buttons;
             ps5_controller_send(state, &neutral_event);
-            return;
+            continue;
         }
 
         event = ps5_controller_map_sample(sample, neutral);

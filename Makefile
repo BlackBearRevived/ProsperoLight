@@ -321,7 +321,7 @@ test-performance-guards: test-video-lifecycle | transport-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
-		tests/test_controllers.cpp $(HOST_TEST_LDFLAGS) -o build/tests/controllers
+		tests/test_controllers.cpp tests/test_primary_controller.cpp $(HOST_TEST_LDFLAGS) -o build/tests/controllers
 	@build/tests/controllers
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform

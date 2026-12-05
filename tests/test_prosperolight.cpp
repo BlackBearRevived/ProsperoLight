@@ -11,6 +11,7 @@
 #include "moonlight_stream_input.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "moonlight_config.hpp"
+#include "app_storage.hpp"
 #include "moonlight_discovery.hpp"
 #include "moonlight_health.hpp"
 #include "moonlight_wol.hpp"
@@ -303,6 +304,16 @@ std::size_t kernel_read_size;
 std::size_t kernel_read_offset;
 // Saving fails unless a test captures the file here.
 std::vector<std::uint8_t> *kernel_write_capture;
+enum class SaveFailure
+{
+    none,
+    open,
+    write,
+    close,
+    rename
+};
+SaveFailure save_failure;
+std::vector<std::uint8_t> *committed_settings;
 
 // Frozen historical PC records use literal dimensions so the fixtures cannot
 // grow when the live public host type changes.
@@ -400,6 +411,8 @@ extern "C"
         kernel_read_offset = 0;
         if (flags != 0)
         {
+            if (save_failure == SaveFailure::open)
+                return -1;
             if (kernel_write_capture)
                 kernel_write_capture->clear();
             return kernel_write_capture ? 2 : -1;
@@ -407,9 +420,9 @@ extern "C"
         return kernel_read_data ? 1 : -1;
     }
 
-    int sceKernelClose(int)
+    int sceKernelClose(int fd)
     {
-        return 0;
+        return fd == 2 && save_failure == SaveFailure::close ? -1 : 0;
     }
 
     std::int64_t sceKernelRead(int, void *buffer, std::size_t length)
@@ -427,6 +440,12 @@ extern "C"
     {
         if (!kernel_write_capture)
             return -1;
+        if (save_failure == SaveFailure::write)
+        {
+            if (!kernel_write_capture->empty())
+                return -1;
+            length = 1;
+        }
         const auto *bytes = static_cast<const std::uint8_t *>(buffer);
         kernel_write_capture->insert(kernel_write_capture->end(), bytes, bytes + length);
         return static_cast<std::int64_t>(length);
@@ -434,12 +453,22 @@ extern "C"
 
     int sceKernelRename(const char *, const char *)
     {
-        return kernel_write_capture ? 0 : -1;
+        if (!kernel_write_capture || save_failure == SaveFailure::rename)
+            return -1;
+        if (committed_settings)
+            committed_settings->swap(*kernel_write_capture);
+        return 0;
     }
 
-    int sceKernelUnlink(const char *)
+    int sceKernelUnlink(const char *path)
     {
-        return -1;
+        if (!committed_settings)
+            return -1;
+        if (std::strcmp(path, storage::paths().config) == 0)
+            committed_settings->clear();
+        else if (std::strcmp(path, storage::paths().config_temporary) == 0)
+            kernel_write_capture->clear();
+        return 0;
     }
 
     // The discovery socket: queued replies arrive at once, then nothing.
@@ -1056,6 +1085,44 @@ TEST(Configuration, MigratesVersionSixAndGivesSavedPcsTheDefaultPort)
     EXPECT_EQ(config.hosts[1].manual, 1U);
     EXPECT_EQ(config.hosts[1].http_port, MOONLIGHT_CONFIG_DEFAULT_HTTP_PORT);
     EXPECT_TRUE(MacIsUnknown(config.hosts[1]));
+}
+
+TEST(Configuration, FailedSaveKeepsLastSettingsAndSavedHost)
+{
+    std::vector<std::uint8_t> staged, committed;
+    moonlight_config_t settings{};
+    moonlight_config_defaults(&settings);
+    moonlight_config_upsert_host(&settings, "192.168.1.10", 48123, "Desk", "desk-id", nullptr,
+                                 true);
+    settings.bitrate_mbps = 40;
+    kernel_write_capture = &staged;
+    committed_settings = &committed;
+    EXPECT_TRUE(moonlight_config_save(&settings));
+    const auto original = committed;
+    settings.bitrate_mbps = 60;
+    for (auto failure :
+         {SaveFailure::open, SaveFailure::write, SaveFailure::close, SaveFailure::rename})
+    {
+        save_failure = failure;
+        EXPECT_FALSE(moonlight_config_save(&settings));
+        EXPECT_TRUE(staged.empty());
+        EXPECT_EQ(committed, original);
+        kernel_read_data = committed.data();
+        kernel_read_size = committed.size();
+        moonlight_config_t restored{};
+        EXPECT_TRUE(moonlight_config_load(&restored));
+        EXPECT_EQ(restored.bitrate_mbps, 40U);
+        EXPECT_EQ(restored.host_count, 1U);
+        EXPECT_STREQ(restored.hosts[0].name, "Desk");
+        EXPECT_EQ(restored.hosts[0].http_port, 48123U);
+    }
+    save_failure = SaveFailure::none;
+    EXPECT_TRUE(moonlight_config_save(&settings));
+    EXPECT_NE(committed, original);
+    kernel_read_data = nullptr;
+    kernel_read_size = 0;
+    committed_settings = nullptr;
+    kernel_write_capture = nullptr;
 }
 
 TEST(Configuration, SavesAndReloadsVersionNineMacAndPorts)

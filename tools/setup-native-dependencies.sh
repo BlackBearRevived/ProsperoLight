@@ -32,11 +32,48 @@ lapy_log_url="https://raw.githubusercontent.com/mpereiraesaa/ps5-agc-gears/1ae1f
 lapy_log_hash="394af67d0f8b60b3335deb53396e52855ea2daa50ca914a456ea7663f48900c6"
 skip_sdk=false
 
-if [[ ${1:-} == "--skip-sdk" ]]; then
-    skip_sdk=true
-elif [[ $# -ne 0 ]]; then
-    echo "usage: tools/setup-native-dependencies.sh [--skip-sdk]" >&2
-    exit 2
+case "$#:${1:-}" in
+    0:|1:--zlib-source) ;;
+    1:--skip-sdk) skip_sdk=true ;;
+    *) echo "usage: tools/setup-native-dependencies.sh [--skip-sdk | --zlib-source]" >&2; exit 2 ;;
+esac
+
+mkdir -p "$cache"
+# Several targets of a parallel make run this script at once; they would share the
+# same download and extraction paths. One runs at a time, the others then find the
+# finished cache.
+if command -v flock >/dev/null; then
+    exec {lock}>"$cache/.setup.lock"
+    flock "$lock"
+fi
+
+ensure_zlib_source() {
+    local url attempt
+    mkdir -p "$zlib_directory"
+    if [[ -f $zlib_archive ]] && printf '%s  %s\n' "$zlib_hash" "$zlib_archive" |
+        sha256sum --check --strict --status; then
+        return 0
+    fi
+    for url in "$zlib_mirror" "$zlib_url"; do
+        for attempt in 1 2; do
+            if wget -q --timeout=30 --tries=1 "$url" -O "$zlib_archive.download" &&
+                printf '%s  %s\n' "$zlib_hash" "$zlib_archive.download" |
+                    sha256sum --check --strict --status; then
+                mv -- "$zlib_archive.download" "$zlib_archive"
+                return 0
+            fi
+            echo "zlib download failed verification: $url (attempt $attempt)" >&2
+            rm -f -- "$zlib_archive.download"
+        done
+    done
+    echo "unable to download zlib $zlib_version with the pinned SHA-256" >&2
+    return 1
+}
+
+if [[ ${1:-} == --zlib-source ]]; then
+    ensure_zlib_source
+    printf '%s\n' "$zlib_archive"
+    exit 0
 fi
 
 for command in git wget unzip sha256sum tar make; do
@@ -53,14 +90,6 @@ ranlib=$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranli
     exit 2
 }
 
-mkdir -p "$cache"
-# Several targets of a parallel make run this script at once; they would share the
-# same download and extraction paths. One runs at a time, the others then find the
-# finished cache.
-if command -v flock >/dev/null; then
-    exec {lock}>"$cache/.setup.lock"
-    flock "$lock"
-fi
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" ]]; then
     archive="$cache/ps5-payload-sdk.zip"
     temporary="$archive.download"
@@ -78,34 +107,7 @@ zlib_library=$(find "$zlib_root" -type f -name libz.a -print -quit 2>/dev/null |
 if [[ -z $zlib_library || ! -f $zlib_root/usr/include/zlib.h ||
     ! -f $zlib_stamp || $(<"$zlib_stamp") != "$zlib_version" ]]; then
     echo "==> [deps] Building pinned zlib $zlib_version from source" >&2
-    mkdir -p "$zlib_directory"
-    if [[ -f $zlib_archive ]] &&
-        ! printf '%s  %s\n' "$zlib_hash" "$zlib_archive" |
-            sha256sum --check --strict >/dev/null 2>&1; then
-        rm -f -- "$zlib_archive"
-    fi
-    if [[ ! -f $zlib_archive ]]; then
-        verified=false
-        for url in "$zlib_url" "$zlib_mirror"; do
-            for attempt in 1 2; do
-                if wget -q --timeout=30 --tries=1 "$url" -O "$zlib_archive.download" &&
-                    printf '%s  %s\n' "$zlib_hash" "$zlib_archive.download" |
-                        sha256sum --check --strict >/dev/null 2>&1; then
-                    mv "$zlib_archive.download" "$zlib_archive"
-                    verified=true
-                    break
-                fi
-                echo "zlib download failed verification: $url (attempt $attempt)" >&2
-                rm -f -- "$zlib_archive.download"
-            done
-            $verified && break
-        done
-        if ! $verified; then
-            echo "unable to download zlib $zlib_version with the pinned SHA-256" >&2
-            exit 2
-        fi
-    fi
-    printf '%s  %s\n' "$zlib_hash" "$zlib_archive" | sha256sum --check --strict >/dev/null
+    ensure_zlib_source
     rm -rf -- "$zlib_source" "$zlib_root"
     tar -xzf "$zlib_archive" -C "$zlib_directory"
     mkdir -p "$zlib_root"

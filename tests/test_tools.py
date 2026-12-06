@@ -843,8 +843,9 @@ fi
         # Asked once per launch, on the worker, when nothing else waits; the
         # app's own param.json is read from where the app really is.
         self.assertIn("if (first_start && !model.session_only())\n                model.set_update_check(CheckForUpdate);", platform)
-        check = platform[platform.index("bool CheckForUpdate(") :]
-        self.assertIn('std::string(storage::paths().app) + "/sce_sys/param.json"', check)
+        storage = (ROOT / "src/app_storage.cpp").read_text(encoding="utf-8")
+        self.assertIn('hui::read_content_version(std::string(paths.app) + "/sce_sys/param.json")', storage)
+        self.assertIn("view.set_version(storage::paths().app_version);", platform)
         self.assertNotIn("update_check_run_self", platform)
         next_job = model[model.index("bool Model::StartNext()") :]
         self.assertLess(next_job.index("next.kind = JobKind::artwork;"),
@@ -1116,8 +1117,13 @@ fi
                      "Original creator: BlackBearReloaded",
                      "Nikita Dybov, KrisEnigma, Marcelo Cerqueira Jr., Brian Valente, "
                      "anthonymelendez650.", "made with ElevenLabs",
-                     '"Version " + version_', "files_.draw(canvas);"):
+                     "files_.draw(canvas);"):
             self.assertCodeContains(text, about)
+        header = view[view.index("void View::draw_header("):].split("\n}", 1)[0]
+        self.assertIn("list.image(app_icon_", header)
+        self.assertIn("paint.body(version_", header)
+        self.assertNotIn("version_", about)
+        self.assertNotIn("build_label_", about)
         # The original creator maintains the project again.
         self.assertNotIn("Current maintainer", about)
         self.assertIn("view.set_storage(StorageFolders());", platform)

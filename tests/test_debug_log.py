@@ -20,6 +20,7 @@ PROGRAM = r"""
 int main(int, char **argv)
 {
     const std::string folder = argv[1];
+    storage::g_paths.app_version = "1.234.567";
     std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s/config/settings.bin",
                   folder.c_str());
     const std::string logs = folder + "/logs";
@@ -76,7 +77,7 @@ class DebugLogTests(unittest.TestCase):
             self.build(folder)
             subprocess.run([str(folder / "check"), str(folder), "plain"], check=True)
             lines = (folder / "logs/debug-trace.txt").read_text().splitlines()
-            self.assertRegex(lines[0], r"^\[ +\d+\.\d{3}\] \[trace\] ProsperoLight debug log, opened \d{4}-")
+            self.assertRegex(lines[0], r"^\[ +\d+\.\d{3}\] \[trace\] ProsperoLight debug log, version=1\.234\.567, opened \d{4}-")
             for line in lines:
                 self.assertRegex(line, r"^\[ +\d+\.\d{3}\] \[[a-z-]+\] ")
             text = "\n".join(lines)

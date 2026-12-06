@@ -24,7 +24,7 @@ bash "$root/tools/pyrowave/apply-transport.sh"
 
 sources=("$root"/tools/launcher-host/*.cpp "$root/src/launcher/launcher_model.cpp"
     "$root/src/launcher/launcher_view.cpp" "$root/src/moonlight_config.cpp"
-    "$root/src/moonlight_wol.cpp"
+    "$root/src/launcher/launcher_artwork.cpp" "$root/src/moonlight_wol.cpp"
     "$root/src/connecting_plate.cpp" "$root/src/lan_http_report.cpp")
 while IFS= read -r -d '' source; do
     sources+=("$source")
@@ -50,7 +50,7 @@ flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/
                 "$flags" "$object" "$source" "$object"
         fi
     done
-    printf '%s: %s\n\t@%s %s -lEGL -lGL -lm -lpthread -o %s\n' "$build/launcher_host" \
+    printf '%s: %s\n\t@%s %s -lEGL -lGL -lpng -lturbojpeg -lwebp -lm -lpthread -o %s\n' "$build/launcher_host" \
         "${objects[*]}" "$cxx" "${objects[*]}" "$build/launcher_host"
     # A header that moved or went away must not stop the build: its users are rebuilt.
     printf '%%.h %%.hpp:\n\t@:\n'

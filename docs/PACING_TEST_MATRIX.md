@@ -6,7 +6,7 @@ The collector requires Python 3 and uses only its standard library.
 
 ## Preparation
 
-1. Fully close ProsperoLight and remount the new PPSA99002 image. Verify the About build label.
+1. Fully close ProsperoLight and remount the new PPSA99002 image. Verify the version under the launcher title and the PR build label in debug-trace.txt.
 2. Enable Diagnostic logs (the single switch for detailed text and CSV/JSON). Use wired networking. Keep the host display at 120 Hz or higher and the browser visible on the captured display. Do not change TV settings between runs.
 3. Baseline: PS5 system VRR On, “Apply to Unsupported Games” Off, 120 Hz output enabled; VSync On in ProsperoLight. Record firmware and TV model/settings.
 4. Open `tools/pacing-test/index.html` on the PC; a local file works. The canvas is always 3840×2160; the selected stream resolution determines the encoded resolution. The scene is SDR even when the stream transport is HDR, so it does not test HDR colour accuracy.

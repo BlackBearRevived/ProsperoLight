@@ -32,6 +32,7 @@ struct Paths
     int status = -1;
     // The folder eboot.bin, assets/ and sce_sys/ are in.
     char app[96] = "/app0";
+    std::string app_version;
     char config[128] = "/download0/prosperolight-config.bin";
     char config_temporary[128] = "/download0/prosperolight-config.tmp";
     // The folder the pairing identity is in; the identity code creates it.

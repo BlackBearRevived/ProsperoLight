@@ -31,7 +31,7 @@
 #include "audio/mixer.hpp"
 #include "core/input.hpp"
 #include "core/save_file.hpp"
-#include "core/version.hpp"
+#include "launcher/launcher_icon.hpp"
 #include "gfx/renderer.hpp"
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/display_egl.hpp"
@@ -565,8 +565,11 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
                 model.set_update_check(CheckForUpdate);
             model.Initialize(static_cast<std::uint64_t>(sys::monotonic_us() / 1000));
             View view(model, fonts);
-            view.set_version(
-                read_content_version(std::string(storage::paths().app) + "/sce_sys/param.json"));
+            view.set_version(storage::paths().app_version);
+            const auto app_icon = LoadAppIcon(renderer.batch(), storage::paths().app);
+            view.set_app_icon(app_icon);
+            if (!app_icon)
+                PL_LOG("[PL] launcher: could not load sce_sys/icon0.png");
             {
                 // Written by the build for a pull request; a release has no such file.
                 std::string label;
@@ -579,7 +582,6 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
                         if (c >= ' ' && c <= '~' && shown.size() < 40)
                             shown += c;
                     }
-                    view.set_build_label(shown);
                     PL_LOG("[PL] launcher: build label %s", shown.c_str());
                 }
             }
@@ -865,6 +867,7 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
             model.Shutdown();
             audio_out.stop();
             pad.close();
+            glDeleteTextures(1, &app_icon);
             if (!posters.empty())
                 glDeleteTextures(static_cast<GLsizei>(posters.size()), posters.data());
             if (frames > 0)

@@ -2067,15 +2067,14 @@ void View::draw(Frame &frame) const
 void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
 {
     gfx::DrawList &list = canvas.list;
-    const ui::Theme &t = theme_;
-    // The mark: a crescent on a small plate, then the name.
     const Rect plate{kMargin, 62.0f, 52.0f, 52.0f};
-    list.gradient_rect(plate, 14.0f, gfx::mix(t.primary, Color::rgb(0xffffff), 0.15f),
-                       gfx::mix(t.primary, t.page, 0.45f));
-    const Color cut = gfx::mix(t.primary, t.page, 0.3f);
-    list.circle(plate.cx() - 2.0f, plate.cy() + 1.0f, 15.0f, t.on_primary);
-    list.circle(plate.cx() + 6.0f, plate.cy() - 5.0f, 13.0f, cut);
-    paint.heading("ProsperoLight", kMargin + 70.0f, 98.0f, 31.0f, paint.page_text());
+    if (app_icon_)
+        list.image(app_icon_, plate, {0, 0, 1, 1}, Color::rgb(0xffffff), 10.0f);
+    const float title_x = app_icon_ ? kMargin + 70.0f : kMargin;
+    paint.heading("ProsperoLight", title_x, version_.empty() ? 98.0f : 86.0f, 31.0f,
+                  paint.page_text());
+    if (!version_.empty())
+        paint.body(version_, title_x, 111.0f, 20.0f, paint.page_text_muted());
 
     // Tabs between the two shoulder buttons that turn them.
     const ui::GlyphStyle keys = glyphs(paint);
@@ -2422,9 +2421,6 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     paint.body(i18n::tr("Changes are saved as you make them"),
                kMargin + paint.heading_width(i18n::tr("Settings"), 52.0f) + 22.0f, 212.0f, 24.0f,
                paint.page_text_muted());
-    if (!version_.empty())
-        paint.body(i18n::tr("ProsperoLight ") + version_, kRight, 212.0f, 21.0f,
-                   paint.page_text_muted(), gfx::Align::right);
     form_.draw(canvas);
 
     list.push_clip(kProfilePanel);
@@ -2540,13 +2536,6 @@ void View::draw_about(ui::Canvas &canvas, ui::Painter &paint) const
                   left.x, left.y + 538.0f, 21.0f, left.w, 28.0f, t.text, 2);
     paint.body(i18n::tr("Menu sound effects made with ElevenLabs."), left.x, bottom, 20.0f,
                t.text_muted);
-    if (!version_.empty())
-        paint.label(i18n::tr("Version ") + version_, left.x + left.w, bottom, 20.0f, t.primary,
-                    gfx::Align::right);
-    // A build that is not a release says which one it is, on the line above.
-    if (!build_label_.empty())
-        paint.label(build_label_, left.x + left.w, bottom - 30.0f, 20.0f, t.primary,
-                    gfx::Align::right);
 
     start_panel_.draw(canvas, kStartPanel);
     const Rect right = start_panel_.content_rect(kStartPanel).inset(14.0f);

@@ -1,6 +1,6 @@
 # Encoder-independent video: engineering and validation report
 
-Branch: `codex/decoder-portability`. Review: [PR65](https://github.com/LedyBacer/ProsperoLight/pull/65).
+Branch: `codex/decoder-portability`. Review: [PR65](https://github.com/BlackBearRevived/ProsperoLight/pull/65).
 See [design and pinned client-source research](ENCODER_AGNOSTIC_PIPELINE.md),
 [Test Lab](../TEST_LAB.md) and [reproduction/recovery](../TEST_LAB_SMOKE.md).
 

@@ -31,7 +31,9 @@ read. Either works.
    waits for it to answer, for up to fifteen seconds.
 2. It selects the app and starts the stream exactly as a press on Start does, with the
    settings saved in ProsperoLight (resolution, frame rate, codec, bitrate, and the
-   settings kept for that PC).
+   settings kept for that PC). On builds after 1.000.200, if a different app is
+   running, the launcher asks before stopping it. Choose **Quit and switch** to
+   start the target or **Cancel** to leave the running app alone.
 3. Leaving the stream (Touchpad + L1) opens the Games page, or, with
    `--exit-after-stream`, closes ProsperoLight.
 

@@ -1,6 +1,6 @@
 # Roadmap and ideas
 
-[← Back to README](../README.md) · [Open issues](https://github.com/LedyBacer/ProsperoLight/issues) · [Changelog](../CHANGELOG.md)
+[← Back to README](../README.md) · [Open issues](https://github.com/BlackBearRevived/ProsperoLight/issues) · [Changelog](../CHANGELOG.md)
 
 ProsperoLight aims to make PC game streaming feel natural on a PS5. The ideas below are **potential directions, not announced features, ranked commitments or delivery dates**. Implemented features belong in the README and changelog; active tasks and design discussion belong in GitHub issues.
 
@@ -25,8 +25,9 @@ ProsperoLight aims to make PC game streaming feel natural on a PS5. The ideas be
 - Improved touchpad-as-trackpad and motion-control experiences, where supported by the host.
 - Investigation of microphone, controller speaker and additional surround-audio paths.
 - Library search/favorites and per-app stream preference profiles.
-- Optional direct launch from PS5 home-screen tiles, subject to the capabilities of the installed loader.
+
+Home-screen tiles for individual games shipped in 01.000.100. See [Home-screen forwarders](FORWARDER.md) for setup and supported launch arguments.
 
 ## Contribute an idea
 
-Before requesting a feature, check [existing issues](https://github.com/LedyBacer/ProsperoLight/issues). Include the user problem, desired behavior, firmware, host type, and any relevant hardware constraints. Hardware testing is especially valuable for display, VRR and controller work.
+Before requesting a feature, check [existing issues](https://github.com/BlackBearRevived/ProsperoLight/issues). Include the user problem, desired behavior, firmware, host type, and any relevant hardware constraints. Hardware testing is especially valuable for display, VRR and controller work.

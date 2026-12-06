@@ -143,10 +143,10 @@ supported. A MAC is stored as six bytes, with all-zero meaning unknown. A valid
 Sunshine response replaces it; missing or malformed `<mac>` data never erases a
 known value. A stable Sunshine identity moving address keeps the MAC, while a
 deliberate port change clears both identity and MAC until a refresh identifies
-the endpoint again. Write a temporary file and rename it into place to avoid
-partial writes. Provide an application-level export/import mechanism for
-important data because retention after title deletion or cache-management
-actions is not guaranteed.
+the endpoint again. On builds after 1.000.200, the client writes and closes a
+temporary file before replacing the main configuration. If opening, writing,
+closing or renaming the temporary file fails, the next launch loads the previous
+saved settings and host list.
 
 Native SaveData initialization is not part of this baseline; see
 [Platform findings](PLATFORM_NOTES.md).
@@ -242,12 +242,15 @@ stdout/stderr to `/dev/null`; crash reports remain available independently.
 
 ### Quit host app after stream
 
-`Quit host app after stream` is off by default. On sends the authenticated
-Sunshine cancel request when leaving the stream, stopping the host game/app.
-Off keeps the host app running for resume. ProsperoLight stays open in both
-cases. Initial setup failures do not trigger this optional cancel request.
-The setting persists in `config/prosperolight-host-quit.bin` (PLQ1 + boolean).
-The removed local app close setting is not reused.
+**Quit host app after stream** is off by default. Enable it for a PC to ask
+Sunshine to stop the host app when you deliberately leave an established stream
+with **Touchpad + L1**. On builds after 1.000.200, an interrupted connection or
+failed launch leaves the host app available to resume.
+
+The setting is saved with that PC’s preferences in
+`config/prosperolight-pc-<hash>.bin`. The older
+`config/prosperolight-host-quit.bin` supplies the default until a PC has its
+own saved preferences.
 
 ### Custom FPS and low-rate VRR compensation
 

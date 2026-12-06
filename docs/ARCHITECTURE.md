@@ -59,14 +59,17 @@ The model and the view have no console call in
 them, so `tools/render-launcher.sh` runs both on a PC against a pretend
 Sunshine network, checks their behaviour and writes a picture of every state.
 
-The launcher treats Sunshine availability as a sampled health state rather
-than a permanent result. It asks the selected PC again every five seconds
-without repeating mDNS discovery. A failed check retains the last successful
-host and application snapshot, shows "Reconnecting", and retries after one
-second. Three consecutive failures are required before the launcher shows the
-PC as not answering; polling continues so a host that restarts during an RDP
-or Windows-session transition recovers without a manual search. The other
-saved PCs are asked once each so the list can show their state. Every request
+The launcher checks the selected PC’s server status every five seconds. After a
+failure it retries at one-second intervals, shows “Reconnecting” for the first
+two failures, and marks the PC offline on the third. The sweep of other saved
+PCs also requests server status.
+
+On builds after 1.000.200, the launcher requests the selected paired PC’s app
+list on first use, explicit refresh and reconnection, then once a minute during
+steady operation. A failed app-list request leaves an online PC and its last
+known titles available. A successful empty response clears the library.
+
+Every request
 (search, refresh, health check, wake, unpair, stop, box art) runs on one worker
 thread, one at a time, because the compact NVHTTP transport has process-global
 timeout/error state; pairing waits for that thread to be idle. The screen keeps

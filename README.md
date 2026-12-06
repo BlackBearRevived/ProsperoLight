@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/BlackBearRevived/ProsperoLight/releases). Check the [changelog](CHANGELOG.md) and the release notes before updating.
+Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/BlackBearRevived/ProsperoLight/releases). See [Unreleased changes](CHANGELOG.md#unreleased) for the pairing upgrade and host-session changes. The release notes describe the downloadable builds.
 
 ## Features
 
@@ -102,7 +102,7 @@ Contributions and testing across different TVs, firmwares and network setups are
 
 ## Credits
 
-ProsperoLight is created and maintained by BlackBearReloaded ([@BlackBearRevived](https://github.com/BlackBearRevived)).
+ProsperoLight’s creator and current maintainer is BlackBearReloaded ([@BlackBearRevived](https://github.com/BlackBearRevived)).
 
 ### Thanks to our contributors
 

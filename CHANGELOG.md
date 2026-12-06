@@ -1,15 +1,28 @@
 # Changelog
 
-## Unreleased
+## 1.000.250
 
-Changes on `main` since [1.000.200](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.200).
+### Upgrading from 1.000.200
 
-- **Pairing upgrade.** Pair each saved PC once after upgrading from 1.000.200 so the client can verify the pairing exchange and save that PC’s certificate. Removing or unpairing one PC preserves the other PCs’ certificates and the PS5 client identity.
-- **Host sessions.** An interrupted stream keeps the host game running, including when **Quit host app after stream** is enabled. Launching a different app asks for confirmation before stopping the running one.
-- **Saved settings.** If the main configuration file cannot be replaced, the last saved settings and PC list survive a restart.
-- **Host library.** A reachable PC stays online when its app list times out. The launcher keeps the last successful list and checks for library changes every minute.
-- **Controllers.** Primary and additional controllers preserve short button taps that start and end within one read.
-- **Build and tests.** CI runs the updater and helper tests with AddressSanitizer and UndefinedBehaviorSanitizer before packaging. The bundled Moonlight common library is updated to `94c65fd`.
+Pair each saved PC once after updating so ProsperoLight can verify the PIN exchange and save the host certificate. Your saved PCs, settings and PS5 client identity carry over. Removing or unpairing one PC preserves the certificates for your other PCs.
+
+### Streaming and diagnostics
+
+- Choose **Auto**, **LAN** or **Remote** in each PC’s settings. Auto checks the route to the PC, including VPNs with private IP addresses. LAN starts with 1392-byte video packets and Remote starts with 1024. Existing PCs default to Auto.
+- With **Diagnostic logs** enabled, the debug trace records the requested mode, route probe result and proposed packet size before the host launch request. After the RTSP handshake it records the effective mode and packet size. The native performance report retains the proposal if the handshake fails.
+- Short button taps between controller polls now reach the host on both primary and additional controllers.
+- Updated the Moonlight streaming library to `94c65fd`.
+
+### Launcher and host sessions
+
+- After an interrupted stream, the game stays running on the PC so you can resume it, even with **Quit host app after stream** enabled. Deliberately disconnecting still honors that setting.
+- Choosing another app while a host app is running asks for confirmation. **Cancel** preserves the running app and **Quit and switch** starts the selected one.
+- A reachable PC stays online if its app list times out. The launcher keeps the last successful list and checks for library changes every minute.
+- If a settings save fails during file replacement, the last saved settings and PC list survive a restart.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads.
 
 ## 1.000.200
 

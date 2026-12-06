@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/BlackBearRevived/ProsperoLight/releases). See [Unreleased changes](CHANGELOG.md#unreleased) for the pairing upgrade and host-session changes. The release notes describe the downloadable builds.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.250 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.250) for per-PC network modes and changes to host sessions.
 
 ## Project foundation
 

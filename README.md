@@ -27,6 +27,9 @@ Features and fixes in the `main` branch may not be available in the [latest publ
 
 > [!IMPORTANT]
 > ProsperoLight is built on the [PS5 Native App Boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate). Its launcher uses [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) for menus, buttons and dialogs, and [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) to render them with OpenGL on PS5.
+>
+> ProsperoLight uses [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c) to receive video and audio from Sunshine-compatible hosts and send controller input back to the PC.
+> The bundled [Lapy helper](https://github.com/BlackBearRevived/ps5-lapy-bootstrap) lets ProsperoLight store settings and pairing data in `/data/prosperolight` on supported consoles.
 
 ## Features
 

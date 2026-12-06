@@ -114,13 +114,38 @@ const NativeAgcPerformance &native_agc_performance()
     return timing;
 }
 
+static void check_failed_handshake_report()
+{
+    native_renderer_state_t state{};
+    state.mode = &video_modes[0];
+    STREAM_CONFIGURATION config{};
+    moonlight_stream_options_t options{};
+    moonlight::TimingHistogram input;
+    state.network_proposal = prosperolight::configure_stream_network(
+        config, prosperolight::NetworkMode::Remote, "10.7.0.9", 47989);
+
+    connection_loading_state_t loading{};
+    loading.renderer = &state;
+    active_connection_loading.store(&loading);
+    connection_stage_starting(STAGE_RTSP_HANDSHAKE);
+    connection_stage_failed(STAGE_RTSP_HANDSHAKE, -1);
+    active_connection_loading.store(nullptr);
+    save_performance_summary(state, input, &options, connection_error);
+    assert(saved_report.find("\"result\":-1,") != std::string::npos);
+    assert(saved_report.find(
+               "\"network_mode_requested\":\"Remote\",\"network_route_probe\":\"skipped\","
+               "\"video_packet_size_proposed_bytes\":1024,") != std::string::npos);
+    assert(saved_report.find("\"network_mode_effective\"") == std::string::npos);
+    assert(saved_report.find("\"video_packet_size_bytes\"") == std::string::npos);
+}
+
 int main()
 {
     native_renderer_state_t state{};
     state.mode = &video_modes[0];
     state.stream_fps = 120;
     state.client_refresh_x100 = 11988;
-    state.requested_network_mode = "Auto";
+    state.network_proposal = {"Auto", "unknown", 1392};
     StreamConfig.streamingRemotely = STREAM_CFG_REMOTE;
     StreamConfig.packetSize = 1008;
     connection_loading_state_t loading{};
@@ -166,7 +191,9 @@ int main()
     controller_summary = {3, 2, 1, 4, 5, 6};
     save_performance_summary(state, input, &options, 0);
     assert(saved_report.find("\"requested_slices_per_frame\":8,") != std::string::npos);
-    assert(saved_report.find("\"network_mode_requested\":\"Auto\",") != std::string::npos);
+    assert(
+        saved_report.find("\"network_mode_requested\":\"Auto\",\"network_route_probe\":\"unknown\","
+                          "\"video_packet_size_proposed_bytes\":1392,") != std::string::npos);
     assert(saved_report.find(
                "\"network_mode_effective\":\"Remote\",\"video_packet_size_bytes\":1008,") !=
            std::string::npos);
@@ -293,6 +320,8 @@ int main()
     kernel_records.clear();
     log_performance_windows(0);
     assert(kernel_records.empty());
+    check_failed_handshake_report();
+    kernel_records.clear();
     diagnostic_logs = false;
     const unsigned writes_before = write_calls;
     save_performance_summary(state, input, &options, 0);

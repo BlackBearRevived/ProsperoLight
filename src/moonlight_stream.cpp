@@ -701,7 +701,7 @@ typedef struct native_renderer_state
     uint64_t last_video_us;
     uint32_t pending_video_high_water;
     uint32_t reassembly_invalid_samples;
-    const char *requested_network_mode;
+    prosperolight::StreamNetworkProposal network_proposal;
     const char *effective_network_mode;
     int video_packet_size;
     uint32_t observed_slices_min, observed_slices_max, observed_slices_last, layout_samples;
@@ -990,10 +990,13 @@ static void save_performance_summary(const native_renderer_state_t &state,
         PROSPEROLIGHT_OPUS_SIMD, PROSPEROLIGHT_AUDIO_MAX_BACKLOG_MS, state.slices_requested,
         PROSPEROLIGHT_PRESENT_OVERLAP, PROSPEROLIGHT_FLIP_POLL_US, PROSPEROLIGHT_PERFORMANCE_DETAIL,
         (unsigned long long)state.stream_bytes);
-    if (state.requested_network_mode)
-        ok =
-            ok && report_append(report, sizeof(report), &length,
-                                "\"network_mode_requested\":\"%s\",", state.requested_network_mode);
+    const auto &proposal = state.network_proposal;
+    if (proposal.requested_mode)
+        ok = ok &&
+             report_append(report, sizeof(report), &length,
+                           "\"network_mode_requested\":\"%s\",\"network_route_probe\":\"%s\","
+                           "\"video_packet_size_proposed_bytes\":%d,\n",
+                           proposal.requested_mode, proposal.route_probe, proposal.packet_size);
     if (state.effective_network_mode)
         ok = ok &&
              report_append(report, sizeof(report), &length,
@@ -4818,8 +4821,8 @@ static void record_negotiated_network(native_renderer_state_t &renderer)
         StreamConfig.streamingRemotely == STREAM_CFG_REMOTE ? "Remote" : "LAN";
     renderer.video_packet_size = StreamConfig.packetSize;
     prosperolight_debug_line("network", "requested=%s effective=%s video_packet_size=%d bytes",
-                             renderer.requested_network_mode, renderer.effective_network_mode,
-                             renderer.video_packet_size);
+                             renderer.network_proposal.requested_mode,
+                             renderer.effective_network_mode, renderer.video_packet_size);
 }
 
 static void connection_stage_complete(int stage)
@@ -4945,6 +4948,7 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
                                   const char *host, uint16_t host_port, const char *app_name,
                                   int requested_app_id, int confirmed_running_app_id,
                                   prosperolight::HostPreferences &preferences,
+                                  prosperolight::StreamNetworkProposal &network_proposal,
                                   const moonlight_session_overrides_t *overrides)
 {
     app_entry_t *apps = NULL;
@@ -5026,6 +5030,8 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         }
         else
             preferences = prosperolight::host_preferences(&settings_host);
+        network_proposal = prosperolight::configure_stream_network(
+            *configuration, preferences.network_mode, server->address, server->http_port);
         if (preferences.extensions && preferences.display == 2 &&
             (server->host_capabilities & 3u) != 3u)
         {
@@ -5495,13 +5501,9 @@ configure_stream:
         &client_identity, &gs_server, &stream_config, profile,
         controller_ready ? prosperolight::dualsense::ActiveMask() : 0, host, host_port, app_name,
         app_id, options ? options->confirmed_running_app_id : 0, session_preferences,
-        options ? &options->session_overrides : nullptr);
+        renderer.network_proposal, options ? &options->session_overrides : nullptr);
     if (result != GS_OK)
         goto done;
-    renderer.requested_network_mode =
-        prosperolight::network_mode_name(session_preferences.network_mode);
-    prosperolight::configure_stream_network(stream_config, session_preferences.network_mode,
-                                            gs_server.address, gs_server.http_port);
     session_started = 1;
     connecting_screen_stage(0.70f, 0.88f);
     if (std::atomic_load_explicit(&loading.cancel_requested, std::memory_order_relaxed))

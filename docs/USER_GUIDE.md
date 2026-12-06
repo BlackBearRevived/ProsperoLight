@@ -125,7 +125,9 @@ Under **PCs → PC settings** or **Host session**, host-specific choices include
 
 **Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 
-With diagnostic logs enabled, a connected stream records the requested mode, effective mode and video packet size in `logs/debug-trace.txt` and `logs/performance-last.json`. The JSON fields are `network_mode_requested`, `network_mode_effective` and `video_packet_size_bytes`. The size reflects any adjustment during stream setup.
+With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode and final packet size.
+
+The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective` and `video_packet_size_bytes` appear only after a successful handshake.
 
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
 

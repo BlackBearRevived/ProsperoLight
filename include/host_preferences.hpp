@@ -7,6 +7,7 @@
 #include "client_preferences.hpp"
 #include "host_quit_preferences.hpp"
 #include "moonlight_config.hpp"
+#include "stream_network.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -19,6 +20,7 @@ struct HostPreferences
     unsigned display = 0; // 0: host default (omit), 1: physical, 2: virtual
     unsigned scale = 100;
     bool optimize = true, mute_host = true, quit_host = false;
+    NetworkMode network_mode = NetworkMode::Auto;
 };
 inline std::string host_preferences_path(const moonlight_config_host_t &host, bool identity = true)
 {
@@ -44,13 +46,16 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[11]{};
-    bool ok = std::fread(b, 1, sizeof(b), f) == sizeof(b) && std::fgetc(f) == EOF;
+    unsigned char b[12]{};
+    const auto size = std::fread(b, 1, sizeof(b), f);
+    const bool ok = std::fgetc(f) == EOF && !std::ferror(f) &&
+                    ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12 && b[11] <= 2));
     std::fclose(f);
-    if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[3] != 1 || b[4] > 1 || b[5] > 2 ||
-        b[6] > 2 || b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1)
+    if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
+        b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1)
         return false;
-    p = {b[4] != 0, b[5], b[6], b[7], b[8] != 0, b[9] != 0, b[10] != 0};
+    p = {b[4] != 0, b[5],      b[6],       b[7],
+         b[8] != 0, b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11])};
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -68,7 +73,8 @@ inline HostPreferences host_preferences(const moonlight_config_host_t *host, boo
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p)
 {
-    if (p.vrr > 2 || p.display > 2 || p.scale < 50 || p.scale > 100)
+    if (p.network_mode > NetworkMode::Remote || p.vrr > 2 || p.display > 2 || p.scale < 50 ||
+        p.scale > 100)
         return false;
     auto path = host_preferences_path(host), tmp = path + ".tmp";
     FILE *f = std::fopen(tmp.c_str(), "wb");
@@ -77,14 +83,15 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               1,
+                               2,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
                                static_cast<unsigned char>(p.scale),
                                static_cast<unsigned char>(p.optimize),
                                static_cast<unsigned char>(p.mute_host),
-                               static_cast<unsigned char>(p.quit_host)};
+                               static_cast<unsigned char>(p.quit_host),
+                               static_cast<unsigned char>(p.network_mode)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

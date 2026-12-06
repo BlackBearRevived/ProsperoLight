@@ -231,6 +231,7 @@ int main(int,char **argv) {
 #include <cstdint>
 #include <cstddef>
 #include <pthread.h>
+struct native_renderer_state_t;
 struct ps5_controller_state_t {std::atomic<int> requested_stop{0};};
 static constexpr uint64_t CONNECTION_SETUP_TIMEOUT_US=10000000;
 static unsigned http_calls=0,li_calls=0;

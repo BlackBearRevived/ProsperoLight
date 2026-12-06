@@ -62,6 +62,7 @@ int main() {
     lab.video_codec=MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     assert(!strcmp(moonlight::validate_stream_selection(lab,caps).code,"PYROWAVE_PROFILE_UNSUPPORTED"));
     auto before=saved; prosperolight::HostPreferences host;
+    host.network_mode=prosperolight::NetworkMode::Remote;
     moonlight_stream_options_t resolved{};
     assert(resolve_profile(profile,saved,host,0,1,resolved,error));
     assert(!memcmp(&saved,&before,sizeof(saved)));
@@ -70,6 +71,7 @@ int main() {
     assert(resolved.vsync_enabled==1 && resolved.decoder_pipeline==0 && resolved.decoder_cores==3);
     auto o=resolved.session_overrides;
     assert(o.enabled && o.pacing==1 && o.vrr_profile==2 && o.extensions && o.host_vrr==1);
+    assert(o.network_mode==static_cast<unsigned>(host.network_mode));
     assert(o.display==2 && o.scale==75 && !o.optimize && !o.mute_host && !o.quit_host);
     assert(!parse_profile(base,"wrong-id",profile,error));
     for(auto bad:{"", "{}", "{\"schema\":\"bad\"}", "{\"x\":1,\"x\":2}", "{\"x\":01}", "{\"x\":-1}", "{\"x\":true,}", "{\"x\":[]} "})

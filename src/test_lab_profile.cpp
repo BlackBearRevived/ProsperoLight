@@ -420,7 +420,8 @@ bool resolve_profile(const TestProfile &p, const moonlight_stream_options_t &sav
          p.scale.value_or(host.scale),
          p.optimize.value_or(host.optimize),
          p.mute_host.value_or(host.mute_host),
-         p.quit_host.value_or(host.quit_host)};
+         p.quit_host.value_or(host.quit_host),
+         static_cast<unsigned>(host.network_mode)};
     if (!o.extensions && (p.host_vrr || p.display || p.scale))
     {
         error = "HOST_EXTENSIONS_DISABLED";
@@ -446,11 +447,12 @@ bool write_resolved_options(FILE *f, const moonlight_stream_options_t &options)
                "\"fps\":%u,\"bitrate_kbps\":%u,\"vsync\":%u,\"decoder_pipeline\":%u,\"decoder_"
                "cores\":%u,"
                "\"pacing\":%u,\"vrr_profile\":%u,\"extensions\":%u,\"host_vrr\":%u,\"display\":%u,"
-               "\"scale\":%u,\"optimize\":%u,\"mute_host\":%u,\"quit_host\":%u}",
+               "\"scale\":%u,\"optimize\":%u,\"mute_host\":%u,\"quit_host\":%u,\"network_mode\":%"
+               "u}",
                o.video_codec, o.chroma_sampling, o.hdr_enabled, o.stream_resolution, o.stream_fps,
                o.bitrate_kbps, o.vsync_enabled, o.decoder_pipeline, o.decoder_cores, s.pacing,
                s.vrr_profile, s.extensions, s.host_vrr, s.display, s.scale, s.optimize, s.mute_host,
-               s.quit_host) > 0;
+               s.quit_host, s.network_mode) > 0;
 }
 
 bool write_profile_status(std::string_view id, const char *state, unsigned sequence,

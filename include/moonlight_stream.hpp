@@ -30,7 +30,7 @@ extern "C"
     typedef struct moonlight_session_overrides
     {
         uint32_t enabled, pacing, vrr_profile;
-        uint32_t extensions, host_vrr, display, scale, optimize, mute_host, quit_host;
+        uint32_t extensions, host_vrr, display, scale, optimize, mute_host, quit_host, network_mode;
     } moonlight_session_overrides_t;
 
     typedef struct moonlight_stream_options

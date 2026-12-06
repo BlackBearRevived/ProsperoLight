@@ -12,6 +12,18 @@
 #include <vector>
 
 static std::string temporary_report, saved_report;
+STREAM_CONFIGURATION StreamConfig{};
+extern "C" void prosperolight_debug_line(const char *, const char *, ...)
+{
+}
+extern "C" int lan_http_report_text(const char *)
+{
+    return 0;
+}
+extern "C" const char *LiGetStageName(int)
+{
+    return "stage";
+}
 static bool write_failure, close_failure, log_failure, open_failure;
 static unsigned write_calls;
 static bool diagnostic_logs = true;
@@ -108,6 +120,16 @@ int main()
     state.mode = &video_modes[0];
     state.stream_fps = 120;
     state.client_refresh_x100 = 11988;
+    state.requested_network_mode = "Auto";
+    StreamConfig.streamingRemotely = STREAM_CFG_REMOTE;
+    StreamConfig.packetSize = 1008;
+    connection_loading_state_t loading{};
+    loading.renderer = &state;
+    active_connection_loading.store(&loading);
+    connection_stage_complete(STAGE_NAME_RESOLUTION);
+    assert(!state.effective_network_mode && state.video_packet_size == 0);
+    connection_stage_complete(STAGE_RTSP_HANDSHAKE);
+    active_connection_loading.store(nullptr);
     state.reassembly_invalid_samples = 1;
     assert(moonlight::record_reassembly(state.reassembly_timing, 1000, 4000, 9000));
     state.access_units = 100;
@@ -144,6 +166,10 @@ int main()
     controller_summary = {3, 2, 1, 4, 5, 6};
     save_performance_summary(state, input, &options, 0);
     assert(saved_report.find("\"requested_slices_per_frame\":8,") != std::string::npos);
+    assert(saved_report.find("\"network_mode_requested\":\"Auto\",") != std::string::npos);
+    assert(saved_report.find(
+               "\"network_mode_effective\":\"Remote\",\"video_packet_size_bytes\":1008,") !=
+           std::string::npos);
     const std::string original = saved_report;
     // The same summary reaches klog in bounded parts that concatenate back.
     std::string reconstructed;

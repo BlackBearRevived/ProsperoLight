@@ -701,6 +701,9 @@ typedef struct native_renderer_state
     uint64_t last_video_us;
     uint32_t pending_video_high_water;
     uint32_t reassembly_invalid_samples;
+    const char *requested_network_mode;
+    const char *effective_network_mode;
+    int video_packet_size;
     uint32_t observed_slices_min, observed_slices_max, observed_slices_last, layout_samples;
     moonlight::TimingHistogram idr_decode_timing, inter_decode_timing;
     uint64_t decode_over_budget, decode_first_us;
@@ -987,6 +990,15 @@ static void save_performance_summary(const native_renderer_state_t &state,
         PROSPEROLIGHT_OPUS_SIMD, PROSPEROLIGHT_AUDIO_MAX_BACKLOG_MS, state.slices_requested,
         PROSPEROLIGHT_PRESENT_OVERLAP, PROSPEROLIGHT_FLIP_POLL_US, PROSPEROLIGHT_PERFORMANCE_DETAIL,
         (unsigned long long)state.stream_bytes);
+    if (state.requested_network_mode)
+        ok =
+            ok && report_append(report, sizeof(report), &length,
+                                "\"network_mode_requested\":\"%s\",", state.requested_network_mode);
+    if (state.effective_network_mode)
+        ok = ok &&
+             report_append(report, sizeof(report), &length,
+                           "\"network_mode_effective\":\"%s\",\"video_packet_size_bytes\":%d,\n",
+                           state.effective_network_mode, state.video_packet_size);
     ok = ok &&
          report_append(
              report, sizeof(report), &length,
@@ -1318,6 +1330,7 @@ typedef struct connection_loading_state
     pthread_t thread;
     int thread_started;
     int create_result;
+    native_renderer_state_t *renderer;
 } connection_loading_state_t;
 
 static std::atomic<connection_loading_state_t *> active_connection_loading;
@@ -4796,10 +4809,29 @@ static void connection_stage_starting(int stage)
     (void)lan_http_report_text(receipt);
 }
 
+// common-c owns this session copy and finalizes it during the RTSP handshake.
+extern "C" STREAM_CONFIGURATION StreamConfig;
+
+static void record_negotiated_network(native_renderer_state_t &renderer)
+{
+    renderer.effective_network_mode =
+        StreamConfig.streamingRemotely == STREAM_CFG_REMOTE ? "Remote" : "LAN";
+    renderer.video_packet_size = StreamConfig.packetSize;
+    prosperolight_debug_line("network", "requested=%s effective=%s video_packet_size=%d bytes",
+                             renderer.requested_network_mode, renderer.effective_network_mode,
+                             renderer.video_packet_size);
+}
+
 static void connection_stage_complete(int stage)
 {
     char receipt[256];
 
+    if (stage == STAGE_RTSP_HANDSHAKE)
+    {
+        auto *loading = active_connection_loading.load(std::memory_order_acquire);
+        if (loading && loading->renderer)
+            record_negotiated_network(*loading->renderer);
+    }
     snprintf(receipt, sizeof(receipt), "Moonlight connection stage complete %d: %s", stage,
              LiGetStageName(stage));
     (void)lan_http_report_text(receipt);
@@ -4983,10 +5015,14 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         settings_host.http_port = server->http_port;
         if (overrides && overrides->enabled)
         {
-            preferences = {overrides->extensions != 0, overrides->host_vrr,
-                           overrides->display,         overrides->scale,
-                           overrides->optimize != 0,   overrides->mute_host != 0,
-                           overrides->quit_host != 0};
+            preferences = {overrides->extensions != 0,
+                           overrides->host_vrr,
+                           overrides->display,
+                           overrides->scale,
+                           overrides->optimize != 0,
+                           overrides->mute_host != 0,
+                           overrides->quit_host != 0,
+                           static_cast<prosperolight::NetworkMode>(overrides->network_mode)};
         }
         else
             preferences = prosperolight::host_preferences(&settings_host);
@@ -5073,6 +5109,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     videodec2_compute_memory_t compute_memory = {};
     native_renderer_state_t renderer = {};
     connection_loading_state_t loading = {};
+    loading.renderer = &renderer;
     ps5_controller_state_t controller{};
     ps5_physical_input_state_t physical_input{};
     client_identity_t client_identity;
@@ -5400,8 +5437,6 @@ configure_stream:
     stream_config.height = (int)stream_height;
     stream_config.fps = (int)stream_fps;
     stream_config.bitrate = (int)bitrate_kbps;
-    stream_config.packetSize = 1392;
-    stream_config.streamingRemotely = STREAM_CFG_LOCAL;
     stream_config.audioConfiguration = audio_configuration;
     stream_config.supportedVideoFormats = profile.video_format;
     stream_config.colorSpace = profile.hdr ? COLORSPACE_REC_2020 : COLORSPACE_REC_709;
@@ -5463,6 +5498,10 @@ configure_stream:
         options ? &options->session_overrides : nullptr);
     if (result != GS_OK)
         goto done;
+    renderer.requested_network_mode =
+        prosperolight::network_mode_name(session_preferences.network_mode);
+    prosperolight::configure_stream_network(stream_config, session_preferences.network_mode,
+                                            gs_server.address, gs_server.http_port);
     session_started = 1;
     connecting_screen_stage(0.70f, 0.88f);
     if (std::atomic_load_explicit(&loading.cancel_requested, std::memory_order_relaxed))

@@ -335,6 +335,9 @@ test-performance-guards: test-video-lifecycle | transport-deps
 	@clang -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -fvisibility=hidden \
 		tests/test_socket_metrics.c -Wl,--gc-sections -o build/tests/socket_metrics
 	@build/tests/socket_metrics
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Iinclude -Ithird_party/moonlight-common-c/src \
+		tests/test_stream_network.cpp $(HOST_TEST_LDFLAGS) -o build/tests/stream_network
+	@build/tests/stream_network
 	@clang -std=c11 -D_DEFAULT_SOURCE -DPS5_THREAD_PLACEMENT_HOST_TEST -O2 -Wall -Wextra -Werror \
 		tests/test_thread_placement.c -o build/tests/thread_placement
 	@build/tests/thread_placement

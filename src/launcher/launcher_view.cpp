@@ -101,6 +101,7 @@ enum FormId
     kHostScale,
     kHostIdentity,
     kHostReset,
+    kHostNetworkMode,
 };
 
 constexpr float kBitrateStep = 10.0f;
@@ -514,6 +515,8 @@ void View::build()
     form_.add_slider(kHostScale, i18n::tr("Host resolution scale"), 100, 50, 100, 5).unit = "%";
     form_.row(kHostScale)->description = i18n::tr(
         "Full scale keeps the requested resolution. Lower values may reduce picture quality.");
+    form_.add_choice(kHostNetworkMode, i18n::tr("Network mode"),
+                     {i18n::tr("Auto"), "LAN", i18n::tr("Remote")}, 0);
     form_.add_action(kHostReset, i18n::tr("Reset PC settings")).description =
         i18n::tr("Saved for this PC. DS4/DS5 emulation is selected on the host.");
     form_.add_header(i18n::tr("Display"));
@@ -935,13 +938,14 @@ void View::sync_settings_from_config()
         host ? (host->name[0] ? host->name : host->address) : i18n::tr("Select a PC first");
     form_.set_toggle(kMuteHost, host_settings.mute_host);
     form_.set_toggle(kOptimizeHost, host_settings.optimize);
+    form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_choice(kHostVrr, static_cast<int>(host_settings.vrr));
     form_.set_choice(kHostDisplay, static_cast<int>(host_settings.display));
     form_.set_slider(kHostScale, static_cast<float>(host_settings.scale));
     for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kHostVrr, kHostDisplay,
-                   kHostScale, kHostReset})
+                   kHostScale, kHostNetworkMode, kHostReset})
         form_.row(id)->disabled =
             !host || ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
                       !host_settings.extensions);
@@ -1017,6 +1021,7 @@ void View::apply_setting(int id)
     case kHostVrr:
     case kHostDisplay:
     case kHostScale:
+    case kHostNetworkMode:
     case kHostReset:
     {
         const auto *host = model_.selected_host();
@@ -1033,6 +1038,9 @@ void View::apply_setting(int id)
             preferences.quit_host = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
+        else if (id == kHostNetworkMode)
+            preferences.network_mode =
+                static_cast<prosperolight::NetworkMode>(form_.choice_index(id));
         else if (id == kHostVrr)
             preferences.vrr = static_cast<unsigned>(form_.choice_index(id));
         else if (id == kHostDisplay)

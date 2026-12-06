@@ -123,6 +123,10 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 
 Under **PCs → PC settings** or **Host session**, host-specific choices include mute host speakers, optimize game/display settings, quit host app after streaming, and optional Vibepollo extensions. Extensions are **off by default** for ordinary Sunshine compatibility. Host-side VRR options are not the same as the PS5 television's VRR state. FPS, codec, bitrate and PS5 presentation settings are client-wide, not per-PC.
 
+**Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
+
+With diagnostic logs enabled, a connected stream records the requested mode, effective mode and video packet size in `logs/debug-trace.txt` and `logs/performance-last.json`. The JSON fields are `network_mode_requested`, `network_mode_effective` and `video_packet_size_bytes`. The size reflects any adjustment during stream setup.
+
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
 
 ## Diagnostics and saved data

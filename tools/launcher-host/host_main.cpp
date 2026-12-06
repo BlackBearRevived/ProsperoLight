@@ -1555,6 +1555,7 @@ int main(int argc, char **argv)
                 {10, 0, Direction::down},
                 {10, confirm},
                 {40, 0, Direction::none, "host-quit-on"},
+                {10, 0, Direction::down}, // Network mode adds a selectable PC setting.
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
@@ -1609,7 +1610,11 @@ int main(int argc, char **argv)
              {10, 0, Direction::right},
              {10, 0, Direction::down},
              {10, 0, Direction::left},
-             {30, 0, Direction::none, "advanced"}},
+             {30, 0, Direction::none, "advanced"},
+             {10, 0, Direction::down},
+             {10, 0, Direction::right},
+             {10, 0, Direction::right},
+             {30, 0, Direction::none, "remote-network"}},
             "");
     moonlight_config_t per_pc_config{};
     moonlight_config_load(&per_pc_config);
@@ -1617,6 +1622,8 @@ int main(int argc, char **argv)
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
     expect(per_pc.extensions && per_pc.vrr == 2 && per_pc.display == 2 && per_pc.scale == 95,
            "PC settings action saves the selected host's extension choices");
+    expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,
+           "PC settings saves Remote for the selected host");
     // ---- a newer version in the catalog: one notice, for ten seconds ----
     offer_update = true;
     session("update",

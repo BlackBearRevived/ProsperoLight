@@ -23,6 +23,11 @@
 
 Features and fixes in the `main` branch may not be available in the [latest published release](https://github.com/BlackBearRevived/ProsperoLight/releases). See [Unreleased changes](CHANGELOG.md#unreleased) for the pairing upgrade and host-session changes. The release notes describe the downloadable builds.
 
+## Project foundation
+
+> [!IMPORTANT]
+> ProsperoLight is built on the [PS5 Native App Boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate). Its launcher uses [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) for menus, buttons and dialogs, and [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) to render them with OpenGL on PS5.
+
 ## Features
 
 - **Native PS5 video:** hardware-accelerated H.264 and HEVC (including HDR10) through VideoDec2 and AGC, with 1080p, 1440p and 4K stream options.

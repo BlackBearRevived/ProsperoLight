@@ -95,6 +95,10 @@ The script writes only to `.deps/native/` and never installs packages globally.
   displays `RECONNECTING` after the first two failed checks and only displays
   `OFFLINE` after three consecutive failures. Successful hosts are checked
   every five seconds; recovery checks run every second.
+- If the PC is online but its titles look stale, leave it selected. On builds
+  after 1.000.200 the launcher keeps the last successful list if the library
+  request fails and checks again after about a minute. An empty list returned
+  successfully clears the old titles.
 - A Windows login, RDP transition, virtual-display change, or Sunshine restart
   can briefly interrupt its NVHTTP endpoint. Wait for the automatic recovery
   before changing host configuration. Triangle still performs an immediate

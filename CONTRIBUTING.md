@@ -1,6 +1,6 @@
 # Contributing
 
-Keep ProsperoLight reproducible and preserve the native boilerplate workflow.
+[@BlackBearRevived](https://github.com/BlackBearRevived) maintains ProsperoLight. Open issues and pull requests in [the project repository](https://github.com/BlackBearRevived/ProsperoLight).
 
 Before opening a change:
 
@@ -15,12 +15,11 @@ Before opening a change:
 6. Name release tags with the exact `sce_sys/param.json` `contentVersion`
    (`N.NNN.NNN`, without a leading zero or a `v` prefix).
 
-Every comment-capable code, script, workflow, tooling configuration, and
-manifest must carry a project copyright line and a
-`GPL-3.0-or-later` SPDX header. Copyright may name BlackBearReloaded and/or
-LedyBacer (and optional contributors); do not strip historical attribution when
-editing a file. JSON and binary formats cannot carry comments; their licensing
-is covered by `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+Use a project copyright line and a `GPL-3.0-or-later` SPDX header in new
+project-owned source, scripts, workflows and tooling files that support comments.
+Credit the author or ProsperoLight contributors. Preserve existing copyright
+notices and third-party license headers when editing a file. See [LICENSE](LICENSE)
+and [third-party notices](THIRD_PARTY_NOTICES.md) for repository licensing.
 
 Changes to `tooling/native/` must include a deterministic host check and a
 narrowly scoped static-format regression. Loader-visible changes also require

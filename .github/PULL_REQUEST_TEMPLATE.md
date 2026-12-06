@@ -19,4 +19,4 @@
 - [ ] I agree to license it under this repository's licence.
 - [ ] It does not change the version number; releases are cut by the maintainer.
 
-See [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) for the build and style rules.
+See [CONTRIBUTING.md](https://github.com/BlackBearRevived/ProsperoLight/blob/main/CONTRIBUTING.md) for the build and style rules.

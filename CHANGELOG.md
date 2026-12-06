@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Changes on `main` since [1.000.200](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.200).
+
+- **Pairing upgrade.** Pair each saved PC once after upgrading from 1.000.200 so the client can verify the pairing exchange and save that PC’s certificate. Removing or unpairing one PC preserves the other PCs’ certificates and the PS5 client identity.
+- **Host sessions.** An interrupted stream keeps the host game running, including when **Quit host app after stream** is enabled. Launching a different app asks for confirmation before stopping the running one.
+- **Saved settings.** If the main configuration file cannot be replaced, the last saved settings and PC list survive a restart.
+- **Host library.** A reachable PC stays online when its app list times out. The launcher keeps the last successful list and checks for library changes every minute.
+- **Controllers.** Primary and additional controllers preserve short button taps that start and end within one read.
+- **Build and tests.** CI runs the updater and helper tests with AddressSanitizer and UndefinedBehaviorSanitizer before packaging. The bundled Moonlight common library is updated to `94c65fd`.
+
 ## 1.000.200
 
 ### Stable: DualSense haptics, Wake-on-LAN, faster decoder recovery, and a PKG
@@ -287,7 +298,7 @@ The PS5 decoder, not the network, limits the usable bitrate, and this beta
 does not raise that limit. Measured at 4K HEVC: smooth up to 80 Mbps at
 120 FPS and about 115 Mbps at 90 or 60 FPS; above 100 Mbps at 120 FPS and
 145 Mbps at 90 FPS the stream freezes about once a second. The table and chart
-are under [Bitrate limits](https://github.com/LedyBacer/ProsperoLight#bitrate-limits).
+are under [Bitrate limits](https://github.com/BlackBearRevived/ProsperoLight#bitrate-limits).
 
 ### What was tested
 
@@ -299,7 +310,7 @@ want to help test it.
 
 ### Please report your results
 
-Use [GitHub issues](https://github.com/LedyBacer/ProsperoLight/issues) and include:
+Use [GitHub issues](https://github.com/BlackBearRevived/ProsperoLight/issues) and include:
 
 - PS5 firmware; Sunshine/Vibepollo version; host GPU and driver.
 - Codec/HDR, resolution/FPS, bitrate, stereo/5.1, Ethernet or Wi-Fi.
@@ -353,7 +364,7 @@ Higher bitrate is not higher FPS, and sustained 120 FPS is not guaranteed.
 
 ### Please report your results
 
-Use [GitHub issues](https://github.com/LedyBacer/ProsperoLight/issues) and include:
+Use [GitHub issues](https://github.com/BlackBearRevived/ProsperoLight/issues) and include:
 
 - PS5 firmware; Sunshine/Vibepollo version; host GPU and driver.
 - Codec/HDR, resolution/FPS, bitrate, stereo/5.1, Ethernet or Wi-Fi.
@@ -417,7 +428,7 @@ setup. CPU-observed frame age increased from 12.560 to 16.854 ms; overlap change
 when completion is observed, and the baseline excludes skipped pictures from
 that metric. It cannot establish an end-to-end latency change.
 
-See the [Round 2 measurements and methodology](https://github.com/LedyBacer/ProsperoLight/blob/01.000.060/docs/PERFORMANCE_ROUND_2.md#release-checkpoint--01000060).
+See the [Round 2 measurements and methodology](https://github.com/BlackBearRevived/ProsperoLight/blob/01.000.060/docs/PERFORMANCE_ROUND_2.md#release-checkpoint--01000060).
 Further performance work is deferred to the next version: FEC SIMD, Opus SIMD,
 audio catch-up, and shorter flip polling are **not enabled** in this release.
 

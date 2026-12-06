@@ -13,9 +13,10 @@ mouse mode and keyboard input.
 `ps5_dualsense.cpp` now discovers the four logged-in PS5 users, preserves stable
 controller slots, updates the shared active mask, and handles arrivals,
 disconnection, reconnection and user logout. The existing primary-pad input path
-retains all local chords. Additional pads send game input without controlling
-local UI. PS5 users must assign each extra pad to a different logged-in user or
-guest; unassigned pads are not normal application input devices.
+retains all local chords. Every pad can end the stream with **Touchpad + L1** or
+toggle the performance overlay with **Touchpad + R1**. Only the first pad toggles
+mouse mode and the on-screen keyboard. Assign each extra pad to a different
+logged-in user or guest so the app can read its input.
 
 The stream thread is the only scePad-output writer. Dedicated per-controller workers
 own blocking AudioOut calls. Network callbacks update
@@ -31,6 +32,9 @@ original input path.
   face/shoulder buttons, stick clicks, Options and the Touchpad button. The host's Back
   and Guide buttons are sent with Touchpad + L3 and Touchpad + R3; the console keeps
   its own Create and PS buttons.
+- On builds after 1.000.200, both pad paths process button and contact changes in
+  timestamp order. A press and release in one poll reach the host in sequence.
+  Repeated samples with the same digital state use the latest analog reading.
 - Two simultaneous touch contacts with stable IDs, normalized coordinates and
   down/move/up/cancel lifecycle. Local UI chords, mouse mode and intercepted
   system input cancel host touches and suppress feedback until focus returns.

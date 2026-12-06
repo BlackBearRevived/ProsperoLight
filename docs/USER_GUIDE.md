@@ -12,7 +12,7 @@ ProsperoLight streams applications and the desktop from a compatible Sunshine ho
 - For Wake-on-LAN, a PC whose firmware/BIOS/UEFI, NIC driver and operating system support Wake on Magic Packet, on the same IPv4 broadcast domain as the PS5.
 - A DualSense controller for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
 
-### Confirming the PC certificate
+### Confirming the PC certificate (after 1.000.200)
 
 The PIN exchange saves a certificate for the PC address and Sunshine port you paired. On the first upgrade from a version without saved host certificates, pair each PC once. A changed address, port or host certificate also requires pairing again. Confirm the PIN on the intended PC. Your existing client key and other PCs' certificates are retained.
 
@@ -20,7 +20,7 @@ The PIN exchange saves a certificate for the PC address and Sunshine port you pa
 
 ### Install from a published release
 
-1. Download the appropriate **`PPSA99002.zip`** and its checksum file from [GitHub Releases](https://github.com/LedyBacer/ProsperoLight/releases). Read the release notes: the `main` branch can contain features not yet shipped in a release.
+1. Download the appropriate **`PPSA99002.zip`** and its checksum file from [GitHub Releases](https://github.com/BlackBearRevived/ProsperoLight/releases). Read the release notes: the `main` branch can contain features not yet shipped in a release.
 2. Verify the ZIP against the accompanying `SHA256SUMS`, then extract it on your PC.
 3. Fully close ProsperoLight on your console. Upload the **entire** `PPSA99002/` directory to `/data/homebrew/`, resulting in `/data/homebrew/PPSA99002/eboot.bin`. Do not upload only `eboot.bin` or the ZIP itself.
 4. Refresh or restart your title loader (for example, ShadowMountPlus), or restart the console. Launch ProsperoLight and check its version in the launcher.
@@ -33,7 +33,7 @@ Releases also include **`PPSA99002.pkg`**, the same app as a fake-signed PS5 pac
 
 A compatible folder installation can offer **Update now** when an updated release is listed by [prosperostore.net](https://prosperostore.net/). The app downloads and verifies the release, then closes while an update helper installs it. The update may not be offered for unlisted, image-based or development builds. Use the manual method above when needed.
 
-> **Note for older installs:** Builds that still query `homebrew.page` do not follow HTTP redirects. After the catalog moved to prosperostore.net, those builds may not see in-app updates and should be updated manually from [GitHub Releases](https://github.com/LedyBacer/ProsperoLight/releases).
+> **Note for older installs:** Builds that still query `homebrew.page` do not follow HTTP redirects. After the catalog moved to prosperostore.net, those builds may not see in-app updates and should be updated manually from [GitHub Releases](https://github.com/BlackBearRevived/ProsperoLight/releases).
 
 Settings and pairing data are normally stored outside the application folder and survive a regular update.
 
@@ -45,7 +45,9 @@ Settings and pairing data are normally stored outside the application folder and
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
 
-Pairing identities are retained for up to eight saved PCs. If a PC is no longer needed, select it on the PCs page and hold **Cross** on **Remove**. This removes the selected local entry and its certificate pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
+
+You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
 
 ### Sunshine on a non-default port
 
@@ -125,14 +127,14 @@ Settings may only apply when launching or resuming a host app; if an existing se
 
 ## Diagnostics and saved data
 
-If a problem is reproducible, enable **Settings → Diagnostics → Diagnostic logs**, run the failing scenario, and then stop the stream normally. Include firmware, host/version, codec, resolution, FPS, pacing mode, and whether the TV reported VRR. Fetch the relevant trace files over your existing file-access method before [opening an issue](https://github.com/LedyBacer/ProsperoLight/issues).
+If a problem is reproducible, enable **Settings → Diagnostics → Diagnostic logs**, run the failing scenario, and then stop the stream normally. Include firmware, host/version, codec, resolution, FPS, pacing mode, and whether the TV reported VRR. Fetch the relevant trace files over your existing file-access method before [opening an issue](https://github.com/BlackBearRevived/ProsperoLight/issues).
 
 With filesystem access, data is stored under `/data/prosperolight/`:
 
 | Location | Contents |
 | --- | --- |
 | `config/` | Saved hosts, settings, and learned MACs |
-| `pairing/` | Host pairing certificate and private key |
+| `pairing/` | The PS5 client’s certificate and private key. Builds after 1.000.200 also store a certificate pin for each paired PC endpoint here. |
 | `logs/debug-trace.txt` | Current diagnostic event trace; previous run in `debug-trace.prev.txt` |
 | `logs/performance-last.json` | Latest stream performance report |
 | `logs/crash-last.txt` | Last crash report, if one was produced |

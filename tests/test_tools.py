@@ -263,6 +263,14 @@ fi
         self.assertLess(begin.index("native_agc_output_status("), begin.index("pthread_create("))
         self.assertIn("redraw_rate != (int)state->stream_fps", stream)
 
+    def test_network_proposal_precedes_host_launch_and_rtsp(self):
+        source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
+        prepare = source[source.index("static int prepare_native_session("):source.index("int moonlight_stream_run(")]
+        self.assertLess(prepare.index("network_proposal = prosperolight::configure_stream_network("),
+                        prepare.index("result = gs_start_app("))
+        run = source[source.index("int moonlight_stream_run("):]
+        self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnection("))
+
     def test_selectable_surround_audio_reaches_sunshine_and_ps5_audioout(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
         launcher = (ROOT / "src/main.cpp").read_text(encoding="utf-8")

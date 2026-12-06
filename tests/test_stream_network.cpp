@@ -4,16 +4,29 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 // Exercise the stream entry point with the route and interfaces a console would see.
+#include "lan_http_report.hpp"
 #include <arpa/inet.h>
 #include <net/if.h>
 #include <ifaddrs.h>
 #include <cassert>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 
 static sockaddr_in local{}, peer{}, mask{};
 static ifaddrs selected{}, unrelated{};
 static int probes;
 static bool probe_fails;
+static char network_log[256];
+
+extern "C" void prosperolight_debug_line(const char *tag, const char *format, ...)
+{
+    assert(std::strcmp(tag, "network") == 0);
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(network_log, sizeof(network_log), format, args);
+    va_end(args);
+}
 
 static int select_peer(int, const sockaddr *address, socklen_t)
 {
@@ -58,29 +71,41 @@ int main()
     unrelated.ifa_flags = IFF_UP | IFF_POINTOPOINT;
     unrelated.ifa_addr = reinterpret_cast<sockaddr *>(&peer);
     unrelated.ifa_next = &selected;
-    auto check = [](NetworkMode request, const char *host, int expected, int bytes)
+    auto check = [](NetworkMode request, const char *host, int expected, int bytes,
+                    const char *expected_probe)
     {
         STREAM_CONFIGURATION config{};
         const int before = probes;
-        prosperolight::configure_stream_network(config, request, host, 48989);
+        network_log[0] = '\0';
+        const auto proposal = prosperolight::configure_stream_network(config, request, host, 48989);
+        assert(std::strcmp(proposal.requested_mode, prosperolight::network_mode_name(request)) ==
+               0);
+        assert(std::strcmp(proposal.route_probe, expected_probe) == 0);
+        assert(proposal.packet_size == bytes);
+        char expected_log[256];
+        std::snprintf(
+            expected_log, sizeof(expected_log),
+            "pre-handshake requested=%s route_probe=%s proposed_video_packet_size=%d bytes",
+            prosperolight::network_mode_name(request), expected_probe, bytes);
+        assert(std::strcmp(network_log, expected_log) == 0);
         assert(probes == before + (request == NetworkMode::Auto ? 1 : 0));
         assert(config.streamingRemotely == expected && config.packetSize == bytes);
     };
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_LOCAL, 1392);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_LOCAL, 1392, "LAN");
     assert(peer.sin_port == htons(48989));
-    check(NetworkMode::Auto, "192.168.5.22", STREAM_CFG_REMOTE, 1024);
+    check(NetworkMode::Auto, "192.168.5.22", STREAM_CFG_REMOTE, 1024, "Remote");
     selected.ifa_flags |= IFF_POINTOPOINT;
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_REMOTE, 1024);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_REMOTE, 1024, "Remote");
     selected.ifa_flags = IFF_UP | IFF_BROADCAST;
     selected.ifa_name = tunnel;
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_REMOTE, 1024);
-    check(NetworkMode::Lan, "10.7.0.9", STREAM_CFG_LOCAL, 1392);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_REMOTE, 1024, "Remote");
+    check(NetworkMode::Lan, "10.7.0.9", STREAM_CFG_LOCAL, 1392, "skipped");
     selected.ifa_name = ethernet;
-    check(NetworkMode::Remote, "10.7.0.9", STREAM_CFG_REMOTE, 1024);
+    check(NetworkMode::Remote, "10.7.0.9", STREAM_CFG_REMOTE, 1024, "skipped");
     selected.ifa_netmask = nullptr;
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392, "unknown");
     selected.ifa_flags = 0;
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392, "unknown");
     probe_fails = true;
-    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392);
+    check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392, "unknown");
 }

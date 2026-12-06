@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "stream_network.hpp"
+#include "lan_http_report.hpp"
 #include <Limelight.h>
 
 #include <arpa/inet.h>
@@ -92,10 +93,21 @@ static void set_network_mode(STREAM_CONFIGURATION &config, NetworkMode mode)
     config.packetSize = mode == NetworkMode::Remote ? 1024 : 1392;
 }
 
-void configure_stream_network(STREAM_CONFIGURATION &config, NetworkMode requested, const char *host,
-                              uint16_t port)
+StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, NetworkMode requested,
+                                               const char *host, uint16_t port)
 {
-    set_network_mode(config,
-                     requested == NetworkMode::Auto ? stream_network_route(host, port) : requested);
+    NetworkMode mode = requested;
+    const char *probe = "skipped";
+    if (requested == NetworkMode::Auto)
+    {
+        mode = stream_network_route(host, port);
+        probe = mode == NetworkMode::Auto ? "unknown" : network_mode_name(mode);
+    }
+    set_network_mode(config, mode);
+    StreamNetworkProposal proposal{network_mode_name(requested), probe, config.packetSize};
+    prosperolight_debug_line(
+        "network", "pre-handshake requested=%s route_probe=%s proposed_video_packet_size=%d bytes",
+        proposal.requested_mode, proposal.route_probe, proposal.packet_size);
+    return proposal;
 }
 } // namespace prosperolight

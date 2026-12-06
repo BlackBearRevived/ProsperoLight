@@ -30,7 +30,14 @@ inline const char *network_mode_name(NetworkMode mode)
     }
 }
 
+struct StreamNetworkProposal
+{
+    const char *requested_mode;
+    const char *route_probe;
+    int packet_size;
+};
+
 // Only Auto probes the route. An unknown route delegates detection to common-c.
-void configure_stream_network(_STREAM_CONFIGURATION &config, NetworkMode requested,
-                              const char *host, uint16_t port);
+StreamNetworkProposal configure_stream_network(_STREAM_CONFIGURATION &config, NetworkMode requested,
+                                               const char *host, uint16_t port);
 } // namespace prosperolight

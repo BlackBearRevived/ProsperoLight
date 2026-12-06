@@ -6,6 +6,7 @@
 
 #include "forwarder_catalog.hpp"
 #include "app_storage.hpp"
+#include "core/version.hpp"
 #include "lan_http_report.hpp"
 
 #include "elevation/elevation.hpp"
@@ -138,13 +139,24 @@ void redirect_log_streams(bool enabled)
     }
 }
 
+void write_log_version(int descriptor)
+{
+    const auto &version = storage::paths().app_version;
+    const std::string header =
+        "[PL] ProsperoLight version=" + (version.empty() ? "unknown" : version) + "\n";
+    (void)write(descriptor, header.data(), header.size());
+}
+
 void bound_log(int descriptor)
 {
     struct stat info
     {
     };
     if (descriptor >= 0 && fstat(descriptor, &info) == 0 && info.st_size > kLogLimit)
-        (void)ftruncate(descriptor, 0);
+    {
+        if (ftruncate(descriptor, 0) == 0 && descriptor == g_log_file)
+            write_log_version(descriptor);
+    }
 }
 
 // Writes what the streams hold into the log file, a few times a second. A
@@ -179,7 +191,10 @@ void open_log(const char *folder)
     if (initial)
         std::fclose(initial);
     g_log_file = open(g_log_path, O_WRONLY | O_APPEND);
-    redirect_log_streams(prosperolight_logs_enabled() != 0);
+    const bool enabled = prosperolight_logs_enabled() != 0;
+    if (enabled && g_log_file >= 0)
+        write_log_version(g_log_file);
+    redirect_log_streams(enabled);
 
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
@@ -272,6 +287,7 @@ void storage::Initialize()
             if (g_kept[i].size && !is_file(destination))
                 (void)write_new(destination, g_kept[i]);
         }
+    paths.app_version = hui::read_content_version(std::string(paths.app) + "/sce_sys/param.json");
     open_log(paths.logs);
     prosperolight_debug_start(paths.logs);
 

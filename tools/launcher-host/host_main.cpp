@@ -27,6 +27,8 @@
 
 #include "audio/cues.hpp"
 #include "core/save_file.hpp"
+#include "core/version.hpp"
+#include "launcher/launcher_icon.hpp"
 #include "gfx/gl_program.hpp"
 #include "gfx/renderer.hpp"
 #include "ui/fonts.hpp"
@@ -219,6 +221,14 @@ int main(int argc, char **argv)
                    &fonts.display) ||
         !load_font(renderer, assets + "/fonts/dejavu-sans-mono.huifont", &mono, &fonts.mono))
         return 1;
+    const std::string app_root = assets + "/..";
+    const std::string app_version = hui::read_content_version(app_root + "/sce_sys/param.json");
+    const auto app_icon = launcher::LoadAppIcon(renderer.batch(), app_root);
+    if (app_version.empty() || !app_icon)
+    {
+        std::fprintf(stderr, "failed to load packaged launcher version or icon\n");
+        return 1;
+    }
     fonts.pixel = fonts.mono;
     fonts.hand = fonts.regular;
 
@@ -741,9 +751,8 @@ int main(int argc, char **argv)
             model.SettingsChanged();
         }
         launcher::View view(model, fonts);
-        view.set_version("01.000.080");
-        if (std::strcmp(prefix, "about-pull-request") == 0)
-            view.set_build_label("PR 28, 1ae2fd0");
+        view.set_version(app_version);
+        view.set_app_icon(app_icon);
         view.set_players(2);
         view.set_storage({true, "/data/prosperolight/config", "/data/prosperolight/pairing",
                           "/data/prosperolight/logs"});
@@ -1247,6 +1256,7 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "TEXT_OVERFLOW: %s\n", violation.c_str());
         (void)i18n::select(0);
         expect(violations.empty(), "all locales fit screen/clips or use readable scrolling");
+        glDeleteTextures(1, &app_icon);
         return failures ? 1 : 0;
     }
 
@@ -1703,8 +1713,6 @@ int main(int argc, char **argv)
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");
-    // A pull request's build names itself beside the version.
-    session("about-pull-request", {{30, previous}, {60, 0, Direction::none, "page"}}, "");
 
     // ---- a library larger than the former 64-entry snapshot ----
     fake::world()[0].apps.clear();
@@ -1722,5 +1730,6 @@ int main(int argc, char **argv)
     expect(missing_cues == 0, "every cue the widgets play has a recording");
     std::fprintf(stderr, "cues played: %zu, missing: %zu, failures: %d\n", cue_count, missing_cues,
                  failures);
+    glDeleteTextures(1, &app_icon);
     return failures == 0 ? 0 : 1;
 }

@@ -172,7 +172,7 @@ jobs:
         run: cd runtime && sha256sum -c libc.prx.sha256
 
       # A pull request's build is named by its number and its own commit, on the
-      # artifact and on the launcher's About page; the version stays the release's.
+      # artifact and in the launcher logs; the version stays the release's.
       - name: Name this build
         id: label
         env:

@@ -132,10 +132,11 @@ bool debug_open()
     };
     if (gmtime_r(&now, &utc))
         (void)strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S UTC", &utc);
+    const auto &version = storage::paths().app_version;
     char header[160];
-    const int length =
-        snprintf(header, sizeof(header), "[%9.3f] [trace] ProsperoLight debug log, opened %s\n",
-                 debug_seconds(), stamp);
+    const int length = snprintf(
+        header, sizeof(header), "[%9.3f] [trace] ProsperoLight debug log, version=%s, opened %s\n",
+        debug_seconds(), version.empty() ? "unknown" : version.c_str(), stamp);
     if (length > 0)
         debug_written += write(debug_file, header, static_cast<size_t>(length));
     return true;

@@ -7,6 +7,13 @@ prepare_pyrowave_build() {
     export PS5_VULKAN_ROOT="$deps/PS5_Vulkan"
     export PS5_PAYLOAD_SDK="$PS5_VULKAN_ROOT/.deps/native/ps5-payload-sdk"
     export PS5_MESA_FORK="$deps/PS5_Mesa" PS5_PAYLOADSDK_FORK="$deps/PS5_PayloadSDK"
+    # The pinned Vulkan bootstrap checks this tarball itself before extracting it.
+    # Share only the source archive; each toolchain builds its own library.
+    local zlib_archive vulkan_zlib="$PS5_VULKAN_ROOT/.deps/native/zlib"
+    zlib_archive=$(bash "$root/tools/setup-native-dependencies.sh" --zlib-source)
+    mkdir -p "$vulkan_zlib"
+    ln -sfn -- "$zlib_archive" "$vulkan_zlib/${zlib_archive##*/}"
+    echo "==> [pyrowave] Using verified ${zlib_archive##*/} from the native dependency cache" >&2
     bash "$PS5_VULKAN_ROOT/tools/setup-native-dependencies.sh"
     # With USE_CCACHE=1 the RADV and PyroWave compiles go through ccache.
     # Clear persisted CMake launchers when caching is disabled on a reused build tree.

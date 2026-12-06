@@ -21,6 +21,49 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ToolTests(unittest.TestCase):
+    def test_zlib_source_rejects_bad_downloads_and_reuses_verified_mirror(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            payload = b"fixture archive"
+            digest = hashlib.sha256(payload).hexdigest()
+            script = tools / "setup-native-dependencies.sh"
+            original = (ROOT / "tools" / script.name).read_text()
+            script.write_text(re.sub(r'^zlib_hash="[0-9a-f]{64}"$', f'zlib_hash="{digest}"',
+                                     original, flags=re.MULTILINE))
+            wget = tools / "wget"
+            wget.write_text("""#!/usr/bin/env bash
+echo "$*" >> "$REQUEST_LOG"
+if [[ $* == *zlib.net/fossils/* && -f "$VALID_FOSSIL" ]]; then
+    cp "$VALID_FOSSIL" "${!#}"
+else
+    printf 'bad response' > "${!#}"
+fi
+""")
+            wget.chmod(0o755)
+            log = root / "requests"
+            fossil = root / "fossil"
+            env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
+                       REQUEST_LOG=str(log), VALID_FOSSIL=str(fossil))
+            command = ["bash", str(script), "--zlib-source"]
+            failed = subprocess.run(command, env=env, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse(list((root / ".deps").rglob("*.tar.gz")))
+
+            fossil.write_bytes(payload)
+            result = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+            archive = Path(result.stdout.strip())
+            self.assertEqual(archive.read_bytes(), payload)
+            self.assertIn("github.com/madler/zlib", log.read_text())
+            self.assertIn("zlib.net/fossils", log.read_text())
+            log.unlink()
+            fossil.unlink()
+            subprocess.run(command, env=env, capture_output=True, check=True)
+            self.assertFalse(log.exists(), "valid cached source should need no network")
+            archive.write_bytes(b"corrupt cache")
+            self.assertNotEqual(subprocess.run(command, env=env, capture_output=True).returncode, 0)
+
     def test_opus_build_uses_bounded_parallelism(self):
         source = (ROOT / 'tools/build-stream-deps.sh').read_text()
         validation = source.split('build_jobs=', 1)[1].split('fec_simd=', 1)[0]

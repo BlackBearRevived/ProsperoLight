@@ -441,6 +441,7 @@ int main(int argc, char **argv)
         options.stream_fps = selection.stream_fps;
         options.hdr_enabled = selection.hdr_enabled;
         options.chroma_sampling = selection.chroma_sampling;
+        options.output_resolution = selection.output_resolution;
         options.audio_configuration = selection.audio_configuration;
         options.vsync_enabled = selection.vsync_enabled;
         options.decoder_pipeline = selection.decoder_pipeline;

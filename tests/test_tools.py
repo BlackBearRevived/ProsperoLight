@@ -604,7 +604,10 @@ fi
         self.assertIn("(uint32_t)*unpeg_result == VIDEO_OUT_ERROR_VRR_STATE", presenter)
         self.assertIn("#define VIDEO_OUT_ERROR_VRR_STATE 0x8029001cu", presenter)
         self.assertIn(
-            "native_agc_output_geometry(output_source_width, output_source_height, requested_fps)",
+            "native_agc_output_geometry(\n"
+            "        output_source_width, output_source_height, requested_fps,\n"
+            "        requested_output_width.load(std::memory_order_relaxed),\n"
+            "        requested_output_height.load(std::memory_order_relaxed));",
             presenter,
         )
         self.assertIn(

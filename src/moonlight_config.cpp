@@ -461,6 +461,34 @@ void moonlight_config_defaults(moonlight_config_t *config)
     config->vsync_enabled = 1;
     config->decoder_pipeline = MOONLIGHT_DECODER_PIPELINE_CLASSIC;
     config->decoder_cores = MOONLIGHT_DECODER_CORES_DEFAULT;
+    config->output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+}
+
+void moonlight_output_size(uint32_t output_resolution, uint32_t stream_resolution, uint32_t *width,
+                           uint32_t *height)
+{
+    uint32_t w = 3840, h = 2160;
+
+    if (output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
+        output_resolution = stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P
+                                ? MOONLIGHT_OUTPUT_RESOLUTION_1080P
+                            : stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1440P
+                                ? MOONLIGHT_OUTPUT_RESOLUTION_1440P
+                                : MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+    if (output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P)
+    {
+        w = 1920;
+        h = 1080;
+    }
+    else if (output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1440P)
+    {
+        w = 2560;
+        h = 1440;
+    }
+    if (width)
+        *width = w;
+    if (height)
+        *height = h;
 }
 
 bool moonlight_config_load(moonlight_config_t *config)
@@ -486,6 +514,9 @@ bool moonlight_config_load(moonlight_config_t *config)
         file.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
         copy_v9_to_live(config, &file.config);
+        // The output size lives in the header's spare word: older files hold 0
+        // there (4K), and older builds ignore it.
+        config->output_resolution = file.reserved;
     }
     else if (read_exact(CONFIG_PATH, &version_8, sizeof(version_8)) &&
              version_8.magic == CONFIG_MAGIC && version_8.version == 8U &&
@@ -623,6 +654,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->video_codec = MOONLIGHT_VIDEO_CODEC_H264;
     if (config->stream_resolution > MOONLIGHT_STREAM_RESOLUTION_2160P)
         config->stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+    if (config->output_resolution > MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
+        config->output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
     if (config->stream_fps < MOONLIGHT_STREAM_FPS_MIN ||
         config->stream_fps > MOONLIGHT_STREAM_FPS_MAX)
         config->stream_fps = MOONLIGHT_STREAM_FPS_60;
@@ -659,6 +692,9 @@ bool moonlight_config_save(const moonlight_config_t *config)
     memset(&file, 0, sizeof(file));
     file.magic = CONFIG_MAGIC;
     file.version = CONFIG_VERSION;
+    file.reserved = config->output_resolution <= MOONLIGHT_OUTPUT_RESOLUTION_AUTO
+                        ? config->output_resolution
+                        : MOONLIGHT_OUTPUT_RESOLUTION_2160P;
     copy_live_to_v9(&file.config, config);
     file.checksum = checksum(&file.config, sizeof(file.config));
     return write_atomic(&file, sizeof(file));

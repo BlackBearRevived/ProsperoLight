@@ -48,6 +48,7 @@ extern "C"
         uint32_t stream_fps;
         uint32_t hdr_enabled;
         uint32_t chroma_sampling;
+        uint32_t output_resolution; /* MOONLIGHT_OUTPUT_RESOLUTION_* */
         uint32_t audio_configuration;
         uint32_t vsync_enabled;
         uint32_t decoder_pipeline; /* MOONLIGHT_DECODER_PIPELINE_* */

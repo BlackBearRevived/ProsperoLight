@@ -4,10 +4,15 @@
 #include "stream_overlay.hpp"
 #include "yuv_spirv.hpp"
 void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkFormat format,
-                                  const std::vector<VkImageView> &targets)
+                                  const std::vector<VkImageView> &targets, unsigned out_width,
+                                  unsigned out_height)
 {
     shutdown();
     c_ = &c;
+    out_width_ = out_width;
+    out_height_ = out_height;
+    conversion.blue_extent[1] = float(out_width);
+    conversion.blue_extent[2] = float(out_height);
     VkDescriptorSetLayoutBinding bindings[4] = {};
     for (unsigned p = 0; p < 3; ++p)
         bindings[p] = {p, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
@@ -135,8 +140,8 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     VkPipelineInputAssemblyStateCreateInfo assembly = {
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkViewport viewport = {0, 0, 3840, 2160, 0, 1};
-    VkRect2D scissor = {{0, 0}, {3840, 2160}};
+    VkViewport viewport = {0, 0, float(out_width), float(out_height), 0, 1};
+    VkRect2D scissor = {{0, 0}, {out_width, out_height}};
     VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     vp.viewportCount = 1;
     vp.pViewports = &viewport;
@@ -177,8 +182,8 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
         fi.renderPass = pass_;
         fi.attachmentCount = 1;
         fi.pAttachments = &view;
-        fi.width = 3840;
-        fi.height = 2160;
+        fi.width = out_width;
+        fi.height = out_height;
         fi.layers = 1;
         VkFramebuffer fb;
         VK_OK(vkCreateFramebuffer(c.device, &fi, nullptr, &fb));
@@ -205,7 +210,7 @@ void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigne
     VkRenderPassBeginInfo begin = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     begin.renderPass = pass_;
     begin.framebuffer = framebuffers_.at(target);
-    begin.renderArea = {{0, 0}, {3840, 2160}};
+    begin.renderArea = {{0, 0}, {out_width_, out_height_}};
     vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
@@ -239,8 +244,8 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
                                                  conversion.blue_extent[3] > .5f);
     else if (enabled)
         stream_overlay::refresh_hud_surface(
-            surface, &hud_metrics_, hud_metrics_.stream_width, hud_metrics_.stream_height, 3840,
-            2160, hud_metrics_.output_refresh_x100, conversion.blue_extent[3] > .5f);
+            surface, &hud_metrics_, hud_metrics_.stream_width, hud_metrics_.stream_height, out_width_,
+            out_height_, hud_metrics_.output_refresh_x100, conversion.blue_extent[3] > .5f);
     overlay_kind_ = kind;
     last_key_ = selected;
     last_shift_ = shifted;

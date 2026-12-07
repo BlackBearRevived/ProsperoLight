@@ -181,6 +181,7 @@ bool FillSelection(const Model &model, Selection *selection)
     selection->stream_fps = effective.stream_fps;
     selection->hdr_enabled = effective.hdr_enabled;
     selection->chroma_sampling = effective.chroma_sampling;
+    selection->output_resolution = effective.output_resolution;
     selection->audio_configuration = effective.audio_configuration;
     selection->vsync_enabled = effective.vsync_enabled;
     selection->decoder_pipeline = effective.decoder_pipeline;
@@ -504,10 +505,24 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
         }
     } launcher_output_policy;
 #endif
-    // 4K when the television takes it, else 1080p.
+    // The saved output resolution (4K unless the player chose otherwise), then
+    // 4K, then 1080p for a television that takes neither.
+    std::uint32_t want_width = 3840, want_height = 2160;
+    {
+        moonlight_config_t saved{};
+        if (moonlight_config_load(&saved))
+            moonlight_output_size(saved.output_resolution, saved.stream_resolution, &want_width,
+                                  &want_height);
+    }
     ps5::Display display;
-    if (!(ps5::Display::supports_display_modes() && display.open(3840, 2160)) &&
-        !display.open(1920, 1080))
+    bool display_open = false;
+    if (ps5::Display::supports_display_modes())
+    {
+        display_open = display.open(static_cast<int>(want_width), static_cast<int>(want_height));
+        if (!display_open && want_width != 3840)
+            display_open = display.open(3840, 2160);
+    }
+    if (!display_open && !display.open(1920, 1080))
     {
         PL_LOG("[PL] launcher: display open failed");
         return Result::failed;

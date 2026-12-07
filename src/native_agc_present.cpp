@@ -789,7 +789,7 @@ static native_agc_presenter_t presenter = {
     .stream_receipt = 0,
 };
 static uint8_t agc_initialized;
-static std::atomic<int> hud_enabled = 1;
+static std::atomic<int> hud_enabled = 0;
 static std::atomic<int> keyboard_enabled = 0;
 static std::atomic<uint32_t> keyboard_selected = 0;
 static std::atomic<int> keyboard_shifted = 0;

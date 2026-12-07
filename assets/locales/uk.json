@@ -319,5 +319,6 @@
   "this PC": "Комп’ютери",
   "Wake PC": "Розбудити ПК",
   "Wake packet sent": "Пакет пробудження надіслано",
-  "Wake packet was not sent": "Пакет пробудження не надіслано"
+  "Wake packet was not sent": "Пакет пробудження не надіслано",
+  "Show statistics at stream start": "Показувати статистику на початку трансляції"
 }

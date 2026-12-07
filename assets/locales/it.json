@@ -319,5 +319,6 @@
   "this PC": "Computer",
   "Wake PC": "Sveglia PC",
   "Wake packet sent": "Pacchetto di risveglio inviato",
-  "Wake packet was not sent": "Pacchetto di risveglio non inviato"
+  "Wake packet was not sent": "Pacchetto di risveglio non inviato",
+  "Show statistics at stream start": "Mostra statistiche all’avvio dello streaming"
 }

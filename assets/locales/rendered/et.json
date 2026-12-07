@@ -320,6 +320,7 @@
   "Wake PC": "Ärata arvuti",
   "Wake packet sent": "Äratamispakett saadetud",
   "Wake packet was not sent": "Äratamispaketti ei saadetud",
+  "Show statistics at stream start": "Näita voo alguses statistikat",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

@@ -319,5 +319,6 @@
   "this PC": "कंप्यूटर",
   "Wake PC": "PC जगाएं",
   "Wake packet sent": "वेक पैकेट भेजा गया",
-  "Wake packet was not sent": "वेक पैकेट नहीं भेजा गया"
+  "Wake packet was not sent": "वेक पैकेट नहीं भेजा गया",
+  "Show statistics at stream start": "स्ट्रीम शुरू होने पर आँकड़े दिखाएँ"
 }

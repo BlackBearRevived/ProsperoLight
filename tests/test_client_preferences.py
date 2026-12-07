@@ -6,24 +6,60 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class ClientPreferencesTests(unittest.TestCase):
-    def test_defaults_and_reload_in_another_process(self):
-        compiler=shutil.which('clang++') or shutil.which('g++')
+    def test_defaults_save_reload_and_legacy_settings(self):
+        compiler = shutil.which("clang++") or shutil.which("g++")
         self.assertIsNotNone(compiler)
-        code=r'''
+        code = r'''
 #include "client_preferences.hpp"
 #include <cassert>
-int main(int argc,char **argv) {
- std::snprintf(storage::g_paths.config,sizeof(storage::g_paths.config),"%s/config.bin",argv[1]);
- auto p=prosperolight::client_preferences();
- if(argc==2) {
-  assert(!p.custom_fps && p.optimize && p.mute_host);
-  p={true,false,false};assert(prosperolight::client_preferences_save(p));
- } else { assert(p.custom_fps && !p.optimize && !p.mute_host); }
-}'''
+#include <string_view>
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s/config.bin", argv[1]);
+    auto p = prosperolight::client_preferences();
+    const std::string_view mode = argv[2];
+    if (mode == "default") {
+        assert(!p.custom_fps && p.optimize && p.mute_host && !p.show_statistics_at_start);
+        p = {true, false, false, true};
+        assert(prosperolight::client_preferences_save(p));
+    } else {
+        assert(p.custom_fps && !p.optimize && !p.mute_host);
+        if (mode == "hide" || mode == "failed-save") {
+            assert(p.show_statistics_at_start);
+            p.show_statistics_at_start = false;
+            assert(prosperolight::client_preferences_save(p) == (mode == "hide"));
+            assert(prosperolight::client_preferences().show_statistics_at_start == (mode == "failed-save"));
+        } else {
+            assert(mode == "hidden" && !p.show_statistics_at_start);
+        }
+    }
+}
+'''
         with tempfile.TemporaryDirectory() as tmp:
-            source=Path(tmp)/'test.cpp';source.write_text(code);exe=Path(tmp)/'test'
-            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'include'),str(source),'-o',str(exe)],check=True)
-            subprocess.run([str(exe),tmp],check=True)
-            subprocess.run([str(exe),tmp,'reload'],check=True)
+            folder = Path(tmp)
+            source, exe = folder / "test.cpp", folder / "test"
+            source.write_text(code)
+            subprocess.run([compiler, "-std=c++20", "-I" + str(ROOT / "include"),
+                            str(source), "-o", str(exe)], check=True)
+
+            def run(mode):
+                subprocess.run([str(exe), tmp, mode], check=True)
+
+            run("default")
+            # A failed write keeps the selected default in memory and on the next run.
+            staging = folder / "prosperolight-client.bin.tmp"
+            staging.mkdir()
+            run("failed-save")
+            staging.rmdir()
+            run("hide")
+            run("hidden")
+
+            # A seven-byte file from an older release retains its existing choices.
+            (folder / "prosperolight-client.bin").write_bytes(b"PLC\x01\x01\x00\x00")
+            run("hidden")

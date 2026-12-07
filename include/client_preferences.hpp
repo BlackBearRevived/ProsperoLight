@@ -13,6 +13,7 @@ struct ClientPreferences
     bool custom_fps = false;
     bool optimize = true;
     bool mute_host = true;
+    bool show_statistics_at_start = false;
 };
 inline ClientPreferences &client_preferences()
 {
@@ -24,7 +25,10 @@ inline ClientPreferences &client_preferences()
             unsigned char b[7]{};
             if (std::fread(b, 1, 7, f) == 7 && b[0] == 'P' && b[1] == 'L' && b[2] == 'C' &&
                 b[3] == 1 && b[4] <= 1 && b[5] <= 1 && b[6] <= 1)
-                p = {b[4] != 0, b[5] != 0, b[6] != 0};
+            {
+                // The optional eighth byte is absent in older preferences (statistics off).
+                p = {b[4] != 0, b[5] != 0, b[6] != 0, std::fgetc(f) == 1};
+            }
             std::fclose(f);
         }
         return p;
@@ -43,8 +47,9 @@ inline bool client_preferences_save(ClientPreferences p)
                                1,
                                static_cast<unsigned char>(p.custom_fps),
                                static_cast<unsigned char>(p.optimize),
-                               static_cast<unsigned char>(p.mute_host)};
-    const bool ok = std::fwrite(b, 1, 7, f) == 7;
+                               static_cast<unsigned char>(p.mute_host),
+                               static_cast<unsigned char>(p.show_statistics_at_start)};
+    const bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     const int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))
     {

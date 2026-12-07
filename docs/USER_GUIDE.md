@@ -117,6 +117,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **Display area / audio** | Full image or TV-safe; stereo or 5.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
+| **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |
 
 ### Settings for each PC

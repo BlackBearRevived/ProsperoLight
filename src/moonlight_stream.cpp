@@ -5095,6 +5095,11 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
     return GS_OK;
 }
 
+static void apply_stream_statistics_preference()
+{
+    native_agc_set_hud_enabled(prosperolight::client_preferences().show_statistics_at_start);
+}
+
 int moonlight_stream_run(const moonlight_stream_options_t *options,
                          moonlight_stream_metrics_t *metrics)
 {
@@ -5288,6 +5293,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         prosperolight::pyrowave::clear_error();
 #endif
     lan_http_report_set_host(host);
+    apply_stream_statistics_preference();
     // The loading renderer opens VideoOut before decoder/connection setup.
     // Apply this session's policy before that first open, not after negotiation.
     stream_presentation_mode = options && options->session_overrides.enabled

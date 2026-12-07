@@ -58,6 +58,19 @@ void test_primary_batch()
 {
     ps5_controller_state_t state{};
     state.handle = 101;
+    auto &preferences = prosperolight::client_preferences();
+    preferences.show_statistics_at_start = false;
+    apply_stream_statistics_preference();
+    assert(!hud_enabled);
     ps5_controller_poll(&state);
     assert(hud_enabled && !state.requested_stop && state.intercepted_samples == 1);
+    apply_stream_statistics_preference();
+    assert(!hud_enabled);
+
+    preferences.show_statistics_at_start = true;
+    apply_stream_statistics_preference();
+    assert(hud_enabled);
+    native_agc_set_hud_enabled(0);
+    apply_stream_statistics_preference();
+    assert(hud_enabled);
 }

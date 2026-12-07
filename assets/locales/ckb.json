@@ -319,5 +319,6 @@
   "this PC": "کۆمپیوتەرەکان",
   "Wake PC": "PC بە ئاگا بهێنەوە",
   "Wake packet sent": "پاکێتی بەئاگادارکردن نێررا",
-  "Wake packet was not sent": "پاکێتی بەئاگادارکردن نێرنەکرا"
+  "Wake packet was not sent": "پاکێتی بەئاگادارکردن نێرنەکرا",
+  "Show statistics at stream start": "پیشاندانی ئامار لە دەستپێکی ستریم"
 }

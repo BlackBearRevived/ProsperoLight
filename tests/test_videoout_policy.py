@@ -58,9 +58,19 @@ int main(int,char **argv) {
     assert(!ps5_videoout_hfr_accepted(1,-1));
     snprintf(storage::g_paths.config,sizeof(storage::g_paths.config),"%s/settings.bin",argv[1]);
     assert(moonlight::save_presentation_mode(2));
-    // Experimental VRR switches (#93): own file, Off by default, unknown bits refused.
-    assert(moonlight::vrr_options()==0);
+    // VRR switches (#93): own file, immediate flips On by default, the others
+    // Off, unknown bits refused.
+    assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
     assert(!moonlight::save_vrr_options(1u<<4));
+    {
+        // A version 3 file from before the default changed gains immediate flips.
+        FILE *legacy=std::fopen(storage::setting_file("prosperolight-vrr-options.bin").c_str(),"wb");
+        const unsigned char bytes[]={'P','L','V',3,moonlight::kVrrOptionRepeatNearFloor};
+        assert(legacy && std::fwrite(bytes,1,sizeof(bytes),legacy)==sizeof(bytes));
+        std::fclose(legacy);
+        assert(moonlight::vrr_options()==(moonlight::kVrrOptionRepeatNearFloor|
+                                          moonlight::kVrrOptionImmediateFlips));
+    }
     assert(moonlight::save_vrr_options(moonlight::kVrrOptionImmediateFlips));
     assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
     assert(moonlight::save_vrr_options(moonlight::kVrrOptionReflipRepeats|moonlight::kVrrOptionRequestHostVrr));

@@ -541,8 +541,8 @@ void View::build()
         .description = i18n::tr("VRR only: latency or smoothness.");
     form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
         i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
-    form_.add_toggle(kVrrImmediateFlips, i18n::tr("VRR immediate flips"), false).description =
-        i18n::tr("Experimental, PyroWave: show each frame at once when the TV is idle.");
+    form_.add_toggle(kVrrImmediateFlips, i18n::tr("VRR immediate flips"), true).description =
+        i18n::tr("PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrNearFloor, i18n::tr("VRR repeat near minimum"), false).description =
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =

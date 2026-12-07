@@ -73,8 +73,8 @@ inline bool save_vrr_profile(unsigned profile)
     }
     return true;
 }
-// Experimental Paced+VRR switches (issue #93), one bit each, all Off by
-// default and in their own file so older builds ignore them.
+// Paced+VRR switches (issue #93), one bit each, in their own file so older
+// builds ignore them. Immediate flips are On by default; the others Off.
 enum VrrOption : unsigned
 {
     // PyroWave: repeat the picture on screen by flipping its buffer again
@@ -91,17 +91,22 @@ enum VrrOption : unsigned
     // which turned steady 60 FPS into 8/34 ms scanout pairs.
     kVrrOptionImmediateFlips = 1u << 3,
     kVrrOptionsMask = (1u << 4) - 1,
+    kVrrOptionsDefault = kVrrOptionImmediateFlips,
 };
 inline unsigned vrr_options()
 {
     unsigned char bytes[5]{};
     FILE *file = std::fopen(storage::setting_file("prosperolight-vrr-options.bin").c_str(), "rb");
     if (!file)
-        return 0;
+        return kVrrOptionsDefault;
     const bool valid = std::fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes) &&
-                       bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'V' && bytes[3] == 3;
+                       bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'V' &&
+                       (bytes[3] == 3 || bytes[3] == 4);
     std::fclose(file);
-    return valid ? bytes[4] & kVrrOptionsMask : 0;
+    if (!valid)
+        return kVrrOptionsDefault;
+    // Version 3 predates immediate flips becoming the default: turn them on.
+    return (bytes[4] & kVrrOptionsMask) | (bytes[3] == 3 ? kVrrOptionImmediateFlips : 0u);
 }
 inline bool vrr_option(unsigned option)
 {
@@ -116,7 +121,7 @@ inline bool save_vrr_options(unsigned options)
     FILE *file = std::fopen(temporary.c_str(), "wb");
     if (!file)
         return false;
-    const unsigned char bytes[] = {'P', 'L', 'V', 3, static_cast<unsigned char>(options)};
+    const unsigned char bytes[] = {'P', 'L', 'V', 4, static_cast<unsigned char>(options)};
     const bool written = std::fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
     const int closed = std::fclose(file);
     if (!written || closed || std::rename(temporary.c_str(), destination.c_str()) != 0)

@@ -1582,8 +1582,10 @@ int main(int argc, char **argv)
                 // VRR timing is selectable once Paced+VRR enables it.
                 {10, 0, Direction::down},
                 {40, 0, Direction::none, "vrr-timing"},
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
                 {10, 0, Direction::down}, // Pipeline
+#endif
+#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
                 {10, 0, Direction::down}, // CPU cores
 #endif
                 {10, 0, Direction::down},

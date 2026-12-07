@@ -45,6 +45,11 @@ extern "C"
 #define MOONLIGHT_DECODER_CORES_DEFAULT 3U
 // Retain experimental decoder controls for future investigation, hidden in release UI.
 #define MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS 0
+// The Classic/Adaptive pipeline choice is a release setting: Classic decodes one frame at a
+// time and cannot keep up with some 4K 120 fps HEVC streams, Adaptive overlaps frames.
+#define MOONLIGHT_DECODER_PIPELINE_CHOICE 1
+#define MOONLIGHT_DECODER_PIPELINE_SELECTABLE \
+    (MOONLIGHT_DECODER_PIPELINE_CHOICE || MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS)
 #define MOONLIGHT_DECODER_CORES_MAX 5U
 
     typedef struct moonlight_config_host

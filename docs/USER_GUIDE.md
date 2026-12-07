@@ -115,7 +115,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR immediate flips** | On by default, PyroWave with Paced+VRR only. Shows a frame at once while the TV is idle instead of waiting for a vblank, which keeps capped frame rates such as 60 FPS evenly spaced. Turn it off for the previous behaviour |
 | **VRR re-flip repeats / repeat near minimum / Ask PC for VRR** | Experimental, off by default, Paced+VRR only. Re-flip (PyroWave) repeats by showing the same buffer again instead of drawing it; near minimum repeats only to stay above the TV's ~48 Hz VRR floor; Ask PC for VRR sends the host VRR request when **Host VRR** is left at Host default |
-| **V-Sync** | Saved independently; Paced+VRR requires synchronized flips |
+| **V-Sync** | Saved independently and applies in every pacing mode, Paced+VRR included. Off shows each frame at once, with lower latency and possible tearing |
 | **Display area / audio** | Full image or TV-safe; stereo or 5.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |

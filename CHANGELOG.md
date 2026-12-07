@@ -5,6 +5,7 @@
 ### Streaming
 
 - **PyroWave with Paced+VRR: even frame pacing at capped frame rates.** New switch **VRR immediate flips**, on by default. While the TV is idle, a frame is shown as soon as it is submitted instead of at the next vblank. On an idle VRR display that vblank only comes when the TV refreshes by itself, so frames from a steady 60 FPS source reached the screen in uneven 8/34 ms pairs and the TV's refresh readout swung between 48 and 120 Hz. Flips within one scanout of the last one still wait for the vblank, to avoid tearing a scan in progress. If the PS5 refuses an immediate flip, the stream goes back to vblank flips. Turn the switch off to get the previous behaviour.
+- **PyroWave with Paced+VRR follows the V-Sync setting.** It used to force V-Sync on whatever the setting said, while HEVC followed it. With V-Sync off, every frame is shown at once, with lower latency and possible tearing. The statistics overlay now shows the real V-Sync state.
 - **Experimental Paced+VRR options (off by default):** three more switches below **VRR timing**, for testing VRR stutter. They apply only with **Paced+VRR**.
   - **VRR re-flip repeats** (PyroWave only) repeats the picture on screen by showing its buffer again, instead of drawing it into a new image. If the display path refuses, the stream goes back to drawing repeats.
   - **VRR repeat near minimum** repeats a picture only when the TV would otherwise drop below its roughly 48 Hz VRR minimum, not as soon as a frame is late. Frame rates below that still use frame repetition.

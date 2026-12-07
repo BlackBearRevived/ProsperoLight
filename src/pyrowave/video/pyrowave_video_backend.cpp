@@ -26,7 +26,9 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     const bool prefer_high_refresh = fps > 60 || request_vrr;
     const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0) |
                              (request_vrr && immediate_vrr_flips ? 4 : 0);
-    vsync = vsync || request_vrr;
+    // Paced+VRR follows the V-Sync setting, as the native path does: Off
+    // flips at once (HSYNC) and may tear; On waits for the vblank, or flips at
+    // once only while the display is idle when immediate VRR flips are on.
     refresh_ = 0;
     requested_ = 0;
     const std::string metadata_path = std::string(storage::paths().app) + "/sce_sys/param.json";

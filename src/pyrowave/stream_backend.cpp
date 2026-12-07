@@ -391,7 +391,7 @@ void *worker(void *)
     initial_hud.stream_height = s.height;
     initial_hud.pacing_mode = mode;
     initial_hud.vrr_api_active = ps5_vrr_output_active();
-    initial_hud.vsync_enabled = native_agc_vsync_active() || mode == 2;
+    initial_hud.vsync_enabled = selected_vsync;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
     auto counters = ps5_presentation_stats();
@@ -881,7 +881,7 @@ void *worker(void *)
                 hud.network_drop_percent_x100 =
                     unsigned(s.rejected.load() * 10000 / std::max<uint64_t>(1, s.incoming.load()));
                 hud.rtt_valid = LiGetEstimatedRttInfo(&hud.rtt_ms, &hud.rtt_variance_ms);
-                hud.vsync_enabled = selected_vsync || mode == 2;
+                hud.vsync_enabled = selected_vsync;
                 hud.pacing_mode = mode;
                 hud.vrr_api_active = ps5_vrr_output_active();
                 hud.pacing_reserve_us =

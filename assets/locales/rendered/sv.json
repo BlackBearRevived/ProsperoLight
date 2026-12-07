@@ -320,6 +320,7 @@
   "Wake PC": "Väck PC",
   "Wake packet sent": "Väckningspaket skickat",
   "Wake packet was not sent": "Väckningspaket skickades inte",
+  "Show statistics at stream start": "Visa statistik när strömmen startar",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

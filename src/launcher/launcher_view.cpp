@@ -102,6 +102,7 @@ enum FormId
     kHostIdentity,
     kHostReset,
     kHostNetworkMode,
+    kStatisticsAtStart,
 };
 
 constexpr float kBitrateStep = 10.0f;
@@ -549,6 +550,7 @@ void View::build()
     form_.add_header(i18n::tr("Diagnostics"));
     form_.add_toggle(kLogging, i18n::tr("Diagnostic logs"), true).description =
         i18n::tr("Bounded logs and output interval traces saved after the stream.");
+    form_.add_toggle(kStatisticsAtStart, i18n::tr("Show statistics at stream start"), false);
     form_.style.row_height = 66.0f;
     form_.style.header_height = 54.0f;
     form_.style.label_size = 26.0f;
@@ -962,6 +964,8 @@ void View::sync_settings_from_config()
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
+    form_.set_toggle(kStatisticsAtStart,
+                     prosperolight::client_preferences().show_statistics_at_start);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
 
@@ -1082,6 +1086,16 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kStatisticsAtStart:
+    {
+        auto preferences = prosperolight::client_preferences();
+        preferences.show_statistics_at_start = form_.toggle_value(kStatisticsAtStart);
+        if (!prosperolight::client_preferences_save(preferences))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kLogging:
         if (!prosperolight_logs_set_enabled(form_.toggle_value(kLogging)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save logging"),

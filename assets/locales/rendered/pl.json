@@ -320,6 +320,7 @@
   "Wake PC": "Obudź komputer",
   "Wake packet sent": "Pakiet wybudzania wysłany",
   "Wake packet was not sent": "Pakiet wybudzania nie został wysłany",
+  "Show statistics at stream start": "Pokaż statystyki na początku transmisji",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

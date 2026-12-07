@@ -319,5 +319,6 @@
   "this PC": "컴퓨터",
   "Wake PC": "PC 켜기",
   "Wake packet sent": "웨이크 패킷 전송됨",
-  "Wake packet was not sent": "웨이크 패킷이 전송되지 않음"
+  "Wake packet was not sent": "웨이크 패킷이 전송되지 않음",
+  "Show statistics at stream start": "스트리밍 시작 시 통계"
 }

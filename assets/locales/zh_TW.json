@@ -319,5 +319,6 @@
   "this PC": "電腦",
   "Wake PC": "喚醒電腦",
   "Wake packet sent": "喚醒封包已傳送",
-  "Wake packet was not sent": "喚醒封包未傳送"
+  "Wake packet was not sent": "喚醒封包未傳送",
+  "Show statistics at stream start": "串流開始時顯示統計"
 }

@@ -319,5 +319,6 @@
   "this PC": "Computers",
   "Wake PC": "PC ontwaken",
   "Wake packet sent": "Wakkerpakket verzonden",
-  "Wake packet was not sent": "Wakkerpakket niet verzonden"
+  "Wake packet was not sent": "Wakkerpakket niet verzonden",
+  "Show statistics at stream start": "Statistieken tonen bij de start van de stream"
 }

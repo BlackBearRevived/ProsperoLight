@@ -319,5 +319,6 @@
   "this PC": "מחשבים",
   "Wake PC": "העיר מחשב",
   "Wake packet sent": "חבילת ההערה נשלחה",
-  "Wake packet was not sent": "חבילת ההערה לא נשלחה"
+  "Wake packet was not sent": "חבילת ההערה לא נשלחה",
+  "Show statistics at stream start": "הצגת סטטיסטיקה בתחילת השידור"
 }

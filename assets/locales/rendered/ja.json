@@ -320,6 +320,7 @@
   "Wake PC": "PCを起動",
   "Wake packet sent": "ウェイクパケットを送信しました",
   "Wake packet was not sent": "ウェイクパケットを送信できませんでした",
+  "Show statistics at stream start": "配信開始時の統計",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

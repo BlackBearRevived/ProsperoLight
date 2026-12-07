@@ -320,6 +320,7 @@
   "Wake PC": "Számítógép felébresztése",
   "Wake packet sent": "Ébresztőcsomag elküldve",
   "Wake packet was not sent": "Ébresztőcsomag nem elküldve",
+  "Show statistics at stream start": "Statisztikák megjelenítése a közvetítés elején",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

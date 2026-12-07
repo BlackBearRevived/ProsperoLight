@@ -320,6 +320,7 @@
   "Wake PC": "PC'yi uyandır",
   "Wake packet sent": "Uyandırma paketi gönderildi",
   "Wake packet was not sent": "Uyandırma paketi gönderilmedi",
+  "Show statistics at stream start": "Yayın başlarken istatistikleri göster",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

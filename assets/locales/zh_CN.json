@@ -319,5 +319,6 @@
   "this PC": "计算机",
   "Wake PC": "唤醒目标计算机",
   "Wake packet sent": "唤醒数据包已发送",
-  "Wake packet was not sent": "唤醒数据包未发送"
+  "Wake packet was not sent": "唤醒数据包未发送",
+  "Show statistics at stream start": "串流开始时显示统计"
 }

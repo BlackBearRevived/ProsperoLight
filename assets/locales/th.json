@@ -319,5 +319,6 @@
   "this PC": "คอมพิวเตอร์",
   "Wake PC": "ปลุกคอมพิวเตอร์",
   "Wake packet sent": "ส่งแพ็กเก็ตปลุกแล้ว",
-  "Wake packet was not sent": "ไม่ได้ส่งแพ็กเก็ตปลุก"
+  "Wake packet was not sent": "ไม่ได้ส่งแพ็กเก็ตปลุก",
+  "Show statistics at stream start": "แสดงสถิติตอนเริ่มสตรีม"
 }

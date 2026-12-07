@@ -319,5 +319,6 @@
   "this PC": "this PC",
   "Wake PC": "Wake PC",
   "Wake packet sent": "Wake packet sent",
-  "Wake packet was not sent": "Wake packet was not sent"
+  "Wake packet was not sent": "Wake packet was not sent",
+  "Show statistics at stream start": "Show statistics at stream start"
 }

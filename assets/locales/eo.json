@@ -319,5 +319,6 @@
   "this PC": "Komputiloj",
   "Wake PC": "Veki la komputilon",
   "Wake packet sent": "Veka paketo sendita",
-  "Wake packet was not sent": "Veka paketo ne sendita"
+  "Wake packet was not sent": "Veka paketo ne sendita",
+  "Show statistics at stream start": "Montri statistikojn ĉe la komenco de elsendo"
 }

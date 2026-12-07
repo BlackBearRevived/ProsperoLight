@@ -319,5 +319,6 @@
   "this PC": "Kompiuteriai",
   "Wake PC": "Pažadinti kompiuterį",
   "Wake packet sent": "Pažadinimo paketas išsiųstas",
-  "Wake packet was not sent": "Pažadinimo paketas neišsiųstas"
+  "Wake packet was not sent": "Pažadinimo paketas neišsiųstas",
+  "Show statistics at stream start": "Rodyti statistiką pradedant transliaciją"
 }

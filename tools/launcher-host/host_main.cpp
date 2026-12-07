@@ -1582,11 +1582,15 @@ int main(int argc, char **argv)
                 // VRR timing is selectable once Paced+VRR enables it.
                 {10, 0, Direction::down},
                 {40, 0, Direction::none, "vrr-timing"},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
+#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+                {10, 0, Direction::down}, // Pipeline
+                {10, 0, Direction::down}, // CPU cores
+#endif
                 {10, 0, Direction::down},
                 {10, confirm},
                 {40, 0, Direction::none, "logs-off"},
+                {10, 0, Direction::down},
+                {10, confirm},
                 {120, 0},
             },
             "", &initial_settings);
@@ -1602,6 +1606,8 @@ int main(int argc, char **argv)
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,
                "per-PC host app quit toggle persists");
         expect(!prosperolight_logs_enabled(), "the new diagnostics row persists logs off");
+        expect(prosperolight::client_preferences().show_statistics_at_start,
+               "enabling stream-start statistics in Diagnostics saves the preference");
     }
 
     session("per-pc-settings",

@@ -1588,6 +1588,11 @@ int main(int argc, char **argv)
 #if MOONLIGHT_DECODER_CORES_SELECTABLE
                 {10, 0, Direction::down}, // CPU cores
 #endif
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+                {10, 0, Direction::down}, // Size decoder for frame rate
+                {10, confirm},
+                {10, 0, Direction::down}, // Reserve four decoder pictures
+#endif
                 {10, 0, Direction::down},
                 {10, confirm},
                 {40, 0, Direction::none, "logs-off"},
@@ -1610,6 +1615,11 @@ int main(int argc, char **argv)
         expect(!prosperolight_logs_enabled(), "the new diagnostics row persists logs off");
         expect(prosperolight::client_preferences().show_statistics_at_start,
                "enabling stream-start statistics in Diagnostics saves the preference");
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+        expect(prosperolight::client_preferences().decoder_level_for_fps &&
+                   !prosperolight::client_preferences().decoder_four_pictures,
+               "the decoder level toggle saves only its own preference");
+#endif
     }
 
     session("per-pc-settings",

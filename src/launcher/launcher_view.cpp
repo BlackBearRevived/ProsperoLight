@@ -103,6 +103,8 @@ enum FormId
     kHostReset,
     kHostNetworkMode,
     kStatisticsAtStart,
+    kDecoderLevel,
+    kDecoderPictures,
 };
 
 constexpr float kBitrateStep = 10.0f;
@@ -549,6 +551,13 @@ void View::build()
                      MOONLIGHT_DECODER_CORES_MIN, MOONLIGHT_DECODER_CORES_MAX)
         .description = i18n::tr("Cores reserved for decoding; the stream uses the rest.");
 #endif
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    form_.add_toggle(kDecoderLevel, i18n::tr("Size decoder for frame rate"), false).description =
+        i18n::tr("Use the decoder level of the selected resolution and frame rate, not only "
+                 "the level the PC reports.");
+    form_.add_toggle(kDecoderPictures, i18n::tr("Reserve four decoder pictures"), false)
+        .description = i18n::tr("Keep at least four decoded pictures, as in 01.000.090.");
+#endif
     form_.add_header(i18n::tr("Diagnostics"));
     form_.add_toggle(kLogging, i18n::tr("Diagnostic logs"), true).description =
         i18n::tr("Bounded logs and output interval traces saved after the stream.");
@@ -978,6 +987,12 @@ void View::sync_settings_from_config()
 #if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.row(kCores)->disabled = !native;
 #endif
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    form_.row(kDecoderLevel)->disabled = !native;
+    form_.row(kDecoderPictures)->disabled = !native;
+    form_.set_toggle(kDecoderLevel, prosperolight::client_preferences().decoder_level_for_fps);
+    form_.set_toggle(kDecoderPictures, prosperolight::client_preferences().decoder_four_pictures);
+#endif
     form_.set_choice(kAudio, config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND ? 1 : 0);
     form_.set_choice(kArea, config.display_area == MOONLIGHT_DISPLAY_AREA_FULL ? 1 : 0);
     form_.set_toggle(kVsync, config.vsync_enabled != 0);
@@ -1102,6 +1117,20 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    case kDecoderLevel:
+    case kDecoderPictures:
+    {
+        auto preferences = prosperolight::client_preferences();
+        preferences.decoder_level_for_fps = form_.toggle_value(kDecoderLevel);
+        preferences.decoder_four_pictures = form_.toggle_value(kDecoderPictures);
+        if (!prosperolight::client_preferences_save(preferences))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
+#endif
     case kLogging:
         if (!prosperolight_logs_set_enabled(form_.toggle_value(kLogging)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save logging"),

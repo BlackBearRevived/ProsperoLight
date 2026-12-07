@@ -44,7 +44,11 @@ original input path.
 - Adaptive trigger translation from HID feedback (`0x21`), weapon (`0x25`) and
   vibration (`0x26`) effects into native PS5 commands, including all ten zones.
   Legacy `0x01/0x02/0x06/0x11/0x12` effects use a conservative approximation.
-  Firmware debug/unofficial effects are reset to off and logged.
+  Bow (`0x22`) uses resistance through the draw range and releases at the end.
+  Galloping (`0x23`) uses a gentle vibration at the requested frequency. Machine
+  (`0x27`) uses that frequency with the mean of the two requested amplitudes.
+  These approximations omit bow snap-back, gallop rhythm and machine amplitude cycling.
+  Rejected effects, including firmware calibration commands, reset the affected trigger to off.
 - Vibepollo's validated `0x5601` version-1/format-1 PCM is copied into an
   owned bounded queue and rendered as native S16LE stereo on AudioOut vibration
   port **10**, index **0**, **48000 Hz**, **256-frame grains**. Left/right samples,
@@ -128,6 +132,7 @@ composition with independent codec patches without replacing the submodule.
 
 - [Moonlight controller APIs](https://github.com/moonlight-stream/moonlight-common-c/blob/master/src/Limelight.h)
 - [Nonary haptics wire contract at 927eba9](https://github.com/Nonary/moonlight-common-c/blob/927eba9639f3c9b5037ab45fc0d6486e2a19b39f/src/ControllerHaptics.h)
+- [DualSense HID trigger packet encodings](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db/f73a299fdc52f43be84d39e62734192ad82bb393)
 - [Public duaLib pad and trigger ABI](https://github.com/WujekFoliarz/duaLib/blob/03bad1bea2a36561b520846776f2a07ced6773e0/src/include/duaLib.h)
 - [OpenOrbis public pad APIs](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/blob/master/include/orbis/Pad.h)
 
@@ -146,11 +151,11 @@ does not establish physical effect fidelity.
    the host. The Create and PS buttons still open the console's own menus.
 2. Enable the host's PlayStation/DualSense virtual controller support. In a game
    that outputs effects, check rumble, left/right adaptive resistance and LEDs.
-   If resistance is missing, search `logs/debug-trace.txt` for `DualSense unsupported`.
-   The first rejection of each effect type per side on each connected pad records the slot,
-   side, raw mode byte (`type`), all ten payload bytes in wire order, and the reason
-   (`unknown_effect_type` or `invalid_weapon_zones`). Repeated rejections still turn the
-   affected trigger off. Include the line and the in-game action when reporting a failure.
+   Search `logs/debug-trace.txt` for `DualSense approximated` and `DualSense unsupported`.
+   Each line records the slot, side, raw mode and ten payload bytes in wire order,
+   plus the selected native mode or the rejection reason. Each type can produce one
+   line of each kind per side per connection. When reporting an effect, include both
+   the line and what the trigger felt like during the specific game action.
    If there is no rejection line, check the periodic `triggers=` count and any native
    `adaptive triggers failed` messages to see how far the request got.
 3. Use a host controller diagnostic or Steam Input that requests sensors. Check

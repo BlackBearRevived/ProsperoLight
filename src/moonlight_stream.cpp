@@ -2227,8 +2227,7 @@ static bool configure_stream_decoder(native_renderer_state_t *state,
              state->lifecycle.generation, requirements.width, requirements.height,
              requirements.profile, requirements.level, requirements.buffering,
              requirements.standard_dpb, plan.dpb, plan.depth, state->decoder_config.max_level,
-             state->decoder_config.max_dpb_frames,
-             (unsigned long long)(monotonic_us() - started));
+             state->decoder_config.max_dpb_frames, (unsigned long long)(monotonic_us() - started));
     (void)lan_http_report_text(line);
     return true;
 }

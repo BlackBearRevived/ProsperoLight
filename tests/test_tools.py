@@ -603,12 +603,12 @@ fi
         self.assertIn("*unpeg_result = sceVideoOutVrrUnpegFromFixedRate(handle);", presenter)
         self.assertIn("(uint32_t)*unpeg_result == VIDEO_OUT_ERROR_VRR_STATE", presenter)
         self.assertIn("#define VIDEO_OUT_ERROR_VRR_STATE 0x8029001cu", presenter)
+        # clang-format decides where this call wraps, so compare without whitespace.
         self.assertIn(
-            "native_agc_output_geometry(\n"
-            "        output_source_width, output_source_height, requested_fps,\n"
-            "        requested_output_width.load(std::memory_order_relaxed),\n"
-            "        requested_output_height.load(std::memory_order_relaxed));",
-            presenter,
+            "native_agc_output_geometry(output_source_width,output_source_height,requested_fps,"
+            "requested_output_width.load(std::memory_order_relaxed),"
+            "requested_output_height.load(std::memory_order_relaxed));",
+            "".join(presenter.split()),
         )
         self.assertIn(
             "videoout_stub=$(build_system_link_stub libSceVideoOut "

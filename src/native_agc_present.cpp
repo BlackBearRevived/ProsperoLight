@@ -1426,10 +1426,10 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
                          uint32_t output_source_width, uint32_t output_source_height,
                          bool defer_flip)
 {
-    const NativeAgcOutputGeometry output = native_agc_output_geometry(
-        output_source_width, output_source_height, requested_fps,
-        requested_output_width.load(std::memory_order_relaxed),
-        requested_output_height.load(std::memory_order_relaxed));
+    const NativeAgcOutputGeometry output =
+        native_agc_output_geometry(output_source_width, output_source_height, requested_fps,
+                                   requested_output_width.load(std::memory_order_relaxed),
+                                   requested_output_height.load(std::memory_order_relaxed));
     uint64_t status[16] = {};
     uint32_t frame_number = presenter.frame_number;
     uint32_t buffer_index = frame_number & 1u;

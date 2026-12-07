@@ -175,12 +175,19 @@ explicitly saved endpoints; the port is not a global streaming setting.
 | Paced | Learn source cadence, retain a bounded readiness reserve, and align fixed-VSync submissions using observed flip timing. | On/Off is retained independently. |
 | Paced + VRR | Use source-clock pacing and request variable-rate VideoOut; API failure uses fixed-output pacing. | Synchronized flips are required; the saved preference is restored when another policy is selected. |
 
-The app declares VRR to the console in `sce_sys/param.json`: `attribute3` carries `0x40`
-(120 Hz) and `0x40000` (VRR). System software 6.02 rejects the newer `0x80000` "VRR 120 Hz"
-bit as an unknown VRR parameter and turns VRR off for the app; its kernel log says so
-(`[AvControl] ... (HFR:o VRR:x)` against `VRR:TypeA`). The console reads the declaration
-when the app is registered, so a changed value needs the app deleted from the home screen
-and registered again.
+The packaged `sce_sys/param.json` sets `attribute3` to 64 (`0x40`) for 120 Hz support.
+With the previous value (`0x40040`), a Hisense U68SF briefly went black after the
+launch artwork. With only the 120 Hz bit set, the launcher opened cleanly on that setup.
+Earlier tests on firmware 6.02 also found that setting the newer `0x80000` VRR bit
+caused the console to reject the VRR declaration.
+The console can cache title metadata at registration. If a folder update still uses
+the old declaration, refresh the title registration in the loader.
+
+**Paced+VRR** requests variable output when the stream starts. In a 4K120 HEVC
+Desktop test with `attribute3 = 64`, the PS5 reported `vrr_requested=1`, followed
+by a successful `unpeg` with `variable=1`, and continued using VRR pacing.
+The TV's Info panel showed 2160p at 120 Hz. Its live VRR status and the PS5's
+**Apply to Unsupported Games** setting were unconfirmed in this test.
 
 VRR is a request, not proof that the display accepted it. A rejected request
 falls back to fixed output and is recorded in the session log. Native

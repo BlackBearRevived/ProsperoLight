@@ -106,6 +106,7 @@ enum FormId
     kVrrReflip,
     kVrrNearFloor,
     kVrrHostRequest,
+    kVrrImmediateFlips,
 };
 
 constexpr float kBitrateStep = 10.0f;
@@ -540,6 +541,8 @@ void View::build()
         .description = i18n::tr("VRR only: latency or smoothness.");
     form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
         i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
+    form_.add_toggle(kVrrImmediateFlips, i18n::tr("VRR immediate flips"), false).description =
+        i18n::tr("Experimental, PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrNearFloor, i18n::tr("VRR repeat near minimum"), false).description =
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
@@ -978,9 +981,11 @@ void View::sync_settings_from_config()
         form_.set_toggle(kVrrReflip, (options & moonlight::kVrrOptionReflipRepeats) != 0);
         form_.set_toggle(kVrrNearFloor, (options & moonlight::kVrrOptionRepeatNearFloor) != 0);
         form_.set_toggle(kVrrHostRequest, (options & moonlight::kVrrOptionRequestHostVrr) != 0);
+        form_.set_toggle(kVrrImmediateFlips, (options & moonlight::kVrrOptionImmediateFlips) != 0);
         const bool vrr = moonlight::presentation_mode() == 2;
-        form_.row(kVrrReflip)->disabled =
-            !vrr || config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        const bool pyrowave_vrr = vrr && config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        form_.row(kVrrReflip)->disabled = !pyrowave_vrr;
+        form_.row(kVrrImmediateFlips)->disabled = !pyrowave_vrr;
         form_.row(kVrrNearFloor)->disabled = !vrr;
         form_.row(kVrrHostRequest)->disabled = !vrr;
     }
@@ -1109,10 +1114,12 @@ void View::apply_setting(int id)
     case kVrrReflip:
     case kVrrNearFloor:
     case kVrrHostRequest:
+    case kVrrImmediateFlips:
     {
-        const unsigned option = id == kVrrReflip      ? moonlight::kVrrOptionReflipRepeats
-                                : id == kVrrNearFloor ? moonlight::kVrrOptionRepeatNearFloor
-                                                      : moonlight::kVrrOptionRequestHostVrr;
+        const unsigned option = id == kVrrReflip           ? moonlight::kVrrOptionReflipRepeats
+                                : id == kVrrNearFloor      ? moonlight::kVrrOptionRepeatNearFloor
+                                : id == kVrrImmediateFlips ? moonlight::kVrrOptionImmediateFlips
+                                                           : moonlight::kVrrOptionRequestHostVrr;
         unsigned options = moonlight::vrr_options() & ~option;
         if (form_.toggle_value(id))
             options |= option;

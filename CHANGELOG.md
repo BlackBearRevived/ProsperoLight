@@ -4,11 +4,12 @@
 
 ### Streaming
 
-- **Experimental Paced+VRR options (off by default):** three new switches below **VRR timing**, for testing PyroWave and VRR stutter. They apply only with **Paced+VRR**.
+- **Experimental Paced+VRR options (off by default):** four new switches below **VRR timing**, for testing PyroWave and VRR stutter. They apply only with **Paced+VRR**.
   - **VRR re-flip repeats** (PyroWave only) repeats the picture on screen by showing its buffer again, instead of drawing it into a new image. If the display path refuses, the stream goes back to drawing repeats.
+  - **VRR immediate flips** (PyroWave only) shows a frame as soon as it is submitted while the TV is idle, instead of at the next vblank. On an idle VRR display that vblank only comes when the TV refreshes by itself, so a steady 60 FPS game was shown in uneven 8/34 ms pairs and the TV's refresh readout swung between 48 and 120 Hz. Flips within one scanout of the last one still wait for the vblank, to avoid tearing a scan in progress. If the PS5 refuses an immediate flip, the stream goes back to vblank flips.
   - **VRR repeat near minimum** repeats a picture only when the TV would otherwise drop below its roughly 48 Hz VRR minimum, not as soon as a frame is late. Frame rates below that still use frame repetition.
   - **Ask PC for VRR** sends the host's VRR request when this PC's **Host VRR** setting is left at **Host default**.
-  - The debug trace records the active options (`PyroWave VRR options`, `host_vrr=` in the launch line), the re-flip count, and any refusal. These labels are in English in every language for now.
+  - The debug trace records the active options (`PyroWave VRR options`, `host_vrr=` in the launch line), the re-flip count, immediate and vblank flip counts (`PyroWave VRR flips`), and any refusal. These labels are in English in every language for now.
 
 ## 1.000.250
 

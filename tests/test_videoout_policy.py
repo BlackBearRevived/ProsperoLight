@@ -60,7 +60,9 @@ int main(int,char **argv) {
     assert(moonlight::save_presentation_mode(2));
     // Experimental VRR switches (#93): own file, Off by default, unknown bits refused.
     assert(moonlight::vrr_options()==0);
-    assert(!moonlight::save_vrr_options(1u<<3));
+    assert(!moonlight::save_vrr_options(1u<<4));
+    assert(moonlight::save_vrr_options(moonlight::kVrrOptionImmediateFlips));
+    assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
     assert(moonlight::save_vrr_options(moonlight::kVrrOptionReflipRepeats|moonlight::kVrrOptionRequestHostVrr));
     assert(moonlight::vrr_option(moonlight::kVrrOptionReflipRepeats));
     assert(!moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));

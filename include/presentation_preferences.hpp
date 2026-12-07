@@ -86,7 +86,11 @@ enum VrrOption : unsigned
     // Ask the PC for its VRR mode (clientVrrRequested) with Paced+VRR when the
     // host's own VRR preference is left at its default.
     kVrrOptionRequestHostVrr = 1u << 2,
-    kVrrOptionsMask = (1u << 3) - 1,
+    // PyroWave: flip at once (HSYNC) while the display is known to be idle.
+    // A vblank-latched flip on an idle VRR display waits for its own refresh,
+    // which turned steady 60 FPS into 8/34 ms scanout pairs.
+    kVrrOptionImmediateFlips = 1u << 3,
+    kVrrOptionsMask = (1u << 4) - 1,
 };
 inline unsigned vrr_options()
 {

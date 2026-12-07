@@ -9,6 +9,7 @@
 extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh,
                                         const char *metadata_path);
 extern "C" int64_t wsi_ps5_repeat_flip(void);
+extern "C" int wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched);
 static double clock_ms()
 {
     timespec t = {};
@@ -17,12 +18,14 @@ static double clock_ms()
     return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
 void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
-                                      bool hdr, bool vsync, bool tv_safe, unsigned pacing)
+                                      bool hdr, bool vsync, bool tv_safe, unsigned pacing,
+                                      bool immediate_vrr_flips)
 {
     ps5_stream_output_policy(pacing);
     const bool request_vrr = pacing == 2;
     const bool prefer_high_refresh = fps > 60 || request_vrr;
-    const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0);
+    const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0) |
+                             (request_vrr && immediate_vrr_flips ? 4 : 0);
     vsync = vsync || request_vrr;
     refresh_ = 0;
     requested_ = 0;
@@ -250,6 +253,11 @@ int PyroWaveVideoBackend::repeat_flip()
     // The WSI's flip argument is the truth the shown-argument waits compare with.
     requested_ = uint64_t(argument);
     return 1;
+}
+bool PyroWaveVideoBackend::flip_modes(uint64_t &immediate, uint64_t &latched) const
+{
+    immediate = latched = 0;
+    return wsi_ps5_flip_modes(&immediate, &latched) != 0;
 }
 void PyroWaveVideoBackend::shutdown()
 {

@@ -367,8 +367,10 @@ void *worker(void *)
     // hard WSI refusal turns it off for the session and re-rendering resumes.
     bool reflip_repeats = (vrr_options & moonlight::kVrrOptionReflipRepeats) != 0;
     uint64_t reflip_refusals = 0;
-    log_line("PyroWave VRR options: reflip_repeats=%d repeat_near_floor=%d", reflip_repeats ? 1 : 0,
-             vrr_repeats.repeat_near_floor() ? 1 : 0);
+    const bool immediate_flips = (vrr_options & moonlight::kVrrOptionImmediateFlips) != 0;
+    log_line("PyroWave VRR options: reflip_repeats=%d repeat_near_floor=%d immediate_flips=%d",
+             reflip_repeats ? 1 : 0, vrr_repeats.repeat_near_floor() ? 1 : 0,
+             immediate_flips ? 1 : 0);
     moonlight::VrrPreparationLead preparation_lead;
     moonlight::Ps5ReadinessEstimator readiness;
     unsigned cadence_rate = s.fps, cadence_copies = vrr_repeats.repeat_factor();
@@ -395,7 +397,7 @@ void *worker(void *)
     auto counters = ps5_presentation_stats();
     uint64_t vblanks = counters.vblanks;
     bool refresh_reported = false;
-    unsigned windows = 0;
+    unsigned windows = 0, flip_mode_windows = 0;
     uint64_t stall_count = 0, last_stall_log = 0;
     uint64_t last_scanout_us = 0, last_picture_us = 0, repeated = 0;
     uint64_t last_observed_picture = 0;
@@ -847,6 +849,14 @@ void *worker(void *)
                          (unsigned long long)s.partial.load(),
                          (unsigned long long)s.rejected.load(), (unsigned long long)s.losses.load(),
                          (unsigned long long)counters.failed);
+                if (immediate_flips && ++flip_mode_windows % 10 == 1)
+                {
+                    uint64_t immediate = 0, latched = 0;
+                    const bool active = s.backend->flip_modes(immediate, latched);
+                    log_line("PyroWave VRR flips: immediate=%llu latched=%llu active=%d",
+                             (unsigned long long)immediate, (unsigned long long)latched,
+                             active ? 1 : 0);
+                }
                 native_agc_metrics_t hud{};
                 hud.video_codec = 2;
                 // Software VideoOut counters report Hz; the shared HUD expects Hz x100.
@@ -921,7 +931,9 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
         s.backend->initialize(width, height, fps, s.chroma444, s.hdr, selected_vsync,
-                              selected_tv_safe, selected_pacing);
+                              selected_tv_safe, selected_pacing,
+                              selected_pacing == 2 &&
+                                  moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips));
 #if PROSPEROLIGHT_TEST_LAB
         if (prosperolight::test_lab::active())
             prosperolight::test_lab::context().negotiated(format, width, height, fps);

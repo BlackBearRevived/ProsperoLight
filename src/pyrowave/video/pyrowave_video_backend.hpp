@@ -18,7 +18,7 @@ class PyroWaveVideoBackend
     {
     }
     void initialize(unsigned width, unsigned height, unsigned fps, bool chroma444, bool hdr,
-                    bool vsync, bool tv_safe, unsigned pacing);
+                    bool vsync, bool tv_safe, unsigned pacing, bool immediate_vrr_flips = false);
     bool ingest(const uint8_t *data, const std::vector<PyroWaveFraming::Span> &spans, bool partial);
     VideoFrameTiming present(void (*before_present)(void *) = nullptr, void *context = nullptr,
                              bool wait_for_prepared = true, bool repeat = false,
@@ -48,6 +48,9 @@ class PyroWaveVideoBackend
     // Returns the WSI's negative refusal when the flip queue is busy, the
     // latest flip is not shown yet, or VideoOut refuses; 1 when submitted.
     int repeat_flip();
+    // Flips the WSI submitted at once and at a vblank while immediate VRR
+    // flips are on. Returns whether they still are (a refusal ends them).
+    bool flip_modes(uint64_t &immediate, uint64_t &latched) const;
 
   private:
     VulkanContext &c_;

@@ -638,12 +638,12 @@ bool moonlight_config_load(moonlight_config_t *config)
 #else
     config->decoder_pipeline = MOONLIGHT_DECODER_PIPELINE_CLASSIC;
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     if (config->decoder_cores < MOONLIGHT_DECODER_CORES_MIN ||
         config->decoder_cores > MOONLIGHT_DECODER_CORES_MAX)
         config->decoder_cores = MOONLIGHT_DECODER_CORES_DEFAULT;
 #else
-    // The core count stays fixed; normalize saved values as well as newly created profiles.
+    // Normalize saved values as well as newly created profiles.
     config->decoder_cores = MOONLIGHT_DECODER_CORES_DEFAULT;
 #endif
     if (config->chroma_sampling > MOONLIGHT_CHROMA_444)

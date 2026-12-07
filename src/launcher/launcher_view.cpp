@@ -543,7 +543,7 @@ void View::build()
         .description = i18n::tr("Classic decodes one frame at a time. Adaptive overlaps "
                                 "frames when decoding falls behind.");
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_
         .add_stepper(kCores, i18n::tr("CPU cores"), MOONLIGHT_DECODER_CORES_DEFAULT,
                      MOONLIGHT_DECODER_CORES_MIN, MOONLIGHT_DECODER_CORES_MAX)
@@ -975,7 +975,7 @@ void View::sync_settings_from_config()
     const bool native = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.row(kPipeline)->disabled = !native;
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.row(kCores)->disabled = !native;
 #endif
     form_.set_choice(kAudio, config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND ? 1 : 0);
@@ -985,7 +985,7 @@ void View::sync_settings_from_config()
     form_.set_choice(kPipeline,
                      config.decoder_pipeline == MOONLIGHT_DECODER_PIPELINE_ADAPTIVE ? 1 : 0);
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.set_stepper(kCores, static_cast<int>(config.decoder_cores));
 #endif
 }
@@ -1132,7 +1132,7 @@ void View::apply_setting(int id)
                                       : MOONLIGHT_DECODER_PIPELINE_CLASSIC;
         break;
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     case kCores:
         config.decoder_cores = static_cast<std::uint32_t>(form_.stepper_value(kCores));
         break;

@@ -1585,7 +1585,7 @@ int main(int argc, char **argv)
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
                 {10, 0, Direction::down}, // Pipeline
 #endif
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
                 {10, 0, Direction::down}, // CPU cores
 #endif
                 {10, 0, Direction::down},

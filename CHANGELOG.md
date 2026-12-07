@@ -4,7 +4,7 @@
 
 ### Streaming
 
-- **Decoder pipeline:** the **Pipeline** choice (Classic / Adaptive) is back under **Decoder** in Settings, and a saved Adaptive choice is kept. Classic decodes one frame at a time and can drop frames on 4K 120 fps HEVC; Adaptive overlaps frames. The CPU cores control stays hidden and fixed at 3.
+- **Decoder settings:** the **Pipeline** (Classic / Adaptive) and **CPU cores** (3-5) controls are back under **Decoder** in Settings, and saved values are kept. Classic decodes one frame at a time and can drop frames on 4K 120 fps HEVC; Adaptive overlaps frames. New and migrated profiles still start on Classic with 3 cores.
 
 ## 1.000.250
 

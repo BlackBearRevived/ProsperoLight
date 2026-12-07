@@ -59,6 +59,11 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
             }
         }
     };
+    // The picture size wanted, kept apart from the display mode's: when the TV
+    // lists no mode of that size the 4K mode is used, and the swapchain is
+    // first tried at the wanted size so the console's scanout scaler, not the
+    // shader, does the one scaling step.
+    const unsigned want_width = out_width, want_height = out_height;
     pick(out_width, out_height);
     if (!selected && (out_width != 3840 || out_height != 2160))
     {
@@ -72,51 +77,102 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     if (prefer_high_refresh && refresh_ < 100)
         log_line("120Hz unavailable: explicit 60Hz fallback; %ux%u120 criterion pending", out_width,
                  out_height);
-    VkDisplaySurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR};
-    si.displayMode = selected;
-    si.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-    si.alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
-    si.imageExtent = {out_width, out_height};
-    VK_OK(vkCreateDisplayPlaneSurfaceKHR(c_.instance, &si, nullptr, &surface_));
-    VkBool32 support = VK_FALSE;
-    VK_OK(vkGetPhysicalDeviceSurfaceSupportKHR(c_.physical, c_.family, surface_, &support));
-    if (!support)
-        fail("queue cannot present");
-    VkSurfaceCapabilitiesKHR caps;
-    VK_OK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(c_.physical, surface_, &caps));
-    if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
-        fail("swapchain color attachment unsupported");
-    VK_OK(vkGetPhysicalDeviceSurfaceFormatsKHR(c_.physical, surface_, &n, nullptr));
-    std::vector<VkSurfaceFormatKHR> formats(n);
-    VK_OK(vkGetPhysicalDeviceSurfaceFormatsKHR(c_.physical, surface_, &n, formats.data()));
+    const unsigned mode_width = out_width, mode_height = out_height;
     const VkFormat target_format =
         hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_B8G8R8A8_UNORM;
     const VkColorSpaceKHR color_space =
         hdr ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-    bool found = false;
-    for (auto f : formats)
-        found |= f.format == target_format && f.colorSpace == color_space;
-    if (!found)
-        fail(hdr ? "HDR10 output unavailable on this display" : "BGRA8 SDR output unavailable");
     VkSwapchainCreateInfoKHR sc = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
-    sc.surface = surface_;
-    sc.minImageCount = std::max(3u, caps.minImageCount);
-    if (caps.maxImageCount && sc.minImageCount > caps.maxImageCount)
-        fail("swapchain image count");
-    sc.imageFormat = target_format;
-    sc.imageColorSpace = color_space;
-    sc.imageExtent = {out_width, out_height};
-    sc.imageArrayLayers = 1;
-    sc.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    sc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    sc.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-    sc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    sc.presentMode = vsync ? VK_PRESENT_MODE_FIFO_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
-    sc.clipped = VK_TRUE;
-    const VkResult swap_result = vkCreateSwapchainKHR(c_.device, &sc, nullptr, &swapchain_);
-    if (swap_result != VK_SUCCESS)
-        fail(hdr ? "HDR10 scanout could not initialize: verify TV HDR and PS5 HDR settings"
-                 : "SDR scanout could not initialize");
+    // One surface and swapchain at the given size. A smaller-than-mode attempt
+    // reports false and leaves nothing behind, so the full-size one can follow.
+    const auto build = [&](unsigned w, unsigned h, bool last) -> bool
+    {
+        VkDisplaySurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR};
+        si.displayMode = selected;
+        si.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        si.alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
+        si.imageExtent = {w, h};
+        const auto drop_surface = [&]
+        {
+            if (surface_)
+                vkDestroySurfaceKHR(c_.instance, surface_, nullptr);
+            surface_ = VK_NULL_HANDLE;
+        };
+        const VkResult surface_result =
+            vkCreateDisplayPlaneSurfaceKHR(c_.instance, &si, nullptr, &surface_);
+        if (surface_result != VK_SUCCESS)
+        {
+            surface_ = VK_NULL_HANDLE;
+            if (!last)
+                return false;
+            VK_OK(surface_result);
+        }
+        VkBool32 support = VK_FALSE;
+        VK_OK(vkGetPhysicalDeviceSurfaceSupportKHR(c_.physical, c_.family, surface_, &support));
+        if (!support)
+            fail("queue cannot present");
+        VkSurfaceCapabilitiesKHR caps;
+        VK_OK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(c_.physical, surface_, &caps));
+        if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+            fail("swapchain color attachment unsupported");
+        if (!last && (w < caps.minImageExtent.width || h < caps.minImageExtent.height ||
+                      w > caps.maxImageExtent.width || h > caps.maxImageExtent.height))
+        {
+            log_line("surface takes %ux%u..%ux%u: %ux%u refused", caps.minImageExtent.width,
+                     caps.minImageExtent.height, caps.maxImageExtent.width,
+                     caps.maxImageExtent.height, w, h);
+            drop_surface();
+            return false;
+        }
+        uint32_t count = 0;
+        VK_OK(vkGetPhysicalDeviceSurfaceFormatsKHR(c_.physical, surface_, &count, nullptr));
+        std::vector<VkSurfaceFormatKHR> formats(count);
+        VK_OK(vkGetPhysicalDeviceSurfaceFormatsKHR(c_.physical, surface_, &count, formats.data()));
+        bool found = false;
+        for (auto f : formats)
+            found |= f.format == target_format && f.colorSpace == color_space;
+        if (!found)
+            fail(hdr ? "HDR10 output unavailable on this display" : "BGRA8 SDR output unavailable");
+        sc = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+        sc.surface = surface_;
+        sc.minImageCount = std::max(3u, caps.minImageCount);
+        if (caps.maxImageCount && sc.minImageCount > caps.maxImageCount)
+            fail("swapchain image count");
+        sc.imageFormat = target_format;
+        sc.imageColorSpace = color_space;
+        sc.imageExtent = {w, h};
+        sc.imageArrayLayers = 1;
+        sc.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        sc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        sc.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        sc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+        sc.presentMode = vsync ? VK_PRESENT_MODE_FIFO_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
+        sc.clipped = VK_TRUE;
+        const VkResult swap_result = vkCreateSwapchainKHR(c_.device, &sc, nullptr, &swapchain_);
+        if (swap_result != VK_SUCCESS)
+        {
+            swapchain_ = VK_NULL_HANDLE;
+            if (!last)
+            {
+                log_line("scanout at %ux%u refused (rc=%d)", w, h, int(swap_result));
+                drop_surface();
+                return false;
+            }
+            fail(hdr ? "HDR10 scanout could not initialize: verify TV HDR and PS5 HDR settings"
+                     : "SDR scanout could not initialize");
+        }
+        return true;
+    };
+    const bool scaled_scanout = want_width != mode_width || want_height != mode_height;
+    if (scaled_scanout && build(want_width, want_height, false))
+    {
+        out_width = want_width;
+        out_height = want_height;
+        log_line("scanout %ux%u on the %ux%u mode: the console scales", out_width, out_height,
+                 mode_width, mode_height);
+    }
+    else
+        (void)build(mode_width, mode_height, true);
     VK_OK(vkGetSwapchainImagesKHR(c_.device, swapchain_, &n, nullptr));
     images_.resize(n);
     views_.resize(n);

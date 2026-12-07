@@ -44,6 +44,10 @@ class PyroWaveVideoBackend
     {
         return requested_;
     }
+    // Flips the image of the latest flip again without rendering it again.
+    // Returns the WSI's negative refusal when the flip queue is busy, the
+    // latest flip is not shown yet, or VideoOut refuses; 1 when submitted.
+    int repeat_flip();
 
   private:
     VulkanContext &c_;

@@ -58,6 +58,15 @@ int main(int,char **argv) {
     assert(!ps5_videoout_hfr_accepted(1,-1));
     snprintf(storage::g_paths.config,sizeof(storage::g_paths.config),"%s/settings.bin",argv[1]);
     assert(moonlight::save_presentation_mode(2));
+    // Experimental VRR switches (#93): own file, Off by default, unknown bits refused.
+    assert(moonlight::vrr_options()==0);
+    assert(!moonlight::save_vrr_options(1u<<3));
+    assert(moonlight::save_vrr_options(moonlight::kVrrOptionReflipRepeats|moonlight::kVrrOptionRequestHostVrr));
+    assert(moonlight::vrr_option(moonlight::kVrrOptionReflipRepeats));
+    assert(!moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));
+    assert(moonlight::vrr_option(moonlight::kVrrOptionRequestHostVrr));
+    assert(moonlight::presentation_mode()==2 && moonlight::vrr_profile()==1);
+    assert(moonlight::save_vrr_options(0) && moonlight::vrr_options()==0);
     ps5_stream_output_policy(2);
     // The stream policy is independent of the saved launcher preference.
     assert(moonlight::save_presentation_mode(0));

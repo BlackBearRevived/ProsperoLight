@@ -8,6 +8,7 @@
 #include <ctime>
 extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh,
                                         const char *metadata_path);
+extern "C" int64_t wsi_ps5_repeat_flip(void);
 static double clock_ms()
 {
     timespec t = {};
@@ -238,6 +239,17 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
             paced_at - prepared_at,
             presented_at - paced_at,
             clock_ms() - presented_at};
+}
+int PyroWaveVideoBackend::repeat_flip()
+{
+    if (!swapchain_)
+        return -1;
+    const int64_t argument = wsi_ps5_repeat_flip();
+    if (argument <= 0)
+        return argument < INT32_MIN ? INT32_MIN : int(argument);
+    // The WSI's flip argument is the truth the shown-argument waits compare with.
+    requested_ = uint64_t(argument);
+    return 1;
 }
 void PyroWaveVideoBackend::shutdown()
 {

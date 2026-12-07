@@ -103,6 +103,9 @@ enum FormId
     kHostReset,
     kHostNetworkMode,
     kStatisticsAtStart,
+    kVrrReflip,
+    kVrrNearFloor,
+    kVrrHostRequest,
 };
 
 constexpr float kBitrateStep = 10.0f;
@@ -535,6 +538,12 @@ void View::build()
         .add_choice(kVrrTiming, i18n::tr("VRR timing"),
                     {i18n::tr("Low Latency"), i18n::tr("Balanced"), i18n::tr("Smooth")}, 1)
         .description = i18n::tr("VRR only: latency or smoothness.");
+    form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
+        i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
+    form_.add_toggle(kVrrNearFloor, i18n::tr("VRR repeat near minimum"), false).description =
+        i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
+    form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
+        i18n::tr("Experimental: request host VRR when this PC's Host VRR is left at default.");
 #if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
     form_.add_header(i18n::tr("Decoder"));
     form_
@@ -964,6 +973,17 @@ void View::sync_settings_from_config()
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
+    {
+        const unsigned options = moonlight::vrr_options();
+        form_.set_toggle(kVrrReflip, (options & moonlight::kVrrOptionReflipRepeats) != 0);
+        form_.set_toggle(kVrrNearFloor, (options & moonlight::kVrrOptionRepeatNearFloor) != 0);
+        form_.set_toggle(kVrrHostRequest, (options & moonlight::kVrrOptionRequestHostVrr) != 0);
+        const bool vrr = moonlight::presentation_mode() == 2;
+        form_.row(kVrrReflip)->disabled =
+            !vrr || config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        form_.row(kVrrNearFloor)->disabled = !vrr;
+        form_.row(kVrrHostRequest)->disabled = !vrr;
+    }
     form_.set_toggle(kStatisticsAtStart,
                      prosperolight::client_preferences().show_statistics_at_start);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
@@ -1086,6 +1106,22 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kVrrReflip:
+    case kVrrNearFloor:
+    case kVrrHostRequest:
+    {
+        const unsigned option = id == kVrrReflip      ? moonlight::kVrrOptionReflipRepeats
+                                : id == kVrrNearFloor ? moonlight::kVrrOptionRepeatNearFloor
+                                                      : moonlight::kVrrOptionRequestHostVrr;
+        unsigned options = moonlight::vrr_options() & ~option;
+        if (form_.toggle_value(id))
+            options |= option;
+        if (!moonlight::save_vrr_options(options))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save VRR timing"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kStatisticsAtStart:
     {
         auto preferences = prosperolight::client_preferences();

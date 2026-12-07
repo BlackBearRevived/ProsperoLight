@@ -8,6 +8,7 @@
 #include "test_lab_lifecycle.hpp"
 #endif
 #include "pacing_decision_trace.hpp"
+#include "presentation_preferences.hpp"
 #include "lan_http_report.hpp"
 #include <cstdio>
 #include <new>
@@ -360,6 +361,14 @@ void *worker(void *)
     moonlight::VrrRepeatPolicy vrr_repeats;
     vrr_repeats.reset(s.fps);
     vrr_repeats.configure(selected_vrr_profile, selected_refresh_x100);
+    const unsigned vrr_options = mode == 2 ? moonlight::vrr_options() : 0u;
+    vrr_repeats.set_repeat_near_floor((vrr_options & moonlight::kVrrOptionRepeatNearFloor) != 0);
+    // Experimental (issue #93): repeat by flipping the shown buffer again. A
+    // hard WSI refusal turns it off for the session and re-rendering resumes.
+    bool reflip_repeats = (vrr_options & moonlight::kVrrOptionReflipRepeats) != 0;
+    uint64_t reflip_refusals = 0;
+    log_line("PyroWave VRR options: reflip_repeats=%d repeat_near_floor=%d", reflip_repeats ? 1 : 0,
+             vrr_repeats.repeat_near_floor() ? 1 : 0);
     moonlight::VrrPreparationLead preparation_lead;
     moonlight::Ps5ReadinessEstimator readiness;
     unsigned cadence_rate = s.fps, cadence_copies = vrr_repeats.repeat_factor();
@@ -492,7 +501,9 @@ void *worker(void *)
                     // Normal motion: do not acquire an optional duplicate
                     // early and wait while a fresh frame arrives. Sparse/LFC
                     // output retains its preparation lead for regular repeats.
-                    const uint64_t repeat_lead = vrr_repeats.compensating() ? lead : 0;
+                    // A re-flip renders nothing, so it needs no preparation lead.
+                    const uint64_t repeat_lead =
+                        !reflip_repeats && vrr_repeats.compensating() ? lead : 0;
                     const uint64_t prepare_deadline = repeat_deadline > repeat_lead
                                                           ? repeat_deadline - repeat_lead
                                                           : repeat_deadline;
@@ -500,6 +511,47 @@ void *worker(void *)
                     {
                         s.wake.wait_for(lock, std::chrono::microseconds(prepare_deadline - current),
                                         [&] { return !s.running || !s.queue.empty(); });
+                        continue;
+                    }
+                    if (reflip_repeats)
+                    {
+                        lock.unlock();
+                        const uint64_t submit_us = now_us();
+                        const int flipped = s.backend->repeat_flip();
+                        if (flipped > 0)
+                        {
+                            repeat_retry.succeeded();
+                            repeat_argument = s.backend->requested();
+                            last_scanout_us = submit_us;
+                            s.decisions.record(0, 0, submit_us, repeat_deadline, "repeat-flip");
+                            vrr_repeats.repeated(submit_us);
+                            repeating = true;
+                            ++repeated;
+                            if (repeated == 1 || repeated % 600 == 0)
+                                log_line("PyroWave scanout re-flip: count=%llu interval_us=%llu "
+                                         "compensation=%d near_floor=%d",
+                                         (unsigned long long)repeated,
+                                         (unsigned long long)vrr_repeats.interval(),
+                                         vrr_repeats.compensating(),
+                                         vrr_repeats.repeat_near_floor());
+                        }
+                        else
+                        {
+                            ++reflip_refusals;
+                            // -2: a present is queued or the last flip is not
+                            // shown yet; try again. Anything else: re-render.
+                            if (flipped != -2)
+                                reflip_repeats = false;
+                            else
+                                repeat_retry.failed(now_us());
+                            if (reflip_refusals == 1 || reflip_repeats == false ||
+                                reflip_refusals % 240 == 0)
+                                log_line("PyroWave re-flip refused: rc=%d refusals=%llu "
+                                         "fallback_render=%d",
+                                         flipped, (unsigned long long)reflip_refusals,
+                                         reflip_repeats ? 0 : 1);
+                        }
+                        lock.lock();
                         continue;
                     }
                     lock.unlock();

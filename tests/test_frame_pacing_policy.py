@@ -126,6 +126,27 @@ int main() {
             assert(idle.idle_deadline()==due+16000);
         }
     }
+    // Experimental near-floor repeats (#93): above the VRR minimum the
+    // display holds a late picture by itself, so repeats wait for 48 Hz.
+    {
+        moonlight::VrrRepeatPolicy floor;
+        floor.set_repeat_near_floor(true);
+        floor.reset(60);
+        assert(floor.repeat_near_floor());
+        floor.presented(1000000);
+        assert(floor.idle_deadline()==1000000+moonlight::VrrRepeatPolicy::kNearFloorRepeatUs);
+        floor.repeated(floor.idle_deadline());
+        assert(floor.idle_deadline()==1019000+moonlight::VrrRepeatPolicy::kNearFloorRepeatUs);
+        assert(moonlight::VrrRepeatPolicy::kNearFloorRepeatUs<20833);
+        // LFC rates keep their copies: 30 FPS still repeats on its grid.
+        moonlight::VrrRepeatPolicy lfc_off, lfc_on;
+        lfc_off.reset(30);
+        lfc_on.set_repeat_near_floor(true);
+        lfc_on.reset(30);
+        lfc_off.presented(1000000);
+        lfc_on.presented(1000000);
+        assert(lfc_on.compensating() && lfc_on.idle_deadline()==lfc_off.idle_deadline());
+    }
     moonlight::RepeatRetryPolicy retry;
     assert(retry.deadline(0)==0);
     retry.failed(1000000);

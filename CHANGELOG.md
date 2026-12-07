@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Experimental Paced+VRR options (off by default):** three new switches below **VRR timing**, for testing PyroWave and VRR stutter. They apply only with **Paced+VRR**.
+  - **VRR re-flip repeats** (PyroWave only) repeats the picture on screen by showing its buffer again, instead of drawing it into a new image. If the display path refuses, the stream goes back to drawing repeats.
+  - **VRR repeat near minimum** repeats a picture only when the TV would otherwise drop below its roughly 48 Hz VRR minimum, not as soon as a frame is late. Frame rates below that still use frame repetition.
+  - **Ask PC for VRR** sends the host's VRR request when this PC's **Host VRR** setting is left at **Host default**.
+  - The debug trace records the active options (`PyroWave VRR options`, `host_vrr=` in the launch line), the re-flip count, and any refusal. These labels are in English in every language for now.
+
 ## 1.000.250
 
 ### Upgrading from 1.000.200

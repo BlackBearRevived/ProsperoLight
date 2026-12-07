@@ -1582,6 +1582,14 @@ int main(int argc, char **argv)
                 // VRR timing is selectable once Paced+VRR enables it.
                 {10, 0, Direction::down},
                 {40, 0, Direction::none, "vrr-timing"},
+                // Experimental VRR switches: re-flip is PyroWave only, so it
+                // refuses input with H.264; the floor switch turns on.
+                {10, 0, Direction::down},
+                {10, confirm},
+                {10, 0, Direction::down},
+                {10, confirm},
+                {40, 0, Direction::none, "vrr-near-floor"},
+                {10, 0, Direction::down}, // Ask PC for VRR
 #if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
                 {10, 0, Direction::down}, // Pipeline
                 {10, 0, Direction::down}, // CPU cores
@@ -1602,6 +1610,8 @@ int main(int argc, char **argv)
         expect(saved.video_codec == MOONLIGHT_VIDEO_CODEC_H264 && saved.hdr_enabled == 0,
                "choosing H.264 turns HDR off");
         expect(moonlight::presentation_mode() == 2u, "the new pacing row persists Paced+VRR");
+        expect(moonlight::vrr_options() == moonlight::kVrrOptionRepeatNearFloor,
+               "VRR repeat near minimum persists; re-flip stays off without PyroWave");
         expect(saved.host_count &&
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,
                "per-PC host app quit toggle persists");

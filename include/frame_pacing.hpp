@@ -477,7 +477,9 @@ class VrrRepeatPolicy
     }
     void reset(unsigned fps)
     {
+        const bool near_floor = near_floor_;
         *this = VrrRepeatPolicy{};
+        near_floor_ = near_floor;
         period_ = UINT64_C(1000000) / std::max(1u, fps);
         moving_period_ = nominal_period_ = period_;
         reserve_.configure(profile_);
@@ -541,6 +543,19 @@ class VrrRepeatPolicy
     {
         return display_floor_us_;
     }
+    // Experimental (issue #93): at source rates the display holds by itself
+    // (no LFC copies), repeat only to keep scanout above the VRR minimum of
+    // about 48 Hz, not as soon as a frame is late by more than the grace.
+    void set_repeat_near_floor(bool enabled)
+    {
+        near_floor_ = enabled;
+    }
+    bool repeat_near_floor() const
+    {
+        return near_floor_;
+    }
+    // 48 Hz is 20833 us; leave room for flip polling and submission.
+    static constexpr uint64_t kNearFloorRepeatUs = 19000;
     void observe_picture(uint64_t pts, uint32_t frame_number = 0)
     {
         if (!pts || !last_pts_ || pts <= last_pts_ || pts - last_pts_ >= 1000000)
@@ -704,6 +719,9 @@ class VrrRepeatPolicy
             return next_;
         const uint64_t grace = profile_ == 0 ? 750 : profile_ == 1 ? 1500 : 2500;
         const uint64_t expected = last_picture_at_ + period_;
+        if (!low_ && near_floor_)
+            return std::max({next_, last_was_picture_ ? expected + grace : next_,
+                             submitted_at_ + kNearFloorRepeatUs});
         if (!low_ && last_was_picture_)
             return std::max(next_, expected + grace);
         if (!low_ || next_ > expected + grace || next_ + grace < expected)
@@ -806,7 +824,7 @@ class VrrRepeatPolicy
     uint64_t candidate_sum_{}, candidate_min_{}, candidate_max_{};
     uint32_t last_frame_number_{};
     unsigned copies_{1};
-    bool low_{}, gap_{}, last_was_picture_{};
+    bool low_{}, gap_{}, last_was_picture_{}, near_floor_{};
 };
 
 // A rejected VRR request is fixed-refresh pacing. The selected mode stays

@@ -889,9 +889,8 @@ fi
         self.assertEqual(configured["applicationCategoryType"], 0)
         self.assertEqual(configured["attribute"], 0x62000000)
         self.assertEqual(configured["attribute2"], 0)
-        # 120 Hz (0x40) and VRR (0x40000). System software 6.02 rejects the newer
-        # "VRR 120 Hz" bit (0x80000) as an unknown VRR parameter and turns VRR off.
-        self.assertEqual(configured["attribute3"], 0x40040)
+        # Advertise 120 Hz at launch. Paced+VRR requests variable output when a stream starts.
+        self.assertEqual(configured["attribute3"], 0x40)
 
     def test_automation_builds_the_zip_and_pkg(self):
         # Builds and releases carry the app-folder ZIP, a PS5 package built by the

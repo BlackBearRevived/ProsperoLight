@@ -146,8 +146,13 @@ does not establish physical effect fidelity.
    the host. The Create and PS buttons still open the console's own menus.
 2. Enable the host's PlayStation/DualSense virtual controller support. In a game
    that outputs effects, check rumble, left/right adaptive resistance and LEDs.
-   Inspect `DualSense ...` session-log rows if an effect is missing: distinguish
-   absent host commands from native API errors.
+   If resistance is missing, search `logs/debug-trace.txt` for `DualSense unsupported`.
+   The first rejection of each effect type per side on each connected pad records the slot,
+   side, raw mode byte (`type`), all ten payload bytes in wire order, and the reason
+   (`unknown_effect_type` or `invalid_weapon_zones`). Repeated rejections still turn the
+   affected trigger off. Include the line and the in-game action when reporting a failure.
+   If there is no rejection line, check the periodic `triggers=` count and any native
+   `adaptive triggers failed` messages to see how far the request got.
 3. Use a host controller diagnostic or Steam Input that requests sensors. Check
    gyro direction and accelerometer data. Rates should become nonzero in logs;
    stopping sensor use should return them to zero.

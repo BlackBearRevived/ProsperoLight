@@ -18,6 +18,7 @@ inline moonlight_stream_options_t saved_stream_options(const moonlight_config_t 
     o.stream_fps = c.stream_fps;
     o.hdr_enabled = c.hdr_enabled;
     o.chroma_sampling = c.chroma_sampling;
+    o.output_resolution = c.output_resolution;
     o.audio_configuration = c.audio_configuration;
     o.vsync_enabled = c.vsync_enabled;
     o.decoder_pipeline = c.decoder_pipeline;

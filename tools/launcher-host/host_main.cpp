@@ -1509,6 +1509,7 @@ int main(int argc, char **argv)
             {{30, options},
              {10, 0, Direction::down},
              {10, 0, Direction::down},
+             {10, 0, Direction::down}, // Resolution, Output resolution, Frame rate
              {10, 0, Direction::right},
              {10, 0, Direction::right},
              {10, 0, Direction::right},
@@ -1523,6 +1524,7 @@ int main(int argc, char **argv)
            "Custom retains the chosen integer FPS and its independent mode");
     session("custom-fps-reopen",
             {{30, options},
+             {10, 0, Direction::down},
              {10, 0, Direction::down},
              {10, 0, Direction::down},
              {30, 0, Direction::none, "restored"},
@@ -1547,6 +1549,7 @@ int main(int argc, char **argv)
                 {30, options},
                 {10, 0, Direction::down},
                 {30, 0, Direction::none, "pyrowave-hdr"},
+                {10, 0, Direction::down}, // Output resolution sits between Resolution and Frame rate.
                 {10, 0, Direction::down},
                 {20, 0, Direction::left},
                 {40, 0, Direction::none, "fps-preset"},

@@ -13,7 +13,8 @@ class PyroWaveRenderer
 {
   public:
     void initialize(VulkanContext &context, const Output &planes, VkFormat format,
-                    const std::vector<VkImageView> &targets);
+                    const std::vector<VkImageView> &targets, unsigned out_width = 3840,
+                    unsigned out_height = 2160);
     void render(VkCommandBuffer cmd, const Output &planes, unsigned target);
     void update_hud(const native_agc_metrics_t *metrics, bool enabled);
     bool hud_visible() const
@@ -29,6 +30,7 @@ class PyroWaveRenderer
 
   private:
     VulkanContext *c_ = nullptr;
+    unsigned out_width_ = 3840, out_height_ = 2160;
     VkBuffer hud_buffer_ = VK_NULL_HANDLE;
     VkDeviceMemory hud_memory_ = VK_NULL_HANDLE;
     uint32_t *hud_mapped_ = nullptr;

@@ -7,6 +7,29 @@
 - **Decoder settings:** the **Pipeline** (Classic / Adaptive) and **CPU cores** (3-5) controls are back under **Decoder** in Settings, and saved values are kept. Classic decodes one frame at a time and can drop frames on 4K 120 fps HEVC; Adaptive overlaps frames. New and migrated profiles still start on Classic with 3 cores.
 - **Decoder sizing options (off by default):** **Size decoder for frame rate** configures the decoder at least at the level 01.000.090 used for the selected resolution and frame rate (HEVC 4K above 60 fps: level 5.2) instead of only the level the PC's encoder reports. **Reserve four decoder pictures** keeps at least four decoded pictures, as 01.000.090 did. The debug trace's `Native decoder ready` line records the configured level and picture count. These labels are in English in every language for now.
 
+## 1.000.280
+
+### Upgrading from 1.000.250
+
+Your saved PCs, pairings and settings carry over. Stream statistics now start hidden. To show them from the first frame, enable **Settings → Diagnostics → Show statistics at stream start**.
+
+### Display and streaming
+
+- **Output resolution** (Match stream, 1920 × 1080, 2560 × 1440, 3840 × 2160) sets the size the PS5 sends to the TV. With a 1440p stream and 1440p output, the picture is shown 1:1 instead of being scaled up to 4K and back down by a TV that only does 120 Hz at 1440p. Existing settings start at 3840 × 2160, as before. The setting's labels are in English only for now.
+- PyroWave reaches 120 Hz on package installations. The driver now asks the PS5 for 120 Hz instead of reading the title metadata, which a package installation cannot read.
+- PyroWave drives 3840 × 2160, 2560 × 1440 and 1920 × 1080 display modes at 59.94 and 119.88 Hz. The bundled RADV driver is updated to PS5_Mesa `75238ae`.
+- The title no longer requests VRR at startup, which left some TVs on a black screen after the launch image. **Paced+VRR** in Frame pacing still requests VRR when a stream starts, and 120 Hz support is kept.
+
+### Launcher
+
+- The launcher shows the app icon and the installed version beneath the title. The About and Settings pages no longer repeat the version.
+- The full-moon launch image is back.
+- **Touchpad + R1** still toggles stream statistics during play.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads.
+
 ## 1.000.250
 
 ### Upgrading from 1.000.200

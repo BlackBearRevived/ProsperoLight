@@ -32,6 +32,12 @@ extern "C"
 #define MOONLIGHT_STREAM_RESOLUTION_1080P 0U
 #define MOONLIGHT_STREAM_RESOLUTION_1440P 1U
 #define MOONLIGHT_STREAM_RESOLUTION_2160P 2U
+/* Size of the picture the console sends to the TV. 4K stays the default so
+   nothing changes for existing profiles. AUTO follows the stream resolution. */
+#define MOONLIGHT_OUTPUT_RESOLUTION_2160P 0U
+#define MOONLIGHT_OUTPUT_RESOLUTION_1080P 1U
+#define MOONLIGHT_OUTPUT_RESOLUTION_1440P 2U
+#define MOONLIGHT_OUTPUT_RESOLUTION_AUTO 3U
 #define MOONLIGHT_STREAM_FPS_MIN 30U
 #define MOONLIGHT_STREAM_FPS_MAX 120U
 #define MOONLIGHT_STREAM_FPS_60 60U
@@ -86,8 +92,14 @@ extern "C"
         uint32_t decoder_pipeline;
         uint32_t decoder_cores;
         uint32_t chroma_sampling;
+        uint32_t output_resolution; /* MOONLIGHT_OUTPUT_RESOLUTION_* */
         moonlight_config_host_t hosts[MOONLIGHT_CONFIG_MAX_HOSTS];
     } moonlight_config_t;
+
+    /* Width and height of the display for an output setting and a stream
+       resolution (MOONLIGHT_STREAM_RESOLUTION_*). Unknown values give 4K. */
+    void moonlight_output_size(uint32_t output_resolution, uint32_t stream_resolution,
+                               uint32_t *width, uint32_t *height);
 
     void moonlight_config_defaults(moonlight_config_t *config);
     bool moonlight_config_load(moonlight_config_t *config);

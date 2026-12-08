@@ -5268,6 +5268,16 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     physical_input.mouse_close_result = -1;
     native_agc_set_tv_safe_area(!options ||
                                 options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE);
+    // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
+    // unless the player chose 1080p or 1440p, or asked to match the stream.
+    {
+        const uint32_t chosen =
+            options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+        uint32_t output_width = 0, output_height = 0;
+        if (chosen != MOONLIGHT_OUTPUT_RESOLUTION_2160P)
+            moonlight_output_size(chosen, resolution, &output_width, &output_height);
+        native_agc_set_output_size(output_width, output_height);
+    }
 
     if (metrics)
         memset(metrics, 0, sizeof(*metrics));
@@ -5558,6 +5568,13 @@ configure_stream:
             goto done;
         }
         connecting_screen_release();
+        {
+            uint32_t output_width = 3840, output_height = 2160;
+            moonlight_output_size(options ? options->output_resolution
+                                          : MOONLIGHT_OUTPUT_RESOLUTION_2160P,
+                                  resolution, &output_width, &output_height);
+            prosperolight::pyrowave::set_output_size(output_width, output_height);
+        }
         prosperolight::pyrowave::prepare_callbacks(fail_stream, vsync_enabled != 0,
                                                    !options || options->display_area ==
                                                                    MOONLIGHT_DISPLAY_AREA_TV_SAFE,

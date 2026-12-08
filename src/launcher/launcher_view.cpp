@@ -105,7 +105,21 @@ enum FormId
     kStatisticsAtStart,
     kDecoderLevel,
     kDecoderPictures,
+    kOutput,
 };
+
+// The Output resolution rows, in menu order: Automatic, 1080p, 1440p, 4K.
+constexpr std::uint32_t kOutputChoices[] = {
+    MOONLIGHT_OUTPUT_RESOLUTION_AUTO, MOONLIGHT_OUTPUT_RESOLUTION_1080P,
+    MOONLIGHT_OUTPUT_RESOLUTION_1440P, MOONLIGHT_OUTPUT_RESOLUTION_2160P};
+
+int output_choice_index(std::uint32_t output_resolution)
+{
+    for (int i = 0; i < 4; ++i)
+        if (kOutputChoices[i] == output_resolution)
+            return i;
+    return 3;
+}
 
 constexpr float kBitrateStep = 10.0f;
 constexpr float kBitrateMax = 300.0f;
@@ -469,7 +483,16 @@ void View::build()
     form_
         .add_choice(kResolution, i18n::tr("Resolution"),
                     {"1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"}, 0)
-        .description = i18n::tr("The picture Sunshine encodes. 1440p is scaled to the 4K output.");
+        .description = i18n::tr("The picture Sunshine encodes. It is scaled to the output "
+                                "resolution below.");
+    form_
+        .add_choice(kOutput, i18n::tr("Output resolution"),
+                    {i18n::tr("Match stream"), "1920 \xC3\x97 1080", "2560 \xC3\x97 1440",
+                     "3840 \xC3\x97 2160"},
+                    3)
+        .description = i18n::tr("What the console sends to the TV. Pick the TV's own mode (for "
+                                "example 1440p for 120 Hz) to avoid scaling twice. Applies from "
+                                "the next stream. 4K keeps the standard behavior.");
     form_
         .add_choice(kFrameRate, i18n::tr("Frame rate"),
                     {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
@@ -935,6 +958,7 @@ void View::sync_settings_from_config()
 {
     const moonlight_config_t &config = model_.config();
     form_.set_choice(kResolution, static_cast<int>(std::min(config.stream_resolution, 2u)));
+    form_.set_choice(kOutput, output_choice_index(config.output_resolution));
     const bool custom = prosperolight::client_preferences().custom_fps ||
                         (config.stream_fps != 30 && config.stream_fps != 60 &&
                          config.stream_fps != 90 && config.stream_fps != 120);
@@ -1015,6 +1039,9 @@ void View::apply_setting(int id)
     {
     case kResolution:
         config.stream_resolution = static_cast<std::uint32_t>(form_.choice_index(kResolution));
+        break;
+    case kOutput:
+        config.output_resolution = kOutputChoices[std::clamp(form_.choice_index(kOutput), 0, 3)];
         break;
     case kFrameRate:
     {

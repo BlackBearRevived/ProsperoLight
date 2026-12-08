@@ -76,6 +76,7 @@ uint64_t pyrowave_receive_deadline(uint32_t rtp)
     return receive_deadline.lookup(rtp, LiGetMicroseconds());
 }
 bool selected_vsync = true, selected_tv_safe = true;
+unsigned selected_output_width = 3840, selected_output_height = 2160;
 std::mutex error_mutex;
 char last_error[192]{};
 void record_error(const char *reason)
@@ -869,7 +870,8 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
         s.backend->initialize(width, height, fps, s.chroma444, s.hdr, selected_vsync,
-                              selected_tv_safe, selected_pacing);
+                              selected_tv_safe, selected_pacing, selected_output_width,
+                              selected_output_height);
 #if PROSPEROLIGHT_TEST_LAB
         if (prosperolight::test_lab::active())
             prosperolight::test_lab::context().negotiated(format, width, height, fps);
@@ -1006,6 +1008,11 @@ void cleanup()
                          "streaming again");
         log_line("PyroWave VideoOut handoff complete: rc=%08x", unsigned(release_result));
     }
+}
+void set_output_size(unsigned width, unsigned height)
+{
+    selected_output_width = width;
+    selected_output_height = height;
 }
 void prepare_callbacks(void (*on_error)(int), bool vsync, bool tv_safe, unsigned pacing,
                        unsigned vrr_profile)

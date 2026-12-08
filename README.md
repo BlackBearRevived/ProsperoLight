@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.250 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.250) for per-PC network modes and changes to host sessions.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.280 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.280) for the new Output resolution setting and PyroWave at 120 Hz on package installations.
 
 ## Project foundation
 

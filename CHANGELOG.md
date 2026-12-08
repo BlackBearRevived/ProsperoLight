@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Output resolution** and its descriptions are translated into every supported language.
+
 ## 1.000.280
 
 ### Upgrading from 1.000.250

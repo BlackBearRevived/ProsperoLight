@@ -39,6 +39,12 @@ concurrency:
 jobs:
   build:
     name: Lint, test, and build release artifacts
+    # A feature branch in this repository builds through its pull request; building its
+    # pushes too ran every commit twice (the two refs never share a concurrency group).
+    # Forks, tags, dev and codex/test-lab still build on push.
+    if: >-
+      github.event_name != 'push' || github.ref_type == 'tag' ||
+      github.event.repository.fork || !startsWith(github.ref, 'refs/heads/feature/')
     runs-on: ubuntu-24.04
     # The attest step signs with this run's identity and stores the attestation.
     permissions:

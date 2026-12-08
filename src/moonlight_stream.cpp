@@ -635,6 +635,9 @@ typedef struct native_renderer_state
     int64_t direct_limit, owned_input_start, owned_frame_start;
     size_t owned_input_bytes, owned_frame_bytes;
     bool stream_aware;
+    // Lower bounds over the SPS-derived configuration; zero keeps the stream's values.
+    uint32_t decoder_level_floor;
+    int32_t decoder_dpb_floor;
     bool recovery_pending;
     bool parameters_requested;
     uint32_t test_capacity_errors;
@@ -2104,8 +2107,8 @@ static bool configure_stream_decoder(native_renderer_state_t *state,
     auto config = state->decoder_config;
     config.max_width = requirements.width;
     config.max_height = requirements.height;
-    config.max_level = requirements.level;
-    config.max_dpb_frames = plan.dpb;
+    config.max_level = std::max(requirements.level, state->decoder_level_floor);
+    config.max_dpb_frames = std::max(int32_t(plan.dpb), state->decoder_dpb_floor);
     // The currently supported native profiles use H.264 profile_idc or HEVC profile_idc.
     config.profile = requirements.profile;
     int32_t result = -1;
@@ -2219,11 +2222,12 @@ static bool configure_stream_decoder(native_renderer_state_t *state,
     char line[256];
     snprintf(line, sizeof(line),
              "Native decoder ready: generation=%u coded=%ux%u profile=%u level=%u stream_dpb=%u "
-             "standard_dpb=%u capacity=%u depth=%u elapsed_us=%llu",
+             "standard_dpb=%u capacity=%u depth=%u configured_level=%u configured_dpb=%d "
+             "elapsed_us=%llu",
              state->lifecycle.generation, requirements.width, requirements.height,
              requirements.profile, requirements.level, requirements.buffering,
-             requirements.standard_dpb, plan.dpb, plan.depth,
-             (unsigned long long)(monotonic_us() - started));
+             requirements.standard_dpb, plan.dpb, plan.depth, state->decoder_config.max_level,
+             state->decoder_config.max_dpb_frames, (unsigned long long)(monotonic_us() - started));
     (void)lan_http_report_text(line);
     return true;
 }
@@ -5272,6 +5276,16 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     physical_input.mouse_close_result = -1;
     native_agc_set_tv_safe_area(!options ||
                                 options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE);
+    // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
+    // unless the player chose 1080p or 1440p, or asked to match the stream.
+    {
+        const uint32_t chosen =
+            options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+        uint32_t output_width = 0, output_height = 0;
+        if (chosen != MOONLIGHT_OUTPUT_RESOLUTION_2160P)
+            moonlight_output_size(chosen, resolution, &output_width, &output_height);
+        native_agc_set_output_size(output_width, output_height);
+    }
 
     if (metrics)
         memset(metrics, 0, sizeof(*metrics));
@@ -5420,6 +5434,12 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     renderer.input_size = INPUT_SLOT_BYTES;
     renderer.direct_limit = direct_memory_limit;
     renderer.stream_aware = true;
+    {
+        const auto &preferences = prosperolight::client_preferences();
+        renderer.decoder_level_floor =
+            preferences.decoder_level_for_fps ? decoder_max_level(mode, stream_fps) : 0u;
+        renderer.decoder_dpb_floor = preferences.decoder_four_pictures ? 4 : 0;
+    }
     renderer.stream_policy.allow_reconfiguration = MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS != 0;
     renderer.lifecycle.wait(0);
     renderer.slices_requested = stream_slices;
@@ -5556,6 +5576,13 @@ configure_stream:
             goto done;
         }
         connecting_screen_release();
+        {
+            uint32_t output_width = 3840, output_height = 2160;
+            moonlight_output_size(options ? options->output_resolution
+                                          : MOONLIGHT_OUTPUT_RESOLUTION_2160P,
+                                  resolution, &output_width, &output_height);
+            prosperolight::pyrowave::set_output_size(output_width, output_height);
+        }
         prosperolight::pyrowave::prepare_callbacks(fail_stream, vsync_enabled != 0,
                                                    !options || options->display_area ==
                                                                    MOONLIGHT_DISPLAY_AREA_TV_SAFE,

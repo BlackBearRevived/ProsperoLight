@@ -107,7 +107,23 @@ enum FormId
     kVrrNearFloor,
     kVrrHostRequest,
     kVrrImmediateFlips,
+    kDecoderLevel,
+    kDecoderPictures,
+    kOutput,
 };
+
+// The Output resolution rows, in menu order: Automatic, 1080p, 1440p, 4K.
+constexpr std::uint32_t kOutputChoices[] = {
+    MOONLIGHT_OUTPUT_RESOLUTION_AUTO, MOONLIGHT_OUTPUT_RESOLUTION_1080P,
+    MOONLIGHT_OUTPUT_RESOLUTION_1440P, MOONLIGHT_OUTPUT_RESOLUTION_2160P};
+
+int output_choice_index(std::uint32_t output_resolution)
+{
+    for (int i = 0; i < 4; ++i)
+        if (kOutputChoices[i] == output_resolution)
+            return i;
+    return 3;
+}
 
 constexpr float kBitrateStep = 10.0f;
 constexpr float kBitrateMax = 300.0f;
@@ -471,7 +487,16 @@ void View::build()
     form_
         .add_choice(kResolution, i18n::tr("Resolution"),
                     {"1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"}, 0)
-        .description = i18n::tr("The picture Sunshine encodes. 1440p is scaled to the 4K output.");
+        .description = i18n::tr("The picture Sunshine encodes. It is scaled to the output "
+                                "resolution below.");
+    form_
+        .add_choice(kOutput, i18n::tr("Output resolution"),
+                    {i18n::tr("Match stream"), "1920 \xC3\x97 1080", "2560 \xC3\x97 1440",
+                     "3840 \xC3\x97 2160"},
+                    3)
+        .description = i18n::tr("What the console sends to the TV. Pick the TV's own mode (for "
+                                "example 1440p for 120 Hz) to avoid scaling twice. Applies from "
+                                "the next stream. 4K keeps the standard behavior.");
     form_
         .add_choice(kFrameRate, i18n::tr("Frame rate"),
                     {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
@@ -547,17 +572,26 @@ void View::build()
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
         i18n::tr("Experimental: request host VRR when this PC's Host VRR is left at default.");
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     form_.add_header(i18n::tr("Decoder"));
     form_
         .add_choice(kPipeline, i18n::tr("Pipeline"),
                     {i18n::tr("Classic"), i18n::tr("Adaptive (experimental)")}, 0)
         .description = i18n::tr("Classic decodes one frame at a time. Adaptive overlaps "
                                 "frames when decoding falls behind.");
+#endif
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_
         .add_stepper(kCores, i18n::tr("CPU cores"), MOONLIGHT_DECODER_CORES_DEFAULT,
                      MOONLIGHT_DECODER_CORES_MIN, MOONLIGHT_DECODER_CORES_MAX)
         .description = i18n::tr("Cores reserved for decoding; the stream uses the rest.");
+#endif
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    form_.add_toggle(kDecoderLevel, i18n::tr("Size decoder for frame rate"), false).description =
+        i18n::tr("Use the decoder level of the selected resolution and frame rate, not only "
+                 "the level the PC reports.");
+    form_.add_toggle(kDecoderPictures, i18n::tr("Reserve four decoder pictures"), false)
+        .description = i18n::tr("Keep at least four decoded pictures, as in 01.000.090.");
 #endif
     form_.add_header(i18n::tr("Diagnostics"));
     form_.add_toggle(kLogging, i18n::tr("Diagnostic logs"), true).description =
@@ -936,6 +970,7 @@ void View::sync_settings_from_config()
 {
     const moonlight_config_t &config = model_.config();
     form_.set_choice(kResolution, static_cast<int>(std::min(config.stream_resolution, 2u)));
+    form_.set_choice(kOutput, output_choice_index(config.output_resolution));
     const bool custom = prosperolight::client_preferences().custom_fps ||
                         (config.stream_fps != 30 && config.stream_fps != 60 &&
                          config.stream_fps != 90 && config.stream_fps != 120);
@@ -994,17 +1029,27 @@ void View::sync_settings_from_config()
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
 
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     const bool native = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.row(kPipeline)->disabled = !native;
+#endif
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.row(kCores)->disabled = !native;
+#endif
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    form_.row(kDecoderLevel)->disabled = !native;
+    form_.row(kDecoderPictures)->disabled = !native;
+    form_.set_toggle(kDecoderLevel, prosperolight::client_preferences().decoder_level_for_fps);
+    form_.set_toggle(kDecoderPictures, prosperolight::client_preferences().decoder_four_pictures);
 #endif
     form_.set_choice(kAudio, config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND ? 1 : 0);
     form_.set_choice(kArea, config.display_area == MOONLIGHT_DISPLAY_AREA_FULL ? 1 : 0);
     form_.set_toggle(kVsync, config.vsync_enabled != 0);
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     form_.set_choice(kPipeline,
                      config.decoder_pipeline == MOONLIGHT_DECODER_PIPELINE_ADAPTIVE ? 1 : 0);
+#endif
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.set_stepper(kCores, static_cast<int>(config.decoder_cores));
 #endif
 }
@@ -1019,6 +1064,9 @@ void View::apply_setting(int id)
     {
     case kResolution:
         config.stream_resolution = static_cast<std::uint32_t>(form_.choice_index(kResolution));
+        break;
+    case kOutput:
+        config.output_resolution = kOutputChoices[std::clamp(form_.choice_index(kOutput), 0, 3)];
         break;
     case kFrameRate:
     {
@@ -1139,6 +1187,20 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+    case kDecoderLevel:
+    case kDecoderPictures:
+    {
+        auto preferences = prosperolight::client_preferences();
+        preferences.decoder_level_for_fps = form_.toggle_value(kDecoderLevel);
+        preferences.decoder_four_pictures = form_.toggle_value(kDecoderPictures);
+        if (!prosperolight::client_preferences_save(preferences))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
+#endif
     case kLogging:
         if (!prosperolight_logs_set_enabled(form_.toggle_value(kLogging)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save logging"),
@@ -1162,12 +1224,14 @@ void View::apply_setting(int id)
     case kVsync:
         config.vsync_enabled = form_.toggle_value(kVsync) ? 1u : 0u;
         break;
-#if MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     case kPipeline:
         config.decoder_pipeline = form_.choice_index(kPipeline) == 1
                                       ? MOONLIGHT_DECODER_PIPELINE_ADAPTIVE
                                       : MOONLIGHT_DECODER_PIPELINE_CLASSIC;
         break;
+#endif
+#if MOONLIGHT_DECODER_CORES_SELECTABLE
     case kCores:
         config.decoder_cores = static_cast<std::uint32_t>(form_.stepper_value(kCores));
         break;

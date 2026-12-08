@@ -39,6 +39,12 @@ concurrency:
 jobs:
   build:
     name: Lint, test, and build release artifacts
+    # A feature branch in this repository builds through its pull request; building its
+    # pushes too ran every commit twice (the two refs never share a concurrency group).
+    # Forks, tags, dev and codex/test-lab still build on push.
+    if: >-
+      github.event_name != 'push' || github.ref_type == 'tag' ||
+      github.event.repository.fork || !startsWith(github.ref, 'refs/heads/feature/')
     runs-on: ubuntu-24.04
     # The attest step signs with this run's identity and stores the attestation.
     permissions:
@@ -192,7 +198,7 @@ jobs:
         run: |
           # Validated streaming releases retain the measured build settings.
           case "$CONTENT_VERSION" in
-            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250)
+            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280)
               make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
               ;;
             *)

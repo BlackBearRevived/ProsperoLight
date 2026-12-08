@@ -402,6 +402,13 @@ for asset in icon0.png pic0.dds pic1.dds snd0.at9; do
     [[ -f $root/sce_sys/$asset ]] && cp "$root/sce_sys/$asset" "$app/sce_sys/$asset"
 done
 [[ ! -d $root/assets ]] || cp -a "$root/assets" "$app/assets"
+# A packaged install cannot read /app0/sce_sys (EACCES), so the launcher reads its
+# version and icon from these copies.
+mkdir -p "$app/assets"
+cp "$param" "$app/assets/app-param.json"
+if [[ -f $root/sce_sys/icon0.png ]]; then
+    cp "$root/sce_sys/icon0.png" "$app/assets/app-icon.png"
+fi
 # Directory listing returns nothing under /app0 on the console, so each sound
 # folder carries an index of its files (read by the kit's save::list_files).
 for dir in "$app"/assets/audio/sfx/*/; do

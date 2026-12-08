@@ -30,6 +30,7 @@ struct Selection
     unsigned stream_fps = MOONLIGHT_STREAM_FPS_60;
     unsigned hdr_enabled = 0;
     unsigned chroma_sampling = MOONLIGHT_CHROMA_420;
+    unsigned output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
     unsigned audio_configuration = MOONLIGHT_AUDIO_STEREO;
     unsigned vsync_enabled = 1;
     unsigned decoder_pipeline = MOONLIGHT_DECODER_PIPELINE_CLASSIC;

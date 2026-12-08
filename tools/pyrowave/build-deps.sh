@@ -7,6 +7,9 @@ prepare_pyrowave_build() {
     export PS5_VULKAN_ROOT="$deps/PS5_Vulkan"
     export PS5_PAYLOAD_SDK="$PS5_VULKAN_ROOT/.deps/native/ps5-payload-sdk"
     export PS5_MESA_FORK="$deps/PS5_Mesa" PS5_PAYLOADSDK_FORK="$deps/PS5_PayloadSDK"
+    # Build the Mesa revision pinned here, not PS5_Vulkan's own default.
+    source "$root/tools/pyrowave/pins.sh"
+    export PS5_MESA_REVISION="$PS5_MESA_REV"
     # The pinned Vulkan bootstrap checks this tarball itself before extracting it.
     # Share only the source archive; each toolchain builds its own library.
     local zlib_archive vulkan_zlib="$PS5_VULKAN_ROOT/.deps/native/zlib"
@@ -28,12 +31,11 @@ prepare_pyrowave_build() {
     # applying overlapping patches, so rebuilds remain idempotent.
     git -C "$deps/PS5_Mesa" show "$(cat "$staged/.revision"):src/vulkan/wsi/wsi_common_videoout.c" > "$staged/src/vulkan/wsi/wsi_common_videoout.c"
     cp "$root/include/ps5_videoout_formats.h" "$staged/src/vulkan/wsi/ps5_videoout_formats.h"
-    cp "$root/include/ps5_title_metadata.h" "$staged/src/vulkan/wsi/ps5_title_metadata.h"
     for patch in "$root/tools/pyrowave/patches/radv/"*.patch; do
         git -C "$staged" apply "$patch"
     done
     local hash stamp
-    hash=$(sha256sum "$root/tools/pyrowave/patches/radv/"*.patch "$root/include/ps5_videoout_formats.h" "$root/include/ps5_title_metadata.h" | sha256sum | cut -d' ' -f1)
+    hash=$(sha256sum "$root/tools/pyrowave/patches/radv/"*.patch "$root/include/ps5_videoout_formats.h" | sha256sum | cut -d' ' -f1)
     stamp="$PS5_VULKAN_ROOT/.deps/native/radv-release/.pyrowave-wsi-patch-hash"
     if [[ ! -f $stamp || $(cat "$stamp") != "$hash" ]]; then
         rm -f "$PS5_VULKAN_ROOT/.deps/native/radv-release/PROVENANCE.txt"

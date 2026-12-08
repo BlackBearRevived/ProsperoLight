@@ -1,6 +1,6 @@
 --- a/src/vulkan/wsi/wsi_common_videoout.c
 +++ b/src/vulkan/wsi/wsi_common_videoout.c
-@@ -224,6 +224,15 @@ struct wsi_videoout_output {
+@@ -279,6 +279,15 @@ struct wsi_videoout_output {
     bool prefer_high_refresh;
     bool prefer_vrr;
     uint32_t flip_mode;
@@ -14,9 +14,9 @@
 +   uint64_t scan_ns;
 +   uint64_t immediate_flips, latched_flips;
     bool stopping;
-    int64_t physical;
     bool thread_started;
-@@ -460,6 +469,71 @@ videoout_shown_argument_locked(void)
+    thrd_t thread;
+@@ -550,6 +559,71 @@ videoout_shown_argument_locked(void)
     return (int64_t)status[PS5_VIDEO_OUT_FLIP_STATUS_SHOWN_ARGUMENT];
  }
  
@@ -88,7 +88,7 @@
  /* The flip thread: each present's flip once its frame is done, in order. */
  static int
  videoout_flip_thread(void *data)
-@@ -467,8 +541,19 @@ videoout_flip_thread(void *data)
+@@ -557,8 +631,19 @@ videoout_flip_thread(void *data)
     struct wsi_videoout_output *out = &videoout_output;
     mtx_lock(&out->lock);
     for (;;) {
@@ -110,7 +110,7 @@
        if (out->stopping) {
           mtx_unlock(&out->lock);
           return 0;
-@@ -482,8 +567,7 @@ videoout_flip_thread(void *data)
+@@ -572,8 +657,7 @@ videoout_flip_thread(void *data)
  
        mtx_lock(&out->lock);
        const int64_t argument = out->flip_argument + 1;
@@ -120,7 +120,7 @@
        if (result != 0 && out->flip_mode == 2u) {
           fprintf(stderr, "wsi/videoout: HSYNC refused (%08x); falling back to VSYNC\n", (unsigned)result);
           out->flip_mode = 1u;
-@@ -1249,6 +1333,9 @@ wsi_ps5_release_videoout(void)
+@@ -1367,6 +1451,9 @@ wsi_ps5_release_videoout(void)
     out->opened = out->high_frame_rate = out->modes_settled = out->high_mode_offered = false;
     out->hdr = out->prefer_high_refresh = out->prefer_vrr = false;
     out->flip_mode = PS5_VIDEO_OUT_FLIP_VSYNC;
@@ -130,7 +130,7 @@
     out->flip_argument = 0;
     out->queue_head = out->queue_count = 0;
     memset(out->buffer, 0, sizeof(out->buffer));
-@@ -1278,10 +1365,33 @@ int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh, const char *m
+@@ -1391,10 +1478,33 @@ int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh)
     out->prefer_high_refresh = high_refresh != 0;
     out->prefer_vrr = (high_refresh & 2) != 0;
     out->flip_mode = vsync ? 1u : 2u;
@@ -164,7 +164,7 @@
  /* Flips the buffer of the latest flip again, without rendering it again: a
   * cheap repeat for a variable-refresh output, which would otherwise fall to
   * its minimum rate while no new frame comes. Only when that flip is shown and
-@@ -1313,7 +1423,7 @@ wsi_ps5_repeat_flip(void)
+@@ -1427,7 +1537,7 @@ wsi_ps5_repeat_flip(void)
        return -3;
     }
     const int64_t argument = out->flip_argument + 1;

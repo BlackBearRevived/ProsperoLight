@@ -7,8 +7,7 @@
 #endif
 #include <algorithm>
 #include <ctime>
-extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh,
-                                        const char *metadata_path);
+extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh);
 extern "C" int64_t wsi_ps5_repeat_flip(void);
 extern "C" int wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched);
 static double clock_ms()
@@ -20,6 +19,7 @@ static double clock_ms()
 }
 void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
                                       bool hdr, bool vsync, bool tv_safe, unsigned pacing,
+                                      unsigned out_width, unsigned out_height,
                                       bool immediate_vrr_flips)
 {
     ps5_stream_output_policy(pacing);
@@ -32,8 +32,9 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     // once only while the display is idle when immediate VRR flips are on.
     refresh_ = 0;
     requested_ = 0;
-    const std::string metadata_path = std::string(storage::paths().app) + "/sce_sys/param.json";
-    if (wsi_ps5_configure_output(hdr, vsync, output_flags, metadata_path.c_str()) != 0)
+    // VideoOut grants 120 Hz only to a title that declares it; the driver asks
+    // VideoOut rather than reading param.json, which a packaged install cannot.
+    if (wsi_ps5_configure_output(hdr, vsync, output_flags) != 0)
         fail("VideoOut still owned by previous session");
     if (!decoder_.initialize(c_, width, height, chroma444))
         fail("decoder initialize");
@@ -49,26 +50,40 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     VK_OK(vkGetDisplayModePropertiesKHR(c_.physical, displays[0].display, &n, modes.data()));
     VkDisplayModeKHR selected = VK_NULL_HANDLE;
     for (auto &m : modes)
-    {
         log_line("display mode %ux%u %.3f Hz", m.parameters.visibleRegion.width,
                  m.parameters.visibleRegion.height, m.parameters.refreshRate / 1000.0);
-        if ((prefer_high_refresh || m.parameters.refreshRate < 70000) &&
-            m.parameters.visibleRegion.width == 3840 && m.parameters.visibleRegion.height == 2160 &&
-            m.parameters.refreshRate / 1000.0 > refresh_)
+    // The requested size first; 4K when the TV has no such mode.
+    const auto pick = [&](unsigned w, unsigned h)
+    {
+        for (auto &m : modes)
         {
-            selected = m.displayMode;
-            refresh_ = m.parameters.refreshRate / 1000.0;
+            if ((prefer_high_refresh || m.parameters.refreshRate < 70000) &&
+                m.parameters.visibleRegion.width == w && m.parameters.visibleRegion.height == h &&
+                m.parameters.refreshRate / 1000.0 > refresh_)
+            {
+                selected = m.displayMode;
+                refresh_ = m.parameters.refreshRate / 1000.0;
+            }
         }
+    };
+    pick(out_width, out_height);
+    if (!selected && (out_width != 3840 || out_height != 2160))
+    {
+        log_line("no %ux%u mode: falling back to 3840x2160", out_width, out_height);
+        out_width = 3840;
+        out_height = 2160;
+        pick(out_width, out_height);
     }
     if (!selected)
         fail("no 4K mode");
     if (prefer_high_refresh && refresh_ < 100)
-        log_line("120Hz unavailable: explicit 60Hz fallback; 4K120 criterion pending");
+        log_line("120Hz unavailable: explicit 60Hz fallback; %ux%u120 criterion pending", out_width,
+                 out_height);
     VkDisplaySurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR};
     si.displayMode = selected;
     si.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     si.alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
-    si.imageExtent = {3840, 2160};
+    si.imageExtent = {out_width, out_height};
     VK_OK(vkCreateDisplayPlaneSurfaceKHR(c_.instance, &si, nullptr, &surface_));
     VkBool32 support = VK_FALSE;
     VK_OK(vkGetPhysicalDeviceSurfaceSupportKHR(c_.physical, c_.family, surface_, &support));
@@ -104,7 +119,7 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         fail("swapchain image count");
     sc.imageFormat = target_format;
     sc.imageColorSpace = color_space;
-    sc.imageExtent = {3840, 2160};
+    sc.imageExtent = {out_width, out_height};
     sc.imageArrayLayers = 1;
     sc.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     sc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -144,7 +159,7 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     conversion.range[1] = hdr ? 1023.0f / 876.0f : 255.0f / 219.0f;
     conversion.range[2] = hdr ? 1023.0f / 896.0f : 255.0f / 224.0f;
     conversion.range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
-    renderer_.initialize(c_, *output_, sc.imageFormat, views_);
+    renderer_.initialize(c_, *output_, sc.imageFormat, views_, out_width, out_height);
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
         prosperolight::test_lab::context().backend_output(
@@ -152,8 +167,8 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
             sc.presentMode == VK_PRESENT_MODE_FIFO_KHR,
             sc.imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
 #endif
-    log_line("presentation initialized 3840x2160 %.3f Hz %s %s images=%u", refresh_,
-             hdr ? "HDR10" : "SDR", vsync ? "FIFO" : "IMMEDIATE", n);
+    log_line("presentation initialized %ux%u %.3f Hz %s %s images=%u", out_width, out_height,
+             refresh_, hdr ? "HDR10" : "SDR", vsync ? "FIFO" : "IMMEDIATE", n);
 }
 bool PyroWaveVideoBackend::ingest(const uint8_t *data,
                                   const std::vector<PyroWaveFraming::Span> &spans, bool partial)

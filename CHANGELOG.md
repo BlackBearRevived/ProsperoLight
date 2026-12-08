@@ -6,11 +6,41 @@
 
 - **PyroWave with Paced+VRR: even frame pacing at capped frame rates.** New switch **VRR immediate flips**, on by default. While the TV is idle, a frame is shown as soon as it is submitted instead of at the next vblank. On an idle VRR display that vblank only comes when the TV refreshes by itself, so frames from a steady 60 FPS source reached the screen in uneven 8/34 ms pairs and the TV's refresh readout swung between 48 and 120 Hz. Flips within one scanout of the last one still wait for the vblank, to avoid tearing a scan in progress. If the PS5 refuses an immediate flip, the stream goes back to vblank flips. Turn the switch off to get the previous behaviour.
 - **PyroWave with Paced+VRR follows the V-Sync setting.** It used to force V-Sync on whatever the setting said, while HEVC followed it. With V-Sync off, every frame is shown at once, with lower latency and possible tearing. The statistics overlay now shows the real V-Sync state.
+- **PyroWave with Paced+VRR no longer stalls every third frame.** The stream now uses five display images instead of three. With three, waiting for a free image could mean waiting for the idle TV's next refresh, about 21 ms at its 48 Hz minimum, so frames arrived in bursts.
 - **Experimental Paced+VRR options (off by default):** three more switches below **VRR timing**, for testing VRR stutter. They apply only with **Paced+VRR**.
   - **VRR re-flip repeats** (PyroWave only) repeats the picture on screen by showing its buffer again, instead of drawing it into a new image. If the display path refuses, the stream goes back to drawing repeats.
   - **VRR repeat near minimum** repeats a picture only when the TV would otherwise drop below its roughly 48 Hz VRR minimum, not as soon as a frame is late. Frame rates below that still use frame repetition.
   - **Ask PC for VRR** sends the host's VRR request when this PC's **Host VRR** setting is left at **Host default**.
   - The debug trace records the active options (`PyroWave VRR options`, `host_vrr=` in the launch line), the re-flip count, immediate and vblank flip counts (`PyroWave VRR flips`), and any refusal. These labels are in English in every language for now.
+- **Decoder settings:** the **Pipeline** (Classic / Adaptive) and **CPU cores** (3-5) controls are back under **Decoder** in Settings, and saved values are kept. Classic decodes one frame at a time and can drop frames on 4K 120 fps HEVC; Adaptive overlaps frames. New and migrated profiles still start on Classic with 3 cores.
+- **Decoder sizing options (off by default):** **Size decoder for frame rate** configures the decoder at least at the level 01.000.090 used for the selected resolution and frame rate (HEVC 4K above 60 fps: level 5.2) instead of only the level the PC's encoder reports. **Reserve four decoder pictures** keeps at least four decoded pictures, as 01.000.090 did. The debug trace's `Native decoder ready` line records the configured level and picture count.
+
+### Launcher
+
+- **Output resolution** and its descriptions are translated into every supported language.
+
+## 1.000.280
+
+### Upgrading from 1.000.250
+
+Your saved PCs, pairings and settings carry over. Stream statistics now start hidden. To show them from the first frame, enable **Settings → Diagnostics → Show statistics at stream start**.
+
+### Display and streaming
+
+- **Output resolution** (Match stream, 1920 × 1080, 2560 × 1440, 3840 × 2160) sets the size the PS5 sends to the TV. With a 1440p stream and 1440p output, the picture is shown 1:1 instead of being scaled up to 4K and back down by a TV that only does 120 Hz at 1440p. Existing settings start at 3840 × 2160, as before. The setting's labels are in English only for now.
+- PyroWave reaches 120 Hz on package installations. The driver now asks the PS5 for 120 Hz instead of reading the title metadata, which a package installation cannot read.
+- PyroWave drives 3840 × 2160, 2560 × 1440 and 1920 × 1080 display modes at 59.94 and 119.88 Hz. The bundled RADV driver is updated to PS5_Mesa `75238ae`.
+- The title no longer requests VRR at startup, which left some TVs on a black screen after the launch image. **Paced+VRR** in Frame pacing still requests VRR when a stream starts, and 120 Hz support is kept.
+
+### Launcher
+
+- The launcher shows the app icon and the installed version beneath the title. The About and Settings pages no longer repeat the version.
+- The full-moon launch image is back.
+- **Touchpad + R1** still toggles stream statistics during play.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads.
 
 ## 1.000.250
 

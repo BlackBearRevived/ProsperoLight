@@ -52,7 +52,10 @@ rejected. H.264/HEVC are manually available on ordinary Sunshine hosts.
 
 Pinned PyroWave, Granite, Volk, Vulkan-Headers, PS5_Vulkan, PS5_Mesa and public
 PayloadSDK revisions live in `tools/pyrowave/pins.sh`. RADV patches cover startup
-refresh measurement, explicit VideoOut handoff and HDR10 scanout. Build caches
+refresh measurement, explicit VideoOut handoff and HDR10 scanout. The VideoOut
+WSI offers 3840x2160, 2560x1440 and 1920x1080 display modes, each with its own
+set of VideoOut buffers, so the Output resolution setting reaches PyroWave too.
+Build caches
 and source downloads stay ignored. PS5 getaddrinfo/freeaddrinfo continue using
 ProsperoLight's real libSceNet adapter rather than SDK failure stubs.
 

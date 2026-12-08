@@ -1,39 +1,42 @@
 --- a/src/vulkan/wsi/wsi_common_videoout.c
 +++ b/src/vulkan/wsi/wsi_common_videoout.c
-@@ -218,6 +218,8 @@
+@@ -260,6 +260,8 @@ struct wsi_videoout_output {
+    struct wsi_videoout_set {
+       const struct wsi_videoout_size *size;
+       uint8_t *buffers;
++      /* Its direct memory, released by an explicit handoff; -1 off the console. */
++      int64_t physical;
+    } sets[VIDEOOUT_SIZES];
+    uint32_t set_count;
+    /* The argument of the latest flip submitted; each flip's is one more. */
+@@ -276,6 +278,7 @@ struct wsi_videoout_output {
     struct wsi_videoout_swapchain *current;
  
     /* The flip thread and its queue. */
 +   bool stopping;
-+   int64_t physical;
     bool thread_started;
     thrd_t thread;
     struct wsi_videoout_present queue[VIDEOOUT_BUFFERS * 2];
-@@ -226,6 +228,7 @@
- 
- static struct wsi_videoout_output videoout_output = {
-    .handle = -1,
-+   .physical = -1,
- };
- static once_flag videoout_once = ONCE_FLAG_INIT;
- 
-@@ -387,6 +390,7 @@
+@@ -476,8 +479,8 @@ videoout_register_locked(const struct wsi_videoout_size *size, const struct wsi_
+    const uint32_t index = out->set_count;
+    const size_t bytes = VIDEOOUT_BUFFERS * size->buffer_bytes;
+    uint8_t *buffers = NULL;
+-#if defined(__PROSPERO__)
+    int64_t physical = -1;
++#if defined(__PROSPERO__)
+    if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), bytes, VIDEOOUT_BUFFER_ALIGNMENT,
+                                      PS5_KERNEL_DIRECT_TYPE_CPU, &physical) != 0)
        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+@@ -519,7 +522,7 @@ videoout_register_locked(const struct wsi_videoout_size *size, const struct wsi_
     }
-    buffers = address;
-+   out->physical = physical;
-    /* The display reads memory, not the CPU's cache. */
-    memset(buffers, 0, bytes);
-    for (size_t at = 0; at < bytes; at += 64)
-@@ -398,6 +402,7 @@
-       return VK_ERROR_OUT_OF_DEVICE_MEMORY;
- #endif
- 
-+   out->buffers = buffers;
-    int result = sceVideoOutSetFlipRate(out->handle, 0);
-    struct ps5_video_out_buffer registered[VIDEOOUT_BUFFERS];
-    for (uint32_t i = 0; i < VIDEOOUT_BUFFERS; i++)
-@@ -432,8 +437,12 @@
+    fprintf(stderr, "wsi/videoout: %ux%u framebuffers registered as set %u, buffers %u-%u\n", size->extent.width,
+            size->extent.height, index, index * VIDEOOUT_BUFFERS, index * VIDEOOUT_BUFFERS + VIDEOOUT_BUFFERS - 1);
+-   out->sets[index] = (struct wsi_videoout_set){.size = size, .buffers = buffers};
++   out->sets[index] = (struct wsi_videoout_set){.size = size, .buffers = buffers, .physical = physical};
+    out->set_count = index + 1;
+    *set_out = &out->sets[index];
+    return VK_SUCCESS;
+@@ -541,8 +544,12 @@ videoout_flip_thread(void *data)
     struct wsi_videoout_output *out = &videoout_output;
     mtx_lock(&out->lock);
     for (;;) {
@@ -47,7 +50,7 @@
        const struct wsi_videoout_present present = out->queue[out->queue_head];
        mtx_unlock(&out->lock);
  
-@@ -1129,3 +1138,73 @@
+@@ -1257,3 +1264,82 @@ void
  wsi_display_setup_syncobj_fd(struct wsi_device *wsi_device, int fd)
  {
  }
@@ -84,7 +87,12 @@
 +      const int64_t deadline = os_time_get_nano() + INT64_C(2000000000);
 +      while (videoout_shown_argument_locked() < out->flip_argument && os_time_get_nano() < deadline)
 +         sceVideoOutWaitVblank(out->handle);
-+      const int unregister_result = out->buffers ? sceVideoOutUnregisterBuffers(out->handle, 0) : 0;
++      int unregister_result = 0;
++      for (uint32_t i = 0; i < out->set_count; i++) {
++         const int rc = sceVideoOutUnregisterBuffers(out->handle, (int32_t)i);
++         if (rc != 0 && unregister_result == 0)
++            unregister_result = rc;
++      }
 +      const int restore_result = out->high_frame_rate
 +         ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE, NULL, NULL, NULL) : 0;
 +      if (restore_result == 0) {
@@ -103,16 +111,20 @@
 +      if (unregister_result != 0 && unregister_result != PS5_VIDEO_OUT_ERROR_BUSY)
 +         result = unregister_result;
 +   }
-+   if (out->buffers)
-+      sceKernelMunmap(out->buffers, VIDEOOUT_BUFFERS * VIDEOOUT_BUFFER_BYTES);
-+   if (out->physical >= 0)
-+      sceKernelReleaseDirectMemory(out->physical, VIDEOOUT_BUFFERS * VIDEOOUT_BUFFER_BYTES);
-+#else
-+   if (out->buffers)
-+      munmap(out->buffers, VIDEOOUT_BUFFERS * VIDEOOUT_BUFFER_BYTES);
 +#endif
-+   out->buffers = NULL;
-+   out->physical = -1;
++   for (uint32_t i = 0; i < out->set_count; i++) {
++      const struct wsi_videoout_set *set = &out->sets[i];
++      const size_t bytes = VIDEOOUT_BUFFERS * set->size->buffer_bytes;
++#if defined(__PROSPERO__)
++      sceKernelMunmap(set->buffers, bytes);
++      if (set->physical >= 0)
++         sceKernelReleaseDirectMemory(set->physical, bytes);
++#else
++      munmap(set->buffers, bytes);
++#endif
++   }
++   memset(out->sets, 0, sizeof(out->sets));
++   out->set_count = 0;
 +   out->handle = -1;
 +   out->opened = out->high_frame_rate = out->modes_settled = out->high_mode_offered = false;
 +   out->flip_argument = 0;

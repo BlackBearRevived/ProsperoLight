@@ -14,6 +14,12 @@ struct ClientPreferences
     bool optimize = true;
     bool mute_host = true;
     bool show_statistics_at_start = false;
+    // Configure Videodec2 at least at the level 01.000.090 used for the selected resolution
+    // and frame rate, instead of only the level the host encoder writes in its SPS.
+    bool decoder_level_for_fps = false;
+    // Reserve at least four decoder pictures, as 01.000.090 did, instead of the stream's
+    // minimum plus one.
+    bool decoder_four_pictures = false;
 };
 inline ClientPreferences &client_preferences()
 {
@@ -26,8 +32,11 @@ inline ClientPreferences &client_preferences()
             if (std::fread(b, 1, 7, f) == 7 && b[0] == 'P' && b[1] == 'L' && b[2] == 'C' &&
                 b[3] == 1 && b[4] <= 1 && b[5] <= 1 && b[6] <= 1)
             {
-                // The optional eighth byte is absent in older preferences (statistics off).
-                p = {b[4] != 0, b[5] != 0, b[6] != 0, std::fgetc(f) == 1};
+                // Optional trailing bytes are absent in older preferences (all off).
+                const bool statistics = std::fgetc(f) == 1;
+                const bool level = std::fgetc(f) == 1;
+                const bool pictures = std::fgetc(f) == 1;
+                p = {b[4] != 0, b[5] != 0, b[6] != 0, statistics, level, pictures};
             }
             std::fclose(f);
         }
@@ -48,7 +57,9 @@ inline bool client_preferences_save(ClientPreferences p)
                                static_cast<unsigned char>(p.custom_fps),
                                static_cast<unsigned char>(p.optimize),
                                static_cast<unsigned char>(p.mute_host),
-                               static_cast<unsigned char>(p.show_statistics_at_start)};
+                               static_cast<unsigned char>(p.show_statistics_at_start),
+                               static_cast<unsigned char>(p.decoder_level_for_fps),
+                               static_cast<unsigned char>(p.decoder_four_pictures)};
     const bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     const int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

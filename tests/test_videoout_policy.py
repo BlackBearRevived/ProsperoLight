@@ -10,6 +10,13 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class VideoOutPolicyTests(unittest.TestCase):
+    def test_pyrowave_vrr_swapchain_takes_every_buffer(self):
+        # With three images, an acquire waited for an idle VRR panel's ~48 Hz
+        # vblank and every third frame reached the screen ~21 ms late (#93).
+        source = (ROOT / "src/pyrowave/video/pyrowave_video_backend.cpp").read_text(encoding="utf-8")
+        self.assertIn("std::min(caps.maxImageCount, 5u) : 5u", source)
+        self.assertIn("request_vrr ? vrr_images : 0u", source)
+
     def test_capabilities_and_owner_transitions(self):
         code = r'''
 #include "ps5_videoout_formats.h"

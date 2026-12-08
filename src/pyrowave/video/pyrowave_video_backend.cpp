@@ -5,6 +5,7 @@
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
 #endif
+#include <algorithm>
 #include <ctime>
 extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh,
                                         const char *metadata_path);
@@ -91,7 +92,14 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         fail(hdr ? "HDR10 output unavailable on this display" : "BGRA8 SDR output unavailable");
     VkSwapchainCreateInfoKHR sc = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     sc.surface = surface_;
-    sc.minImageCount = std::max(3u, caps.minImageCount);
+    // Paced+VRR takes every image the display offers (five). With three, an
+    // acquire right after a flip often found none free and waited for a vblank,
+    // which an idle VRR panel only gives at its ~48 Hz minimum: every third
+    // frame then reached the screen about 21 ms late (#93). VideoOut keeps five
+    // buffers for each size anyway, so this costs no memory. Fixed refresh keeps
+    // three: its vblanks come every refresh, and fewer images queue less.
+    const uint32_t vrr_images = caps.maxImageCount ? std::min(caps.maxImageCount, 5u) : 5u;
+    sc.minImageCount = std::max({3u, caps.minImageCount, request_vrr ? vrr_images : 0u});
     if (caps.maxImageCount && sc.minImageCount > caps.maxImageCount)
         fail("swapchain image count");
     sc.imageFormat = target_format;

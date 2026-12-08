@@ -563,6 +563,26 @@ TEST(VideoOutput, Preserves4kOutputForHighResolutionHfrStreams)
     EXPECT_EQ(output_2160p.framebuffer_bytes, 0x2000000u);
 }
 
+TEST(VideoOutput, ChosenOutputSizeOverridesTheSourceDerivedOne)
+{
+    const auto native_1440p = native_agc_output_geometry(2560u, 1440u, 60u, 2560u, 1440u);
+    const auto from_1080p = native_agc_output_geometry(1920u, 1080u, 60u, 3840u, 2160u);
+    const auto down_1080p = native_agc_output_geometry(3840u, 2160u, 60u, 1920u, 1080u);
+    const auto automatic = native_agc_output_geometry(2560u, 1440u, 60u, 0u, 0u);
+
+    EXPECT_EQ(native_1440p.width, 2560u);
+    EXPECT_EQ(native_1440p.height, 1440u);
+    EXPECT_EQ(native_1440p.framebuffer_bytes, 0x1000000u);
+    // 1440p at 4 bytes a pixel, two pooled buffers, 2 MiB granularity.
+    EXPECT_GE(native_1440p.framebuffer_bytes, 2560u * 1440u * 4u);
+    EXPECT_EQ(native_1440p.framebuffer_bytes % 0x200000u, 0u);
+    EXPECT_EQ(from_1080p.width, 3840u);
+    EXPECT_EQ(from_1080p.framebuffer_bytes, 0x2000000u);
+    EXPECT_EQ(down_1080p.width, 1920u);
+    EXPECT_EQ(down_1080p.framebuffer_bytes, 0x0a00000u);
+    EXPECT_EQ(automatic.width, 3840u);
+}
+
 TEST(VideoOutput, UsesHardwareValidatedBilinearSampler)
 {
     EXPECT_EQ(kNativeAgcBilinearSamplerWord, 0x09500000u);
@@ -990,6 +1010,7 @@ TEST(Configuration, MigratesVersionEightWithoutChangingItsFrozenLayout)
     EXPECT_EQ(loaded.audio_configuration, MOONLIGHT_AUDIO_51_SURROUND);
     EXPECT_EQ(loaded.vsync_enabled, 0u);
     EXPECT_EQ(loaded.chroma_sampling, MOONLIGHT_CHROMA_444);
+    EXPECT_EQ(loaded.output_resolution, MOONLIGHT_OUTPUT_RESOLUTION_2160P);
     EXPECT_STREQ(loaded.hosts[0].address, "192.168.1.8");
     EXPECT_STREQ(loaded.hosts[0].name, "Version Eight");
     EXPECT_STREQ(loaded.hosts[0].unique_id, "version-eight-id");
@@ -1003,6 +1024,34 @@ TEST(Configuration, MigratesVersionEightWithoutChangingItsFrozenLayout)
     EXPECT_FALSE(moonlight_config_load(&loaded));
     kernel_read_data = nullptr;
     kernel_read_size = 0;
+}
+
+TEST(Configuration, OutputSizeFollowsTheSettingOrTheStream)
+{
+    std::uint32_t width = 0, height = 0;
+    moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_2160P, MOONLIGHT_STREAM_RESOLUTION_1440P,
+                          &width, &height);
+    EXPECT_EQ(width, 3840u);
+    EXPECT_EQ(height, 2160u);
+    moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_1440P, MOONLIGHT_STREAM_RESOLUTION_2160P,
+                          &width, &height);
+    EXPECT_EQ(width, 2560u);
+    EXPECT_EQ(height, 1440u);
+    moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_1080P, MOONLIGHT_STREAM_RESOLUTION_2160P,
+                          &width, &height);
+    EXPECT_EQ(width, 1920u);
+    EXPECT_EQ(height, 1080u);
+    for (std::uint32_t stream = 0; stream <= MOONLIGHT_STREAM_RESOLUTION_2160P; ++stream)
+    {
+        moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_AUTO, stream, &width, &height);
+        EXPECT_EQ(width, stream == 0 ? 1920u : stream == 1 ? 2560u : 3840u);
+        EXPECT_EQ(height, stream == 0 ? 1080u : stream == 1 ? 1440u : 2160u);
+    }
+    moonlight_output_size(99, MOONLIGHT_STREAM_RESOLUTION_1080P, &width, &height);
+    EXPECT_EQ(width, 3840u);
+    moonlight_config_t defaults{};
+    moonlight_config_defaults(&defaults);
+    EXPECT_EQ(defaults.output_resolution, MOONLIGHT_OUTPUT_RESOLUTION_2160P);
 }
 
 TEST(Configuration, MigratesVersionSixAndGivesSavedPcsTheDefaultPort)

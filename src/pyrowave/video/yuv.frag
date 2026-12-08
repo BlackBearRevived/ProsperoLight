@@ -29,7 +29,7 @@ void main() {
     if(hud.kind!=0u) {
         bool keyboard=hud.kind==2u;
         int scale=2;
-        ivec2 origin=keyboard ? ivec2((3840-int(hud.width)*scale)/2,360)
+        ivec2 origin=keyboard ? ivec2((int(conversion.blueExtent.y)-int(hud.width)*scale)/2,360)
             : (conversion.range.w<0.999 ? ivec2(160,104) : ivec2(32,32));
         ivec2 pos=(ivec2(gl_FragCoord.xy)-origin);
         if(all(greaterThanEqual(pos,ivec2(0))) && pos.x<int(hud.width)*scale && pos.y<int(hud.height)*scale) {

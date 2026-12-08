@@ -87,6 +87,9 @@ void native_agc_set_hud_enabled(int enabled);
 int native_agc_hud_enabled(void);
 void native_agc_set_keyboard_state(int enabled, uint32_t selected, int shifted);
 void native_agc_set_tv_safe_area(int enabled);
+/* 1920x1080, 2560x1440 or 3840x2160 for the next presenter; 0, 0 derives the size from the
+   source. Set it before the first frame of a stream. */
+void native_agc_set_output_size(uint32_t width, uint32_t height);
 // V-Sync off flips at the next hsync (tearing). Applies to the next submission;
 // a rejected immediate flip falls back to V-Sync for the rest of the process.
 void native_agc_set_vsync(int enabled);

@@ -289,6 +289,9 @@ EMBED_ASSET(native_agc_pixel_hdr_code, "pixel.text.p010-passthrough.bin");
 EMBED_ASSET(native_agc_resources, "netflix-video-resources.bin");
 
 static std::atomic<int> tv_safe_area = 1;
+// The output size the player chose; 0 keeps the size derived from the source.
+static std::atomic<uint32_t> requested_output_width = 0;
+static std::atomic<uint32_t> requested_output_height = 0;
 
 static uint8_t agc_out_of_space(agc_command_buffer_t *buffer, uint32_t words, void *user_data)
 {
@@ -1228,6 +1231,12 @@ void native_agc_set_keyboard_state(int enabled, uint32_t selected, int shifted)
     std::atomic_fetch_add_explicit(&keyboard_generation, 1u, std::memory_order_relaxed);
 }
 
+void native_agc_set_output_size(uint32_t width, uint32_t height)
+{
+    requested_output_width.store(width, std::memory_order_relaxed);
+    requested_output_height.store(height, std::memory_order_relaxed);
+}
+
 void native_agc_set_tv_safe_area(int enabled)
 {
     std::atomic_store_explicit(&tv_safe_area, enabled != 0, std::memory_order_relaxed);
@@ -1418,7 +1427,9 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
                          bool defer_flip)
 {
     const NativeAgcOutputGeometry output =
-        native_agc_output_geometry(output_source_width, output_source_height, requested_fps);
+        native_agc_output_geometry(output_source_width, output_source_height, requested_fps,
+                                   requested_output_width.load(std::memory_order_relaxed),
+                                   requested_output_height.load(std::memory_order_relaxed));
     uint64_t status[16] = {};
     uint32_t frame_number = presenter.frame_number;
     uint32_t buffer_index = frame_number & 1u;

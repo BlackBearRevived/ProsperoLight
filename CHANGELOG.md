@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Streaming
+
+- **Decoder settings:** the **Pipeline** (Classic / Adaptive) and **CPU cores** (3-5) controls are back under **Decoder** in Settings, and saved values are kept. Classic decodes one frame at a time and can drop frames on 4K 120 fps HEVC; Adaptive overlaps frames. New and migrated profiles still start on Classic with 3 cores.
+- **Decoder sizing options (off by default):** **Size decoder for frame rate** configures the decoder at least at the level 01.000.090 used for the selected resolution and frame rate (HEVC 4K above 60 fps: level 5.2) instead of only the level the PC's encoder reports. **Reserve four decoder pictures** keeps at least four decoded pictures, as 01.000.090 did. The debug trace's `Native decoder ready` line records the configured level and picture count.
+
+### Launcher
+
 - **Output resolution** and its descriptions are translated into every supported language.
 
 ## 1.000.280

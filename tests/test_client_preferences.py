@@ -35,8 +35,18 @@ int main(int argc, char **argv) {
             p.show_statistics_at_start = false;
             assert(prosperolight::client_preferences_save(p) == (mode == "hide"));
             assert(prosperolight::client_preferences().show_statistics_at_start == (mode == "failed-save"));
+        } else if (mode == "statistics-only") {
+            // An eight-byte file from 1.000.250 keeps statistics and leaves the decoder options off.
+            assert(p.show_statistics_at_start && !p.decoder_level_for_fps &&
+                   !p.decoder_four_pictures);
+            p.decoder_level_for_fps = true;
+            assert(prosperolight::client_preferences_save(p));
+        } else if (mode == "decoder-level") {
+            assert(p.show_statistics_at_start && p.decoder_level_for_fps &&
+                   !p.decoder_four_pictures);
         } else {
             assert(mode == "hidden" && !p.show_statistics_at_start);
+            assert(!p.decoder_level_for_fps && !p.decoder_four_pictures);
         }
     }
 }
@@ -63,3 +73,7 @@ int main(int argc, char **argv) {
             # A seven-byte file from an older release retains its existing choices.
             (folder / "prosperolight-client.bin").write_bytes(b"PLC\x01\x01\x00\x00")
             run("hidden")
+
+            (folder / "prosperolight-client.bin").write_bytes(b"PLC\x01\x01\x00\x00\x01")
+            run("statistics-only")
+            run("decoder-level")

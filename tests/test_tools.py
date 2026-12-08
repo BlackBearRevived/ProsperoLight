@@ -847,7 +847,12 @@ fi
         # app's own param.json is read from where the app really is.
         self.assertIn("if (first_start && !model.session_only())\n                model.set_update_check(CheckForUpdate);", platform)
         storage = (ROOT / "src/app_storage.cpp").read_text(encoding="utf-8")
-        self.assertIn('hui::read_content_version(std::string(paths.app) + "/sce_sys/param.json")', storage)
+        # A packaged install cannot read /app0/sce_sys, so the build copies
+        # param.json and the icon into assets/.
+        self.assertIn('hui::read_content_version(std::string(paths.app) + "/assets/app-param.json")', storage)
+        build = (ROOT / "tools/build.sh").read_text(encoding="utf-8")
+        self.assertIn('cp "$param" "$app/assets/app-param.json"', build)
+        self.assertIn('"$app/assets/app-icon.png"', build)
         self.assertIn("view.set_version(storage::paths().app_version);", platform)
         self.assertNotIn("update_check_run_self", platform)
         next_job = model[model.index("bool Model::StartNext()") :]

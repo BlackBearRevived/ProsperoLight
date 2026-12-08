@@ -1,0 +1,72 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -75,10 +75,6 @@
+  * went on refreshing at 60 Hz, as a tester's did (PS5_Vulkan, R31). */
+ #define VIDEOOUT_HIGH_REFRESH_LIMIT_NS UINT64_C(12500000)
+ #define VIDEOOUT_PERIOD_INTERVALS 6
+-/* param.json's attribute3 bit for 120 Hz output. PS5_Vulkan R31/R92 declared it with 0x80000
+- * (a 120 Hz mode that requires VRR), which turns the system's VRR off; retail titles with VRR
+- * declare 0x40 with 0x40000. VideoOut itself grants mode 15 or refuses it. */
+-#define VIDEOOUT_ATTRIBUTE3_HIGH_FRAME_RATE PS5_VIDEOOUT_ATTRIBUTE_120HZ
+ 
+ #if !defined(__PROSPERO__)
+ /* The host model: flips show at once and a vblank comes every millisecond,
+@@ -327,29 +323,6 @@ struct wsi_videoout {
+ 
+ /* --- VideoOut ------------------------------------------------------------ */
+ 
+-/* The title's param.json: /app0's, or the one PS5_VIDEOOUT_PARAM_JSON names, for a title
+- * without /app0 (an elevated process does not see it). */
+-static bool
+-videoout_title_declares_high_frame_rate(void)
+-{
+-   const char *const path = getenv("PS5_VIDEOOUT_PARAM_JSON");
+-   FILE *const file = fopen(path != NULL && path[0] != '\0' ? path : "/app0/sce_sys/param.json", "rb");
+-   if (file == NULL)
+-      return false;
+-   char text[16384];
+-   const size_t length = fread(text, 1, sizeof(text) - 1, file);
+-   fclose(file);
+-   text[length] = '\0';
+-   const char *at = strstr(text, "\"attribute3\"");
+-   if (at == NULL || (at = strchr(at, ':')) == NULL)
+-      return false;
+-   const unsigned long value = strtoul(at + 1, NULL, 0);
+-   const bool declared = ps5_videoout_declares_hfr(value);
+-   fprintf(stderr, "wsi/videoout: title attribute3=%#lx hfr=%u vrr_declared=%u\n", value,
+-           declared, (value & PS5_VIDEOOUT_ATTRIBUTE_VRR_MASK) != 0);
+-   return declared;
+-}
+-
+ /* The refresh period: the median of a few intervals between vblank waits,
+  * the first wait finding the phase. 0 when a wait fails. */
+ static uint64_t
+@@ -391,8 +364,12 @@ videoout_vblank_period_ns(int handle)
+ }
+ 
+ /* Opens VideoOut once per process, in the high-frame-rate mode where the
+- * title declares it, the output takes it and the display then refreshes at
+- * it. Under lock. */
++ * application asks for it and VideoOut grants it. Under lock.
++ *
++ * The title's param.json is not read: VideoOut grants mode 15 only to a title
++ * whose installed metadata declares it, and refuses it otherwise, so its answer
++ * is the declaration. A packaged title cannot read /app0/sce_sys (EACCES), and
++ * reading it there kept every packaged install at 59.94 Hz. */
+ static bool
+ videoout_open_locked(void)
+ {
+@@ -405,10 +382,9 @@ videoout_open_locked(void)
+       fprintf(stderr, "wsi/videoout: sceVideoOutOpen failed: 0x%08x\n", (unsigned)out->handle);
+       return false;
+    }
+-   const bool declared = videoout_title_declares_high_frame_rate();
+-   fprintf(stderr, "wsi/videoout: policy high=%u vrr=%u hdr=%u declared_hfr=%u\n",
+-           out->prefer_high_refresh, out->prefer_vrr, out->hdr, declared);
+-   if (out->prefer_high_refresh && declared) {
++   fprintf(stderr, "wsi/videoout: policy high=%u vrr=%u hdr=%u\n", out->prefer_high_refresh,
++           out->prefer_vrr, out->hdr);
++   if (out->prefer_high_refresh) {
+       /* Positive: the output takes the mode. 0: it does not at the
+        * console's present output, which is no error. A 1440p display answered
+        * 0 while the console sent it 1080p (the console logged no 120 Hz format

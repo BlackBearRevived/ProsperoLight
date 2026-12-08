@@ -584,7 +584,7 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
             const auto app_icon = LoadAppIcon(renderer.batch(), storage::paths().app);
             view.set_app_icon(app_icon);
             if (!app_icon)
-                PL_LOG("[PL] launcher: could not load sce_sys/icon0.png");
+                PL_LOG("[PL] launcher: could not load the app icon");
             {
                 // Written by the build for a pull request; a release has no such file.
                 std::string label;

@@ -12,12 +12,16 @@
 
 namespace launcher
 {
+// A packaged install cannot read /app0/sce_sys (EACCES): the build copies the
+// icon into assets/. The source tree and older builds have only sce_sys/.
 inline std::uint32_t LoadAppIcon(hui::gfx::GlBatch &batch, const std::string &app_root)
 {
     std::string png;
     ArtworkImage image;
-    if (!hui::save::read_file(app_root + "/sce_sys/icon0.png", &png) ||
-        !DecodePoster(reinterpret_cast<const unsigned char *>(png.data()), png.size(), &image))
+    if (!hui::save::read_file(app_root + "/assets/app-icon.png", &png) &&
+        !hui::save::read_file(app_root + "/sce_sys/icon0.png", &png))
+        return 0;
+    if (!DecodePoster(reinterpret_cast<const unsigned char *>(png.data()), png.size(), &image))
         return 0;
     return batch.create_texture(image.width, image.height, image.rgba.data());
 }

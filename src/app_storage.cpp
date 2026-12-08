@@ -287,7 +287,13 @@ void storage::Initialize()
             if (g_kept[i].size && !is_file(destination))
                 (void)write_new(destination, g_kept[i]);
         }
-    paths.app_version = hui::read_content_version(std::string(paths.app) + "/sce_sys/param.json");
+    // A packaged install cannot read /app0/sce_sys (EACCES): the build copies
+    // param.json into assets/. A folder from an older build has only sce_sys/.
+    paths.app_version =
+        hui::read_content_version(std::string(paths.app) + "/assets/app-param.json");
+    if (paths.app_version.empty())
+        paths.app_version =
+            hui::read_content_version(std::string(paths.app) + "/sce_sys/param.json");
     open_log(paths.logs);
     prosperolight_debug_start(paths.logs);
 

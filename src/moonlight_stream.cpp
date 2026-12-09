@@ -395,6 +395,8 @@ typedef struct ps5_controller_state
     controller_event_t mouse_event;
     uint64_t last_event_us;
     uint64_t next_mouse_motion_us;
+    uint64_t last_mouse_motion_us;
+    float mouse_remainder_x, mouse_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
     int announced;
@@ -4489,6 +4491,8 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
 
     if (now < state->next_mouse_motion_us)
         return;
+    const uint64_t elapsed = now - state->last_mouse_motion_us;
+    state->last_mouse_motion_us = now;
     state->next_mouse_motion_us = now + MOONLIGHT_MOUSE_EMULATION_POLL_US;
     left_strength = abs(event->left_x) + abs(event->left_y);
     right_strength = abs(event->right_x) + abs(event->right_y);
@@ -4502,8 +4506,10 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
         raw_x = event->right_x;
         raw_y = (int16_t)-event->right_y;
     }
-    delta_x = moonlight_stream_mouse_axis_delta(raw_x);
-    delta_y = moonlight_stream_mouse_axis_delta(raw_y);
+    float speed_x, speed_y;
+    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    delta_x = moonlight_stream_mouse_axis_step(speed_x, elapsed, &state->mouse_remainder_x);
+    delta_y = moonlight_stream_mouse_axis_step(speed_y, elapsed, &state->mouse_remainder_y);
     if (delta_x == 0 && delta_y == 0)
         return;
     if (LiSendMouseMoveEvent(delta_x, delta_y) != 0)
@@ -4523,7 +4529,11 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
         /* Keep Sunshine's virtual controller alive and release any gamepad
          * state before local mouse emulation takes ownership. */
         ps5_controller_send(state, &neutral_event);
-        state->next_mouse_motion_us = monotonic_us() + MOONLIGHT_MOUSE_EMULATION_POLL_US;
+        state->last_mouse_motion_us = monotonic_us();
+        state->next_mouse_motion_us =
+            state->last_mouse_motion_us + MOONLIGHT_MOUSE_EMULATION_POLL_US;
+        state->mouse_remainder_x = 0.0f;
+        state->mouse_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
     }
     else

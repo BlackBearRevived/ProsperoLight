@@ -736,6 +736,23 @@ void *worker(void *)
                                            timing.prepared_wait_ms) *
                          1000));
             const uint64_t finished = now_us();
+            {
+                // Where preparation spends its time (#93): "acquired" when the
+                // swapchain image was granted, "gpu-ready" when the decode and
+                // render fence completed, with the GPU's own busy time in the
+                // target column.
+                const uint64_t started =
+                    finished - std::min<uint64_t>(finished, uint64_t(timing.cpu_ms * 1000.0));
+                const uint64_t acquired = started + uint64_t(timing.acquire_ms * 1000.0);
+                const uint64_t gpu_ready =
+                    acquired +
+                    uint64_t((timing.record_ms + timing.submit_ms + timing.prepared_wait_ms) *
+                             1000.0);
+                s.decisions.record(frame.number, frame.presentation_us, acquired, started,
+                                   "acquired");
+                s.decisions.record(frame.number, frame.presentation_us, gpu_ready,
+                                   uint64_t(timing.total_ms * 1000.0), "gpu-ready");
+            }
             last_scanout_us = finished;
             repeating = repeating && last_picture_us &&
                         finished - last_picture_us > UINT64_C(1500000) / s.fps;

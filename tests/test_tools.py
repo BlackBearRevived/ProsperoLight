@@ -6,6 +6,7 @@
 # Exercises identity initialization and deployment resolution without a console.
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -889,6 +890,26 @@ fi
         self.assertIn("PROVIDE_HIDDEN(__pl_text_end = .);", script)
         self.assertIn("(code size 0x", report)
         self.assertIn("code size 0x", tool)
+
+    def test_unresolved_imports_are_logged_and_named(self):
+        # The PS5 leaves an import its system software lacks at 0 and the first
+        # call crashed (4.50 has no VRR calls, #82). The start logs such slots.
+        report = (ROOT / "src/crash_report.cpp").read_text(encoding="utf-8")
+        script = (ROOT / "tooling/native/ps5-pie.ld").read_text(encoding="utf-8")
+        got = script[script.index(".got : {") : script.index(".got.plt")]
+        self.assertLess(got.index("__pl_got_start"), got.index("*(.got)"))
+        self.assertLess(got.index("*(.got)"), got.index("__pl_got_end"))
+        install = report[report.index("void crash::Install(") :]
+        self.assertIn("ReportUnresolvedImports();", install[: install.index("\n}\n")])
+        self.assertIn("unresolved imports:", report)
+        self.assertIn("if (m[20] == 0)", report)
+
+        spec = importlib.util.spec_from_file_location("name_imports", ROOT / "tools/name-imports.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        self.assertEqual(tool.nid("sceKernelUsleep"), "1jfXLRVzisc")
+        self.assertEqual(tool.nid("sceVideoOutVrrUnpegFromFixedRate"), "T4ucGB8CsnM")
+        self.assertEqual(tool.known_names()["T4ucGB8CsnM"], "sceVideoOutVrrUnpegFromFixedRate")
 
     def test_release_metadata_preserves_hdr_and_high_resolution_hfr_capabilities(self):
         configured = json.loads(

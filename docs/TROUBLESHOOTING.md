@@ -244,6 +244,14 @@ happened, where, and the calls found on the stack, as offsets into the build's
 `build/llvm-pie.elf`. `python3 tools/symbolize-crash.py crash-last.txt
 build/llvm-pie.elf` names the functions; it needs the ELF of the same build.
 
+A report whose `where:` is `0x0000000000000000` is a call to a function this
+system software does not have: the PS5 starts the app anyway and leaves such
+functions at address 0. Near the top of the launcher log, `[PL] unresolved
+imports:` lists them as `eboot+0x...` slots. `python3 tools/name-imports.py
+build/llvm-pie.elf --log prosperolight-launcher.log` names them. For a release,
+take the ELF out of its `eboot.bin` with `ps5-native-tool self --extract`. On
+4.50 the VRR calls are missing (#82); the stream does without them.
+
 ## The app does not use `/data/prosperolight`
 
 The first line of the log is `[PL] storage: title=... status=N app=... data=...`.

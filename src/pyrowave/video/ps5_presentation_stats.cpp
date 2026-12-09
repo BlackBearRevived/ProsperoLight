@@ -6,6 +6,7 @@
 #include "lan_http_report.hpp"
 #include "app_storage.hpp"
 #include "presentation_preferences.hpp"
+#include "ps5_imports.hpp"
 #include <atomic>
 #include <cstdio>
 #ifdef __PROSPERO__
@@ -58,9 +59,26 @@ static void record_output_policy(int handle, const char *operation, int result)
     fclose(file);
 }
 extern "C" int __real_sceVideoOutVrrPegToFixedRate(int32_t, uint64_t, uint64_t);
+// System software 4.50 has neither VRR call: the loader leaves them at 0 and a
+// call crashed the stream (#82). The output then stays at its fixed rate.
+static bool vrr_calls_available()
+{
+    static const bool available =
+        prosperolight::imports::Resolved(&__real_sceVideoOutVrrUnpegFromFixedRate) &&
+        prosperolight::imports::Resolved(&__real_sceVideoOutVrrPegToFixedRate);
+    return available;
+}
+static int vrr_calls_missing(int handle, const char *operation)
+{
+    vrr_output.store(false);
+    record_output_policy(handle, operation, int(PS5_IMPORT_MISSING));
+    return int(PS5_IMPORT_MISSING);
+}
 extern "C" int __wrap_sceVideoOutVrrPegToFixedRate(int32_t handle, uint64_t reserved1,
                                                    uint64_t reserved2)
 {
+    if (!vrr_calls_available())
+        return vrr_calls_missing(handle, "peg-missing");
     // Peg requires an Unpeg state transition. Even an unsuccessful Unpeg can
     // leave that state set in VideoOut, so finish the pair in all cases. Neither
     // return code alone proves a physically fixed HDMI refresh rate.
@@ -80,6 +98,8 @@ extern "C" int __wrap_sceVideoOutVrrPegToFixedRate(int32_t handle, uint64_t rese
 }
 extern "C" int __wrap_sceVideoOutVrrUnpegFromFixedRate(int32_t handle)
 {
+    if (!vrr_calls_available())
+        return vrr_calls_missing(handle, "unpeg-missing");
     int result = __real_sceVideoOutVrrUnpegFromFixedRate(handle);
     record_output_policy(handle, "unpeg-initial", result);
     // VideoOut rejects Unpeg when its process-local flag is already set.

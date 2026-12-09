@@ -19,6 +19,7 @@
 #include "moonlight_performance.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
+#include "ps5_imports.hpp"
 
 #include <gtest/gtest.h>
 
@@ -616,6 +617,29 @@ TEST(StreamShortcuts, TouchpadSquareTogglesMouseMode)
                                                         MOONLIGHT_PS5_PAD_SQUARE));
     EXPECT_FALSE(moonlight_stream_mouse_toggle_requested(MOONLIGHT_PS5_PAD_SQUARE));
     EXPECT_FALSE(moonlight_stream_mouse_toggle_requested(MOONLIGHT_PS5_PAD_TOUCHPAD));
+}
+
+static int ImportedForTest(int value)
+{
+    return value;
+}
+
+TEST(Imports, MissingImportIsSeenAsZero)
+{
+    // The PS5 leaves an import its system software lacks at 0 (#82).
+    int (*missing)(int) = nullptr;
+    EXPECT_FALSE(prosperolight::imports::Resolved(missing));
+    EXPECT_TRUE(prosperolight::imports::Resolved(&ImportedForTest));
+}
+
+TEST(Imports, UnresolvedListsTheZeroSlots)
+{
+    const std::uintptr_t slots[] = {0x1000, 0, 0x2000, 0, 0};
+    const std::uintptr_t *found[2] = {};
+    EXPECT_EQ(prosperolight::imports::Unresolved(slots, slots + 5, found, 2), 3u);
+    EXPECT_EQ(found[0], &slots[1]);
+    EXPECT_EQ(found[1], &slots[3]);
+    EXPECT_EQ(prosperolight::imports::Unresolved(slots, slots + 1, found, 2), 0u);
 }
 
 TEST(StreamShortcuts, MouseAxisHasDeadzoneAndDirection)

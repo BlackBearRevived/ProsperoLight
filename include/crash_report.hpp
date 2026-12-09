@@ -18,6 +18,8 @@ namespace crash
 // Once, early in main, after the log is open.
 // log_file also receives the report (-1: only the report file).
 void Install(const char *logs_dir, int log_file);
+// Logs the imports this system software does not have (Install does it once).
+void ReportUnresolvedImports();
 // Names the calling thread in reports. The name must outlive the thread.
 void NameThread(const char *name);
 

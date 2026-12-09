@@ -146,6 +146,37 @@ int main() {
         lfc_off.presented(1000000);
         lfc_on.presented(1000000);
         assert(lfc_on.compensating() && lfc_on.idle_deadline()==lfc_off.idle_deadline());
+        // Near-floor repeats show 50--59 FPS once per frame (Nonary's 20 ms
+        // gap); without the switch, LFC copies start below 59.4 FPS.
+        for (unsigned fps : {50u, 52u, 55u, 59u}) {
+            moonlight::VrrRepeatPolicy off, on;
+            off.reset(fps);
+            on.reset(fps);
+            on.set_repeat_near_floor(true);
+            assert(off.compensating() && off.repeat_factor()>=2);
+            assert(!on.compensating() && on.repeat_factor()==1);
+            assert(on.target_refresh_x100()<=6000);
+            on.set_repeat_near_floor(false);
+            assert(on.compensating());
+        }
+        {
+            moonlight::VrrRepeatPolicy slow;
+            slow.set_repeat_near_floor(true);
+            slow.reset(49);
+            assert(slow.compensating() && slow.repeat_factor()>=2);
+        }
+        // A late 52 FPS picture keeps its grace, but the repeat still comes
+        // before the TV's own 48 Hz refresh.
+        {
+            moonlight::VrrRepeatPolicy late;
+            late.set_repeat_near_floor(true);
+            late.reset(52);
+            late.configure(2,11988);
+            late.presented(1000000);
+            assert(late.idle_deadline()==
+                   1000000+moonlight::VrrRepeatPolicy::kNearFloorLatestRepeatUs);
+            assert(moonlight::VrrRepeatPolicy::kNearFloorLatestRepeatUs<20833);
+        }
     }
     moonlight::RepeatRetryPolicy retry;
     assert(retry.deadline(0)==0);

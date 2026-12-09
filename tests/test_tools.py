@@ -915,8 +915,8 @@ fi
         self.assertIn(
             "python -m pip install --no-index --no-deps --require-hashes \\\n"
             "            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/"
-            "download/v0.2.1/ps5_pkgkit-0.2.1-py3-none-any.whl#sha256="
-            "a6cf8633a91871dcb828246d8c8720aec19f279263602dd1b02ec5bbd7333d0d'\n",
+            "download/v0.3.0/ps5_pkgkit-0.3.0-py3-none-any.whl#sha256="
+            "71e087cb516503c3c47d255d7be665dfa4f9c858c8f47d78ad41b41f08c49759'\n",
             workflow,
         )
         self.assertIn(

@@ -618,23 +618,57 @@ TEST(StreamShortcuts, TouchpadSquareTogglesMouseMode)
     EXPECT_FALSE(moonlight_stream_mouse_toggle_requested(MOONLIGHT_PS5_PAD_TOUCHPAD));
 }
 
-TEST(StreamShortcuts, MouseAxisHasDeadzoneAndDirection)
+static float moonlight_mouse_speed_x(int16_t x, int16_t y)
 {
-    EXPECT_EQ(moonlight_stream_mouse_axis_speed(0), 0.0f);
-    EXPECT_EQ(moonlight_stream_mouse_axis_speed(8000), 0.0f);
-    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(32766), 62.0f);
+    float speed_x, speed_y;
+    moonlight_stream_mouse_stick_speed(x, y, &speed_x, &speed_y);
+    return speed_x;
+}
+
+static float moonlight_mouse_speed_y(int16_t x, int16_t y)
+{
+    float speed_x, speed_y;
+    moonlight_stream_mouse_stick_speed(x, y, &speed_x, &speed_y);
+    return speed_y;
+}
+
+TEST(StreamShortcuts, MouseStickHasDeadzoneAndDirection)
+{
+    EXPECT_EQ(moonlight_mouse_speed_x(0, 0), 0.0f);
+    EXPECT_EQ(moonlight_mouse_speed_x(8000, 0), 0.0f);
+    EXPECT_FLOAT_EQ(moonlight_mouse_speed_x(32766, 0), 62.0f);
+    EXPECT_FLOAT_EQ(moonlight_mouse_speed_y(0, 32766), 62.0f);
     // The dead zone comes off both directions: up and left are not faster.
-    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(-32766), -62.0f);
-    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(-20000),
-                    -moonlight_stream_mouse_axis_speed(20000));
+    EXPECT_FLOAT_EQ(moonlight_mouse_speed_x(-32766, 0), -62.0f);
+    EXPECT_FLOAT_EQ(moonlight_mouse_speed_x(-20000, 0), -moonlight_mouse_speed_x(20000, 0));
+}
+
+TEST(StreamShortcuts, MouseStickDrawsCircles)
+{
+    // A full push moves at the same speed in every direction and keeps the
+    // stick's direction, so a circle drawn with the stick stays a circle.
+    for (int degrees = 0; degrees < 360; degrees += 15)
+    {
+        const float angle = (float)degrees * 3.14159265f / 180.0f;
+        const int16_t x = (int16_t)lroundf(32766.0f * cosf(angle));
+        const int16_t y = (int16_t)lroundf(32766.0f * sinf(angle));
+        const float sx = moonlight_mouse_speed_x(x, y);
+        const float sy = moonlight_mouse_speed_y(x, y);
+        EXPECT_NEAR(sqrtf(sx * sx + sy * sy), 62.0f, 0.1f) << degrees;
+        EXPECT_NEAR(atan2f(sy, sx), atan2f((float)y, (float)x), 0.001f) << degrees;
+    }
+    // A diagonal no longer runs at half speed.
+    EXPECT_NEAR(moonlight_mouse_speed_x(23169, 23169), moonlight_mouse_speed_y(23169, 23169),
+                0.01f);
 }
 
 static int moonlight_mouse_travel(int16_t axis, uint64_t step_us, uint64_t total_us)
 {
+    const float speed = moonlight_mouse_speed_x(axis, 0);
     float remainder = 0.0f;
     int travel = 0;
     for (uint64_t at = 0; at < total_us; at += step_us)
-        travel += moonlight_stream_mouse_axis_step(axis, step_us, &remainder);
+        travel += moonlight_stream_mouse_axis_step(speed, step_us, &remainder);
     return travel;
 }
 
@@ -646,7 +680,7 @@ TEST(StreamShortcuts, MouseEmulationKeepsSpeedAt125Hz)
     EXPECT_NEAR(moonlight_mouse_travel(-32766, 8000, 1000000), -1240, 1);
     EXPECT_EQ(moonlight_mouse_travel(32766, 50000, 1000000), 1240);
     // A slow push (0.25 px per 8 ms) still adds up instead of rounding to 0.
-    const float slow = moonlight_stream_mouse_axis_speed(18000);
+    const float slow = moonlight_mouse_speed_x(18000, 0);
     ASSERT_GT(slow, 0.0f);
     EXPECT_NEAR(moonlight_mouse_travel(18000, 8000, 1000000), slow * 20.0f, 1.0f);
 }
@@ -655,9 +689,9 @@ TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
 {
     float remainder = 0.0f;
     // A stalled loop does not make the pointer jump.
-    EXPECT_EQ(moonlight_stream_mouse_axis_step(32766, 1000000, &remainder), 62);
+    EXPECT_EQ(moonlight_stream_mouse_axis_step(62.0f, 1000000, &remainder), 62);
     remainder = 0.7f;
-    EXPECT_EQ(moonlight_stream_mouse_axis_step(0, 8000, &remainder), 0);
+    EXPECT_EQ(moonlight_stream_mouse_axis_step(0.0f, 8000, &remainder), 0);
     EXPECT_EQ(remainder, 0.0f);
 }
 

@@ -4506,8 +4506,10 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
         raw_x = event->right_x;
         raw_y = (int16_t)-event->right_y;
     }
-    delta_x = moonlight_stream_mouse_axis_step(raw_x, elapsed, &state->mouse_remainder_x);
-    delta_y = moonlight_stream_mouse_axis_step(raw_y, elapsed, &state->mouse_remainder_y);
+    float speed_x, speed_y;
+    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    delta_x = moonlight_stream_mouse_axis_step(speed_x, elapsed, &state->mouse_remainder_x);
+    delta_y = moonlight_stream_mouse_axis_step(speed_y, elapsed, &state->mouse_remainder_y);
     if (delta_x == 0 && delta_y == 0)
         return;
     if (LiSendMouseMoveEvent(delta_x, delta_y) != 0)

@@ -620,9 +620,45 @@ TEST(StreamShortcuts, TouchpadSquareTogglesMouseMode)
 
 TEST(StreamShortcuts, MouseAxisHasDeadzoneAndDirection)
 {
-    EXPECT_EQ(moonlight_stream_mouse_axis_delta(0), 0);
-    EXPECT_GT(moonlight_stream_mouse_axis_delta(32766), 0);
-    EXPECT_LT(moonlight_stream_mouse_axis_delta(-32766), 0);
+    EXPECT_EQ(moonlight_stream_mouse_axis_speed(0), 0.0f);
+    EXPECT_EQ(moonlight_stream_mouse_axis_speed(8000), 0.0f);
+    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(32766), 62.0f);
+    // The dead zone comes off both directions: up and left are not faster.
+    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(-32766), -62.0f);
+    EXPECT_FLOAT_EQ(moonlight_stream_mouse_axis_speed(-20000),
+                    -moonlight_stream_mouse_axis_speed(20000));
+}
+
+static int moonlight_mouse_travel(int16_t axis, uint64_t step_us, uint64_t total_us)
+{
+    float remainder = 0.0f;
+    int travel = 0;
+    for (uint64_t at = 0; at < total_us; at += step_us)
+        travel += moonlight_stream_mouse_axis_step(axis, step_us, &remainder);
+    return travel;
+}
+
+TEST(StreamShortcuts, MouseEmulationKeepsSpeedAt125Hz)
+{
+    EXPECT_EQ(MOONLIGHT_MOUSE_EMULATION_POLL_US, UINT64_C(8000));
+    // A full stick still moves 62 px per 50 ms, i.e. 1240 px a second.
+    EXPECT_NEAR(moonlight_mouse_travel(32766, 8000, 1000000), 1240, 1);
+    EXPECT_NEAR(moonlight_mouse_travel(-32766, 8000, 1000000), -1240, 1);
+    EXPECT_EQ(moonlight_mouse_travel(32766, 50000, 1000000), 1240);
+    // A slow push (0.25 px per 8 ms) still adds up instead of rounding to 0.
+    const float slow = moonlight_stream_mouse_axis_speed(18000);
+    ASSERT_GT(slow, 0.0f);
+    EXPECT_NEAR(moonlight_mouse_travel(18000, 8000, 1000000), slow * 20.0f, 1.0f);
+}
+
+TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
+{
+    float remainder = 0.0f;
+    // A stalled loop does not make the pointer jump.
+    EXPECT_EQ(moonlight_stream_mouse_axis_step(32766, 1000000, &remainder), 62);
+    remainder = 0.7f;
+    EXPECT_EQ(moonlight_stream_mouse_axis_step(0, 8000, &remainder), 0);
+    EXPECT_EQ(remainder, 0.0f);
 }
 
 TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)

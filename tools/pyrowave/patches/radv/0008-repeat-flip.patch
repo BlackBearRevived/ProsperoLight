@@ -1,0 +1,50 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -1394,3 +1394,47 @@ int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh)
+    mtx_unlock(&out->lock);
+    return 0;
+ }
++
++/* Flips the buffer of the latest flip again, without rendering it again: a
++ * cheap repeat for a variable-refresh output, which would otherwise fall to
++ * its minimum rate while no new frame comes. Only when that flip is shown and
++ * no present waits for its own flip, so the repeat never reorders frames.
++ * Returns the repeat's flip argument, or a negative value when it is refused:
++ * -1 no output or no flip yet, -2 a present is queued or the latest flip is
++ * not shown yet, -3 the buffer is held, else the VideoOut error. */
++int64_t wsi_ps5_repeat_flip(void);
++int64_t
++wsi_ps5_repeat_flip(void)
++{
++   call_once(&videoout_once, videoout_output_init_once);
++   struct wsi_videoout_output *out = &videoout_output;
++   mtx_lock(&out->lock);
++   if (out->handle < 0 || out->set_count == 0 || !out->current || out->flip_argument == 0) {
++      mtx_unlock(&out->lock);
++      return -1;
++   }
++   if (out->queue_count != 0 || videoout_shown_argument_locked() < out->flip_argument) {
++      mtx_unlock(&out->lock);
++      return -2;
++   }
++   /* The buffer of the latest flip, in whichever size's set it is. */
++   uint32_t index = UINT32_MAX;
++   for (uint32_t i = 0; i < out->set_count * VIDEOOUT_BUFFERS; i++)
++      if (out->buffer[i].argument == out->flip_argument)
++         index = i;
++   if (index == UINT32_MAX || out->buffer[index].held || out->buffer[index].pending) {
++      mtx_unlock(&out->lock);
++      return -3;
++   }
++   const int64_t argument = out->flip_argument + 1;
++   const int result = sceVideoOutSubmitFlip(out->handle, (int32_t)index, out->flip_mode, argument);
++   if (result != 0) {
++      mtx_unlock(&out->lock);
++      return result < 0 ? (int64_t)result : -(int64_t)result;
++   }
++   out->flip_argument = argument;
++   out->buffer[index].argument = argument;
++   cnd_broadcast(&out->changed);
++   mtx_unlock(&out->lock);
++   return argument;
++}

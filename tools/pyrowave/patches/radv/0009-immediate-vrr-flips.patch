@@ -1,0 +1,175 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -279,6 +279,15 @@ struct wsi_videoout_output {
+    bool prefer_high_refresh;
+    bool prefer_vrr;
+    uint32_t flip_mode;
++   /* Variable refresh: flip at once (HSYNC) while the display is known to
++    * be idle, rather than at a vblank an idle display only has again when it
++    * refreshes by itself. scan_argument is the latest flip seen to start
++    * scanning, at scan_ns or before; a flip with a later argument is not
++    * known to show yet. */
++   bool immediate_vrr;
++   int64_t scan_argument;
++   uint64_t scan_ns;
++   uint64_t immediate_flips, latched_flips;
+    bool stopping;
+    bool thread_started;
+    thrd_t thread;
+@@ -550,6 +559,71 @@ videoout_shown_argument_locked(void)
+    return (int64_t)status[PS5_VIDEO_OUT_FLIP_STATUS_SHOWN_ARGUMENT];
+ }
+ 
++/* A scanout at 119.88 Hz lasts 8.34 ms: an immediate flip sooner than this
++ * after the last scan began could tear it. A display left idle refreshes by
++ * itself near its 48 Hz minimum, 20.8 ms, unseen by the flip status: stay
++ * clear of that scan as well. */
++#define VIDEOOUT_IMMEDIATE_MIN_NS UINT64_C(8700000)
++#define VIDEOOUT_IMMEDIATE_MAX_NS UINT64_C(19500000)
++
++/* Notes when the latest flip is first seen shown. Seen late, never early, so
++ * the scan began at scan_ns or before. */
++static void
++videoout_track_scan_locked(uint64_t now)
++{
++   struct wsi_videoout_output *out = &videoout_output;
++   if (!out->immediate_vrr || out->scan_argument >= out->flip_argument)
++      return;
++   if (videoout_shown_argument_locked() >= out->flip_argument) {
++      out->scan_argument = out->flip_argument;
++      out->scan_ns = now;
++   }
++}
++
++/* The flip mode for a flip submitted now, under lock. */
++static uint32_t
++videoout_flip_mode_locked(uint64_t now)
++{
++   struct wsi_videoout_output *out = &videoout_output;
++   if (!out->immediate_vrr || out->flip_mode != 1u || out->flip_argument == 0)
++      return out->flip_mode;
++   videoout_track_scan_locked(now);
++   if (out->scan_argument != out->flip_argument || now < out->scan_ns)
++      return 1u;
++   const uint64_t idle = now - out->scan_ns;
++   return idle >= VIDEOOUT_IMMEDIATE_MIN_NS && idle <= VIDEOOUT_IMMEDIATE_MAX_NS ? 2u : 1u;
++}
++
++/* Submits a flip in the mode chosen for now and records it, under lock. An
++ * immediate flip VideoOut refuses ends immediate flips for the output. */
++static int
++videoout_submit_flip_locked(uint32_t buffer, int64_t argument)
++{
++   struct wsi_videoout_output *out = &videoout_output;
++   const uint32_t mode = videoout_flip_mode_locked(os_time_get_nano());
++   int result = sceVideoOutSubmitFlip(out->handle, (int32_t)buffer, mode, argument);
++   if (result != 0 && mode == 2u && out->flip_mode == 1u) {
++      fprintf(stderr, "wsi/videoout: immediate VRR flip refused (%08x); flipping at vblanks\n",
++              (unsigned)result);
++      out->immediate_vrr = false;
++      result = sceVideoOutSubmitFlip(out->handle, (int32_t)buffer, 1u, argument);
++      if (result == 0)
++         out->latched_flips++;
++      return result;
++   }
++   if (result == 0 && out->immediate_vrr) {
++      if (mode == 2u) {
++         /* It scans from the next line on: from now, or a moment later. */
++         out->scan_argument = argument;
++         out->scan_ns = os_time_get_nano();
++         out->immediate_flips++;
++      } else {
++         out->latched_flips++;
++      }
++   }
++   return result;
++}
++
+ /* The flip thread: each present's flip once its frame is done, in order. */
+ static int
+ videoout_flip_thread(void *data)
+@@ -557,8 +631,19 @@ videoout_flip_thread(void *data)
+    struct wsi_videoout_output *out = &videoout_output;
+    mtx_lock(&out->lock);
+    for (;;) {
+-      while (out->queue_count == 0 && !out->stopping)
+-         cnd_wait(&out->changed, &out->lock);
++      while (out->queue_count == 0 && !out->stopping) {
++         if (out->immediate_vrr && out->scan_argument < out->flip_argument) {
++            /* Watch for the latest flip to show, to know when its scan began. */
++            struct timespec until;
++            const uint64_t wake = os_time_get_nano() + UINT64_C(250000);
++            until.tv_sec = wake / 1000000000;
++            until.tv_nsec = wake % 1000000000;
++            cnd_timedwait(&out->changed, &out->lock, &until);
++            videoout_track_scan_locked(os_time_get_nano());
++         } else {
++            cnd_wait(&out->changed, &out->lock);
++         }
++      }
+       if (out->stopping) {
+          mtx_unlock(&out->lock);
+          return 0;
+@@ -572,8 +657,7 @@ videoout_flip_thread(void *data)
+ 
+       mtx_lock(&out->lock);
+       const int64_t argument = out->flip_argument + 1;
+-      int result = sceVideoOutSubmitFlip(out->handle, (int32_t)present.buffer, out->flip_mode,
+-                                               argument);
++      int result = videoout_submit_flip_locked(present.buffer, argument);
+       if (result != 0 && out->flip_mode == 2u) {
+          fprintf(stderr, "wsi/videoout: HSYNC refused (%08x); falling back to VSYNC\n", (unsigned)result);
+          out->flip_mode = 1u;
+@@ -1367,6 +1451,9 @@ wsi_ps5_release_videoout(void)
+    out->opened = out->high_frame_rate = out->modes_settled = out->high_mode_offered = false;
+    out->hdr = out->prefer_high_refresh = out->prefer_vrr = false;
+    out->flip_mode = PS5_VIDEO_OUT_FLIP_VSYNC;
++   out->immediate_vrr = false;
++   out->scan_argument = 0;
++   out->scan_ns = 0;
+    out->flip_argument = 0;
+    out->queue_head = out->queue_count = 0;
+    memset(out->buffer, 0, sizeof(out->buffer));
+@@ -1391,10 +1478,33 @@ int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh)
+    out->prefer_high_refresh = high_refresh != 0;
+    out->prefer_vrr = (high_refresh & 2) != 0;
+    out->flip_mode = vsync ? 1u : 2u;
++   /* Bit 4: immediate flips while a variable-refresh display is idle. */
++   out->immediate_vrr = vsync && out->prefer_vrr && (high_refresh & 4) != 0;
++   out->scan_argument = 0;
++   out->scan_ns = 0;
++   out->immediate_flips = out->latched_flips = 0;
+    mtx_unlock(&out->lock);
+    return 0;
+ }
+ 
++/* Flips submitted at once and at a vblank since the output was configured,
++ * counted only while immediate flips are on. Returns whether they are. */
++int wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched);
++int
++wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched)
++{
++   call_once(&videoout_once, videoout_output_init_once);
++   struct wsi_videoout_output *out = &videoout_output;
++   mtx_lock(&out->lock);
++   if (immediate)
++      *immediate = out->immediate_flips;
++   if (latched)
++      *latched = out->latched_flips;
++   const int active = out->immediate_vrr ? 1 : 0;
++   mtx_unlock(&out->lock);
++   return active;
++}
++
+ /* Flips the buffer of the latest flip again, without rendering it again: a
+  * cheap repeat for a variable-refresh output, which would otherwise fall to
+  * its minimum rate while no new frame comes. Only when that flip is shown and
+@@ -1427,7 +1537,7 @@ wsi_ps5_repeat_flip(void)
+       return -3;
+    }
+    const int64_t argument = out->flip_argument + 1;
+-   const int result = sceVideoOutSubmitFlip(out->handle, (int32_t)index, out->flip_mode, argument);
++   const int result = videoout_submit_flip_locked(index, argument);
+    if (result != 0) {
+       mtx_unlock(&out->lock);
+       return result < 0 ? (int64_t)result : -(int64_t)result;

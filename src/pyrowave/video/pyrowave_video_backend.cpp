@@ -5,8 +5,12 @@
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
 #endif
+#include <algorithm>
 #include <ctime>
 extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh);
+extern "C" int64_t wsi_ps5_repeat_flip(void);
+extern "C" int wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched);
+extern "C" int32_t sceAgcSuspendPoint(void);
 static double clock_ms()
 {
     timespec t = {};
@@ -16,13 +20,17 @@ static double clock_ms()
 }
 void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
                                       bool hdr, bool vsync, bool tv_safe, unsigned pacing,
-                                      unsigned out_width, unsigned out_height)
+                                      unsigned out_width, unsigned out_height,
+                                      bool immediate_vrr_flips)
 {
     ps5_stream_output_policy(pacing);
     const bool request_vrr = pacing == 2;
     const bool prefer_high_refresh = fps > 60 || request_vrr;
-    const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0);
-    vsync = vsync || request_vrr;
+    const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0) |
+                             (request_vrr && immediate_vrr_flips ? 4 : 0);
+    // Paced+VRR follows the V-Sync setting, as the native path does: Off
+    // flips at once (HSYNC) and may tear; On waits for the vblank, or flips at
+    // once only while the display is idle when immediate VRR flips are on.
     refresh_ = 0;
     requested_ = 0;
     // VideoOut grants 120 Hz only to a title that declares it; the driver asks
@@ -100,7 +108,14 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         fail(hdr ? "HDR10 output unavailable on this display" : "BGRA8 SDR output unavailable");
     VkSwapchainCreateInfoKHR sc = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     sc.surface = surface_;
-    sc.minImageCount = std::max(3u, caps.minImageCount);
+    // Paced+VRR takes every image the display offers (five). With three, an
+    // acquire right after a flip often found none free and waited for a vblank,
+    // which an idle VRR panel only gives at its ~48 Hz minimum: every third
+    // frame then reached the screen about 21 ms late (#93). VideoOut keeps five
+    // buffers for each size anyway, so this costs no memory. Fixed refresh keeps
+    // three: its vblanks come every refresh, and fewer images queue less.
+    const uint32_t vrr_images = caps.maxImageCount ? std::min(caps.maxImageCount, 5u) : 5u;
+    sc.minImageCount = std::max({3u, caps.minImageCount, request_vrr ? vrr_images : 0u});
     if (caps.maxImageCount && sc.minImageCount > caps.maxImageCount)
         fail("swapchain image count");
     sc.imageFormat = target_format;
@@ -215,6 +230,13 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
     submit.pSignalSemaphores = &rendered_[index];
     const double recorded_at = clock_ms();
     VK_OK(vkQueueSubmit(c_.queue, 1, &submit, c_.fence));
+    // The console starts a submission at the next vblank unless a suspend
+    // point follows it. RADV makes that call from a thread of its own, which
+    // did not release this one in time: each frame started at the next
+    // vblank, about 21 ms away on an idle VRR TV, and every third frame
+    // reached the screen late (#93). The native presenter makes it on the
+    // submitting thread, as here.
+    sceAgcSuspendPoint();
     const double submitted_at = clock_ms();
     VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;
@@ -253,6 +275,22 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
             paced_at - prepared_at,
             presented_at - paced_at,
             clock_ms() - presented_at};
+}
+int PyroWaveVideoBackend::repeat_flip()
+{
+    if (!swapchain_)
+        return -1;
+    const int64_t argument = wsi_ps5_repeat_flip();
+    if (argument <= 0)
+        return argument < INT32_MIN ? INT32_MIN : int(argument);
+    // The WSI's flip argument is the truth the shown-argument waits compare with.
+    requested_ = uint64_t(argument);
+    return 1;
+}
+bool PyroWaveVideoBackend::flip_modes(uint64_t &immediate, uint64_t &latched) const
+{
+    immediate = latched = 0;
+    return wsi_ps5_flip_modes(&immediate, &latched) != 0;
 }
 void PyroWaveVideoBackend::shutdown()
 {

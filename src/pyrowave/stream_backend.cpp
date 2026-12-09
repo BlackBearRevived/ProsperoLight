@@ -8,6 +8,7 @@
 #include "test_lab_lifecycle.hpp"
 #endif
 #include "pacing_decision_trace.hpp"
+#include "presentation_preferences.hpp"
 #include "lan_http_report.hpp"
 #include <cstdio>
 #include <new>
@@ -361,6 +362,16 @@ void *worker(void *)
     moonlight::VrrRepeatPolicy vrr_repeats;
     vrr_repeats.reset(s.fps);
     vrr_repeats.configure(selected_vrr_profile, selected_refresh_x100);
+    const unsigned vrr_options = mode == 2 ? moonlight::vrr_options() : 0u;
+    vrr_repeats.set_repeat_near_floor((vrr_options & moonlight::kVrrOptionRepeatNearFloor) != 0);
+    // Experimental (issue #93): repeat by flipping the shown buffer again. A
+    // hard WSI refusal turns it off for the session and re-rendering resumes.
+    bool reflip_repeats = (vrr_options & moonlight::kVrrOptionReflipRepeats) != 0;
+    uint64_t reflip_refusals = 0;
+    const bool immediate_flips = (vrr_options & moonlight::kVrrOptionImmediateFlips) != 0;
+    log_line("PyroWave VRR options: reflip_repeats=%d repeat_near_floor=%d immediate_flips=%d",
+             reflip_repeats ? 1 : 0, vrr_repeats.repeat_near_floor() ? 1 : 0,
+             immediate_flips ? 1 : 0);
     moonlight::VrrPreparationLead preparation_lead;
     moonlight::Ps5ReadinessEstimator readiness;
     unsigned cadence_rate = s.fps, cadence_copies = vrr_repeats.repeat_factor();
@@ -381,13 +392,13 @@ void *worker(void *)
     initial_hud.stream_height = s.height;
     initial_hud.pacing_mode = mode;
     initial_hud.vrr_api_active = ps5_vrr_output_active();
-    initial_hud.vsync_enabled = native_agc_vsync_active() || mode == 2;
+    initial_hud.vsync_enabled = selected_vsync;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
     auto counters = ps5_presentation_stats();
     uint64_t vblanks = counters.vblanks;
     bool refresh_reported = false;
-    unsigned windows = 0;
+    unsigned windows = 0, flip_mode_windows = 0;
     uint64_t stall_count = 0, last_stall_log = 0;
     uint64_t last_scanout_us = 0, last_picture_us = 0, repeated = 0;
     uint64_t last_observed_picture = 0;
@@ -493,7 +504,9 @@ void *worker(void *)
                     // Normal motion: do not acquire an optional duplicate
                     // early and wait while a fresh frame arrives. Sparse/LFC
                     // output retains its preparation lead for regular repeats.
-                    const uint64_t repeat_lead = vrr_repeats.compensating() ? lead : 0;
+                    // A re-flip renders nothing, so it needs no preparation lead.
+                    const uint64_t repeat_lead =
+                        !reflip_repeats && vrr_repeats.compensating() ? lead : 0;
                     const uint64_t prepare_deadline = repeat_deadline > repeat_lead
                                                           ? repeat_deadline - repeat_lead
                                                           : repeat_deadline;
@@ -501,6 +514,47 @@ void *worker(void *)
                     {
                         s.wake.wait_for(lock, std::chrono::microseconds(prepare_deadline - current),
                                         [&] { return !s.running || !s.queue.empty(); });
+                        continue;
+                    }
+                    if (reflip_repeats)
+                    {
+                        lock.unlock();
+                        const uint64_t submit_us = now_us();
+                        const int flipped = s.backend->repeat_flip();
+                        if (flipped > 0)
+                        {
+                            repeat_retry.succeeded();
+                            repeat_argument = s.backend->requested();
+                            last_scanout_us = submit_us;
+                            s.decisions.record(0, 0, submit_us, repeat_deadline, "repeat-flip");
+                            vrr_repeats.repeated(submit_us);
+                            repeating = true;
+                            ++repeated;
+                            if (repeated == 1 || repeated % 600 == 0)
+                                log_line("PyroWave scanout re-flip: count=%llu interval_us=%llu "
+                                         "compensation=%d near_floor=%d",
+                                         (unsigned long long)repeated,
+                                         (unsigned long long)vrr_repeats.interval(),
+                                         vrr_repeats.compensating(),
+                                         vrr_repeats.repeat_near_floor());
+                        }
+                        else
+                        {
+                            ++reflip_refusals;
+                            // -2: a present is queued or the last flip is not
+                            // shown yet; try again. Anything else: re-render.
+                            if (flipped != -2)
+                                reflip_repeats = false;
+                            else
+                                repeat_retry.failed(now_us());
+                            if (reflip_refusals == 1 || reflip_repeats == false ||
+                                reflip_refusals % 240 == 0)
+                                log_line("PyroWave re-flip refused: rc=%d refusals=%llu "
+                                         "fallback_render=%d",
+                                         flipped, (unsigned long long)reflip_refusals,
+                                         reflip_repeats ? 0 : 1);
+                        }
+                        lock.lock();
                         continue;
                     }
                     lock.unlock();
@@ -682,6 +736,23 @@ void *worker(void *)
                                            timing.prepared_wait_ms) *
                          1000));
             const uint64_t finished = now_us();
+            {
+                // Where preparation spends its time (#93): "acquired" when the
+                // swapchain image was granted, "gpu-ready" when the decode and
+                // render fence completed, with the GPU's own busy time in the
+                // target column.
+                const uint64_t started =
+                    finished - std::min<uint64_t>(finished, uint64_t(timing.cpu_ms * 1000.0));
+                const uint64_t acquired = started + uint64_t(timing.acquire_ms * 1000.0);
+                const uint64_t gpu_ready =
+                    acquired +
+                    uint64_t((timing.record_ms + timing.submit_ms + timing.prepared_wait_ms) *
+                             1000.0);
+                s.decisions.record(frame.number, frame.presentation_us, acquired, started,
+                                   "acquired");
+                s.decisions.record(frame.number, frame.presentation_us, gpu_ready,
+                                   uint64_t(timing.total_ms * 1000.0), "gpu-ready");
+            }
             last_scanout_us = finished;
             repeating = repeating && last_picture_us &&
                         finished - last_picture_us > UINT64_C(1500000) / s.fps;
@@ -796,6 +867,14 @@ void *worker(void *)
                          (unsigned long long)s.partial.load(),
                          (unsigned long long)s.rejected.load(), (unsigned long long)s.losses.load(),
                          (unsigned long long)counters.failed);
+                if (immediate_flips && ++flip_mode_windows % 10 == 1)
+                {
+                    uint64_t immediate = 0, latched = 0;
+                    const bool active = s.backend->flip_modes(immediate, latched);
+                    log_line("PyroWave VRR flips: immediate=%llu latched=%llu active=%d",
+                             (unsigned long long)immediate, (unsigned long long)latched,
+                             active ? 1 : 0);
+                }
                 native_agc_metrics_t hud{};
                 hud.video_codec = 2;
                 // Software VideoOut counters report Hz; the shared HUD expects Hz x100.
@@ -820,7 +899,7 @@ void *worker(void *)
                 hud.network_drop_percent_x100 =
                     unsigned(s.rejected.load() * 10000 / std::max<uint64_t>(1, s.incoming.load()));
                 hud.rtt_valid = LiGetEstimatedRttInfo(&hud.rtt_ms, &hud.rtt_variance_ms);
-                hud.vsync_enabled = selected_vsync || mode == 2;
+                hud.vsync_enabled = selected_vsync;
                 hud.pacing_mode = mode;
                 hud.vrr_api_active = ps5_vrr_output_active();
                 hud.pacing_reserve_us =
@@ -869,9 +948,10 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context = std::make_unique<VulkanContext>();
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
-        s.backend->initialize(width, height, fps, s.chroma444, s.hdr, selected_vsync,
-                              selected_tv_safe, selected_pacing, selected_output_width,
-                              selected_output_height);
+        s.backend->initialize(
+            width, height, fps, s.chroma444, s.hdr, selected_vsync, selected_tv_safe,
+            selected_pacing, selected_output_width, selected_output_height,
+            selected_pacing == 2 && moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips));
 #if PROSPEROLIGHT_TEST_LAB
         if (prosperolight::test_lab::active())
             prosperolight::test_lab::context().negotiated(format, width, height, fps);

@@ -126,6 +126,58 @@ int main() {
             assert(idle.idle_deadline()==due+16000);
         }
     }
+    // Experimental near-floor repeats (#93): above the VRR minimum the
+    // display holds a late picture by itself, so repeats wait for 48 Hz.
+    {
+        moonlight::VrrRepeatPolicy floor;
+        floor.set_repeat_near_floor(true);
+        floor.reset(60);
+        assert(floor.repeat_near_floor());
+        floor.presented(1000000);
+        assert(floor.idle_deadline()==1000000+moonlight::VrrRepeatPolicy::kNearFloorRepeatUs);
+        floor.repeated(floor.idle_deadline());
+        assert(floor.idle_deadline()==1019000+moonlight::VrrRepeatPolicy::kNearFloorRepeatUs);
+        assert(moonlight::VrrRepeatPolicy::kNearFloorRepeatUs<20833);
+        // LFC rates keep their copies: 30 FPS still repeats on its grid.
+        moonlight::VrrRepeatPolicy lfc_off, lfc_on;
+        lfc_off.reset(30);
+        lfc_on.set_repeat_near_floor(true);
+        lfc_on.reset(30);
+        lfc_off.presented(1000000);
+        lfc_on.presented(1000000);
+        assert(lfc_on.compensating() && lfc_on.idle_deadline()==lfc_off.idle_deadline());
+        // Near-floor repeats show 50--59 FPS once per frame (Nonary's 20 ms
+        // gap); without the switch, LFC copies start below 59.4 FPS.
+        for (unsigned fps : {50u, 52u, 55u, 59u}) {
+            moonlight::VrrRepeatPolicy off, on;
+            off.reset(fps);
+            on.reset(fps);
+            on.set_repeat_near_floor(true);
+            assert(off.compensating() && off.repeat_factor()>=2);
+            assert(!on.compensating() && on.repeat_factor()==1);
+            assert(on.target_refresh_x100()<=6000);
+            on.set_repeat_near_floor(false);
+            assert(on.compensating());
+        }
+        {
+            moonlight::VrrRepeatPolicy slow;
+            slow.set_repeat_near_floor(true);
+            slow.reset(49);
+            assert(slow.compensating() && slow.repeat_factor()>=2);
+        }
+        // A late 52 FPS picture keeps its grace, but the repeat still comes
+        // before the TV's own 48 Hz refresh.
+        {
+            moonlight::VrrRepeatPolicy late;
+            late.set_repeat_near_floor(true);
+            late.reset(52);
+            late.configure(2,11988);
+            late.presented(1000000);
+            assert(late.idle_deadline()==
+                   1000000+moonlight::VrrRepeatPolicy::kNearFloorLatestRepeatUs);
+            assert(moonlight::VrrRepeatPolicy::kNearFloorLatestRepeatUs<20833);
+        }
+    }
     moonlight::RepeatRetryPolicy retry;
     assert(retry.deadline(0)==0);
     retry.failed(1000000);

@@ -10,6 +10,19 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class VideoOutPolicyTests(unittest.TestCase):
+    def test_pyrowave_vrr_swapchain_takes_every_buffer(self):
+        # With three images, an acquire waited for an idle VRR panel's ~48 Hz
+        # vblank and every third frame reached the screen ~21 ms late (#93).
+        source = (ROOT / "src/pyrowave/video/pyrowave_video_backend.cpp").read_text(encoding="utf-8")
+        self.assertIn("std::min(caps.maxImageCount, 5u) : 5u", source)
+        self.assertIn("request_vrr ? vrr_images : 0u", source)
+        # Without a suspend point on the submitting thread, the console started
+        # each frame's GPU work at the next vblank (~21 ms on an idle VRR TV).
+        submit = source.index("vkQueueSubmit(c_.queue, 1, &submit, c_.fence)")
+        self.assertLess(submit, source.index("sceAgcSuspendPoint();", submit))
+        self.assertLess(source.index("sceAgcSuspendPoint();", submit),
+                        source.index("vkQueuePresentKHR", submit))
+
     def test_capabilities_and_owner_transitions(self):
         code = r'''
 #include "ps5_videoout_formats.h"
@@ -58,6 +71,27 @@ int main(int,char **argv) {
     assert(!ps5_videoout_hfr_accepted(1,-1));
     snprintf(storage::g_paths.config,sizeof(storage::g_paths.config),"%s/settings.bin",argv[1]);
     assert(moonlight::save_presentation_mode(2));
+    // VRR switches (#93): own file, immediate flips On by default, the others
+    // Off, unknown bits refused.
+    assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
+    assert(!moonlight::save_vrr_options(1u<<4));
+    {
+        // A version 3 file from before the default changed gains immediate flips.
+        FILE *legacy=std::fopen(storage::setting_file("prosperolight-vrr-options.bin").c_str(),"wb");
+        const unsigned char bytes[]={'P','L','V',3,moonlight::kVrrOptionRepeatNearFloor};
+        assert(legacy && std::fwrite(bytes,1,sizeof(bytes),legacy)==sizeof(bytes));
+        std::fclose(legacy);
+        assert(moonlight::vrr_options()==(moonlight::kVrrOptionRepeatNearFloor|
+                                          moonlight::kVrrOptionImmediateFlips));
+    }
+    assert(moonlight::save_vrr_options(moonlight::kVrrOptionImmediateFlips));
+    assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
+    assert(moonlight::save_vrr_options(moonlight::kVrrOptionReflipRepeats|moonlight::kVrrOptionRequestHostVrr));
+    assert(moonlight::vrr_option(moonlight::kVrrOptionReflipRepeats));
+    assert(!moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));
+    assert(moonlight::vrr_option(moonlight::kVrrOptionRequestHostVrr));
+    assert(moonlight::presentation_mode()==2 && moonlight::vrr_profile()==1);
+    assert(moonlight::save_vrr_options(0) && moonlight::vrr_options()==0);
     ps5_stream_output_policy(2);
     // The stream policy is independent of the saved launcher preference.
     assert(moonlight::save_presentation_mode(0));

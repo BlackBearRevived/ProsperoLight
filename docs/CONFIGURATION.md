@@ -175,19 +175,24 @@ explicitly saved endpoints; the port is not a global streaming setting.
 | Paced | Learn source cadence, retain a bounded readiness reserve, and align fixed-VSync submissions using observed flip timing. | On/Off is retained independently. |
 | Paced + VRR | Use source-clock pacing and request variable-rate VideoOut; API failure uses fixed-output pacing. | Synchronized flips are required; the saved preference is restored when another policy is selected. |
 
-The packaged `sce_sys/param.json` sets `attribute3` to 64 (`0x40`) for 120 Hz support.
-With the previous value (`0x40040`), a Hisense U68SF briefly went black after the
-launch artwork. With only the 120 Hz bit set, the launcher opened cleanly on that setup.
-Earlier tests on firmware 6.02 also found that setting the newer `0x80000` VRR bit
-caused the console to reject the VRR declaration.
+The packaged `sce_sys/param.json` sets `attribute3` to 262208 (`0x40040`): 120 Hz
+support (`0x40`) and VRR support (`0x40000`). Without the VRR bit, the PS5 treats
+ProsperoLight as a game without VRR. The release request still succeeds (`variable=1`),
+but the output stays at a fixed 120 Hz unless the PS5's **Apply to Unsupported Games**
+VRR setting is on. In issue #93 testing, a TV read 120 Hz for a 60 FPS game with both
+HEVC and PyroWave until that setting was turned on.
+With `0x40040`, a Hisense U68SF briefly went black after the launch artwork; the
+launcher then opened normally. Earlier tests on firmware 6.02 found that setting the
+newer `0x80000` VRR bit caused the console to reject the VRR declaration.
 The console can cache title metadata at registration. If a folder update still uses
 the old declaration, refresh the title registration in the loader.
 
 **Paced+VRR** requests variable output when the stream starts. In a 4K120 HEVC
 Desktop test with `attribute3 = 64`, the PS5 reported `vrr_requested=1`, followed
 by a successful `unpeg` with `variable=1`, and continued using VRR pacing.
-The TV's Info panel showed 2160p at 120 Hz. Its live VRR status and the PS5's
-**Apply to Unsupported Games** setting were unconfirmed in this test.
+The TV's Info panel showed 2160p at 120 Hz. Later testing showed that this was a
+fixed 120 Hz: the refresh followed the game only with **Apply to Unsupported Games**
+on, which is why the VRR bit was restored.
 
 VRR is a request, not proof that the display accepted it. A rejected request
 falls back to fixed output and is recorded in the session log. Native

@@ -897,8 +897,9 @@ fi
         self.assertEqual(configured["applicationCategoryType"], 0)
         self.assertEqual(configured["attribute"], 0x62000000)
         self.assertEqual(configured["attribute2"], 0)
-        # Advertise 120 Hz at launch. Paced+VRR requests variable output when a stream starts.
-        self.assertEqual(configured["attribute3"], 0x40)
+        # Declare 120 Hz (0x40) and VRR (0x40000). Without the VRR bit the PS5 keeps a
+        # fixed refresh unless its "Apply to Unsupported Games" setting is on (#93).
+        self.assertEqual(configured["attribute3"], 0x40040)
 
     def test_automation_builds_the_zip_and_pkg(self):
         # Builds and releases carry the app-folder ZIP, a PS5 package built by the

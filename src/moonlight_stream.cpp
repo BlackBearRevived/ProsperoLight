@@ -3400,6 +3400,8 @@ static void *video_present_thread(void *context)
     uint32_t vrr_width = 0, vrr_height = 0, vrr_refresh = 0;
     native_agc_output_status(&vrr_width, &vrr_height, &vrr_refresh);
     vrr_repeats.configure(stream_vrr_profile, vrr_refresh);
+    vrr_repeats.set_repeat_near_floor(stream_presentation_mode == 2 &&
+                                      moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));
     unsigned cadence_rate = state->stream_fps, cadence_copies = vrr_repeats.repeat_factor();
     struct VrrSummary
     {
@@ -5073,18 +5075,24 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         return result;
     resume_requested = server->current_game == target_id;
     gamepad_mask = prosperolight::dualsense::ActiveMask() & 0x0f;
+    // The host's own VRR preference wins; left at its default (omit), the
+    // experimental Paced+VRR option asks the PC for its VRR mode (issue #93).
+    int host_vrr = static_cast<int>(preferences.vrr) - 1;
+    if (host_vrr < 0 && stream_presentation_mode == 2 &&
+        moonlight::vrr_option(moonlight::kVrrOptionRequestHostVrr))
+        host_vrr = 1;
     {
         const gs_host_options_t extension_options{
-            preferences.extensions, static_cast<int>(preferences.vrr) - 1,
-            static_cast<int>(preferences.display) - 1, preferences.scale,
-            static_cast<uint16_t>(gamepad_mask)};
+            preferences.extensions, host_vrr, static_cast<int>(preferences.display) - 1,
+            preferences.scale, static_cast<uint16_t>(gamepad_mask)};
         result = gs_start_app(server, configuration, target_id, preferences.optimize,
                               !preferences.mute_host, gamepad_mask, &extension_options);
     }
     snprintf(notification.message, sizeof(notification.message),
-             "Native NVHTTP launch: rc=%08x action=%s target=%s id=%d gamepads=%x rtsp=%s error=%s",
+             "Native NVHTTP launch: rc=%08x action=%s target=%s id=%d gamepads=%x host_vrr=%d "
+             "rtsp=%s error=%s",
              (uint32_t)result, resume_requested ? "resume" : "launch",
-             target_name[0] ? target_name : app_name, target_id, gamepad_mask,
+             target_name[0] ? target_name : app_name, target_id, gamepad_mask, host_vrr,
              server->rtsp_session_url, gs_error ? gs_error : "");
     (void)lan_http_report_text(notification.message);
     if (result != GS_OK || !server->rtsp_session_url[0])

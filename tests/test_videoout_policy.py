@@ -16,6 +16,12 @@ class VideoOutPolicyTests(unittest.TestCase):
         source = (ROOT / "src/pyrowave/video/pyrowave_video_backend.cpp").read_text(encoding="utf-8")
         self.assertIn("std::min(caps.maxImageCount, 5u) : 5u", source)
         self.assertIn("request_vrr ? vrr_images : 0u", source)
+        # Without a suspend point on the submitting thread, the console started
+        # each frame's GPU work at the next vblank (~21 ms on an idle VRR TV).
+        submit = source.index("vkQueueSubmit(c_.queue, 1, &submit, c_.fence)")
+        self.assertLess(submit, source.index("sceAgcSuspendPoint();", submit))
+        self.assertLess(source.index("sceAgcSuspendPoint();", submit),
+                        source.index("vkQueuePresentKHR", submit))
 
     def test_capabilities_and_owner_transitions(self):
         code = r'''

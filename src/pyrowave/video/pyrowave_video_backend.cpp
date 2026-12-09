@@ -10,6 +10,7 @@
 extern "C" int wsi_ps5_configure_output(int hdr, int vsync, int high_refresh);
 extern "C" int64_t wsi_ps5_repeat_flip(void);
 extern "C" int wsi_ps5_flip_modes(uint64_t *immediate, uint64_t *latched);
+extern "C" int32_t sceAgcSuspendPoint(void);
 static double clock_ms()
 {
     timespec t = {};
@@ -229,6 +230,13 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
     submit.pSignalSemaphores = &rendered_[index];
     const double recorded_at = clock_ms();
     VK_OK(vkQueueSubmit(c_.queue, 1, &submit, c_.fence));
+    // The console starts a submission at the next vblank unless a suspend
+    // point follows it. RADV makes that call from a thread of its own, which
+    // did not release this one in time: each frame started at the next
+    // vblank, about 21 ms away on an idle VRR TV, and every third frame
+    // reached the screen late (#93). The native presenter makes it on the
+    // submitting thread, as here.
+    sceAgcSuspendPoint();
     const double submitted_at = clock_ms();
     VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;

@@ -14,9 +14,10 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 TITLE = "PPSA99002"
-LAPY = ROOT / ".deps/ps5-lapy-bootstrap-57fcc19"
-PS5LOG = ROOT / ".deps/lapy-ps5log-1ae1f918"
-SDK = ROOT / ".deps/lapy-ps5-payload-sdk-v0.42"
+# Placed by tools/setup-native-dependencies.sh from deps.json.
+LAPY = ROOT / ".deps/ps5-lapy-bootstrap"
+PS5LOG = ROOT / ".deps/lapy-ps5log"
+SDK = ROOT / ".deps/native/ps5-payload-sdk"
 SOURCE = LAPY / f"build/owned_root_helper-{TITLE}"
 OUTPUT = ROOT / "build/lapy-owned-helper"
 
@@ -25,11 +26,18 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def pinned(name, field):
+    manifest = json.loads((ROOT / "deps.json").read_text(encoding="utf-8"))
+    return next(dep[field] for dep in manifest["dependencies"] if dep["name"] == name)
+
+
 def build_inputs():
     """What the helper is built from; the same inputs give the same verified helper."""
     revision = subprocess.run(["git", "-C", str(LAPY), "rev-parse", "HEAD"], check=True,
                               capture_output=True, text=True).stdout.strip()
-    return {"revision": revision, "title": TITLE, "sdk": SDK.name, "ps5log": PS5LOG.name,
+    return {"revision": revision, "title": TITLE,
+            "sdk": f"ps5-payload-sdk-{pinned('ps5-payload-sdk', 'version')}",
+            "ps5log": f"ps5log-{pinned('ps5log', 'version')[:8]}",
             "protocol_sha256": digest(LAPY / "source/lapy_elevation_protocol.h")}
 
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Build
+
+- **One manifest for every dependency.** `deps.json` pins each third-party dependency to an exact commit or SHA-256, and `tools/deps.py` fetches, verifies and patches it. The repository no longer carries submodules or copied upstream trees: the UI kit, the update-check and self-update kits and miniz are fetched at the upstream version they came from, with ProsperoLight's changes kept as patches in `patches/`. The PyroWave, haptics and pin scripts are gone, and the setup scripts no longer hold URLs or hashes. `make deps-outdated` and `make deps-update NAME=<name>` move a dependency to a newer version, a weekly workflow opens a pull request for each one, and the notices table is generated from the manifest. Releases carry a source bundle with every fetched source. See docs/DEPENDENCIES.md.
+
 ### Streaming
 
 - **Smoother pointer in controller mouse mode (#127).** The sticks now move the pointer every 8 ms (125 Hz) instead of every 50 ms (20 Hz), the rate ProsperoLight took from Moonlight Qt and Android, which stepped visibly on a TV. The speed is unchanged, and slow stick movements still move the pointer. The speed curve now follows how far the stick is pushed in any direction instead of applying to each axis apart, as Moonlight Qt does: a circle drawn with the stick no longer comes out as a square, and diagonals no longer move at half speed. Up and left no longer move faster than down and right.

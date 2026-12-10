@@ -48,7 +48,7 @@ int main() {
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'test.cpp'; path.write_text(source)
             exe = Path(folder)/'test'
-            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'third_party/ps5-homebrew-ui'),str(path),'-o',str(exe)],check=True)
+            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'third_party/ps5-homebrew-ui/src'),str(path),'-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
         # Every prepared translation must have finite positive advances. These
         # are the exact metrics used for fit/scroll decisions by the renderer.

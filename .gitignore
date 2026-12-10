@@ -4,6 +4,14 @@
 
 .local/
 .deps/
+# Upstream source trees placed by tools/deps.py from deps.json. Never edit them:
+# keep a change as a patch in patches/<name>/ (docs/DEPENDENCIES.md).
+/third_party/moonlight-common-c/
+/third_party/mbedtls/
+/third_party/opus/
+/third_party/ps5-homebrew-ui/
+/third_party/ps5-native-app-boilerplate/
+/third_party/miniz/
 .env
 __pycache__/
 *.pyc

@@ -27,7 +27,7 @@ class BuildLabelTests(unittest.TestCase):
         launcher = (ROOT / "src/launcher/launcher_ps5.cpp").read_text(encoding="utf-8")
         self.assertIn('"/build-label.txt"', launcher)
         # The version itself comes from param.json alone.
-        self.assertNotIn("build_label", (ROOT / "third_party/update-check/update_check.c").read_text())
+        self.assertNotIn("build_label", (ROOT / "third_party/ps5-native-app-boilerplate/examples/update-check/update_check.c").read_text())
 
 
 if __name__ == "__main__":

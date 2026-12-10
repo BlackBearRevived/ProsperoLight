@@ -42,14 +42,14 @@ The launcher and all PS5-specific application integration are C++20, with
 application interfaces named `*.hpp`. The proven Moonlight-compatible HTTP,
 pairing, and RTSP implementation remains in `src/gamestream` as a C ABI
 library; its `*.h` headers and the small PS5 C adapters deliberately retain
-C-compatible names. Its upstream dependencies are pinned as submodules and
-compiled in their native languages. This is a dependency boundary, not a
+C-compatible names. Its upstream dependencies are pinned in `deps.json`, fetched by
+`tools/deps.py` and compiled in their native languages. This is a dependency boundary, not a
 second application architecture.
 
 The launcher is three parts. `launcher_model.cpp` holds what is known (saved
 PCs, settings, Sunshine's state, pairing) and every request to the network; it
 draws nothing. `launcher_view.cpp` draws the four screens and their dialogs
-with the widgets of the UI kit in `third_party/ps5-homebrew-ui`, reads the
+with the widgets of the UI kit (ps5-homebrew-ui, fetched to `third_party/ps5-homebrew-ui`), reads the
 model and asks it for things. `launcher_ps5.cpp` owns the console: the EGL
 display of the ps5-opengl SDK, the controller, the audio port, the sounds and
 registers the portable `launcher_artwork.cpp` decoder for box art. It uses static

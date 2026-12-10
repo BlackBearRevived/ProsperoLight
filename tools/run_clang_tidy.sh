@@ -14,9 +14,8 @@ if [[ -z $tidy ]]; then
 fi
 [[ -n $tidy ]] || { echo "clang-tidy is required" >&2; exit 2; }
 
-bash "$root/tools/controllers/apply-haptics.sh"
 bash "$root/tools/setup-native-dependencies.sh" >/dev/null
-bash "$root/tools/pyrowave/apply-transport.sh"
+python3 "$root/tools/deps.py" fetch --group source
 sdk="$root/.deps/native/ps5-payload-sdk"
 pacbrew=$(bash "$root/tools/setup-pacbrew-dependencies.sh" --resolve libpng)
 png_include=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["root"]+"/user/homebrew/include")' "$pacbrew")
@@ -56,7 +55,7 @@ fi
 mapfile -d '' app_cpp_sources < <(find "$root/src" -type f \
     \( -name '*.cc' -o -name '*.cpp' \) -print0)
 # Analyze GPU translation units with the same pinned headers as the native build.
-bash "$root/tools/pyrowave/fetch-deps.sh" host >/dev/null
+python3 "$root/tools/deps.py" fetch --group pyrowave
 pyro="$root/.deps/pyrowave"
 pyro_includes=(-I"$pyro/pyrowave" -I"$pyro/Granite/third_party/volk"
                -I"$pyro/Granite/third_party/khronos/vulkan-headers/include")
@@ -67,8 +66,9 @@ if (( ${#app_cpp_sources[@]} )); then
             -std=c++20 -fexceptions -frtti --target=x86_64-sie-ps5 "${pyro_includes[@]}" \
             -DGL_GLEXT_PROTOTYPES=1 -isystem "$png_include" -I"$root/include" -I"$root/src" \
             -I"$root/src/gamestream" -I"$root/platform/ps5" \
-            -I"$root/third_party/ps5-homebrew-ui" \
-            -I"$root/third_party/update-check" \
+            -I"$root/third_party/ps5-homebrew-ui/src" \
+            -I"$root/third_party/ps5-native-app-boilerplate/examples/update-check" \
+            -I"$root/third_party/ps5-native-app-boilerplate/examples/self-update" \
             -isystem "$root/.deps/ps5-opengl/current/include" \
             -I"$root/third_party/moonlight-common-c/src" \
             -I"$root/third_party/moonlight-common-c/enet/include" \

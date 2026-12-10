@@ -45,10 +45,12 @@ make doctor
 
 ## 2. Native dependencies
 
-Initialize the pinned streaming dependencies after cloning:
+Every third-party dependency is pinned in `deps.json` and fetched, verified and
+patched by `tools/deps.py` the first time a build or test needs it (docs/DEPENDENCIES.md).
+To fetch everything in advance:
 
 ```bash
-git submodule update --init --recursive
+make deps
 ```
 
 The first build downloads the pinned public

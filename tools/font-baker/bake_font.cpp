@@ -7,9 +7,9 @@
 // distance field atlas with metrics and kerning (see src/gfx/font_format.hpp).
 
 #define STB_TRUETYPE_IMPLEMENTATION
-#include "../../third_party/stb/stb_truetype.h"
+#include "stb_truetype.h"
 
-#include "../../third_party/ps5-homebrew-ui/gfx/font_format.hpp"
+#include "gfx/font_format.hpp"
 
 #include <algorithm>
 #include <cstdio>

@@ -1,0 +1,11 @@
+diff --git a/miniz_export.h b/miniz_export.h
+new file mode 100644
+index 0000000..01019ca
+--- /dev/null
++++ b/miniz_export.h
+@@ -0,0 +1,5 @@
++// ProsperoStore - Static miniz export configuration.
++// Copyright (C) 2026 BlackBearReloaded
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#define MINIZ_EXPORT

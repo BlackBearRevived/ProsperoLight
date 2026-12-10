@@ -3,8 +3,9 @@
 # Copyright (C) 2026 BlackBearReloaded
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Selects the ps5-opengl SDK (PS5_OPENGL_PREFIX, or the pinned release), exposes
-# it at .deps/ps5-opengl/current and writes the linker group the build links.
+# Selects the ps5-opengl SDK (PS5_OPENGL_PREFIX, or the release pinned in
+# deps.json), exposes it at .deps/ps5-opengl/current and writes the linker
+# group the build links.
 
 set -euo pipefail
 
@@ -14,13 +15,14 @@ sdk="$root/.deps/native/ps5-payload-sdk"
 
 if [[ -n ${PS5_OPENGL_PREFIX:-} ]]; then
     prefix=$(realpath -e -- "$PS5_OPENGL_PREFIX")
-    (cd "$prefix" && sha256sum --check --strict --quiet manifest.sha256) || {
-        echo "PS5_OPENGL_PREFIX manifest verification failed: $prefix" >&2
-        exit 2
-    }
 else
-    prefix=$(bash "$root/tools/fetch-opengl-sdk.sh")
+    prefix="$(python3 "$root/tools/deps.py" fetch --print ps5-opengl)/sdk"
 fi
+# Every SDK file is listed with its SHA-256 in the SDK's own manifest.
+(cd "$prefix" && sha256sum --check --strict --quiet manifest.sha256) || {
+    echo "ps5-opengl SDK manifest verification failed: $prefix" >&2
+    exit 2
+}
 
 for required in include/EGL/egl.h include/GL/glcorearb.h include/ps5_opengl_display.h \
     lib/libPS5OpenGL.a lib/libSceAgc.so lib/libSceAgcDriver.so; do

@@ -29,9 +29,9 @@ nine-entry VideoDec2 configuration table. No PyroWave VideoDec2 mode is fabricat
 
 ## Protocol and dependencies
 
-The single moonlight-common-c submodule stays at upstream
-`94c65fd364d17b223f00a8763c9a5d94a66cb8dd`. Build scripts apply the reviewable patch
-in `tools/pyrowave/patches/moonlight/`. It carries Nonary's independent-frame
+moonlight-common-c stays at the upstream commit pinned in `deps.json`
+(`94c65fd364d17b223f00a8763c9a5d94a66cb8dd`). `tools/deps.py` applies the reviewable patch
+in `patches/moonlight-common-c/` when it fetches the source. It carries Nonary's independent-frame
 negotiation, depacketization, record-start/lost-packet markers, critical-packet
 metadata and partial-frame timeout/recovery. References: Nonary
 `927eba9639f3c9b5037ab45fc0d6486e2a19b39f` and
@@ -51,7 +51,9 @@ Compression stays disabled. Sequence code 1 and other non-independent frames are
 rejected. H.264/HEVC are manually available on ordinary Sunshine hosts.
 
 Pinned PyroWave, Granite, Volk, Vulkan-Headers, PS5_Vulkan, PS5_Mesa and public
-PayloadSDK revisions live in `tools/pyrowave/pins.sh`. RADV patches cover startup
+PayloadSDK revisions are pinned in `deps.json` (groups `pyrowave` and
+`pyrowave-console`); PyroWave's own patches are in `patches/pyrowave/`. RADV patches
+(`tools/pyrowave/patches/radv/`, applied by PS5_Vulkan's build to the Mesa it stages) cover startup
 refresh measurement, explicit VideoOut handoff and HDR10 scanout. The VideoOut
 WSI offers 3840x2160, 2560x1440 and 1920x1080 display modes, each with its own
 set of VideoOut buffers, so the Output resolution setting reaches PyroWave too.
@@ -133,8 +135,7 @@ CI uses the same script. On Ubuntu releases after 24.04 the SPIRV-Tools
 pkg-config file moved to `spirv-tools-dev`, which the script adds when available.
 `make doctor` reports anything still missing.
 
-Run `git submodule update --init --recursive` before building. Lint/host-test
-entry points prepare the pinned moonlight-common-c protocol patch; console build
-entry points do the same and fetch the pinned GPU sources. Applied dependency
-patches intentionally make those generated checkouts dirty without changing
-their committed pins. No console/GPU is needed to compile the release artifacts.
+Lint/host-test entry points fetch the pinned moonlight-common-c with its protocol
+patch; console build entry points do the same and fetch the pinned GPU sources
+(`tools/deps.py`, docs/DEPENDENCIES.md). Each checkout records its pin and patches in
+a stamp, and `make deps-verify` reports any other change. No console/GPU is needed to compile the release artifacts.

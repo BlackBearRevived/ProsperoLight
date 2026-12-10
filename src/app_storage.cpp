@@ -33,7 +33,7 @@ constexpr char kInstallDir[] = "/data/homebrew/PPSA99002";
 // The title's sandbox, seen from the console's own root.
 constexpr char kSandboxApp[] = "/mnt/sandbox/PPSA99002_000/app0";
 constexpr char kSandboxData[] = "/mnt/sandbox/PPSA99002_000/download0";
-// Compiled shaders belong to one version of the OpenGL runtime (tools/fetch-opengl-sdk.sh).
+// Compiled shaders belong to one version of the OpenGL runtime (ps5-opengl in deps.json).
 constexpr char kShaderCache[] = "opengl-1.0.4";
 constexpr char kLogName[] = "prosperolight-launcher.log";
 constexpr char kPreviousLogName[] = "prosperolight-launcher.prev.log";

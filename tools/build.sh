@@ -29,6 +29,8 @@ for command in python3 sha256sum; do
     }
 done
 bash "$root/tools/setup-native-dependencies.sh" >/dev/null
+# The UI kit, the update-check kit and the streaming sources (deps.json, with patches/).
+python3 "$root/tools/deps.py" fetch --group source
 python3 -B "$root/tools/build-lapy-helper.py"
 # The launcher draws with ps5-opengl: fetch the pinned SDK and write its link group.
 bash "$root/tools/prepare-opengl.sh"
@@ -107,14 +109,18 @@ mkdir -p "$build/host" "$build/obj" "$dist"
     "$native/elf_object.cpp" "$native/sce_module_writer.cpp" \
     "$zlib_archive" -o "$tool"
 
-# The launcher is built from the UI kit in third_party/ps5-homebrew-ui.
+# The launcher is built from the UI kit (third_party/ps5-homebrew-ui/src) and the
+# boilerplate's update-check and self-update kits; deps.json says which files of
+# each are checked out.
+kit_sources=(third_party/ps5-homebrew-ui/src
+    third_party/ps5-native-app-boilerplate/examples/update-check
+    third_party/ps5-native-app-boilerplate/examples/self-update)
 mapfile -d '' -t source_paths < <(
-    find "$root/src" "$root/third_party/ps5-homebrew-ui" "$root/third_party/update-check" -type f \
+    find "$root/src" "${kit_sources[@]/#/$root/}" -type f \
         \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' \) \
         ! -path "$root/src/gamestream/*" \
         -print0 | sort -z
 )
-bash "$root/tools/pyrowave/apply-transport.sh"
 
 sources=()
 for source in "${source_paths[@]}"; do
@@ -230,7 +236,7 @@ toolchain_id=$( {
 } | sha256sum | cut -d' ' -f1)
 manifest=""
 for source in "${sources[@]}"; do
-    [[ $source =~ ^(src|third_party/ps5-homebrew-ui|third_party/update-check)/[A-Za-z0-9_./-]+\.(c|cc|cpp)$ && -f $root/$source ]] || {
+    [[ $source =~ ^(src|third_party/ps5-homebrew-ui/src|third_party/ps5-native-app-boilerplate/examples/(update-check|self-update))/[A-Za-z0-9_./-]+\.(c|cc|cpp)$ && -f $root/$source ]] || {
         echo "invalid source: $source" >&2; exit 2;
     }
     object="$build/obj/${source//\//_}.o"
@@ -354,7 +360,7 @@ for symbol in malloc calloc realloc free posix_memalign malloc_usable_size; do
 done
 # The splash picture is hidden when the launcher says so (src/runtime/runtime_shims.c).
 wrap_options+=("--wrap=sceSystemServiceHideSplashScreen")
-# libcurl's socket calls go through third_party/update-check/console_curl.c.
+# libcurl's socket calls go through the update-check kit's console_curl.c.
 wrap_options+=("--wrap=fcntl")
 "$sdk_root/bin/prospero-lld" "${link_script[@]}" --eh-frame-hdr "${wrap_options[@]}" "${radv_link_flags[@]}" \
     --version-script "$native/app-symbols.map" \
@@ -455,7 +461,7 @@ cp "$root/third_party/licenses/libpng.txt" "$app/licenses/libpng.txt"
 cp "$root/third_party/licenses/libjpeg-turbo.txt" "$app/licenses/libjpeg-turbo.txt"
 cp "$root/third_party/licenses/libwebp.txt" "$app/licenses/libwebp.txt"
 cp "$root/third_party/licenses/miniz.txt" "$app/licenses/miniz.txt"
-cp "$root/third_party/ps5-homebrew-ui/third_party/utf8proc/LICENSE.md" "$app/licenses/utf8proc-LICENSE.md"
+cp "$root/third_party/ps5-homebrew-ui/src/third_party/utf8proc/LICENSE.md" "$app/licenses/utf8proc-LICENSE.md"
 cp "$root/third_party/moonlight-common-c/LICENSE.txt" "$app/licenses/moonlight-common-c-LICENSE.txt"
 if [[ ${PYROWAVE:-0} == 1 ]]; then
     cp "$root/src/pyrowave/LICENSE-MIT.txt" "$app/licenses/PS5-PyroWave-PoC-MIT.txt"

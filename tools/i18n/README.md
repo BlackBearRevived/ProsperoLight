@@ -50,7 +50,8 @@ shaping packages. To update them after changing a translation:
 
 Noto fonts: https://github.com/google/fonts/tree/main/ofl . Source checksums are
 recorded; small generated subsets and OFL licenses are kept in
-`third_party/fonts/i18n`. Original Inter/Montserrat/DejaVu Latin styling remains
+`third_party/fonts/i18n`. The original Inter/Montserrat/DejaVu typefaces come from the
+UI kit pinned in `deps.json` (its `third_party/fonts`); their Latin styling remains
 in use; missing glyphs use the Noto subsets. Complex-script prepared glyphs use
 regular Noto styling in each of the four font roles.
 

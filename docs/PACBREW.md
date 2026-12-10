@@ -14,7 +14,9 @@ make pacbrew-list
 
 The first request downloads PacBrew's complete prebuilt ports image because
 upstream publishes one sysroot rather than separate per-library archives. The
-approximately 346 MB download is cached under `.deps/pacbrew/`.
+approximately 346 MB download is cached under `.deps/downloads/`, and only its
+`target/user/homebrew` prefix is extracted to `.deps/pacbrew/sysroot`. The release
+and its SHA-256 are pinned in `deps.json` (`make deps-update NAME=pacbrew`).
 
 Pass one or more names through `PACBREW_PACKAGES`:
 

@@ -394,7 +394,7 @@ int main(int argc, char **argv)
             }
 #endif
             // The self-update helper waits for this process to end, then puts
-            // the new version's files in place (third_party/update-check).
+            // the new version's files in place (the boilerplate's self-update kit).
             Log(result == launcher::Result::update_exit ? "[PL] main: closing for the update"
                                                         : "[PL] main: closing by request");
             (void)sceSystemServiceLoadExec("exit", nullptr);

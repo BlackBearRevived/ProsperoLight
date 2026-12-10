@@ -89,10 +89,9 @@ VRR support depends on the console, firmware, TV and actual output mode; a succe
 
 ## Build from source
 
-See [Getting started](docs/GETTING_STARTED.md) for Linux/WSL prerequisites and reproducible dependencies. Once set up:
+See [Getting started](docs/GETTING_STARTED.md) for Linux/WSL prerequisites and reproducible dependencies; every third-party dependency is pinned in `deps.json` and fetched by the build ([Dependencies](docs/DEPENDENCIES.md)). Once set up:
 
 ```bash
-git submodule update --init --recursive
 make doctor
 make check
 ```

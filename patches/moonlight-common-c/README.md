@@ -1,0 +1,19 @@
+# moonlight-common-c patches
+
+Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
+
+- `0001-vibepollo-independent-record-protocol.patch`: PyroWave's independent-frame
+  negotiation, depacketization, record-start and lost-packet markers, critical-packet
+  metadata and partial-frame timeout and recovery. Derived from Nonary's
+  moonlight-common-c revisions `927eba9639f3c9b5037ab45fc0d6486e2a19b39f` and
+  `3bbe8e818b42a8a1dc3a1381149b7e818fbd33fd`, without their haptics and keyboard
+  changes; upstream H.264/HEVC IDR-drop behaviour is kept. See docs/PYROWAVE.md.
+- `0002-video-delivery-counters.patch`: a callback for every video datagram received
+  (`notifyVideoDatagramReceived`), which the stream statistics count.
+- `0003-vibepollo-haptics.patch`: the DualSense haptics control packet
+  (`ControllerHaptics.h`), following Nonary's wire contract at `927eba9`. See
+  docs/DUALSENSE.md.
+
+These were applied by `tools/pyrowave/apply-transport.sh` and
+`tools/controllers/apply-haptics.sh` before the patches moved here; the result is the
+same tree.

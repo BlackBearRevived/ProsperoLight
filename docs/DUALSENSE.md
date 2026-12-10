@@ -122,9 +122,9 @@ GetPortState; no proprietary headers, kernel modifications or extra import stubs
 ## Protocol provenance
 
 The moonlight-common-c revision is upstream `94c65fd`. A small, repeatable
-haptics-only extension is applied by `tools/controllers/apply-haptics.sh` before
-building the streaming library and analyzing headers. Its named anchors allow
-composition with independent codec patches without replacing the submodule.
+haptics-only extension, `patches/moonlight-common-c/0003-vibepollo-haptics.patch`,
+is applied by `tools/deps.py` when the source is fetched, after the codec patches
+it composes with; the pinned upstream commit is unchanged.
 
 - [Moonlight controller APIs](https://github.com/moonlight-stream/moonlight-common-c/blob/master/src/Limelight.h)
 - [Nonary haptics wire contract at 927eba9](https://github.com/Nonary/moonlight-common-c/blob/927eba9639f3c9b5037ab45fc0d6486e2a19b39f/src/ControllerHaptics.h)

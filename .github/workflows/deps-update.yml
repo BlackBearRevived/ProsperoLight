@@ -1,0 +1,98 @@
+# ps5-native-app-boilerplate / ProsperoLight - Weekly dependency updates.
+# Copyright (C) 2026 BlackBearReloaded
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Asks every upstream in deps.json for a newer version (git ls-remote against the
+# entry's "track" rule) and opens one pull request per dependency that moved. The
+# pull request carries the new pin, the regenerated notices and, when a patch in
+# patches/<name>/ no longer applies, a note saying so. Nothing is merged here.
+#
+# A pull request opened with the workflow's own token does not start other
+# workflows, so its build would not run. Set the DEPS_BOT_TOKEN secret (a
+# fine-grained token with contents and pull-requests write on this repository) to
+# have the tooling workflow build and test every update pull request.
+name: Dependency updates
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Only this dependency (empty: every tracked entry)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: deps-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Open update pull requests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.DEPS_BOT_TOKEN || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Open one pull request per outdated dependency
+        env:
+          GH_TOKEN: ${{ secrets.DEPS_BOT_TOKEN || github.token }}
+          ONLY: ${{ inputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
+          python3 tools/deps.py outdated --json ${ONLY:+"$ONLY"} > "$RUNNER_TEMP/outdated.json"
+          mapfile -t names < <(python3 -c 'import json,sys; [print(e["name"]) for e in json.load(open(sys.argv[1])) if e.get("outdated")]' "$RUNNER_TEMP/outdated.json")
+          if (( ${#names[@]} == 0 )); then
+            echo "Every tracked dependency is current."
+            exit 0
+          fi
+          for name in "${names[@]}"; do
+            git checkout -q --detach "$base"
+            git reset -q --hard "$base"
+            python3 tools/deps.py update "$name" --allow-patch-failure --json > "$RUNNER_TEMP/update.json"
+            version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["to"])' "$RUNNER_TEMP/update.json")
+            previous=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["from"])' "$RUNNER_TEMP/update.json")
+            patches=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["patches"])' "$RUNNER_TEMP/update.json")
+            branch="deps/$name-$version"
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              echo "$branch already has a pull request branch; skipped."
+              continue
+            fi
+            git switch -q -c "$branch"
+            git add deps.json THIRD_PARTY_NOTICES.md
+            git commit -q -m "deps: update $name to $version"
+            git push -q origin "$branch"
+            {
+              echo "Moves \`$name\` from \`$previous\` to \`$version\` (deps.json)."
+              echo
+              if [[ $patches != ok ]]; then
+                echo "**The patches in \`patches/$name/\` no longer apply; refresh them before merging.**"
+                echo
+                echo '```'
+                printf '%s\n' "$patches"
+                echo '```'
+                echo
+                echo "docs/DEPENDENCIES.md, \"Refreshing a patch\", has the steps."
+              else
+                echo "Every patch in \`patches/$name/\` still applies."
+              fi
+            } > "$RUNNER_TEMP/body.md"
+            gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+              --title "deps: update $name to $version" --body-file "$RUNNER_TEMP/body.md"
+          done

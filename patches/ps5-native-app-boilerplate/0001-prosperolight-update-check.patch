@@ -1,0 +1,290 @@
+diff --git a/examples/self-update/self_update.c b/examples/self-update/self_update.c
+index 22cd344..5cea8b1 100644
+--- a/examples/self-update/self_update.c
++++ b/examples/self-update/self_update.c
+@@ -1,5 +1,5 @@
+ /*
+- * ps5-native-app-boilerplate - Self-update for apps listed on homebrew.page.
++ * ps5-native-app-boilerplate - Self-update for apps listed on prosperostore.net.
+  * Copyright (C) 2026 BlackBearReloaded
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  *
+diff --git a/examples/self-update/self_update.h b/examples/self-update/self_update.h
+index 40b763e..451099d 100644
+--- a/examples/self-update/self_update.h
++++ b/examples/self-update/self_update.h
+@@ -1,5 +1,5 @@
+ /*
+- * ps5-native-app-boilerplate - Self-update for apps listed on homebrew.page.
++ * ps5-native-app-boilerplate - Self-update for apps listed on prosperostore.net.
+  * Copyright (C) 2026 BlackBearReloaded
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  *
+@@ -39,7 +39,7 @@ extern "C"
+ 
+ /* The catalog's own site. Its mirror (UPDATE_CHECK_MIRROR_API) is asked when this gives no
+  * catalog that verifies; see self_update_check. */
+-#define SELF_UPDATE_API "https://homebrew.page/api/v1/"
++#define SELF_UPDATE_API "https://prosperostore.net/api/v1/"
+ #define SELF_UPDATE_MAX_MANIFEST (512u * 1024u)
+ #define SELF_UPDATE_MAX_APP_FILE 65536u
+ /* GitHub's redirect to its release file host carries a signed query of about a thousand
+@@ -108,7 +108,7 @@ extern "C"
+         char artifact[512]; /* the release ZIP on GitHub */
+         char sha256[65];    /* its SHA-256, from the signed catalog */
+         uint64_t size;      /* its size in bytes; 0 when the catalog doesn't know */
+-        char page[160];     /* the app's page on homebrew.page */
++        char page[160];     /* the app's page on prosperostore.net */
+         /* What the developer wrote on the release, as the catalog gives it (release_notes):
+            plain text, at most 4,000 characters, lines split by \n, list items starting "- ",
+            a blank line before each heading or paragraph. Empty when the release has none.
+diff --git a/examples/self-update/self_update_ps5.c b/examples/self-update/self_update_ps5.c
+index 77cf2e1..dc657c7 100644
+--- a/examples/self-update/self_update_ps5.c
++++ b/examples/self-update/self_update_ps5.c
+@@ -12,6 +12,9 @@
+  */
+ #include "self_update.h"
+ 
++/* ProsperoLight: where the helper, param.json and the sequence file are. */
++#include "self_update_paths.h"
++
+ #include "console_curl.h"
+ #include "update_check.h"
+ #include "self_update_protocol.h"
+diff --git a/examples/update-check/console_curl.c b/examples/update-check/console_curl.c
+index d8f64c5..15cd4a4 100644
+--- a/examples/update-check/console_curl.c
++++ b/examples/update-check/console_curl.c
+@@ -9,6 +9,12 @@
+  * PacBrew update brings new undefined symbols, the linker names them; a symbol
+  * that links but resolves to libScePosixForWebKit is a null import at run time
+  * and needs a definition here too.
++ *
++ * ProsperoLight: this copy leaves out what the app already defines, so each
++ * has one definition: getaddrinfo and freeaddrinfo (platform/ps5/ps5_sockets.c,
++ * the same resolver), and openlog, popen, pclose, isatty and mkstemp
++ * (src/runtime/runtime_shims.c; its mkstemp is a real one, which the OpenGL
++ * runtime's shader cache needs).
+  */
+ 
+ #include "console_curl.h"
+@@ -90,8 +96,26 @@ static int console_curl_on_socket(void *user, curl_socket_t socket, curlsocktype
+     return CURL_SOCKOPT_OK;
+ }
+ 
++#if defined(PROSPEROLIGHT_UPDATE_DEV_OFFER) && PROSPEROLIGHT_UPDATE_DEV_OFFER
++/* ProsperoLight, development builds only: libcurl's own account of a transfer
++ * (names resolved, connections tried, why one failed) goes to the log. */
++static int console_curl_trace(CURL *easy, curl_infotype type, char *data, size_t size, void *user)
++{
++    (void)easy;
++    (void)user;
++    if (type == CURLINFO_TEXT && size != 0)
++        printf("[curl] %.*s%s", (int)(size > 300 ? 300 : size), data,
++               data[size - 1] == '\n' ? "" : "\n");
++    return 0;
++}
++#endif
++
+ void console_curl_setup(CURL *easy)
+ {
++#if defined(PROSPEROLIGHT_UPDATE_DEV_OFFER) && PROSPEROLIGHT_UPDATE_DEV_OFFER
++    (void)curl_easy_setopt(easy, CURLOPT_DEBUGFUNCTION, console_curl_trace);
++    (void)curl_easy_setopt(easy, CURLOPT_VERBOSE, 1L);
++#endif
+     (void)curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+     (void)curl_easy_setopt(easy, CURLOPT_CAINFO, console_curl_ca_file());
+     (void)curl_easy_setopt(easy, CURLOPT_SOCKOPTFUNCTION, console_curl_on_socket);
+@@ -149,85 +173,6 @@ int __wrap_fcntl(int descriptor, int command, ...)
+ 
+ /* ---- Name lookup --------------------------------------------------------------------------- */
+ 
+-/* IPv4, one address per name, through sceNetResolver on the calling thread. */
+-static int console_curl_lookup(const char *name, struct in_addr *address)
+-{
+-    if (inet_pton(AF_INET, name, address) == 1)
+-        return 0;
+-    const int pool = sceNetPoolCreate("console_curl_dns", 16 * 1024, 0);
+-    if (pool < 0)
+-        return EAI_MEMORY;
+-    int result = EAI_FAIL;
+-    const int resolver = sceNetResolverCreate("console_curl_dns", pool, 0);
+-    if (resolver >= 0)
+-    {
+-        /* 5 s per try, 2 retries. */
+-        result =
+-            sceNetResolverStartNtoa(resolver, name, address, 5000000, 2, 0) < 0 ? EAI_NONAME : 0;
+-        (void)sceNetResolverDestroy(resolver);
+-    }
+-    (void)sceNetPoolDestroy(pool);
+-    return result;
+-}
+-
+-int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,
+-                struct addrinfo **result)
+-{
+-    *result = NULL;
+-    const int family = hints != NULL ? hints->ai_family : AF_UNSPEC;
+-    if (family != AF_UNSPEC && family != AF_INET)
+-        return EAI_FAMILY;
+-
+-    struct in_addr address;
+-    address.s_addr = htonl(INADDR_LOOPBACK);
+-    if (node != NULL)
+-    {
+-        if (hints != NULL && (hints->ai_flags & AI_NUMERICHOST) != 0)
+-        {
+-            if (inet_pton(AF_INET, node, &address) != 1)
+-                return EAI_NONAME;
+-        }
+-        else
+-        {
+-            const int failed = console_curl_lookup(node, &address);
+-            if (failed != 0)
+-                return failed;
+-        }
+-    }
+-    else if (hints != NULL && (hints->ai_flags & AI_PASSIVE) != 0)
+-    {
+-        address.s_addr = htonl(INADDR_ANY);
+-    }
+-
+-    /* The entry and its address in one allocation: freeaddrinfo frees once. */
+-    struct addrinfo *entry = calloc(1, sizeof(struct addrinfo) + sizeof(struct sockaddr_in));
+-    if (entry == NULL)
+-        return EAI_MEMORY;
+-    struct sockaddr_in *in = (struct sockaddr_in *)(entry + 1);
+-    in->sin_len = sizeof(*in);
+-    in->sin_family = AF_INET;
+-    in->sin_port = htons((uint16_t)(service != NULL ? atoi(service) : 0));
+-    in->sin_addr = address;
+-    entry->ai_family = AF_INET;
+-    entry->ai_socktype =
+-        hints != NULL && hints->ai_socktype != 0 ? hints->ai_socktype : SOCK_STREAM;
+-    entry->ai_protocol = hints != NULL ? hints->ai_protocol : 0;
+-    entry->ai_addrlen = sizeof(*in);
+-    entry->ai_addr = (struct sockaddr *)in;
+-    *result = entry;
+-    return 0;
+-}
+-
+-void freeaddrinfo(struct addrinfo *entry)
+-{
+-    while (entry != NULL)
+-    {
+-        struct addrinfo *next = entry->ai_next;
+-        free(entry);
+-        entry = next;
+-    }
+-}
+-
+ const char *gai_strerror(int code)
+ {
+     switch (code)
+@@ -316,13 +261,6 @@ __asm__(".text\n"
+         "_longjmp:\n"
+         "    jmp *longjmp@GOTPCREL(%rip)\n");
+ 
+-void openlog(const char *identifier, int option, int facility)
+-{
+-    (void)identifier;
+-    (void)option;
+-    (void)facility;
+-}
+-
+ void closelog(void)
+ {
+ }
+@@ -377,37 +315,6 @@ ssize_t sendmmsg(int socket, struct mmsghdr *restrict messages, size_t count, in
+     return -1;
+ }
+ 
+-FILE *popen(const char *command, const char *mode)
+-{
+-    (void)command;
+-    (void)mode;
+-    errno = ENOSYS;
+-    return NULL;
+-}
+-
+-int pclose(FILE *stream)
+-{
+-    (void)stream;
+-    errno = ENOSYS;
+-    return -1;
+-}
+-
+-/* These two link from libScePosixForWebKit, which a native title does not
+- * load: without a definition they are null imports. */
+-int isatty(int descriptor)
+-{
+-    (void)descriptor;
+-    errno = ENOTTY;
+-    return 0;
+-}
+-
+-int mkstemp(char *template_name)
+-{
+-    (void)template_name;
+-    errno = ENOSYS;
+-    return -1;
+-}
+-
+ /* zstd's optional tracing hooks; 0 means "not traced". */
+ unsigned long long ZSTD_trace_compress_begin(const void *context)
+ {
+diff --git a/examples/update-check/update_check.c b/examples/update-check/update_check.c
+index b440896..86e016c 100644
+--- a/examples/update-check/update_check.c
++++ b/examples/update-check/update_check.c
+@@ -1,5 +1,5 @@
+ /*
+- * ps5-native-app-boilerplate - Update check against the homebrew.page catalog.
++ * ps5-native-app-boilerplate - Update check against the ProsperoStore catalog.
+  * Copyright (C) 2026 BlackBearReloaded
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  *
+diff --git a/examples/update-check/update_check.h b/examples/update-check/update_check.h
+index 5752c6b..1ca6662 100644
+--- a/examples/update-check/update_check.h
++++ b/examples/update-check/update_check.h
+@@ -1,9 +1,9 @@
+ /*
+- * ps5-native-app-boilerplate - Update check against the homebrew.page catalog.
++ * ps5-native-app-boilerplate - Update check against the ProsperoStore catalog.
+  * Copyright (C) 2026 BlackBearReloaded
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  *
+- * Lets an app listed on https://homebrew.page tell its user that a newer
++ * Lets an app listed on https://prosperostore.net tell its user that a newer
+  * release exists. Copy update_check.h, update_check.c, console_curl.h and
+  * console_curl.c into your project; they depend on nothing else in this
+  * repository.
+@@ -25,7 +25,7 @@
+  *         show("Update available: %s", result.version);
+  *
+  * The check is one HTTPS GET of the app's own file in the catalog's store API
+- * (https://homebrew.page/api/v1/apps/<TITLEID>.json) and a comparison of its
++ * (https://prosperostore.net/api/v1/apps/<TITLEID>.json) and a comparison of its
+  * content_version with the contentVersion of the running app's param.json.
+  * It downloads nothing else, installs nothing, and needs no elevation.
+  *
+@@ -42,7 +42,7 @@ extern "C"
+ {
+ #endif
+ 
+-#define UPDATE_CHECK_HOST "homebrew.page"
++#define UPDATE_CHECK_HOST "prosperostore.net"
+ /* The catalog's store API is published in two places: on its own site, and as a mirror for
+  * networks that block that site. They hold the same answers. Each place has its own signed
+  * manifest, because icon addresses inside the files name the place they are served from. */
+@@ -81,7 +81,7 @@ extern "C"
+         char installed[12]; /* the running app's contentVersion */
+         char available[12]; /* the catalog's content_version, when known */
+         char version[40];   /* the release's name for display, e.g. "0.11.0" */
+-        char page[160];     /* the app's page on homebrew.page */
++        char page[160];     /* the app's page on prosperostore.net */
+         int origin;         /* which place answered: 0 the catalog's site, 1 its mirror */
+     } update_check_result;
+ 

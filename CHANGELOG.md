@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.000.300
 
-### Build
+### Upgrading from 1.000.280
 
-- **One manifest for every dependency.** `deps.json` pins each third-party dependency to an exact commit or SHA-256, and `tools/deps.py` fetches, verifies and patches it. The repository no longer carries submodules or copied upstream trees: the UI kit, the update-check and self-update kits and miniz are fetched at the upstream version they came from, with ProsperoLight's changes kept as patches in `patches/`. The PyroWave, haptics and pin scripts are gone, and the setup scripts no longer hold URLs or hashes. `make deps-outdated` and `make deps-update NAME=<name>` move a dependency to a newer version, a weekly workflow opens a pull request for each one, and the notices table is generated from the manifest. Releases carry a source bundle with every fetched source. See docs/DEPENDENCIES.md.
+Your saved PCs, pairings and settings carry over, including the decoder **Pipeline** and **CPU cores** values saved by earlier versions. ProsperoLight declares VRR support again: if the PS5 still keeps the TV at a fixed refresh rate during **Paced+VRR** on a folder installation, refresh the title's registration in the loader.
 
 ### Streaming
 
@@ -24,6 +24,16 @@
 ### Launcher
 
 - **Output resolution** and its descriptions are translated into every supported language.
+
+### Build
+
+- **One manifest for every dependency.** `deps.json` pins each third-party dependency to an exact commit or SHA-256, and `tools/deps.py` fetches, verifies and patches it. The repository no longer carries submodules or copied upstream trees: the UI kit, the update-check and self-update kits and miniz are fetched at the upstream version they came from, with ProsperoLight's changes kept as patches in `patches/`. The PyroWave, haptics and pin scripts are gone, and the setup scripts no longer hold URLs or hashes. `make deps-outdated` and `make deps-update NAME=<name>` move a dependency to a newer version, a weekly workflow opens a pull request for each one, and the notices table is generated from the manifest. Releases carry a source bundle with every fetched source. See docs/DEPENDENCIES.md.
+- The PS5 package is built with ps5-pkgkit 0.3.0 (#130).
+- Weekly dependency update pull requests are opened by the project's GitHub App, so they are built and tested like any other (#135).
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.300-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.280
 

@@ -66,7 +66,7 @@ does the same in CI and opens one pull request per dependency that moved. A
 pull request whose patches no longer apply says so in its description. The pull
 requests are opened by the repository's dependency GitHub App, so they are built
 and tested like any other and can be approved. The workflow gets a token for one
-run from the app's ID and private key, the `DEPS_APP_ID` and
+run from the app's client ID and private key, the `DEPS_APP_CLIENT_ID` and
 `DEPS_APP_PRIVATE_KEY` secrets of the `ProsperoLight` environment; the app needs
 Contents and Pull requests read/write on this repository. Without those secrets
 the workflow uses its own token: the pull requests still open, but GitHub starts

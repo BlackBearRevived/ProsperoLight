@@ -9,8 +9,8 @@
 #
 # The pull requests are opened by the repository's dependency GitHub App, with a
 # token valid for this run only, so they start the build like any other pull
-# request and can be reviewed and approved. The app's ID and private key are the
-# DEPS_APP_ID and DEPS_APP_PRIVATE_KEY secrets of the ProsperoLight environment;
+# request and can be reviewed and approved. The app's client ID and private key are
+# the DEPS_APP_CLIENT_ID and DEPS_APP_PRIVATE_KEY secrets of the ProsperoLight environment;
 # the app needs Contents and Pull requests read/write. Without them the run falls
 # back to the workflow's own token: the pull requests still open, but GitHub does
 # not start other workflows for them.
@@ -42,14 +42,14 @@ jobs:
     # scheduled run is not held for approval.
     environment: ProsperoLight
     env:
-      HAS_APP: ${{ secrets.DEPS_APP_ID != '' && secrets.DEPS_APP_PRIVATE_KEY != '' }}
+      HAS_APP: ${{ secrets.DEPS_APP_CLIENT_ID != '' && secrets.DEPS_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Get a token from the dependency app
         id: app
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.DEPS_APP_ID }}
+          client-id: ${{ secrets.DEPS_APP_CLIENT_ID }}
           private-key: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
@@ -77,7 +77,7 @@ jobs:
             bot="$APP_SLUG[bot]"
             bot_id=$(gh api "/users/$bot" --jq .id)
           else
-            echo "::warning title=No dependency app::DEPS_APP_ID/DEPS_APP_PRIVATE_KEY are not set; the pull requests will not start CI."
+            echo "::warning title=No dependency app::DEPS_APP_CLIENT_ID/DEPS_APP_PRIVATE_KEY are not set; the pull requests will not start CI."
             bot="github-actions[bot]"
             bot_id=41898282
           fi

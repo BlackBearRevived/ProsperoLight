@@ -7,10 +7,13 @@
 # pull request carries the new pin, the regenerated notices and, when a patch in
 # patches/<name>/ no longer applies, a note saying so. Nothing is merged here.
 #
-# A pull request opened with the workflow's own token does not start other
-# workflows, so its build would not run. Set the DEPS_BOT_TOKEN secret (a
-# fine-grained token with contents and pull-requests write on this repository) to
-# have the tooling workflow build and test every update pull request.
+# The pull requests are opened by the repository's dependency GitHub App, with a
+# token valid for this run only, so they start the build like any other pull
+# request and can be reviewed and approved. The app's ID and private key are the
+# DEPS_APP_ID and DEPS_APP_PRIVATE_KEY secrets of the ProsperoLight environment;
+# the app needs Contents and Pull requests read/write. Without them the run falls
+# back to the workflow's own token: the pull requests still open, but GitHub does
+# not start other workflows for them.
 name: Dependency updates
 
 on:
@@ -35,11 +38,26 @@ jobs:
   update:
     name: Open update pull requests
     runs-on: ubuntu-24.04
+    # The environment holds the app's secrets; it has no protection rules, so a
+    # scheduled run is not held for approval.
+    environment: ProsperoLight
+    env:
+      HAS_APP: ${{ secrets.DEPS_APP_ID != '' && secrets.DEPS_APP_PRIVATE_KEY != '' }}
     steps:
+      - name: Get a token from the dependency app
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.DEPS_APP_ID }}
+          private-key: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.DEPS_BOT_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
 
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -48,13 +66,23 @@ jobs:
 
       - name: Open one pull request per outdated dependency
         env:
-          GH_TOKEN: ${{ secrets.DEPS_BOT_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
           ONLY: ${{ inputs.name }}
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Commits are the app's own (or github-actions' without it), never a person's.
+          if [[ -n $APP_SLUG ]]; then
+            bot="$APP_SLUG[bot]"
+            bot_id=$(gh api "/users/$bot" --jq .id)
+          else
+            echo "::warning title=No dependency app::DEPS_APP_ID/DEPS_APP_PRIVATE_KEY are not set; the pull requests will not start CI."
+            bot="github-actions[bot]"
+            bot_id=41898282
+          fi
+          git config user.name "$bot"
+          git config user.email "$bot_id+$bot@users.noreply.github.com"
           base=$(git rev-parse HEAD)
           python3 tools/deps.py outdated --json ${ONLY:+"$ONLY"} > "$RUNNER_TEMP/outdated.json"
           mapfile -t names < <(python3 -c 'import json,sys; [print(e["name"]) for e in json.load(open(sys.argv[1])) if e.get("outdated")]' "$RUNNER_TEMP/outdated.json")

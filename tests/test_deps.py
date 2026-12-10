@@ -207,6 +207,12 @@ class DepsToolTests(unittest.TestCase):
         self.manifest["dependencies"][0]["version"] = "v9"
         self.write_manifest()
         self.assertIn("out of date", self.deps("lint", check=False).stderr)
+        # Hand-formatted JSON is reported; format restores the layout updates keep.
+        (self.repo / "deps.json").write_text(json.dumps(self.manifest, indent=4))
+        self.assertIn("python3 tools/deps.py format", self.deps("lint", check=False).stderr)
+        self.deps("format")
+        self.assertEqual((self.repo / "deps.json").read_text(),
+                         json.dumps(self.manifest, indent=2) + "\n")
 
     def test_bundle_holds_the_repository_and_fetched_sources(self):
         self.deps("fetch")

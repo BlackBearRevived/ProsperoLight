@@ -13,10 +13,15 @@
         "nanors": "a9b1636f9c98dbfdd0daeaf6982ccd24d1c30f29"
       },
       "path": "third_party/moonlight-common-c",
-      "track": {"type": "branch", "branch": "master"},
+      "track": {
+        "type": "branch",
+        "branch": "master"
+      },
       "license": "GPL-3.0-or-later",
       "purpose": "GameStream/Sunshine streaming protocol",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "mbedtls",
@@ -24,12 +29,19 @@
       "url": "https://github.com/Mbed-TLS/mbedtls.git",
       "version": "v3.6.4",
       "commit": "c765c831e5c2a0971410692f92f7a81d6ec65ec2",
-      "submodules": {"framework": "2a3e2c5ea053c14b745dbdf41f609b1edc6a72fa"},
+      "submodules": {
+        "framework": "2a3e2c5ea053c14b745dbdf41f609b1edc6a72fa"
+      },
       "path": "third_party/mbedtls",
-      "track": {"type": "tag", "pattern": "v3.6.*"},
+      "track": {
+        "type": "tag",
+        "pattern": "v3.6.*"
+      },
       "license": "Apache-2.0 OR GPL-2.0-or-later",
       "purpose": "TLS for pairing and the control stream",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "opus",
@@ -38,10 +50,15 @@
       "version": "v1.5.2",
       "commit": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
       "path": "third_party/opus",
-      "track": {"type": "tag", "pattern": "v1.*"},
+      "track": {
+        "type": "tag",
+        "pattern": "v1.*"
+      },
       "license": "BSD-3-Clause",
       "purpose": "Audio decoding",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "ps5-homebrew-ui",
@@ -89,10 +106,15 @@
         "/third_party/stb/stb_image_write.h",
         "/third_party/stb/stb_truetype.h"
       ],
-      "track": {"type": "tag", "pattern": "*.???.???"},
+      "track": {
+        "type": "tag",
+        "pattern": "*.???.???"
+      },
       "license": "GPL-3.0-or-later",
       "purpose": "Launcher widgets, text and audio cues; the fonts and stb headers the font baker reads",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "ps5-native-app-boilerplate",
@@ -108,10 +130,15 @@
         "/examples/self-update/*.h",
         "/examples/self-update-helper/"
       ],
-      "track": {"type": "branch", "branch": "main"},
+      "track": {
+        "type": "branch",
+        "branch": "main"
+      },
       "license": "GPL-3.0-or-later",
       "purpose": "Update check, self-update engine and its helper payload",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "miniz",
@@ -120,11 +147,20 @@
       "version": "3.0.2",
       "commit": "293d4db1b7d0ffee9756d035b9ac6f7431ef8492",
       "path": "third_party/miniz",
-      "sparse": ["/LICENSE", "/miniz*.c", "/miniz*.h"],
-      "track": {"type": "tag", "pattern": "3.*"},
+      "sparse": [
+        "/LICENSE",
+        "/miniz*.c",
+        "/miniz*.h"
+      ],
+      "track": {
+        "type": "tag",
+        "pattern": "3.*"
+      },
       "license": "MIT",
       "purpose": "ZIP reading in the self-update helper",
-      "groups": ["source"]
+      "groups": [
+        "source"
+      ]
     },
     {
       "name": "ps5-payload-sdk",
@@ -135,26 +171,41 @@
       "strip": 1,
       "path": ".deps/native/ps5-payload-sdk",
       "homepage": "https://github.com/ps5-payload-dev/sdk",
-      "track": {"type": "tag", "repo": "https://github.com/ps5-payload-dev/sdk.git", "pattern": "v*"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/ps5-payload-dev/sdk.git",
+        "pattern": "v*"
+      },
       "license": "GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception",
       "purpose": "PS5 cross toolchain, headers and import stubs",
-      "groups": ["native"]
+      "groups": [
+        "native"
+      ]
     },
     {
       "name": "zlib",
       "kind": "archive",
       "version": "1.3.2",
       "url": "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz",
-      "mirrors": ["https://zlib.net/fossils/zlib-{version}.tar.gz"],
+      "mirrors": [
+        "https://zlib.net/fossils/zlib-{version}.tar.gz"
+      ],
       "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
       "extract": false,
       "path": ".deps/native/zlib/zlib-{version}.tar.gz",
       "homepage": "https://zlib.net",
-      "track": {"type": "tag", "repo": "https://github.com/madler/zlib.git", "pattern": "v1.*", "strip_prefix": "v"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/madler/zlib.git",
+        "pattern": "v1.*",
+        "strip_prefix": "v"
+      },
       "bundle": true,
       "license": "Zlib",
       "purpose": "Compression in the host packaging tool; RADV's build",
-      "groups": ["native"]
+      "groups": [
+        "native"
+      ]
     },
     {
       "name": "ps5-lapy-bootstrap",
@@ -162,10 +213,15 @@
       "url": "https://github.com/BlackBearRevived/ps5-lapy-bootstrap.git",
       "commit": "57fcc19b7f57e46c823d6f2a6c6233ebf3288079",
       "path": ".deps/ps5-lapy-bootstrap",
-      "track": {"type": "branch", "branch": "main"},
+      "track": {
+        "type": "branch",
+        "branch": "main"
+      },
       "license": "MIT",
       "purpose": "The one-shot elevation helper the package carries",
-      "groups": ["native"]
+      "groups": [
+        "native"
+      ]
     },
     {
       "name": "ps5log",
@@ -176,11 +232,17 @@
       "extract": false,
       "path": ".deps/lapy-ps5log/ps5log.h",
       "homepage": "https://github.com/mpereiraesaa/ps5-agc-gears",
-      "track": {"type": "branch", "repo": "https://github.com/mpereiraesaa/ps5-agc-gears.git", "branch": "main"},
+      "track": {
+        "type": "branch",
+        "repo": "https://github.com/mpereiraesaa/ps5-agc-gears.git",
+        "branch": "main"
+      },
       "bundle": true,
       "license": "GPL-3.0-or-later",
       "purpose": "Logging header the Lapy helper is built with",
-      "groups": ["native"]
+      "groups": [
+        "native"
+      ]
     },
     {
       "name": "ps5-opengl",
@@ -197,10 +259,17 @@
       ],
       "path": ".deps/ps5-opengl/release",
       "homepage": "https://github.com/BlackBearRevived/ps5-opengl",
-      "track": {"type": "tag", "repo": "https://github.com/BlackBearRevived/ps5-opengl.git", "pattern": "v*", "strip_prefix": "v"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/BlackBearRevived/ps5-opengl.git",
+        "pattern": "v*",
+        "strip_prefix": "v"
+      },
       "license": "GPL-3.0-or-later; Mesa and the other parts it contains keep their licences",
       "purpose": "OpenGL ES the launcher draws with (linked statically)",
-      "groups": ["opengl"]
+      "groups": [
+        "opengl"
+      ]
     },
     {
       "name": "pacbrew",
@@ -209,13 +278,21 @@
       "url": "https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/{version}/ps5-payload-dev.tar.gz",
       "sha256": "a85f65de418a8e6a898c6c3e3c870d50fff7618a200e4dd59ea9692af6ecec4d",
       "strip": 3,
-      "include": ["opt/ps5-payload-sdk/target/user/homebrew"],
+      "include": [
+        "opt/ps5-payload-sdk/target/user/homebrew"
+      ],
       "path": ".deps/pacbrew/sysroot",
       "homepage": "https://github.com/ps5-payload-dev/pacbrew-repo",
-      "track": {"type": "tag", "repo": "https://github.com/ps5-payload-dev/pacbrew-repo.git", "pattern": "v*"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/ps5-payload-dev/pacbrew-repo.git",
+        "pattern": "v*"
+      },
       "license": "Each port keeps its own licence (third_party/licenses/)",
       "purpose": "Prebuilt libcurl, OpenSSL, libpng, libjpeg-turbo and libwebp",
-      "groups": ["pacbrew"]
+      "groups": [
+        "pacbrew"
+      ]
     },
     {
       "name": "googletest",
@@ -226,10 +303,17 @@
       "strip": 1,
       "path": ".deps/test/googletest",
       "homepage": "https://github.com/google/googletest",
-      "track": {"type": "tag", "repo": "https://github.com/google/googletest.git", "pattern": "v1.*", "strip_prefix": "v"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/google/googletest.git",
+        "pattern": "v1.*",
+        "strip_prefix": "v"
+      },
       "license": "BSD-3-Clause",
       "purpose": "Host unit tests only",
-      "groups": ["test"]
+      "groups": [
+        "test"
+      ]
     },
     {
       "name": "pyrowave",
@@ -237,10 +321,15 @@
       "url": "https://github.com/Themaister/pyrowave.git",
       "commit": "186f0393b77f7755953b5ecde994bb1cec2e4155",
       "path": ".deps/pyrowave/pyrowave",
-      "track": {"type": "branch", "branch": "master"},
+      "track": {
+        "type": "branch",
+        "branch": "master"
+      },
       "license": "MIT",
       "purpose": "PyroWave video codec (PYROWAVE=1)",
-      "groups": ["pyrowave"]
+      "groups": [
+        "pyrowave"
+      ]
     },
     {
       "name": "Granite",
@@ -252,10 +341,15 @@
         "third_party/khronos/vulkan-headers": "6802bb4733b63ed5efd3adb308a6c885ef180ea1"
       },
       "path": ".deps/pyrowave/Granite",
-      "track": {"type": "branch", "branch": "master"},
+      "track": {
+        "type": "branch",
+        "branch": "master"
+      },
       "license": "MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT",
       "purpose": "Vulkan helpers PyroWave builds on",
-      "groups": ["pyrowave"]
+      "groups": [
+        "pyrowave"
+      ]
     },
     {
       "name": "PS5_Vulkan",
@@ -263,10 +357,15 @@
       "url": "https://github.com/mihawk-99/PS5_Vulkan.git",
       "commit": "7f492b4c6f67a4e8c8c67a4272cfeef22abea9cc",
       "path": ".deps/pyrowave/PS5_Vulkan",
-      "track": {"type": "branch", "branch": "main"},
+      "track": {
+        "type": "branch",
+        "branch": "main"
+      },
       "license": "GPL-3.0-or-later",
       "purpose": "RADV build and link integration for the PS5",
-      "groups": ["pyrowave-console"]
+      "groups": [
+        "pyrowave-console"
+      ]
     },
     {
       "name": "PS5_Mesa",
@@ -274,10 +373,15 @@
       "url": "https://github.com/mihawk-99/PS5_Mesa.git",
       "commit": "75238ae4db3249803df3deeba47340f6de27962e",
       "path": ".deps/pyrowave/PS5_Mesa",
-      "track": {"type": "branch", "branch": "main"},
+      "track": {
+        "type": "branch",
+        "branch": "main"
+      },
       "license": "MIT (the parts linked here)",
       "purpose": "Mesa 26.2.0 with a PS5 winsys: the RADV Vulkan driver (PS5_Vulkan builds this commit)",
-      "groups": ["pyrowave-console"]
+      "groups": [
+        "pyrowave-console"
+      ]
     },
     {
       "name": "PS5_PayloadSDK",
@@ -287,7 +391,9 @@
       "path": ".deps/pyrowave/PS5_PayloadSDK",
       "license": "GPL-3.0-or-later",
       "purpose": "Payload SDK platform fork RADV links against (must be the commit PS5_Vulkan pins)",
-      "groups": ["pyrowave-console"]
+      "groups": [
+        "pyrowave-console"
+      ]
     },
     {
       "name": "ps5-pkgkit",
@@ -298,10 +404,17 @@
       "extract": false,
       "path": ".deps/release/ps5_pkgkit-{version}-py3-none-any.whl",
       "homepage": "https://github.com/BlackBearRevived/ps5-pkgkit",
-      "track": {"type": "tag", "repo": "https://github.com/BlackBearRevived/ps5-pkgkit.git", "pattern": "v*", "strip_prefix": "v"},
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/BlackBearRevived/ps5-pkgkit.git",
+        "pattern": "v*",
+        "strip_prefix": "v"
+      },
       "license": "GPL-3.0-or-later",
       "purpose": "Builds the release PKG (release workflow only)",
-      "groups": ["release"]
+      "groups": [
+        "release"
+      ]
     }
   ]
 }

@@ -110,15 +110,17 @@ jobs:
               echo "Moves \`$name\` from \`$previous\` to \`$version\` (deps.json)."
               echo
               if [[ $patches != ok ]]; then
-                echo "**The patches in \`patches/$name/\` no longer apply; refresh them before merging.**"
+                echo "**The new version did not fetch cleanly; fix this before merging.**"
                 echo
                 echo '```'
                 printf '%s\n' "$patches"
                 echo '```'
                 echo
-                echo "docs/DEPENDENCIES.md, \"Refreshing a patch\", has the steps."
-              else
+                echo "If a patch no longer applies, docs/DEPENDENCIES.md (\"Refreshing a patch\") has the steps."
+              elif compgen -G "patches/$name/*.patch" >/dev/null; then
                 echo "Every patch in \`patches/$name/\` still applies."
+              else
+                echo "ProsperoLight carries no patches for \`$name\`."
               fi
             } > "$RUNNER_TEMP/body.md"
             gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \

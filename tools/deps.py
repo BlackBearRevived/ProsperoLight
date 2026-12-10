@@ -21,6 +21,7 @@ Commands (python3 tools/deps.py <command> --help for options):
   notices    regenerate the dependency table in THIRD_PARTY_NOTICES.md
   bundle     write a source archive: the repository plus every fetched source tree
   lint       check deps.json, the notices table, patches/ and .gitignore
+  format     rewrite deps.json in the layout deps.py writes
   clean      remove placed entries (make distclean)
 """
 
@@ -108,8 +109,12 @@ def validate(dep):
         raise DepsError(f"{name}: unknown kind {dep['kind']!r}")
 
 
+def manifest_text(manifest):
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+
+
 def save_manifest(manifest, path=MANIFEST):
-    text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    text = manifest_text(manifest)
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(text, encoding="utf-8")
     temporary.replace(path)
@@ -812,6 +817,9 @@ def command_lint(args):
     rendered = render_notices(manifest, NOTICES.read_text(encoding="utf-8"))
     if rendered != NOTICES.read_text(encoding="utf-8"):
         problems.append(f"{NOTICES.name} is out of date: run python3 tools/deps.py notices")
+    # The manifest keeps the layout deps.py writes, so an update changes only its own lines.
+    if MANIFEST.read_text(encoding="utf-8") != manifest_text(manifest):
+        problems.append("deps.json is not in the layout deps.py writes: run python3 tools/deps.py format")
     names = {dep["name"] for dep in manifest["dependencies"]}
     for directory in sorted(p for p in PATCHES.iterdir() if p.is_dir()) if PATCHES.is_dir() else []:
         if directory.name not in names:
@@ -833,6 +841,10 @@ def command_lint(args):
     if problems:
         raise DepsError("\n  " + "\n  ".join(problems))
     print(f"deps.json: {len(manifest['dependencies'])} entries, notices current, paths ignored.")
+
+
+def command_format(args):
+    save_manifest(load_manifest())
 
 
 def command_clean(args):
@@ -917,6 +929,9 @@ def main(argv=None):
 
     sub = commands.add_parser("lint", help="check deps.json, notices, patches and .gitignore")
     sub.set_defaults(handler=command_lint)
+
+    sub = commands.add_parser("format", help="rewrite deps.json in the layout deps.py writes")
+    sub.set_defaults(handler=command_format)
 
     sub = commands.add_parser("clean", help="remove placed entries")
     selection(sub)

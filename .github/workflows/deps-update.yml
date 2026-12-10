@@ -17,6 +17,8 @@
 name: Dependency updates
 
 on:
+  push:
+    branches: [test/deps-app]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -68,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          ONLY: ${{ inputs.name }}
+          ONLY: ${{ inputs.name || (github.event_name == 'push' && 'googletest') || '' }}
         shell: bash
         run: |
           set -euo pipefail

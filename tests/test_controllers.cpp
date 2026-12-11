@@ -6,6 +6,7 @@
 #include <cassert>
 #include <algorithm>
 #include <iterator>
+#include <string>
 #include <vector>
 
 // Legacy/input tests isolate the unavailable native renderer; waveform workers have
@@ -81,10 +82,13 @@ struct Sent
     int number, mask, buttons;
 };
 static std::vector<Sent> sent;
+static std::vector<std::string> log_lines;
+static TriggerParam last_trigger_write{};
 extern "C"
 {
-    int lan_http_report_text(const char *)
+    int lan_http_report_text(const char *line)
     {
+        log_lines.emplace_back(line);
         return 0;
     }
     uint64_t PltGetMicroseconds(void)
@@ -190,8 +194,9 @@ extern "C"
     {
         return -1;
     }
-    int32_t scePadSetTriggerEffect(int32_t, const void *)
+    int32_t scePadSetTriggerEffect(int32_t, const void *param)
     {
+        last_trigger_write = *static_cast<const TriggerParam *>(param);
         ++trigger_writes;
         return 0;
     }
@@ -286,8 +291,135 @@ static void finish()
     for (unsigned i = 2; i < 10; ++i)
         assert(!pads[i].opened);
 }
+static void test_trigger_rejection_diagnostics()
+{
+    begin({1, 2});
+    poll();
+    constexpr uint8_t both = DS_EFFECT_LEFT_TRIGGER | DS_EFFECT_RIGHT_TRIGGER;
+    uint8_t unknown[DS_EFFECT_PAYLOAD_SIZE] = {0x00, 0x01, 0x0f, 0x10, 0x20,
+                                               0x45, 0x67, 0x89, 0xab, 0xff};
+    uint8_t weapon[DS_EFFECT_PAYLOAD_SIZE] = {0x84, 0, 3, 4, 5, 6, 7, 8, 9, 10};
+    log_lines.clear();
+    AdaptiveTriggers(1, both, 0x25, 0x25, weapon, weapon);
+    assert(log_lines.empty());
+    poll();
+    assert(last_trigger_write.mask == 3);
+    assert(last_trigger_write.commands[0].mode == 2 && last_trigger_write.commands[1].mode == 2);
+
+    weapon[0] = 0x04; // A weapon effect requires two distinct active zones.
+    log_lines.clear();
+    AdaptiveTriggers(1, both, 0xfe, 0x25, unknown, weapon);
+    assert(log_lines.size() == 2);
+    assert(log_lines[0] ==
+           "DualSense unsupported left trigger effect: reset to off "
+           "slot=1 type=0xfe payload=00010f1020456789abff reason=unknown_effect_type");
+    assert(log_lines[1] ==
+           "DualSense unsupported right trigger effect: reset to off "
+           "slot=1 type=0x25 payload=0400030405060708090a reason=invalid_weapon_zones");
+    poll();
+    assert(last_trigger_write.mask == 3);
+    assert(last_trigger_write.commands[0].mode == 0 && last_trigger_write.commands[1].mode == 0);
+
+    log_lines.clear();
+    for (unsigned i = 0; i < 100; ++i)
+        AdaptiveTriggers(1, both, 0xfe, 0x25, unknown, weapon);
+    assert(log_lines.empty());
+    // A different pad or side can report the same mode immediately.
+    AdaptiveTriggers(0, DS_EFFECT_LEFT_TRIGGER, 0xfe, 0, unknown, nullptr);
+    AdaptiveTriggers(1, DS_EFFECT_RIGHT_TRIGGER, 0, 0xfe, nullptr, unknown);
+    assert(log_lines.size() == 2);
+
+    // Even a previously logged rejection must turn an active trigger off.
+    weapon[0] = 0x84;
+    AdaptiveTriggers(1, DS_EFFECT_RIGHT_TRIGGER, 0, 0x25, nullptr, weapon);
+    poll();
+    assert(last_trigger_write.commands[1].mode == 2);
+    weapon[0] = 0x04;
+    log_lines.clear();
+    AdaptiveTriggers(1, DS_EFFECT_RIGHT_TRIGGER, 0, 0x25, nullptr, weapon);
+    assert(log_lines.empty());
+    const unsigned before = trigger_writes;
+    poll();
+    assert(trigger_writes == before + 1 && last_trigger_write.mask == 2 &&
+           last_trigger_write.commands[1].mode == 0);
+
+    pads[2].connected = 0;
+    poll();
+    pads[2].connected = 1;
+    poll();
+    log_lines.clear();
+    AdaptiveTriggers(1, DS_EFFECT_RIGHT_TRIGGER, 0, 0x25, nullptr, weapon);
+    assert(log_lines.size() == 1);
+    finish();
+}
+
+static void test_composite_trigger_effects()
+{
+    begin({1});
+    poll();
+    uint8_t bow[DS_EFFECT_PAYLOAD_SIZE] = {0x01, 0x01, 0x17};        // Zones 0 and 8, strength 8.
+    uint8_t gallop[DS_EFFECT_PAYLOAD_SIZE] = {0x08, 0x02, 0x0d, 37}; // Zones 3 and 9.
+    log_lines.clear();
+    AdaptiveTriggers(0, DS_EFFECT_LEFT_TRIGGER | DS_EFFECT_RIGHT_TRIGGER, 0x22, 0x23, bow, gallop);
+    assert(log_lines.size() == 2);
+    assert(log_lines[0] == "DualSense approximated left trigger effect: slot=0 type=0x22 "
+                           "payload=01011700000000000000 native_mode=4");
+    poll();
+    const auto &left = last_trigger_write.commands[0];
+    const auto &right = last_trigger_write.commands[1];
+    assert(last_trigger_write.mask == 3 && left.mode == 4 && right.mode == 6);
+    assert(right.data[0] == 37);
+    for (unsigned i = 0; i < 10; ++i)
+    {
+        assert(left.data[i] == (i < 8 ? 8 : 0));
+        assert(right.data[1 + i] == (i >= 3 ? 2 : 0));
+    }
+
+    uint8_t machine[DS_EFFECT_PAYLOAD_SIZE] = {0x24, 0, 0x3a, 82, 3}; // Zones 2..5, amplitudes 2/7.
+    AdaptiveTriggers(0, DS_EFFECT_RIGHT_TRIGGER, 0, 0x27, nullptr, machine);
+    log_lines.clear();
+    AdaptiveTriggers(0, DS_EFFECT_RIGHT_TRIGGER, 0, 0x27, nullptr, machine);
+    assert(log_lines.empty());
+    poll();
+    assert(last_trigger_write.mask == 2 && right.mode == 6 && right.data[0] == 82);
+    for (unsigned i = 0; i < 10; ++i)
+        assert(right.data[1 + i] == (i >= 2 && i <= 5 ? 5 : 0));
+    machine[3] = 0;
+    AdaptiveTriggers(0, DS_EFFECT_RIGHT_TRIGGER, 0, 0x27, nullptr, machine);
+    poll();
+    assert(right.mode == 0);
+    machine[3] = 82;
+    machine[2] = 0;
+    AdaptiveTriggers(0, DS_EFFECT_RIGHT_TRIGGER, 0, 0x27, nullptr, machine);
+    poll();
+    assert(right.mode == 0);
+
+    // A prior approximation must not hide a later rejection for the same type and side.
+    bow[1] = 2;       // Bow's end zone can be at most 8.
+    gallop[2] = 0x09; // The two foot timings must be strictly ordered.
+    log_lines.clear();
+    AdaptiveTriggers(0, DS_EFFECT_LEFT_TRIGGER | DS_EFFECT_RIGHT_TRIGGER, 0x22, 0x23, bow, gallop);
+    assert(log_lines.size() == 2);
+    assert(log_lines[0].find("reason=invalid_composite_zones") != std::string::npos);
+    assert(log_lines[1].find("reason=invalid_gallop_timing") != std::string::npos);
+    poll();
+    assert(left.mode == 0 && right.mode == 0);
+    machine[2] = 0x3a;
+    for (uint16_t mask : {0, 1, 7, 0x420})
+    {
+        machine[0] = static_cast<uint8_t>(mask);
+        machine[1] = static_cast<uint8_t>(mask >> 8);
+        AdaptiveTriggers(0, DS_EFFECT_RIGHT_TRIGGER, 0, 0x27, nullptr, machine);
+        poll();
+        assert(right.mode == 0);
+    }
+    finish();
+}
+
 int main()
 {
+    test_trigger_rejection_diagnostics();
+    test_composite_trigger_effects();
     begin({1, 2});
     poll();
     for (int slot = 0; slot < 2; ++slot)

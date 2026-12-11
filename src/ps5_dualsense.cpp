@@ -10,6 +10,9 @@
 #include <Limelight.h>
 #include <ControllerHaptics.h>
 #include <pthread.h>
+#include <algorithm>
+#include <bit>
+#include <bitset>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -84,6 +87,8 @@ struct Slot
     uint8_t rumble[2]{}, color[3]{};
     bool rumble_dirty = false, led_dirty = false, trigger_dirty = false;
     TriggerParam triggers{};
+    std::bitset<256> reported_trigger_types[2];
+    std::bitset<256> reported_approximations[2];
     bool sensor_enabled = false, sensor_dirty = false;
     bool native_active = false;
     VibrationMode vibration_mode = VibrationMode::Unknown;
@@ -214,6 +219,10 @@ void SetConnection(unsigned index, const PadSample &sample)
     if (!slot.connected)
     {
         slot.connected = true;
+        for (auto &types : slot.reported_trigger_types)
+            types.reset();
+        for (auto &types : slot.reported_approximations)
+            types.reset();
         // Public duaLib constants: haptics mode 1, legacy motor emulation 2.
         const int mode = scePadSetVibrationMode(slot.handle, 1);
         OutputResult(slot, "prepare native haptics mode", mode);
@@ -508,11 +517,56 @@ void Discover()
         }
     }
 }
-bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
+constexpr uint8_t Bow = 0x22, Galloping = 0x23, Machine = 0x27;
+
+bool IsCompositeEffect(uint8_t type)
+{
+    return type == Bow || type == Galloping || type == Machine;
+}
+
+// These HID effects have no direct native mode. Use only the requested travel range.
+const char *DecodeCompositeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
+{
+    const unsigned zones = data[0] | (static_cast<unsigned>(data[1]) << 8);
+    if ((zones >> 10) || std::popcount(zones) != 2)
+        return "invalid_composite_zones";
+    const unsigned start = std::countr_zero(zones);
+    const unsigned end = std::bit_width(zones) - 1;
+    const unsigned low = data[2] & 7;
+    const unsigned high = (data[2] >> 3) & 7;
+
+    if (type == Bow)
+    {
+        if (end > 8)
+            return "invalid_composite_zones";
+        // Apply draw resistance, then release at the end zone. The native API
+        // cannot independently apply the HID snap-back force.
+        command.mode = 4;
+        std::fill(command.data + start, command.data + end, low + 1);
+        return nullptr;
+    }
+    // Gallop encodes two foot timings (high first, low second) but no amplitude.
+    // Use a gentle pulse. Machine alternates two amplitudes; use their mean.
+    if (type == Galloping && high >= low)
+        return "invalid_gallop_timing";
+    const unsigned amplitude = type == Galloping ? 2 : (low + high + 1) / 2;
+    if (data[3] && amplitude)
+    {
+        command.mode = 6;
+        command.data[0] = data[3];
+        std::fill(command.data + 1 + start, command.data + 2 + end, amplitude);
+    }
+    return nullptr;
+}
+
+// Return the rejection reason, or nullptr when the command is ready to send.
+const char *DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
 {
     command = {};
     if (type == 0 || type == 5)
-        return true;
+        return nullptr;
+    if (IsCompositeEffect(type))
+        return DecodeCompositeTrigger(command, type, data);
     if (type == 0x21 || type == 0x26)
     {
         const uint16_t zones = data[0] | (static_cast<uint16_t>(data[1]) << 8);
@@ -526,7 +580,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         for (unsigned zone = 0; zone < 10; ++zone)
             command.data[offset + zone] =
                 (zones & (1u << zone)) ? ((strengths >> (3 * zone)) & 7) + 1 : 0;
-        return true;
+        return nullptr;
     }
     if (type == 0x25)
     {
@@ -541,12 +595,12 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
                 ++count;
             }
         if (count != 2 || start < 2 || start > 7 || end > 8)
-            return false;
+            return "invalid_weapon_zones";
         command.mode = 2;
         command.data[0] = start;
         command.data[1] = end;
         command.data[2] = (data[2] & 7) + 1;
-        return true;
+        return nullptr;
     }
     // Legacy HID effects are converted conservatively into native commands.
     if (type == 1 || type == 0x11)
@@ -554,7 +608,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         command.mode = 1;
         command.data[0] = data[0] * 10u / 256;
         command.data[1] = data[1] ? 1 + data[1] * 7u / 255 : 0;
-        return true;
+        return nullptr;
     }
     if (type == 6)
     {
@@ -562,7 +616,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         command.data[0] = data[2] * 10u / 256;
         command.data[1] = data[1] ? 1 + data[1] * 7u / 255 : 0;
         command.data[2] = data[0];
-        return true;
+        return nullptr;
     }
     if (type == 2 || type == 0x12)
     {
@@ -573,9 +627,43 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         if (command.data[1] > 8)
             command.data[1] = 8;
         command.data[2] = data[2] ? 1 + data[2] * 7u / 255 : 0;
-        return true;
+        return nullptr;
     }
-    return false;
+    return "unknown_effect_type";
+}
+void ApplyTriggerEffect(unsigned index, unsigned side, uint8_t type, const uint8_t *data)
+{
+    Slot &slot = slots[index];
+    slot.triggers.mask |= 1u << side;
+    const char *reason = DecodeTrigger(slot.triggers.commands[side], type, data);
+    if (!reason && (!IsCompositeEffect(type) || !slot.triggers.commands[side].mode))
+        return;
+    auto &reported =
+        reason ? slot.reported_trigger_types[side] : slot.reported_approximations[side];
+    if (reported[type])
+        return;
+    reported[type] = true;
+
+    constexpr char hex[] = "0123456789abcdef";
+    char payload[2 * DS_EFFECT_PAYLOAD_SIZE + 1]{};
+    for (size_t i = 0; i < DS_EFFECT_PAYLOAD_SIZE; ++i)
+    {
+        payload[2 * i] = hex[data[i] >> 4];
+        payload[2 * i + 1] = hex[data[i] & 0xf];
+    }
+    char line[160];
+    const char *side_name = side == 0 ? "left" : "right";
+    if (reason)
+        snprintf(line, sizeof(line),
+                 "DualSense unsupported %s trigger effect: reset to off "
+                 "slot=%u type=0x%02x payload=%s reason=%s",
+                 side_name, index, type, payload, reason);
+    else
+        snprintf(line, sizeof(line),
+                 "DualSense approximated %s trigger effect: slot=%u type=0x%02x payload=%s "
+                 "native_mode=%u",
+                 side_name, index, type, payload, slot.triggers.commands[side].mode);
+    lan_http_report_text(line);
 }
 } // namespace
 int RemoteShortcuts(uint32_t raw, int mapped)
@@ -926,17 +1014,9 @@ void AdaptiveTriggers(uint16_t index, uint8_t flags, uint8_t left_type, uint8_t 
     Slot &slot = slots[index];
     ++slot.trigger_requests;
     if ((flags & DS_EFFECT_LEFT_TRIGGER) && left)
-    {
-        slot.triggers.mask |= 1;
-        if (!DecodeTrigger(slot.triggers.commands[0], left_type, left))
-            lan_http_report_text("DualSense unsupported left trigger effect: reset to off");
-    }
+        ApplyTriggerEffect(index, 0, left_type, left);
     if ((flags & DS_EFFECT_RIGHT_TRIGGER) && right)
-    {
-        slot.triggers.mask |= 2;
-        if (!DecodeTrigger(slot.triggers.commands[1], right_type, right))
-            lan_http_report_text("DualSense unsupported right trigger effect: reset to off");
-    }
+        ApplyTriggerEffect(index, 1, right_type, right);
     slot.trigger_dirty = slot.triggers.mask != 0;
 }
 void Haptics(uint16_t index, uint32_t sequence, const uint8_t *pcm, uint16_t frames)

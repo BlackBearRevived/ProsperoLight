@@ -71,7 +71,7 @@ enum SettingItem : uint8_t
 };
 
 /* Mouse speed steps, in percent; the default is 100. */
-inline constexpr uint8_t kMouseSpeeds[] = {25, 50, 75, 100, 150, 200, 300};
+inline constexpr uint16_t kMouseSpeeds[] = {25, 50, 75, 100, 150, 200, 300};
 constexpr uint8_t kMouseSpeedCount = (uint8_t)(sizeof(kMouseSpeeds) / sizeof(kMouseSpeeds[0]));
 constexpr uint8_t kMouseSpeedDefault = 3;
 

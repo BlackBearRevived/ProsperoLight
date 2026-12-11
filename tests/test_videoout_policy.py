@@ -23,6 +23,23 @@ class VideoOutPolicyTests(unittest.TestCase):
         self.assertLess(source.index("sceAgcSuspendPoint();", submit),
                         source.index("vkQueuePresentKHR", submit))
 
+    def test_vrr_calls_are_checked_before_use(self):
+        # System software 4.50 has no VRR calls: the loader leaves them at 0 and
+        # the first call crashed the stream (#82).
+        stats = (ROOT / "src/pyrowave/video/ps5_presentation_stats.cpp").read_text(encoding="utf-8")
+        for wrapper in ("__wrap_sceVideoOutVrrPegToFixedRate(int32_t handle",
+                        "__wrap_sceVideoOutVrrUnpegFromFixedRate(int32_t handle)"):
+            body = stats[stats.index(wrapper):]
+            body = body[:body.index("\n}\n")]
+            self.assertLess(body.index("if (!vrr_calls_available())"), body.index("__real_"))
+        self.assertIn("Resolved(&__real_sceVideoOutVrrUnpegFromFixedRate)", stats)
+        self.assertIn("Resolved(&__real_sceVideoOutVrrPegToFixedRate)", stats)
+        presenter = (ROOT / "src/native_agc_present.cpp").read_text(encoding="utf-8")
+        settle = presenter[presenter.index("static bool settle_refresh_policy("):]
+        self.assertLess(settle.index("if (!vrr_calls_available())"),
+                        settle.index("sceVideoOutVrrUnpegFromFixedRate(handle)"))
+        self.assertIn("vrr_calls_available()", presenter[presenter.index("fallback_peg ="):][:200])
+
     def test_capabilities_and_owner_transitions(self):
         code = r'''
 #include "ps5_videoout_formats.h"

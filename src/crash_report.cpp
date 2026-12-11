@@ -8,6 +8,7 @@
  */
 
 #include "crash_report.hpp"
+#include "ps5_imports.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -29,6 +30,9 @@ extern "C"
     // The app's code, from the link (tooling/native/ps5-pie.ld).
     extern const char __pl_text_start[];
     extern const char __pl_text_end[];
+    // The import slots (.got), from the same link.
+    extern const std::uintptr_t __pl_got_start[];
+    extern const std::uintptr_t __pl_got_end[];
 }
 
 namespace
@@ -283,7 +287,10 @@ void Handler(int signal, siginfo_t *info, void *context)
         t.Dec(sceKernelGetProcessTime() / 1000u);
         t.Put(" ms\nwhere: ");
         t.Address(m[20]);
-        if (!InCode(m[20]))
+        if (m[20] == 0)
+            t.Put(" (a call to a function this system software does not have: see "
+                  "\"unresolved imports\" in prosperolight-launcher.log)");
+        else if (!InCode(m[20]))
             t.Put(" (outside the app's code: a system library)");
         t.Put("\nthread: ");
         t.Put(ThreadName(self));
@@ -366,6 +373,30 @@ void crash::Install(const char *logs_dir, int log_file)
     NameThread("main");
     std::printf("[PL] crash report: %d handlers, probe=%d, code 0x%llx bytes\n", installed,
                 g_probe[1] >= 0 ? 1 : 0, static_cast<unsigned long long>(CodeEnd() - CodeStart()));
+    ReportUnresolvedImports();
+}
+
+void crash::ReportUnresolvedImports()
+{
+    // An import this system software lacks is left at 0 and crashes when it
+    // is first called (#82). Name them from the build's ELF with
+    // tools/name-imports.py; the offsets are counted like the crash report's.
+    const std::uintptr_t *found[32];
+    const std::size_t count = prosperolight::imports::Unresolved(
+        __pl_got_start, __pl_got_end, found, sizeof(found) / sizeof(found[0]));
+    if (count == 0)
+    {
+        std::printf("[PL] unresolved imports: none of %llu\n",
+                    static_cast<unsigned long long>(__pl_got_end - __pl_got_start));
+        return;
+    }
+    std::printf(
+        "[PL] unresolved imports: %llu of %llu, slots:", static_cast<unsigned long long>(count),
+        static_cast<unsigned long long>(__pl_got_end - __pl_got_start));
+    for (std::size_t i = 0; i < count && i < sizeof(found) / sizeof(found[0]); ++i)
+        std::printf(" eboot+0x%llx", static_cast<unsigned long long>(
+                                         reinterpret_cast<std::uintptr_t>(found[i]) - CodeStart()));
+    std::printf("\n");
 }
 
 void crash::NameThread(const char *name)

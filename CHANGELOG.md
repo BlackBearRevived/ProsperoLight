@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Streaming no longer crashes on system software without VRR (#82).** On 4.50 the PS5 has no VRR calls, and starting a stream crashed on the first one. ProsperoLight now checks for them and keeps the output at a fixed refresh rate when they are missing. Confirmed on a 4.50 console.
+- **The launcher log lists functions the system software does not have.** At start, `prosperolight-launcher.log` shows an `unresolved imports` line. Each listed function would crash the app when first used, and `tools/name-imports.py` names them from the build. A crash report for such a call now says so.
+
 ## 1.000.300
 
 ### Upgrading from 1.000.280

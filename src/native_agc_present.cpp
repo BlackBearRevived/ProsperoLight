@@ -13,6 +13,7 @@
 #include "lan_http_report.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "native_agc_output.hpp"
+#include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
 using namespace stream_overlay;
 
@@ -1072,10 +1073,30 @@ static uint32_t video_output_refresh_x100(uint64_t refresh_rate)
 // cases. An app with elevated filesystem access counts as a system process
 // there and is refused the peg with the same code: its output stays variable,
 // whatever the pacing mode, and must be driven as a variable one.
+//
+// System software 4.50 has no VRR calls (#82). The loader leaves them at 0, so
+// they are not called there and the output keeps its fixed rate. (With
+// PyroWave linked in, these names reach ps5_presentation_stats.cpp's
+// wrappers, which check the same.)
+static bool vrr_calls_available()
+{
+    static const bool available =
+        prosperolight::imports::Resolved(&sceVideoOutVrrUnpegFromFixedRate) &&
+        prosperolight::imports::Resolved(&sceVideoOutVrrPegToFixedRate);
+    return available;
+}
+
 static bool settle_refresh_policy(int32_t handle, bool variable, int32_t *unpeg_result,
                                   int32_t *peg_result)
 {
     *peg_result = 0;
+    if (!vrr_calls_available())
+    {
+        *unpeg_result = int32_t(PS5_IMPORT_MISSING);
+        report_agc_receipt("VideoOut refresh policy: VRR calls missing from this system "
+                           "software; the output stays fixed");
+        return false;
+    }
     *unpeg_result = sceVideoOutVrrUnpegFromFixedRate(handle);
     const bool released =
         *unpeg_result == 0 || (uint32_t)*unpeg_result == VIDEO_OUT_ERROR_VRR_STATE;
@@ -1121,7 +1142,8 @@ static int configure_high_refresh_output(int32_t handle, uint32_t requested_fps,
         const uint32_t fixed_mode =
             requested_fps > 60u ? VIDEO_OUT_REQUEST_120_HZ : VIDEO_OUT_REQUEST_DEFAULT;
         const int fallback = sceVideoOutConfigureOutput(handle, fixed_mode, NULL, NULL, NULL);
-        const int fallback_peg = sceVideoOutVrrPegToFixedRate(handle, 0, 0);
+        const int fallback_peg = vrr_calls_available() ? sceVideoOutVrrPegToFixedRate(handle, 0, 0)
+                                                       : int(PS5_IMPORT_MISSING);
         char line[160];
         snprintf(line, sizeof(line), "VRR unpeg unavailable: rc=%08x preset_fallback=%08x peg=%08x",
                  (uint32_t)*vrr_result, (uint32_t)fallback, (uint32_t)fallback_peg);

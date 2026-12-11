@@ -39,7 +39,13 @@ SECTIONS {
     .data.rel.ro : {
         *(.data.rel.ro .data.rel.ro.*)
     } : relro
-    .got : { *(.got) } : relro
+    /* The import slots, checked at start for imports the system software
+     * does not have (src/crash_report.cpp). */
+    .got : {
+        PROVIDE_HIDDEN(__pl_got_start = .);
+        *(.got)
+        PROVIDE_HIDDEN(__pl_got_end = .);
+    } : relro
     .got.plt : { *(.got.plt) } : relro
     .preinit_array : {
         PROVIDE_HIDDEN(__preinit_array_start = .);

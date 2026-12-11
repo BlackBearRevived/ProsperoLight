@@ -1,11 +1,12 @@
 /*
- * ps5-native-app-boilerplate - ProsperoLight keyboard shortcuts sent to the PC from the stream
- * menu. Copyright (C) 2026 BlackBearReloaded and contributors SPDX-License-Identifier:
- * GPL-3.0-or-later
+ * ps5-native-app-boilerplate - ProsperoLight stream shortcuts.
+ * Copyright (C) 2026 BlackBearReloaded and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * A fixed list of Windows shortcuts plus the player's own, picked on the
- * on-screen keyboard and stored one per line as "Name|A2+A0+1B" (hexadecimal
- * Windows virtual keys) in prosperolight-shortcuts.txt.
+ * Keyboard shortcuts sent to the PC from the stream menu: a fixed list of
+ * Windows shortcuts plus the player's own, picked on the on-screen keyboard
+ * and stored one per line as "Name|A2+A0+1B" (hexadecimal Windows virtual
+ * keys) in prosperolight-shortcuts.txt.
  */
 #pragma once
 #include "moonlight_stream_keyboard.hpp"

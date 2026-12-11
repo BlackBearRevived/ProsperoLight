@@ -1,7 +1,10 @@
 /*
- * ps5-native-app-boilerplate - ProsperoLight panel shown over a running stream: stream menu,
- * on-screen keyboard, shortcuts, in-game settings and the shortcut editor. Copyright (C) 2026
- * BlackBearReloaded and contributors SPDX-License-Identifier: GPL-3.0-or-later
+ * ps5-native-app-boilerplate - ProsperoLight stream panel.
+ * Copyright (C) 2026 BlackBearReloaded and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The panel shown over a running stream: stream menu, on-screen keyboard,
+ * shortcuts, in-game settings and the shortcut editor.
  *
  * The controller thread owns the panel and publishes a snapshot of it; the
  * presentation worker (native AGC or the PyroWave renderer) draws the snapshot

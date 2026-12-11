@@ -515,7 +515,9 @@ void View::build()
     bitrate.unit = " Mbps";
     bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
     form_.add_header(i18n::tr("Sound"));
-    form_.add_choice(kAudio, i18n::tr("Audio"), {i18n::tr("Stereo"), i18n::tr("5.1 surround")}, 0)
+    form_
+        .add_choice(kAudio, i18n::tr("Audio"),
+                    {i18n::tr("Stereo"), i18n::tr("5.1 surround"), i18n::tr("7.1 surround")}, 0)
         .description = i18n::tr("48 kHz Opus, decoded on the console.");
     form_.add_toggle(kUiSound, i18n::tr("Menu sounds"), true).description =
         i18n::tr("Menu navigation and confirmation sounds.");
@@ -1042,7 +1044,9 @@ void View::sync_settings_from_config()
     form_.set_toggle(kDecoderLevel, prosperolight::client_preferences().decoder_level_for_fps);
     form_.set_toggle(kDecoderPictures, prosperolight::client_preferences().decoder_four_pictures);
 #endif
-    form_.set_choice(kAudio, config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND ? 1 : 0);
+    form_.set_choice(kAudio, config.audio_configuration == MOONLIGHT_AUDIO_71_SURROUND   ? 2
+                             : config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND ? 1
+                                                                                         : 0);
     form_.set_choice(kArea, config.display_area == MOONLIGHT_DISPLAY_AREA_FULL ? 1 : 0);
     form_.set_toggle(kVsync, config.vsync_enabled != 0);
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
@@ -1214,8 +1218,9 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     case kAudio:
-        config.audio_configuration =
-            form_.choice_index(kAudio) == 1 ? MOONLIGHT_AUDIO_51_SURROUND : MOONLIGHT_AUDIO_STEREO;
+        config.audio_configuration = form_.choice_index(kAudio) == 2   ? MOONLIGHT_AUDIO_71_SURROUND
+                                     : form_.choice_index(kAudio) == 1 ? MOONLIGHT_AUDIO_51_SURROUND
+                                                                       : MOONLIGHT_AUDIO_STEREO;
         break;
     case kArea:
         config.display_area = form_.choice_index(kArea) == 1 ? MOONLIGHT_DISPLAY_AREA_FULL
@@ -1283,7 +1288,9 @@ void View::sync_profile(bool snap)
                                         : config.hdr_enabled ? "HEVC Main10, HDR10"
                                         : hevc               ? "HEVC Main"
                                                              : "H.264 High"});
-    items.push_back({i18n::tr("Sound"), config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND
+    items.push_back({i18n::tr("Sound"), config.audio_configuration == MOONLIGHT_AUDIO_71_SURROUND
+                                            ? i18n::tr("7.1 surround, 48 kHz")
+                                        : config.audio_configuration == MOONLIGHT_AUDIO_51_SURROUND
                                             ? i18n::tr("5.1 surround, 48 kHz")
                                             : i18n::tr("Stereo, 48 kHz")});
     profile_details_.set_items(std::move(items));

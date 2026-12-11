@@ -18,9 +18,9 @@ compile=$cxx
 compile_c=$cc
 [[ ${USE_CCACHE:-0} == 0 ]] || { compile="ccache $cxx"; compile_c="ccache $cc"; }
 build="$root/build/launcher-host"
-kit="$root/third_party/ps5-homebrew-ui"
+kit="$root/third_party/ps5-homebrew-ui/src"
 mkdir -p "$build/obj"
-bash "$root/tools/pyrowave/apply-transport.sh"
+python3 "$root/tools/deps.py" fetch --group source
 
 sources=("$root"/tools/launcher-host/*.cpp "$root/src/launcher/launcher_model.cpp"
     "$root/src/launcher/launcher_view.cpp" "$root/src/moonlight_config.cpp"
@@ -34,7 +34,7 @@ while IFS= read -r -d '' source; do
     sources+=("$source")
 done < <(find "$kit/third_party" -type f -name '*.c' -print0 | sort -z)
 
-flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/include -I$kit -I$root/tools/launcher-host -I$root/third_party/stb -I$root/third_party/moonlight-common-c/src"
+flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/include -I$kit -I$root/tools/launcher-host -I$root/third_party/ps5-homebrew-ui/third_party/stb -I$root/third_party/moonlight-common-c/src"
 {
     printf 'all: %s\n' "$build/launcher_host"
     objects=()

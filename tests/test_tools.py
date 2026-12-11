@@ -22,48 +22,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ToolTests(unittest.TestCase):
-    def test_zlib_source_rejects_bad_downloads_and_reuses_verified_mirror(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            tools = root / "tools"
-            tools.mkdir()
-            payload = b"fixture archive"
-            digest = hashlib.sha256(payload).hexdigest()
-            script = tools / "setup-native-dependencies.sh"
-            original = (ROOT / "tools" / script.name).read_text()
-            script.write_text(re.sub(r'^zlib_hash="[0-9a-f]{64}"$', f'zlib_hash="{digest}"',
-                                     original, flags=re.MULTILINE))
-            wget = tools / "wget"
-            wget.write_text("""#!/usr/bin/env bash
-echo "$*" >> "$REQUEST_LOG"
-if [[ $* == *zlib.net/fossils/* && -f "$VALID_FOSSIL" ]]; then
-    cp "$VALID_FOSSIL" "${!#}"
-else
-    printf 'bad response' > "${!#}"
-fi
-""")
-            wget.chmod(0o755)
-            log = root / "requests"
-            fossil = root / "fossil"
-            env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
-                       REQUEST_LOG=str(log), VALID_FOSSIL=str(fossil))
-            command = ["bash", str(script), "--zlib-source"]
-            failed = subprocess.run(command, env=env, capture_output=True)
-            self.assertNotEqual(failed.returncode, 0)
-            self.assertFalse(list((root / ".deps").rglob("*.tar.gz")))
-
-            fossil.write_bytes(payload)
-            result = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
-            archive = Path(result.stdout.strip())
-            self.assertEqual(archive.read_bytes(), payload)
-            self.assertIn("github.com/madler/zlib", log.read_text())
-            self.assertIn("zlib.net/fossils", log.read_text())
-            log.unlink()
-            fossil.unlink()
-            subprocess.run(command, env=env, capture_output=True, check=True)
-            self.assertFalse(log.exists(), "valid cached source should need no network")
-            archive.write_bytes(b"corrupt cache")
-            self.assertNotEqual(subprocess.run(command, env=env, capture_output=True).returncode, 0)
+    def test_native_dependencies_come_from_the_manifest(self):
+        # Download, mirror and hash handling live in tools/deps.py (tests/test_deps.py);
+        # the setup script only asks it for the pinned files.
+        script = (ROOT / "tools/setup-native-dependencies.sh").read_text()
+        self.assertIn('python3 "$deps" fetch --print zlib', script)
+        self.assertIn("ps5-payload-sdk ps5-lapy-bootstrap ps5log", script)
+        self.assertNotRegex(script, r"https?://")
+        self.assertNotRegex(script, r"[0-9a-f]{64}")
+        manifest = json.loads((ROOT / "deps.json").read_text())
+        zlib = next(d for d in manifest["dependencies"] if d["name"] == "zlib")
+        self.assertIn("github.com/madler/zlib", zlib["url"])
+        self.assertTrue(any("zlib.net/fossils" in m for m in zlib["mirrors"]))
 
     def test_opus_build_uses_bounded_parallelism(self):
         source = (ROOT / 'tools/build-stream-deps.sh').read_text()
@@ -372,9 +342,10 @@ fi
         # The package carries only the pinned, exact-title upstream Lapy helper.
         self.assertIn('python3 -B "$root/tools/build-lapy-helper.py"', build)
         self.assertIn('cp "$root/build/lapy-owned-helper/lapy.elf" "$app/lapy.elf"', build)
-        dependencies = (ROOT / "tools/setup-native-dependencies.sh").read_text(encoding="utf-8")
-        self.assertIn('lapy_commit="57fcc19b7f57e46c823d6f2a6c6233ebf3288079"', dependencies)
-        self.assertIn("lapy-ps5-payload-sdk-v0.42", dependencies)
+        manifest = {d["name"]: d for d in json.loads((ROOT / "deps.json").read_text())["dependencies"]}
+        self.assertEqual(manifest["ps5-lapy-bootstrap"]["commit"],
+                         "57fcc19b7f57e46c823d6f2a6c6233ebf3288079")
+        self.assertEqual(manifest["ps5-payload-sdk"]["version"], "v0.42")
         self.assertNotIn("sandbox-elevator.elf", build)
         self.assertNotIn("validate-helper.py", build)
         self.assertFalse((ROOT / "tooling/elevation/helper/main.cpp").exists())
@@ -773,9 +744,9 @@ fi
         self.assertLess(platform.index("display.swap();"), platform.index("if (++frames == 1)"))
         # Compiled shaders are kept between launches, per OpenGL runtime version, and
         # the temporary file the cache writes through is made by the app itself.
-        fetch = (ROOT / "tools/fetch-opengl-sdk.sh").read_text(encoding="utf-8")
         self.assertIn('setenv("PS5_SHADER_CACHE_DIR", shaders, 1)', storage)
-        version = re.search(r"^version=(\S+)$", fetch, re.M).group(1)
+        version = next(d["version"] for d in json.loads((ROOT / "deps.json").read_text())["dependencies"]
+                       if d["name"] == "ps5-opengl")
         self.assertIn(f'kShaderCache[] = "opengl-{version}"', storage)
         self.assertIn("int mkstemp(char *template_name)", shims)
         self.assertIn("int isatty(int descriptor)", shims)
@@ -831,7 +802,7 @@ fi
         view = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         build = (ROOT / "tools/build.sh").read_text(encoding="utf-8")
-        curl = (ROOT / "third_party/update-check/console_curl.c").read_text(encoding="utf-8")
+        curl = (ROOT / "third_party/ps5-native-app-boilerplate/examples/update-check/console_curl.c").read_text(encoding="utf-8")
         shims = (ROOT / "src/runtime/runtime_shims.c").read_text(encoding="utf-8")
         notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 
@@ -932,14 +903,15 @@ fi
         self.assertNotIn("exfat", workflow.lower())
         self.assertNotIn("ffpfsc", workflow.lower())
         self.assertNotIn("ffpkg", workflow.lower())
-        # ps5-pkgkit is installed from a pinned wheel and checked by hash.
+        # ps5-pkgkit is installed from the wheel deps.json pins (tools/deps.py checks its hash).
         self.assertIn(
-            "python -m pip install --no-index --no-deps --require-hashes \\\n"
-            "            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/"
-            "download/v0.3.0/ps5_pkgkit-0.3.0-py3-none-any.whl#sha256="
-            "71e087cb516503c3c47d255d7be665dfa4f9c858c8f47d78ad41b41f08c49759'\n",
+            'python -m pip install --no-index --no-deps "$(python3 tools/deps.py fetch --print ps5-pkgkit)"',
             workflow,
         )
+        pkgkit = next(d for d in json.loads((ROOT / "deps.json").read_text())["dependencies"]
+                      if d["name"] == "ps5-pkgkit")
+        self.assertEqual(pkgkit["sha256"],
+                         "71e087cb516503c3c47d255d7be665dfa4f9c858c8f47d78ad41b41f08c49759")
         self.assertIn(
             'ps5-pkgkit build "dist/$TITLE_ID" -o "dist/$TITLE_ID.pkg" --level fast\n',
             workflow,
@@ -950,17 +922,17 @@ fi
             workflow.index("- name: Archive app folder\n"),
             workflow.index("- name: Build and verify the PS5 package\n"),
         )
-        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" > SHA256SUMS', workflow)
-        self.assertIn("if (( ${#files[@]} != 3 )); then", workflow)
+        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" "ProsperoLight-$CONTENT_VERSION-source.tar.gz" > SHA256SUMS', workflow)
+        self.assertIn("if (( ${#files[@]} != 4 )); then", workflow)
         self.assertIn(
-            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$CHECKSUM")', workflow
+            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$SOURCE" "release/$CHECKSUM")', workflow
         )
         upload = workflow.split("- name: Upload build\n", 1)[1].split("\n\n", 1)[0]
         paths = [line.strip() for line in upload.splitlines() if "dist/" in line]
         self.assertEqual(
             paths,
             ["dist/${{ env.TITLE_ID }}.zip", "dist/${{ env.TITLE_ID }}.pkg",
-             "dist/SHA256SUMS"],
+             "dist/ProsperoLight-${{ env.CONTENT_VERSION }}-source.tar.gz", "dist/SHA256SUMS"],
         )
         # The ZIP and PKG are attested (signed provenance) once final, before the upload.
         attest = (
@@ -989,8 +961,10 @@ fi
         self.assertEqual(
             workflow.count("|| github.event_name == 'schedule'\n"), 2
         )
-        self.assertIn("- name: Restore downloaded dependencies\n", workflow)
-        self.assertIn("hashFiles('tools/setup-native-dependencies.sh'", workflow)
+        self.assertIn("- name: Restore fetched dependencies\n", workflow)
+        self.assertIn("hashFiles('deps.json', 'patches/**'", workflow)
+        self.assertIn("python3 tools/deps.py verify", workflow)
+        self.assertNotIn("submodules:", workflow)
         # Stream archives and the Lapy helper come back from the cache; their scripts
         # check that they were built from the same inputs before reusing them.
         self.assertIn("- name: Restore built stream archives and Lapy helper\n", workflow)
@@ -1046,18 +1020,19 @@ fi
         self.assertIn("tools/requirements-build.txt", installer)
         self.assertIn("spirv-tools-dev", installer)
         self.assertIn('python3 -m zipfile -c "$TITLE_ID.zip" "$TITLE_ID"', workflow)
-        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" > SHA256SUMS', workflow)
+        self.assertIn('sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" "ProsperoLight-$CONTENT_VERSION-source.tar.gz" > SHA256SUMS', workflow)
         self.assertIn("dist/${{ env.TITLE_ID }}.zip", workflow)
         self.assertIn("dist/${{ env.TITLE_ID }}.pkg", workflow)
         self.assertIn("dist/SHA256SUMS", workflow)
-        self.assertIn("Expected one app-folder ZIP, one PKG and SHA256SUMS.", workflow)
+        self.assertIn("Expected one app-folder ZIP, one PKG, one source bundle and SHA256SUMS.", workflow)
+        self.assertIn('python3 tools/deps.py bundle "dist/ProsperoLight-$CONTENT_VERSION-source.tar.gz"', workflow)
         self.assertNotIn("ffpfsc", workflow.lower())
         self.assertIn("find . -type f -name 'PPSA*.zip' -print0", workflow)
         self.assertIn("find . -type f -name 'PPSA*.pkg' -print0", workflow)
         self.assertIn("find . -type f -name 'SHA256SUMS' -print0", workflow)
         self.assertIn('sha256sum -c "$(basename "${checksums[0]}")"', workflow)
         self.assertIn(
-            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$CHECKSUM")', workflow
+            'assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$SOURCE" "release/$CHECKSUM")', workflow
         )
         # A release that already has a ZIP is never changed; one without gets the three files.
         self.assertNotIn("--clobber", workflow)

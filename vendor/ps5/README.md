@@ -6,4 +6,4 @@ VideoOut). `tools/build.sh` compiles them during the host build; they are not
 packaged and contain no Sony implementation.
 
 The launcher's graphics libraries are not kept here: the build downloads the
-pinned ps5-opengl SDK into `.deps/ps5-opengl/` (`tools/fetch-opengl-sdk.sh`).
+ps5-opengl SDK pinned in `deps.json` into `.deps/ps5-opengl/` (`tools/prepare-opengl.sh`).

@@ -13,7 +13,8 @@ Before opening a change:
 5. Include the firmware and loader context for platform-specific behavioral
    claims.
 6. Name release tags with the exact `sce_sys/param.json` `contentVersion`
-   (`N.NNN.NNN`, without a leading zero or a `v` prefix).
+   (`N.NNN.NNN`, without a leading zero or a `v` prefix). The files a release
+   changes and the tagging steps are in [Releasing](docs/RELEASING.md).
 
 Use a project copyright line and a `GPL-3.0-or-later` SPDX header in new
 project-owned source, scripts, workflows and tooling files that support comments.

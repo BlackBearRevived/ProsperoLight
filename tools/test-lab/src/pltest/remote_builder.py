@@ -58,10 +58,11 @@ def remote_build(config, source_sha, label):
                 subprocess.run(args,cwd=cwd,env=env,stdout=output,stderr=subprocess.STDOUT,check=True,timeout=3600)
             run(['git','fetch',config['repository_url'],source_sha],repository)
             run(['git','worktree','add','--detach',str(checkout),source_sha],repository)
-            run(['git','submodule','update','--init','--recursive','--jobs',str(config.get('jobs',2))],checkout)
             if subprocess.check_output(['git','status','--porcelain'],cwd=checkout).strip():
                 raise RuntimeError('BUILDER_CHECKOUT_NOT_CLEAN')
             (checkout/'.deps').symlink_to(dependencies,target_is_directory=True)
+            # Upstream sources pinned in deps.json; downloads are shared through .deps.
+            run(['python3','tools/deps.py','fetch','--group','source'],checkout)
             env=dict(os.environ,PATH=str(runtime)+os.pathsep+os.environ.get('PATH',''),
                      BUILD_JOBS=str(config.get('jobs',2)),CMAKE_BUILD_PARALLEL_LEVEL=str(config.get('jobs',2)))
             run(['make','app','TEST_LAB=1','PERFORMANCE_DETAIL=1','LAN_TELEMETRY=0','BUILD_LABEL='+label],checkout,env)

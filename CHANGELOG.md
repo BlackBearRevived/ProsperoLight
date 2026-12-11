@@ -4,8 +4,18 @@
 
 ### Streaming
 
-- **Streaming no longer crashes on system software without VRR (#82).** On 4.50 the PS5 has no VRR calls, and starting a stream crashed on the first one. ProsperoLight now checks for them and keeps the output at a fixed refresh rate when they are missing. Untested on 4.xx so far: reports from 4.xx consoles are welcome.
+- **Streaming no longer crashes on system software without VRR (#82).** On 4.50 the PS5 has no VRR calls, and starting a stream crashed on the first one. ProsperoLight now checks for them and keeps the output at a fixed refresh rate when they are missing. Confirmed on a 4.50 console.
 - **The launcher log lists functions the system software does not have.** At start, `prosperolight-launcher.log` shows an `unresolved imports` line. Each listed function would crash the app when first used, and `tools/name-imports.py` names them from the build. A crash report for such a call now says so.
+
+## 1.000.300
+
+### Upgrading from 1.000.280
+
+Your saved PCs, pairings and settings carry over, including the decoder **Pipeline** and **CPU cores** values saved by earlier versions. ProsperoLight declares VRR support again: if the PS5 still keeps the TV at a fixed refresh rate during **Paced+VRR** on a folder installation, refresh the title's registration in the loader.
+
+### Streaming
+
+- **Smoother pointer in controller mouse mode (#127).** The sticks now move the pointer every 8 ms (125 Hz) instead of every 50 ms (20 Hz), the rate ProsperoLight took from Moonlight Qt and Android, which stepped visibly on a TV. The speed is unchanged, and slow stick movements still move the pointer. The speed curve now follows how far the stick is pushed in any direction instead of applying to each axis apart, as Moonlight Qt does: a circle drawn with the stick no longer comes out as a square, and diagonals no longer move at half speed. Up and left no longer move faster than down and right.
 - **PyroWave with Paced+VRR: even frame pacing at capped frame rates.** New switch **VRR immediate flips**, on by default. While the TV is idle, a frame is shown as soon as it is submitted instead of at the next vblank. On an idle VRR display that vblank only comes when the TV refreshes by itself, so frames from a steady 60 FPS source reached the screen in uneven 8/34 ms pairs and the TV's refresh readout swung between 48 and 120 Hz. Flips within one scanout of the last one still wait for the vblank, to avoid tearing a scan in progress. If the PS5 refuses an immediate flip, the stream goes back to vblank flips. Turn the switch off to get the previous behaviour.
 - **PyroWave with Paced+VRR follows the V-Sync setting.** It used to force V-Sync on whatever the setting said, while HEVC followed it. With V-Sync off, every frame is shown at once, with lower latency and possible tearing. The statistics overlay now shows the real V-Sync state.
 - **PyroWave with Paced+VRR: fewer stalls.** The stream now uses five display images instead of three. With three, waiting for a free image could mean waiting for the idle TV's next refresh, about 21 ms at its 48 Hz minimum, so frames arrived in bursts. While the TV's refresh actually follows the game, every third frame was still held back about 21 ms: the PS5 started each frame's GPU work only at the next vblank, which an idle VRR TV only has when it refreshes by itself. PyroWave now tells the console right after each submission that the work can start, as the HEVC path does. The pacing trace (`pyrowave-decisions-mode2.csv`) now records when each frame got its image (`acquired`) and when the GPU finished it (`gpu-ready`).
@@ -21,6 +31,16 @@
 ### Launcher
 
 - **Output resolution** and its descriptions are translated into every supported language.
+
+### Build
+
+- **One manifest for every dependency.** `deps.json` pins each third-party dependency to an exact commit or SHA-256, and `tools/deps.py` fetches, verifies and patches it. The repository no longer carries submodules or copied upstream trees: the UI kit, the update-check and self-update kits and miniz are fetched at the upstream version they came from, with ProsperoLight's changes kept as patches in `patches/`. The PyroWave, haptics and pin scripts are gone, and the setup scripts no longer hold URLs or hashes. `make deps-outdated` and `make deps-update NAME=<name>` move a dependency to a newer version, a weekly workflow opens a pull request for each one, and the notices table is generated from the manifest. Releases carry a source bundle with every fetched source. See docs/DEPENDENCIES.md.
+- The PS5 package is built with ps5-pkgkit 0.3.0 (#130).
+- Weekly dependency update pull requests are opened by the project's GitHub App, so they are built and tested like any other (#135).
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.300-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.280
 

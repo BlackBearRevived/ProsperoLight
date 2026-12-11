@@ -9,6 +9,8 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
+# deps.json is valid, the notices table is current, fetched trees stay ignored.
+python3 tools/deps.py lint
 bash tools/setup-native-dependencies.sh >/dev/null
 # The launcher static analysis needs the verified OpenGL SDK headers.
 bash tools/prepare-opengl.sh >/dev/null

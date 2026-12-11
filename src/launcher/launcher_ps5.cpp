@@ -81,7 +81,7 @@ static_assert(PROSPEROLIGHT_STOP_ACTIVE_APP_SELF_TEST == 0 ||
 
 extern "C" void prosperolight_release_splash(void);
 
-// The self-update kit's paths (third_party/update-check/self_update_paths.h):
+// The self-update kit's paths (include/self_update_paths.h):
 // with filesystem access /app0 and /download0 are not where the app's files are.
 extern "C" const char *prosperolight_self_update_path(int which)
 {
@@ -281,7 +281,7 @@ void CaptureConnecting(gfx::Renderer &renderer, View &view, Frame &frame, Select
            static_cast<long long>((sys::monotonic_us() - started) / 1000));
 }
 
-// Updates (third_party/update-check). Once per launch the worker asks the
+// Updates (the boilerplate's update-check kit). Once per launch the worker asks the
 // prosperostore.net catalog whether a newer ProsperoLight is listed: the kit
 // verifies the catalog's signature and the hashes before it believes the
 // answer. When the player says so, the release ZIP is downloaded from GitHub

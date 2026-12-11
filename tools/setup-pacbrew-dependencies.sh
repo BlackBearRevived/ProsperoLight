@@ -3,19 +3,13 @@
 # Copyright (C) 2026 BlackBearReloaded
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Installs the pinned PacBrew ports prefix into the ignored repository cache
-# and resolves selected pkg-config modules without modifying the host SDK.
+# Places the PacBrew ports prefix pinned in deps.json (tools/deps.py extracts
+# only its user/homebrew tree) and resolves selected pkg-config modules without
+# modifying the host SDK.
 
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-cache="$root/.deps/pacbrew"
-version=v0.40.2
-archive="$cache/ps5-payload-dev-$version.tar.gz"
-release="$cache/$version"
-sysroot="$release/sysroot"
-url="https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/$version/ps5-payload-dev.tar.gz"
-hash=a85f65de418a8e6a898c6c3e3c870d50fff7618a200e4dd59ea9692af6ecec4d
 mode=${1:-}
 [[ -n $mode ]] && shift
 
@@ -44,7 +38,7 @@ if [[ $mode == --environment ]]; then
     fi
 fi
 
-for command in pkg-config sha256sum tar wget; do
+for command in pkg-config tar; do
     command -v "$command" >/dev/null || {
         echo "missing required command for PacBrew: $command" >&2
         exit 2
@@ -58,37 +52,13 @@ for module in "${modules[@]}"; do
     }
 done
 
-mkdir -p "$cache"
-marker="$release/.complete"
-expected_marker="$version $hash"
-actual_marker=""
-[[ ! -f $marker ]] || actual_marker=$(<"$marker")
-if [[ $actual_marker != "$expected_marker" || ! -d $sysroot/user/homebrew/lib ]]; then
-    if [[ ! -f $archive ]] || ! printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict >/dev/null 2>&1; then
-        temporary="$archive.download"
-        echo "==> [pacbrew] Downloading $version prebuilt ports (about 346 MB)" >&2
-        wget -q "$url" -O "$temporary"
-        printf '%s  %s\n' "$hash" "$temporary" | sha256sum --check --strict >&2
-        mv "$temporary" "$archive"
-    fi
-
-    temporary_root=$(mktemp -d "$cache/.extract.XXXXXX")
-    trap 'rm -rf -- "$temporary_root"' EXIT
-    mkdir -p "$temporary_root/sysroot"
-    echo "==> [pacbrew] Extracting the isolated ports prefix" >&2
-    tar -xzf "$archive" -C "$temporary_root/sysroot" --strip-components=3 \
-        opt/ps5-payload-sdk/target/user/homebrew
-    [[ -d $temporary_root/sysroot/user/homebrew/include &&
-        -d $temporary_root/sysroot/user/homebrew/lib ]] || {
-        echo "PacBrew release has an unexpected sysroot layout" >&2
-        exit 2
-    }
-    printf '%s\n' "$expected_marker" > "$temporary_root/.complete"
-    [[ $release == "$cache/$version" ]] || exit 2
-    rm -rf -- "$release"
-    mv "$temporary_root" "$release"
-    trap - EXIT
-fi
+# The first fetch downloads the complete prebuilt ports image (about 346 MB).
+sysroot=$(python3 "$root/tools/deps.py" fetch --print pacbrew)
+version=$(python3 "$root/tools/deps.py" get pacbrew version)
+[[ -d $sysroot/user/homebrew/include && -d $sysroot/user/homebrew/lib ]] || {
+    echo "PacBrew release has an unexpected sysroot layout: $sysroot" >&2
+    exit 2
+}
 
 export PKG_CONFIG_DIR=
 export PKG_CONFIG_SYSROOT_DIR="$sysroot"
@@ -112,10 +82,10 @@ case "$mode" in
         echo "==> [pacbrew] Declared dependencies are cached" >&2
         ;;
     --resolve)
-        python3 - "$sysroot" "${modules[@]}" <<'PY'
+        python3 - "$sysroot" "$version" "${modules[@]}" <<'PY'
 import json, os, shlex, subprocess, sys
 
-sysroot, *modules = sys.argv[1:]
+sysroot, version, *modules = sys.argv[1:]
 try:
     if modules:
         subprocess.run(["pkg-config", "--static", "--exists", *modules], check=True)
@@ -139,7 +109,7 @@ for flag in raw_libs:
     else:
         libs.append(flag)
 
-print(json.dumps({"version": "v0.40.2", "root": sysroot,
+print(json.dumps({"version": version, "root": sysroot,
                   "packages": modules, "cflags": cflags, "libs": libs}))
 PY
         ;;

@@ -81,7 +81,7 @@ int main(int argc,char **argv) {
                 target=path/(catalog.stem+'.txt')
                 target.write_text(json.loads(catalog.read_text())[key])
                 texts.append(str(target))
-            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'third_party/ps5-homebrew-ui'),str(path/'check.cpp'),str(ROOT/'third_party/ps5-homebrew-ui/gfx/font.cpp'),'-o',str(path/'check')],check=True)
+            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'third_party/ps5-homebrew-ui/src'),str(path/'check.cpp'),str(ROOT/'third_party/ps5-homebrew-ui/src/gfx/font.cpp'),'-o',str(path/'check')],check=True)
             subprocess.run([str(path/'check'),str(ROOT/'assets/fonts/inter-regular.huifont'),*texts],check=True)
 
     def test_parser_selection_and_fallback(self):

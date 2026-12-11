@@ -8,7 +8,8 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$root/tools/native-toolchain.sh"
-bash "$root/tools/pyrowave/apply-transport.sh"
+# moonlight-common-c, mbedTLS and Opus, with patches/moonlight-common-c/ applied.
+python3 "$root/tools/deps.py" fetch --group source
 build_jobs=${BUILD_JOBS:-4}
 [[ "$build_jobs" =~ ^[1-9][0-9]*$ ]] || {
     echo 'BUILD_JOBS must be positive' >&2
@@ -24,7 +25,6 @@ if [[ $# -gt 1 || ( $# -eq 1 && $1 != --ensure ) ]]; then
     echo 'usage: tools/build-stream-deps.sh [--ensure]' >&2
     exit 2
 fi
-bash "$root/tools/controllers/apply-haptics.sh"
 bash "$root/tools/setup-native-dependencies.sh" >/dev/null
 sdk=${PS5_PAYLOAD_SDK:-$root/.deps/native/ps5-payload-sdk}
 cc="$sdk/bin/prospero-clang"
@@ -39,7 +39,7 @@ opus_build="$output/opus"
 [[ -x "$cc" && -x "$ar" ]] || { echo "PS5 payload SDK is unavailable" >&2; exit 1; }
 [[ -f "$common/src/Limelight.h" && -f "$mbedtls/Makefile" && \
    -f "$opus/CMakeLists.txt" ]] || {
-    echo "Run: git submodule update --init --recursive" >&2
+    echo "Run: python3 tools/deps.py fetch --group source" >&2
     exit 1
 }
 options=$( {

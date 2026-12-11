@@ -93,14 +93,15 @@ APP_DEFINITIONS += INPUT_POLL_US=$(INPUT_POLL_US)
 APP_DEFINITIONS += PROSPEROLIGHT_GPU_TIMESTAMPS=$(GPU_TIMESTAMPS)
 APP_DEFINITIONS += PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES=$(CATCHUP_QUEUE_FRAMES)
 APP_DEFINITIONS += PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION=$(REFERENCE_FRAME_INVALIDATION)
-APP_INCLUDE_PATHS ?= third_party/ps5-homebrew-ui third_party/update-check .deps/ps5-opengl/current/include include src src/gamestream platform/ps5 third_party/moonlight-common-c/src third_party/moonlight-common-c/enet/include third_party/moonlight-common-c/nanors third_party/moonlight-common-c/nanors/deps third_party/moonlight-common-c/nanors/deps/obl third_party/mbedtls/include third_party/opus/include
+BOILERPLATE_KITS := third_party/ps5-native-app-boilerplate/examples
+APP_INCLUDE_PATHS ?= third_party/ps5-homebrew-ui/src $(BOILERPLATE_KITS)/update-check $(BOILERPLATE_KITS)/self-update .deps/ps5-opengl/current/include include src src/gamestream platform/ps5 third_party/moonlight-common-c/src third_party/moonlight-common-c/enet/include third_party/moonlight-common-c/nanors third_party/moonlight-common-c/nanors/deps third_party/moonlight-common-c/nanors/deps/obl third_party/mbedtls/include third_party/opus/include
 APP_STATIC_ARCHIVES ?= .deps/ps5-opengl/libps5opengl-group.a build/stream-deps/libmoonlight-common-c.a build/stream-deps/libopus.a build/stream-deps/libmbedtls.a build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
 # The launcher draws with ps5-opengl: its AGC import libraries replace the app's own.
 APP_IMPORT_STUBS ?= .deps/ps5-opengl/current/lib/libSceAgc.so build/stubs/libSceAgcDriver.so
-# Empty selects the pinned ps5-opengl release (tools/fetch-opengl-sdk.sh).
+# Empty selects the ps5-opengl release pinned in deps.json.
 PS5_OPENGL_PREFIX ?=
 APP_RUNTIME_MODULES ?=
-# The update check asks prosperostore.net through libcurl (third_party/update-check).
+# The update check asks prosperostore.net through libcurl (the boilerplate's update-check kit).
 PACBREW_PACKAGES ?= libcurl libpng libturbojpeg libwebp
 PACBREW_INCLUDE_PATHS ?=
 PACBREW_STATIC_ARCHIVES ?=
@@ -141,13 +142,13 @@ HOST_ELEVATION_TEST := build/tests/elevation_client
 STREAM_ARCHIVES := build/stream-deps/libmoonlight-common-c.a \
 	build/stream-deps/libopus.a build/stream-deps/libmbedtls.a \
 	build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
-STREAM_INPUTS := tools/pyrowave/apply-transport.sh tools/pyrowave/patches/moonlight/0001-vibepollo-independent-record-protocol.patch tools/pyrowave/patches/moonlight/0002-video-delivery-counters.patch tools/build-stream-deps.sh tools/native-toolchain.sh \
+STREAM_INPUTS := deps.json $(wildcard patches/moonlight-common-c/*.patch patches/mbedtls/*.patch patches/opus/*.patch) tools/build-stream-deps.sh tools/native-toolchain.sh \
 	$(wildcard src/gamestream/* platform/ps5/*) \
 	$(wildcard third_party/moonlight-common-c/src/* third_party/moonlight-common-c/enet/*) \
 	$(wildcard third_party/mbedtls/library/* third_party/mbedtls/include/mbedtls/*) \
 	$(wildcard third_party/opus/src/* third_party/opus/include/*)
 
-.PHONY: transport-deps all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list stream-deps assets-check format format-check tidy lint check deploy undeploy clean distclean help
+.PHONY: source-deps all app build init doctor test test-deps test-unit test-integration libc deps deps-verify deps-outdated deps-update deps-bundle pacbrew pacbrew-list stream-deps assets-check format format-check tidy lint check deploy undeploy clean distclean help
 
 all: app
 build: app
@@ -167,24 +168,26 @@ host-deps:
 
 test: test-unit test-integration test-performance-guards test-self-update
 
-transport-deps:
-	@bash tools/pyrowave/apply-transport.sh
+# Upstream sources from deps.json, with their patches/ applied.
+source-deps:
+	@python3 tools/deps.py fetch --group source
 
 # The self-update helper, a payload for the console's loader, travels in the
-# app's folder (third_party/self-update-helper, third_party/update-check).
+# app's folder. It is the boilerplate's examples/self-update-helper, built with
+# its own Makefile against this repository's miniz (ROOT).
 SELF_UPDATE_HELPER := build/self-update/self-updater.elf
 HOST_CC ?= clang
 
 .PHONY: self-update-helper test-self-update
-self-update-helper:
+self-update-helper: source-deps
 	@printf '%s\n' '==> [self-update] Building the helper for the payload loader'
 	@bash tools/setup-native-dependencies.sh >/dev/null
-	@$(MAKE) --no-print-directory -s -C third_party/self-update-helper \
-		PS5_PAYLOAD_SDK="$(CURDIR)/.deps/native/ps5-payload-sdk" \
+	@$(MAKE) --no-print-directory -s -C $(BOILERPLATE_KITS)/self-update-helper \
+		ROOT="$(CURDIR)" PS5_PAYLOAD_SDK="$(CURDIR)/.deps/native/ps5-payload-sdk" \
 		OUTPUT="$(CURDIR)/$(SELF_UPDATE_HELPER)"
 	@python3 tools/validate-loader-elf.py "$(SELF_UPDATE_HELPER)"
 
-test-self-update: test-deps
+test-self-update: test-deps source-deps
 	@printf '%s\n' '==> [test-self-update] Running the self-update engine against its helper'
 	@mkdir -p build/tests/self-update
 	@for name in miniz miniz_tinfl miniz_tdef miniz_zip; do \
@@ -192,9 +195,10 @@ test-self-update: test-deps
 			-c third_party/miniz/$$name.c -o build/tests/self-update/$$name.o || exit 1; \
 	done
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-		-Ithird_party -Ithird_party/update-check \
-		third_party/self-update-helper/test_self_update.cpp third_party/self-update-helper/updater.cpp \
-		third_party/self-update-helper/archive.cpp third_party/self-update-helper/files.cpp \
+		-Ithird_party -Iinclude -I$(BOILERPLATE_KITS)/update-check -I$(BOILERPLATE_KITS)/self-update \
+		-I$(BOILERPLATE_KITS)/self-update-helper \
+		tests/test_self_update.cpp $(BOILERPLATE_KITS)/self-update-helper/updater.cpp \
+		$(BOILERPLATE_KITS)/self-update-helper/archive.cpp $(BOILERPLATE_KITS)/self-update-helper/files.cpp \
 		build/tests/self-update/*.o -pthread $(HOST_TEST_LDFLAGS) -o build/tests/test_self_update
 	@build/tests/test_self_update
 
@@ -221,7 +225,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
-		tools/setup-test-dependencies.sh | test-deps transport-deps
+		tools/setup-test-dependencies.sh | test-deps source-deps
 	@printf '%s\n' '==> [test-unit] Compiling the host-native GoogleTest binary'
 	@mkdir -p -- $(@D)
 	@gtest=$$(bash tools/setup-test-dependencies.sh); \
@@ -279,7 +283,7 @@ launcher-layout-check:
 	@PROSPEROLIGHT_LAYOUT_CHECK=1 bash tools/render-launcher.sh build/layout-pictures 960 540
 
 fonts:
-	@printf '%s\n' '==> [fonts] Baking the launcher fonts from third_party/fonts'
+	@printf '%s\n' '==> [fonts] Baking the launcher fonts from the UI kit and third_party/fonts/i18n'
 	@bash tools/bake-fonts.sh
 
 .PHONY: test-stream-performance
@@ -303,7 +307,7 @@ test-video-lifecycle:
 	@build/tests/video_stream_policy
 
 .PHONY: test-performance-guards
-test-performance-guards: test-video-lifecycle | transport-deps
+test-performance-guards: test-video-lifecycle | source-deps
 	@mkdir -p build/tests
 	@$(HOST_CC) -std=c11 -Isrc/gamestream -Iplatform/ps5 -Ithird_party/mbedtls/include \
 		-Ithird_party/moonlight-common-c/src tests/test_host_app_switch.c src/gamestream/app_switch.c \
@@ -353,10 +357,27 @@ test-performance-guards: test-video-lifecycle | transport-deps
 		tests/test_performance_summary.cpp src/stream_network.cpp $(HOST_TEST_LDFLAGS) -o build/tests/performance_summary
 	@build/tests/performance_summary | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["schema"]==3 and r["present_overlap"]==1 and r["presented"]==95 and r["refresh_x100"]==11988 and r["client_refresh_x100"]==11988; t=r["timings_us"]; assert t["decode"]["count"]==100 and t["decode"]["mean"]==3000; assert t["receive_to_enqueue"]["mean"]==3000 and r["reassembly_invalid_samples"]==1; assert len(t)==20; assert r["performance_detail"]==1 and r["stream_bytes"]==123456 and r["flip_queries"]==7 and r["flip_sleeps"]==3; assert t["agc_prepare"]["mean"]==150 and t["agc_cache_flush"]["mean"]==50 and t["agc_submit"]["mean"]==250 and t["flush"]["mean"]==1250 and t["completion_wait"]["mean"]==500 and t["ready_to_present"]["mean"]==100; assert r["decoded"]==99 and r["not_displayed"]==4 and r["network_frame_gaps"]==2 and r["decoder_frame_gaps"]==30; assert r["decoder_mode"]=="adaptive" and r["decoder_pipeline_depth"]==3 and r["decoder_drain"]==1 and r["drain_calls"]==40 and r["decoder_cores"]==5 and r["decoder_cpu_affinity"]==1023; assert r["placement_applied"]==11 and r["placement_failed"]==1 and r["receive_placement_verified"]==1024; assert r["vsync_requested"]==1 and r["vsync_active"]==1 and r["flip_events_active"]==1 and r["flip_event_wakeups"]==2; assert r["controllers_peak"]==3 and r["controller_arrivals"]==2 and r["controller_removals"]==1 and r["controller_open_errors"]==4 and r["controller_send_errors"]==5 and r["user_scan_errors"]==6; print("Performance JSON / partial-write failure checks PASS")'
 
-deps: test-deps
-	@printf '%s\n' '==> [deps] Fetching declared native dependencies'
+# Everything in deps.json; tools/deps.py and docs/DEPENDENCIES.md explain the rest.
+deps:
+	@printf '%s\n' '==> [deps] Fetching every dependency declared in deps.json'
+	@python3 tools/deps.py fetch
 	@bash tools/setup-native-dependencies.sh
 	@bash tools/setup-pacbrew-dependencies.sh --environment
+
+deps-verify:
+	@python3 tools/deps.py verify
+
+deps-outdated:
+	@python3 tools/deps.py outdated
+
+# make deps-update NAME=mbedtls [TO=v3.6.5], or NAME=all for every tracked entry.
+deps-update:
+	@[ -n "$(NAME)" ] || { echo 'usage: make deps-update NAME=<dependency>|all [TO=<version>]' >&2; exit 2; }
+	@python3 tools/deps.py update $(if $(filter all,$(NAME)),--all,$(NAME)) $(if $(TO),--to $(TO))
+
+# The source archive a release carries: this repository and every fetched source tree.
+deps-bundle:
+	@python3 tools/deps.py bundle dist/ProsperoLight-source.tar.gz
 
 pacbrew:
 	@printf '%s\n' '==> [pacbrew] Fetching the pinned prebuilt ports sysroot'
@@ -422,7 +443,8 @@ clean:
 	@rm -f -- $(RUNTIME)
 
 distclean: clean
-	@printf '%s\n' '==> [distclean] Removing downloaded dependency caches'
+	@printf '%s\n' '==> [distclean] Removing fetched dependencies and download caches'
+	@python3 tools/deps.py clean
 	@rm -rf -- .deps
 
 help:
@@ -435,12 +457,16 @@ help:
 	  'make test-deps       Fetch verified host-only GoogleTest source' \
 	  'make test-unit       Run host-native GoogleTest application tests' \
 	  'make test-integration  Run host tooling integration tests' \
-	  'make deps            Fetch native dependencies into .deps/' \
+	  'make deps            Fetch every dependency pinned in deps.json' \
+	  'make deps-verify     Check fetched dependencies against deps.json' \
+	  'make deps-outdated   List dependencies with a newer upstream version' \
+	  'make deps-update NAME=<name>|all [TO=<version>]  Move dependencies and rewrite deps.json' \
+	  'make deps-bundle     Write dist/ProsperoLight-source.tar.gz with every fetched source' \
 	  'make pacbrew         Fetch the pinned PacBrew ports sysroot' \
 	  'make pacbrew-list    List PacBrew pkg-config module names' \
 	  'make assets-check    Validate the current presentation assets' \
 	  'make launcher-check  Run the launcher on the PC and write a picture of every state' \
-	  'make fonts           Bake the launcher fonts from third_party/fonts' \
+	  'make fonts           Bake the launcher fonts from the UI kit typefaces' \
 	  'make libc            Force a deterministic runtime/libc.prx rebuild' \
 	  'make format          Apply the shared Clang formatting policy' \
 	  'make format-check    Check formatting without modifying files' \
@@ -458,11 +484,8 @@ help:
 	  'make clean           Remove build/, dist/, and generated libc.prx' \
 	  'make distclean       Also remove the ignored .deps/ cache'
 
-.PHONY: controller-deps
-controller-deps: $(if $(wildcard tools/pyrowave/apply-transport.sh),transport-deps)
-	@bash tools/controllers/apply-haptics.sh
-
-$(HOST_UNIT_TEST) test-integration test-stream-performance test-performance-guards: | controller-deps
+# The controller haptics and PyroWave transport patches live in patches/moonlight-common-c/.
+$(HOST_UNIT_TEST) test-integration test-stream-performance test-performance-guards: | source-deps
 
 # The app folder carries the helper that installs the next release.
 app: self-update-helper

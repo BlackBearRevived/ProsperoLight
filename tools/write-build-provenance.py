@@ -38,13 +38,17 @@ def main():
         source_hash.update(name.encode() + b"\0")
         source_hash.update((digest(path) if path.is_file() else "deleted").encode())
     inputs = [ROOT / p for p in os.environ.get("APP_STATIC_ARCHIVES", "").split()]
-    inputs += [ROOT / "runtime/libc.prx", ROOT / "tools/setup-native-dependencies.sh"]
+    inputs += [ROOT / "runtime/libc.prx", ROOT / "tools/setup-native-dependencies.sh",
+               ROOT / "deps.json"]
     inputs += sorted((sdk / "target/lib").glob("*.so"))
+    inputs += sorted((ROOT / "patches").glob("*/*.patch"))
+    manifest = json.loads((ROOT / "deps.json").read_text(encoding="utf-8"))["dependencies"]
     receipt = {
         "schema": 1,
         "commit": run("git", "rev-parse", "HEAD"),
         "source_sha256": source_hash.hexdigest(),
-        "submodules": run("git", "submodule", "status", "--recursive").splitlines(),
+        # What each dependency was pinned to (deps.json); patches are in input_sha256.
+        "dependencies": {dep["name"]: dep.get("commit") or dep["sha256"] for dep in manifest},
         "definitions": os.environ.get("APP_DEFINITIONS", "").split(),
         "llvm_version": run(llvm, "--version"),
         "compiler_version": run(os.environ["PS5_CLANG"], "--version").splitlines()[0],
@@ -55,15 +59,14 @@ def main():
         "stream_dependencies_key": (ROOT / "build/stream-deps/options").read_text().strip(),
         "eboot_sha256": digest(executable),
     }
-    patch = ROOT / "tools/pyrowave/patches/moonlight/0001-vibepollo-independent-record-protocol.patch"
-    receipt["moonlight_protocol_patch_sha256"] = digest(patch)
-    receipt["moonlight_delivery_patch_sha256"] = digest(ROOT / "tools/pyrowave/patches/moonlight/0002-video-delivery-counters.patch")
+    moonlight = ROOT / "patches/moonlight-common-c"
+    receipt["moonlight_protocol_patch_sha256"] = digest(moonlight / "0001-vibepollo-independent-record-protocol.patch")
+    receipt["moonlight_delivery_patch_sha256"] = digest(moonlight / "0002-video-delivery-counters.patch")
     if "PROSPEROLIGHT_PYROWAVE=1" in receipt["definitions"]:
-        pins = {}
-        for line in (ROOT / "tools/pyrowave/pins.sh").read_text().splitlines():
-            if "_REV=" in line:
-                name, revision = line.split("=", 1)
-                pins[name] = revision
+        pins = {dep["name"]: dep["commit"] for dep in manifest
+                if {"pyrowave", "pyrowave-console"} & set(dep["groups"])}
+        pins.update({f"Granite/{sub}": commit for dep in manifest if dep["name"] == "Granite"
+                     for sub, commit in dep.get("submodules", {}).items()})
         archives = [Path(line) for line in (ROOT / "build/pyrowave/archives.txt").read_text().splitlines() if line]
         archives.append(ROOT / ".deps/pyrowave/PS5_Vulkan/.deps/native/radv-release/lib/libvulkan_radeon.ps5.a")
         receipt["pyrowave"] = {"pins": pins, "bitstream": "186f0393",

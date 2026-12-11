@@ -60,10 +60,9 @@ jobs:
       CCACHE_COMPILERCHECK: "%compiler% --version"
 
     steps:
+      # Upstream sources are not in the repository: tools/deps.py fetches what deps.json pins.
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -86,20 +85,28 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ runner.arch }}-clang18-
 
-      # Pinned downloads (payload SDK, zlib, GoogleTest, ps5-opengl, PacBrew ports, Lapy).
-      # The key is the scripts that pin them, with no partial match: a changed pin starts
-      # from an empty cache, and each script still verifies what it finds.
-      - name: Restore downloaded dependencies
+      # Everything deps.json pins. The download cache is keyed by content (sha256 or
+      # commit), so an older entry from the partial match is safe: tools/deps.py checks
+      # every file and stamp it finds and fetches only what changed.
+      - name: Restore fetched dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
+            .deps/downloads
             .deps/native
             .deps/test
             .deps/ps5-opengl
-            .deps/pacbrew/*.tar.gz
-            .deps/lapy-*
-            .deps/ps5-lapy-bootstrap-*
-          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-native-dependencies.sh', 'tools/setup-test-dependencies.sh', 'tools/prepare-opengl.sh', 'tools/setup-pacbrew-dependencies.sh') }}
+            .deps/pacbrew
+            .deps/lapy-ps5log
+            .deps/ps5-lapy-bootstrap
+          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('deps.json', 'patches/**', 'tools/setup-native-dependencies.sh') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Fetch and verify the pinned sources
+        run: |
+          python3 tools/deps.py fetch --group source
+          python3 tools/deps.py verify
 
       # Built outputs that take minutes and change rarely: the stream archives and the Lapy
       # helper. Each script reuses what it finds only when it was built from the same inputs
@@ -111,7 +118,7 @@ jobs:
           path: |
             build/stream-deps
             build/lapy-owned-helper
-          key: built-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-stream-deps.sh', 'tools/build-lapy-helper.py', 'tools/setup-native-dependencies.sh', 'tools/native-toolchain.sh', 'tools/pyrowave/patches/moonlight/**', 'tools/controllers/**', 'src/gamestream/**', 'platform/ps5/**', 'include/server_endpoint.h', 'third_party/moonlight-common-c/src/**', 'third_party/mbedtls/library/**', 'third_party/opus/src/**') }}
+          key: built-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-stream-deps.sh', 'tools/build-lapy-helper.py', 'tools/setup-native-dependencies.sh', 'tools/native-toolchain.sh', 'deps.json', 'patches/moonlight-common-c/**', 'src/gamestream/**', 'platform/ps5/**', 'include/server_endpoint.h') }}
           restore-keys: |
             built-${{ runner.os }}-${{ runner.arch }}-
 
@@ -198,7 +205,7 @@ jobs:
         run: |
           # Validated streaming releases retain the measured build settings.
           case "$CONTENT_VERSION" in
-            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280)
+            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280|1.000.300)
               make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
               ;;
             *)
@@ -231,21 +238,25 @@ jobs:
           # Every entry stored as 0777: the console only starts an app whose files are open to all.
           python3 ../tools/zip-open-modes.py "$TITLE_ID.zip"
 
-      # A pinned, hash-checked ps5-pkgkit release builds the PS5 package from the same folder.
+      # A pinned ps5-pkgkit release (deps.json, hash-checked by tools/deps.py) builds the PS5
+      # package from the same folder.
       - name: Install ps5-pkgkit
-        run: |
-          python -m pip install --no-index --no-deps --require-hashes \
-            'https://github.com/BlackBearRevived/ps5-pkgkit/releases/download/v0.3.0/ps5_pkgkit-0.3.0-py3-none-any.whl#sha256=71e087cb516503c3c47d255d7be665dfa4f9c858c8f47d78ad41b41f08c49759'
+        run: python -m pip install --no-index --no-deps "$(python3 tools/deps.py fetch --print ps5-pkgkit)"
 
       - name: Build and verify the PS5 package
         run: |
           ps5-pkgkit build "dist/$TITLE_ID" -o "dist/$TITLE_ID.pkg" --level fast
           ps5-pkgkit verify "dist/$TITLE_ID.pkg"
 
+      # The corresponding source: this commit plus every upstream tree the build used, as
+      # fetched and patched (tools/deps.py bundle).
+      - name: Write the source bundle
+        run: python3 tools/deps.py bundle "dist/ProsperoLight-$CONTENT_VERSION-source.tar.gz"
+
       - name: Write the release checksums
         run: |
           cd dist
-          sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" > SHA256SUMS
+          sha256sum "$TITLE_ID.zip" "$TITLE_ID.pkg" "ProsperoLight-$CONTENT_VERSION-source.tar.gz" > SHA256SUMS
 
       - name: Check that every ZIP entry is stored as 0777
         run: |
@@ -270,6 +281,7 @@ jobs:
           subject-path: |
             dist/${{ env.TITLE_ID }}.zip
             dist/${{ env.TITLE_ID }}.pkg
+            dist/ProsperoLight-${{ env.CONTENT_VERSION }}-source.tar.gz
 
       - name: Upload build provenance
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -286,6 +298,7 @@ jobs:
           path: |
             dist/${{ env.TITLE_ID }}.zip
             dist/${{ env.TITLE_ID }}.pkg
+            dist/ProsperoLight-${{ env.CONTENT_VERSION }}-source.tar.gz
             dist/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -323,20 +336,22 @@ jobs:
           set -euo pipefail
           cd release
           mapfile -d '' files < <(find . -type f -print0)
-          if (( ${#files[@]} != 3 )); then
-            echo "Expected one app-folder ZIP, one PKG and SHA256SUMS." >&2
+          if (( ${#files[@]} != 4 )); then
+            echo "Expected one app-folder ZIP, one PKG, one source bundle and SHA256SUMS." >&2
             exit 1
           fi
           mapfile -d '' archives < <(find . -type f -name 'PPSA*.zip' -print0)
           mapfile -d '' packages < <(find . -type f -name 'PPSA*.pkg' -print0)
+          mapfile -d '' sources < <(find . -type f -name 'ProsperoLight-*-source.tar.gz' -print0)
           mapfile -d '' checksums < <(find . -type f -name 'SHA256SUMS' -print0)
-          if (( ${#archives[@]} != 1 || ${#packages[@]} != 1 || ${#checksums[@]} != 1 )); then
-            echo "Release files must be one app-folder ZIP, one PKG and SHA256SUMS." >&2
+          if (( ${#archives[@]} != 1 || ${#packages[@]} != 1 || ${#sources[@]} != 1 || ${#checksums[@]} != 1 )); then
+            echo "Release files must be one app-folder ZIP, one PKG, one source bundle and SHA256SUMS." >&2
             exit 1
           fi
           (cd "$(dirname "${checksums[0]}")" && sha256sum -c "$(basename "${checksums[0]}")")
           echo "archive=${archives[0]#./}" >> "$GITHUB_OUTPUT"
           echo "package=${packages[0]#./}" >> "$GITHUB_OUTPUT"
+          echo "source=${sources[0]#./}" >> "$GITHUB_OUTPUT"
           echo "checksum=${checksums[0]#./}" >> "$GITHUB_OUTPUT"
 
       - name: Prepare release notes
@@ -355,12 +370,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
           PACKAGE: ${{ steps.package.outputs.package }}
+          SOURCE: ${{ steps.package.outputs.source }}
           CHECKSUM: ${{ steps.package.outputs.checksum }}
         shell: bash
         run: |
           set -euo pipefail
           TAG=$GITHUB_REF_NAME
-          assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$CHECKSUM")
+          assets=("release/$ARCHIVE" "release/$PACKAGE" "release/$SOURCE" "release/$CHECKSUM")
           release_flags=()
           case "$GITHUB_REF_NAME" in
             01.000.062|01.000.070|01.000.080|01.000.090)

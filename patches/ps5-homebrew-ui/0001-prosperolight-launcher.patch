@@ -1,0 +1,1950 @@
+diff --git a/src/core/version.cpp b/src/core/version.cpp
+index 2b26aed..c6bfb3a 100644
+--- a/src/core/version.cpp
++++ b/src/core/version.cpp
+@@ -24,12 +24,16 @@ std::string content_version(std::string_view param_json)
+     if (close == std::string_view::npos)
+         return {};
+     const std::string_view value = param_json.substr(open + 1, close - open - 1);
+-    // NN.NNN.NNN, as the build and release tooling require.
+-    if (value.size() != 10 || value[2] != '.' || value[6] != '.')
++    // N.NNN.NNN or NN.NNN.NNN, as the build and release tooling require.
++    if (value.size() != 9 && value.size() != 10)
++        return {};
++    const std::size_t major = value.size() - 8;
++    if (value[major] != '.' || value[major + 4] != '.')
+         return {};
+     for (std::size_t i = 0; i < value.size(); ++i)
+     {
+-        if (i != 2 && i != 6 && std::isdigit(static_cast<unsigned char>(value[i])) == 0)
++        if (i != major && i != major + 4 &&
++            std::isdigit(static_cast<unsigned char>(value[i])) == 0)
+             return {};
+     }
+     return std::string(value);
+diff --git a/src/core/version.hpp b/src/core/version.hpp
+index 3be9095..04acf20 100644
+--- a/src/core/version.hpp
++++ b/src/core/version.hpp
+@@ -10,7 +10,7 @@
+ namespace hui
+ {
+ 
+-// The "contentVersion" value (PlayStation NN.NNN.NNN, e.g. "01.000.000") from
++// The "contentVersion" value (N.NNN.NNN or NN.NNN.NNN, e.g. "1.000.200") from
+ // param.json text, or "" when it is missing or malformed.
+ std::string content_version(std::string_view param_json);
+ 
+diff --git a/src/gfx/draw_list.cpp b/src/gfx/draw_list.cpp
+index 3a9e8dc..b0729c8 100644
+--- a/src/gfx/draw_list.cpp
++++ b/src/gfx/draw_list.cpp
+@@ -284,6 +284,12 @@ float DrawList::text(const Font &font, std::uint32_t font_texture, std::string_v
+ {
+     glyph_scratch_.clear();
+     const float width = font.layout(text, x, baseline, size, align, glyph_scratch_, tracking);
++    if (text_audit && color.a * opacity_ > 0.1f) {
++        const float left = align == Align::right ? x-width : align == Align::center ? x-width*0.5f : x;
++        const Rect bounds = apply({left, baseline-size, width, size*1.3f});
++        const Rect clip = clips_.empty() ? Rect{0,0,kVirtualWidth,kVirtualHeight} : clips_.back();
++        text_audit(text, bounds, clip, readable_depth_ > 0);
++    }
+     // A font handle names a slot the shader samples by itself: such glyphs
+     // join the current run. Any other texture is bound per run, as images are.
+     // A glyph from a fallback face brings that face's atlas and spread.
+diff --git a/src/gfx/draw_list.hpp b/src/gfx/draw_list.hpp
+index 929db14..df70932 100644
+--- a/src/gfx/draw_list.hpp
++++ b/src/gfx/draw_list.hpp
+@@ -130,6 +130,10 @@ class DrawList
+ {
+   public:
+     void clear();
++    // Optional build-host layout audit. Null in normal builds.
++    inline static void (*text_audit)(std::string_view, const Rect &, const Rect &, bool) = nullptr;
++    void readable_text(bool on) { readable_depth_ += on ? 1 : -1; }
++
+ 
+     // ---- shapes ----
+     void rounded_rect(const Rect &r, float radius, Color fill);
+@@ -237,6 +241,7 @@ class DrawList
+     std::vector<float> opacities_;
+     Transform transform_;
+     float opacity_ = 1.0f;
++    int readable_depth_ = 0;
+     std::vector<GlyphQuad> glyph_scratch_;
+     std::vector<MeshVertex> mesh_;
+     std::vector<std::uint32_t> index_scratch_;
+diff --git a/src/gfx/gl_program.cpp b/src/gfx/gl_program.cpp
+index 08a1deb..c070ea6 100644
+--- a/src/gfx/gl_program.cpp
++++ b/src/gfx/gl_program.cpp
+@@ -48,7 +48,7 @@ GLuint compile(const char *label, GLenum stage, const char *source)
+ 
+ GLuint build_program(const char *label, const char *vertex_source, const char *fragment_source)
+ {
+-    // Start-up is mostly this: each program is logged with its time.
++    // ProsperoLight: how long each program takes, for the start-up time.
+     const std::int64_t started = sys::monotonic_us();
+     GLuint vertex = compile(label, GL_VERTEX_SHADER, vertex_source);
+     GLuint fragment = vertex != 0 ? compile(label, GL_FRAGMENT_SHADER, fragment_source) : 0;
+diff --git a/src/ui/components.hpp b/src/ui/components.hpp
+index c0a5a0d..fbac179 100644
+--- a/src/ui/components.hpp
++++ b/src/ui/components.hpp
+@@ -8,16 +8,13 @@
+ #pragma once
+ 
+ #include "ui/components/accordion.hpp"
+-#include "ui/components/activity_pill.hpp"
+ #include "ui/components/action_glyph.hpp"
+-#include "ui/components/artwork_detail.hpp"
+ #include "ui/components/badge.hpp"
+ #include "ui/components/banner.hpp"
+ #include "ui/components/breadcrumb.hpp"
+ #include "ui/components/button.hpp"
+ #include "ui/components/button_group.hpp"
+ #include "ui/components/calendar.hpp"
+-#include "ui/components/caption_tracks.hpp"
+ #include "ui/components/card.hpp"
+ #include "ui/components/carousel.hpp"
+ #include "ui/components/chart.hpp"
+@@ -27,7 +24,6 @@
+ #include "ui/components/color_picker.hpp"
+ #include "ui/components/component.hpp"
+ #include "ui/components/counter.hpp"
+-#include "ui/components/country_picker.hpp"
+ #include "ui/components/data_common.hpp"
+ #include "ui/components/detail_list.hpp"
+ #include "ui/components/dialog.hpp"
+@@ -64,9 +60,7 @@
+ #include "ui/components/rating.hpp"
+ #include "ui/components/scroll_area.hpp"
+ #include "ui/components/search_field.hpp"
+-#include "ui/components/search_filter.hpp"
+ #include "ui/components/select.hpp"
+-#include "ui/components/shelf_browser.hpp"
+ #include "ui/components/sheet.hpp"
+ #include "ui/components/sidenav.hpp"
+ #include "ui/components/skeleton.hpp"
+@@ -83,7 +77,6 @@
+ #include "ui/components/timeline.hpp"
+ #include "ui/components/toast.hpp"
+ #include "ui/components/tooltip.hpp"
+-#include "ui/components/transfer_center.hpp"
+ #include "ui/components/transition.hpp"
+ #include "ui/components/tree.hpp"
+ #include "ui/components/unlock_popup.hpp"
+diff --git a/src/ui/components/banner.cpp b/src/ui/components/banner.cpp
+index 1cd3930..38f74f9 100644
+--- a/src/ui/components/banner.cpp
++++ b/src/ui/components/banner.cpp
+@@ -119,8 +119,9 @@ Banner::Layout Banner::layout(const Fonts &fonts) const
+ 
+     out.text_x = left;
+     const float text_w = std::max(right - left, 60.0f);
++    out.text_width = text_w;
+     if (!title.empty())
+-        out.title = fit_label(paint, title, style.title_size, text_w);
++        out.title = title;
+     if (!body.empty())
+         out.body = wrap_body(paint, body, style.body_size, text_w, std::max(style.body_lines, 1));
+     const float text_h = (out.title.empty() ? 0.0f : style.title_size * kTitleLine) +
+@@ -318,13 +319,14 @@ void Banner::draw(Canvas &canvas) const
+     float y = body.y + at.text_top;
+     if (!at.title.empty())
+     {
+-        flat.label(at.title, body.x + at.text_x, y + style.title_size * 0.9f, style.title_size,
+-                   ink);
++        flat.bounded_label(at.title, body.x + at.text_x, y + style.title_size * 0.9f,
++                           style.title_size, ink, at.text_width);
+         y += style.title_size * kTitleLine;
+     }
+     for (const std::string &line : at.body)
+     {
+-        flat.body(line, body.x + at.text_x, y + style.body_size * 0.95f, style.body_size, quiet);
++        flat.bounded_body(line, body.x + at.text_x, y + style.body_size * 0.95f, style.body_size,
++                          quiet, at.text_width);
+         y += style.body_size * style.body_line;
+     }
+ 
+diff --git a/src/ui/components/banner.hpp b/src/ui/components/banner.hpp
+index c0de80b..06ac93e 100644
+--- a/src/ui/components/banner.hpp
++++ b/src/ui/components/banner.hpp
+@@ -158,6 +158,7 @@ class Banner
+         gfx::Rect panel;      // on screen, at rest
+         float icon_cx = 0.0f; // the rest is relative to the panel
+         float text_x = 0.0f;
++        float text_width = 0.0f;
+         float text_top = 0.0f;
+         std::string title;
+         std::vector<std::string> body;
+diff --git a/src/ui/components/button.cpp b/src/ui/components/button.cpp
+index 5441ae9..9af3910 100644
+--- a/src/ui/components/button.cpp
++++ b/src/ui/components/button.cpp
+@@ -384,8 +384,8 @@ void PushButton::draw(Canvas &canvas) const
+     const float glyph_gap = glyph_w > 0.0f ? style.gap : 0.0f;
+     const float room =
+         std::max(content.w - 2.0f * m.padding - lead - lead_gap - glyph_w - glyph_gap, 0.0f);
+-    const std::string text = fit_label(paint, label, m.text_size, room);
+-    const float text_w = label.empty() ? 0.0f : paint.label_width(text, m.text_size);
++    const std::string &text = label;
++    const float text_w = label.empty() ? 0.0f : std::min(paint.label_width(text, m.text_size), room);
+     const float total = lead + lead_gap + text_w + glyph_gap + glyph_w;
+ 
+     float x = content.cx() - total * 0.5f;
+@@ -415,7 +415,7 @@ void PushButton::draw(Canvas &canvas) const
+         {
+             const float text_x = x + lead + lead_gap;
+             const float baseline = baseline_for(cy, m.text_size);
+-            paint.label(text, text_x, baseline, m.text_size, ink);
++            paint.bounded_label(text, text_x, baseline, m.text_size, ink, room);
+             if (style.role == ButtonRole::ghost)
+                 list.rounded_rect({text_x, baseline + m.text_size * 0.42f, text_w, 2.0f}, 0.0f,
+                                   ink.with_alpha(0.45f));
+diff --git a/src/ui/components/button_group.cpp b/src/ui/components/button_group.cpp
+index 055125f..71fcba1 100644
+--- a/src/ui/components/button_group.cpp
++++ b/src/ui/components/button_group.cpp
+@@ -39,6 +39,7 @@ bool square_joints(const Theme &theme)
+ void ButtonGroup::set_items(std::vector<GroupItem> items)
+ {
+     items_ = std::move(items);
++    item_rects_.clear();
+     chosen_.assign(items_.size(), tween::Spring{});
+     for (std::size_t i = 0; i < items_.size(); ++i)
+         chosen_[i].snap(items_[i].selected ? 1.0f : 0.0f);
+@@ -58,6 +59,12 @@ void ButtonGroup::set_bounds(const Rect &bounds)
+     retarget(true);
+ }
+ 
++void ButtonGroup::set_item_rects(std::vector<Rect> rects)
++{
++    item_rects_ = std::move(rects);
++    retarget(false);
++}
++
+ void ButtonGroup::set_focus(int index, bool snap)
+ {
+     if (items_.empty())
+@@ -102,6 +109,8 @@ bool ButtonGroup::is_selected(int index) const
+ 
+ Rect ButtonGroup::item_rect(int index) const
+ {
++    if (index >= 0 && item_rects_.size() == items_.size() && index < count())
++        return item_rects_[static_cast<std::size_t>(index)];
+     const ButtonMetrics m =
+         button_metrics(style.size, style.height, style.text_size, style.padding);
+     const int n = std::max(count(), 1);
+@@ -120,9 +129,18 @@ Rect ButtonGroup::item_rect(int index) const
+ 
+ Rect ButtonGroup::rect() const
+ {
+-    const Rect first = item_rect(0);
+-    const Rect last = item_rect(std::max(count() - 1, 0));
+-    return {first.x, first.y, last.x + last.w - first.x, last.y + last.h - first.y};
++    Rect out = item_rect(0);
++    for (int i = 1; i < count(); ++i)
++    {
++        const Rect r = item_rect(i);
++        const float right = std::max(out.x + out.w, r.x + r.w);
++        const float bottom = std::max(out.y + out.h, r.y + r.h);
++        out.x = std::min(out.x, r.x);
++        out.y = std::min(out.y, r.y);
++        out.w = right - out.x;
++        out.h = bottom - out.y;
++    }
++    return out;
+ }
+ 
+ void ButtonGroup::retarget(bool snap)
+@@ -235,15 +253,16 @@ void ButtonGroup::draw_content(Canvas &canvas, Painter &paint, const ButtonMetri
+     const float lead = style.icon_width > 0.0f ? style.icon_width : 0.0f;
+     const float lead_gap = lead > 0.0f && !item.label.empty() ? kIconGap : 0.0f;
+     const float room = std::max(content.w - 2.0f * m.padding - lead - lead_gap, 0.0f);
+-    const std::string text = fit_label(paint, item.label, m.text_size, room);
+-    const float text_w = item.label.empty() ? 0.0f : paint.label_width(text, m.text_size);
++    const std::string &text = item.label;
++    const float text_w =
++        item.label.empty() ? 0.0f : std::min(paint.label_width(text, m.text_size), room);
+     const float x = content.cx() - (lead + lead_gap + text_w) * 0.5f;
+     if (lead > 0.0f && icon)
+         icon(canvas, {x, content.cy() - lead * 0.5f, lead, lead}, item, index, ink, focus);
+     if (!item.label.empty())
+     {
+         const float baseline = baseline_for(content.cy(), m.text_size);
+-        paint.label(text, x + lead + lead_gap, baseline, m.text_size, ink);
++        paint.bounded_label(text, x + lead + lead_gap, baseline, m.text_size, ink, room);
+         if (style.role == ButtonRole::ghost && !style.joined && !is_selected(index))
+             canvas.list.rounded_rect(
+                 {x + lead + lead_gap, baseline + m.text_size * 0.42f, text_w, 2.0f}, 0.0f,
+@@ -593,9 +612,8 @@ void SplitButton::draw(Canvas &canvas) const
+                       face.ink.with_alpha(0.35f));
+ 
+     const float room = std::max(main.w - 2.0f * m.padding, 0.0f);
+-    paint.label(fit_label(paint, label, m.text_size, room), main.cx() + dx,
+-                baseline_for(main.cy() + dy, m.text_size), m.text_size, face.ink,
+-                gfx::Align::center);
++    paint.bounded_label(label, main.cx() + dx, baseline_for(main.cy() + dy, m.text_size),
++                        m.text_size, face.ink, room, gfx::Align::center);
+     // The chevron turns over while the menu is open.
+     const float size = m.text_size * 0.62f;
+     const float depth = size * 0.28f * (1.0f - 2.0f * tween::clamp01(open_amount_.value));
+diff --git a/src/ui/components/button_group.hpp b/src/ui/components/button_group.hpp
+index f9c38d5..4c14736 100644
+--- a/src/ui/components/button_group.hpp
++++ b/src/ui/components/button_group.hpp
+@@ -104,6 +104,7 @@ class ButtonGroup
+         return static_cast<int>(items_.size());
+     }
+     void set_bounds(const gfx::Rect &bounds);
++    void set_item_rects(std::vector<gfx::Rect> rects);
+     const gfx::Rect &bounds() const
+     {
+         return bounds_;
+@@ -144,6 +145,7 @@ class ButtonGroup
+     void retarget(bool snap);
+ 
+     std::vector<GroupItem> items_;
++    std::vector<gfx::Rect> item_rects_;
+     std::vector<tween::Spring> chosen_; // how selected each button looks, 0..1
+     gfx::Rect bounds_{0.0f, 0.0f, 480.0f, 64.0f};
+     int focus_ = 0;
+diff --git a/src/ui/components/calendar.cpp b/src/ui/components/calendar.cpp
+index 3c7ef26..ddb7e96 100644
+--- a/src/ui/components/calendar.cpp
++++ b/src/ui/components/calendar.cpp
+@@ -480,10 +480,8 @@ void Calendar::draw(Canvas &canvas) const
+     {
+         const std::size_t weekday = static_cast<std::size_t>((start_column() + i) % 7);
+         const float cx = area.x + static_cast<float>(i) * (column + style.cell_gap) + column * 0.5f;
+-        paint.label(fit_label(paint, style.weekdays[weekday], style.weekday_size, column), cx,
+-                    in.y + style.title_height + style.weekday_height * 0.5f +
+-                        style.weekday_size * 0.35f,
+-                    style.weekday_size, ink.muted, gfx::Align::center);
++        paint.bounded_label(style.weekdays[weekday], cx, in.y + style.title_height + style.weekday_height * 0.5f +
++                        style.weekday_size * 0.35f, style.weekday_size, ink.muted, column, gfx::Align::center);
+     }
+ 
+     // The months move inside the calendar, never over its neighbours.
+diff --git a/src/ui/components/card.cpp b/src/ui/components/card.cpp
+index b622645..3149682 100644
+--- a/src/ui/components/card.cpp
++++ b/src/ui/components/card.cpp
+@@ -320,13 +320,10 @@ void draw_card(Canvas &canvas, const ComponentStyle &style, const CardLook &look
+         float baseline = picture.y + picture.h - look.text_inset - bar_room;
+         if (two)
+         {
+-            paint.body(fit_body(paint, item.subtitle, look.subtitle_size, room), x,
+-                       baseline - look.subtitle_size * 0.2f, look.subtitle_size,
+-                       ink.with_alpha(0.78f), look.align);
++            paint.bounded_body(item.subtitle, x, baseline - look.subtitle_size * 0.2f, look.subtitle_size, ink.with_alpha(0.78f), room, look.align);
+             baseline -= look.subtitle_size * 1.3f;
+         }
+-        paint.label(fit_label(paint, item.title, look.title_size, room), x,
+-                    baseline - look.title_size * 0.2f, look.title_size, ink, look.align);
++        paint.bounded_label(item.title, x, baseline - look.title_size * 0.2f, look.title_size, ink, room, look.align);
+         list.pop_opacity();
+     }
+ 
+@@ -400,12 +397,9 @@ void draw_card(Canvas &canvas, const ComponentStyle &style, const CardLook &look
+         const float room = std::max(in.w - 2.0f * inset, 20.0f);
+         const float x = text_x(look.align, in, inset);
+         const float first = bed.y + bed.h + look.text_gap + look.title_size * 0.82f;
+-        paint.label(fit_label(paint, item.title, look.title_size, room), x, first, look.title_size,
+-                    ink, look.align);
++        paint.bounded_label(item.title, x, first, look.title_size, ink, room, look.align);
+         if (look.subtitle_size > 0.0f && !item.subtitle.empty())
+-            paint.body(fit_body(paint, item.subtitle, look.subtitle_size, room), x,
+-                       first + look.subtitle_size * 1.3f, look.subtitle_size,
+-                       gfx::mix(quiet, ink, focus * 0.5f), look.align);
++            paint.bounded_body(item.subtitle, x, first + look.subtitle_size * 1.3f, look.subtitle_size, gfx::mix(quiet, ink, focus * 0.5f), room, look.align);
+         list.pop_opacity();
+     }
+ 
+diff --git a/src/ui/components/chart.cpp b/src/ui/components/chart.cpp
+index 13de379..6eb264c 100644
+--- a/src/ui/components/chart.cpp
++++ b/src/ui/components/chart.cpp
+@@ -81,8 +81,7 @@ Frame begin_chart(Canvas &canvas, Painter &paint, const ChartStyle &style, const
+     if (placement == LegendPlacement::top && legend_width > in.w - title_width - 18.0f)
+         placement = LegendPlacement::bottom;
+     if (!title.empty())
+-        paint.label(fit_label(paint, title, style.title_size, in.w), in.x,
+-                    in.y + style.title_size * 0.9f, style.title_size, ink.text);
++        paint.bounded_label(title, in.x, in.y + style.title_size * 0.9f, style.title_size, ink.text, in.w);
+     if (!title.empty() || placement == LegendPlacement::top)
+     {
+         frame.plot.y += line;
+@@ -339,8 +338,7 @@ void Legend::draw_at(Canvas &canvas, const Rect &bounds) const
+                                      ink.text.with_alpha(a), gfx::Align::right) +
+                          10.0f;
+             const float left = bounds.x + style.swatch + 10.0f;
+-            paint.label(fit_label(paint, item.label, size, std::max(right - left, 20.0f)), left,
+-                        cy + size * 0.35f, size, ink.muted.with_alpha(a));
++            paint.bounded_label(item.label, left, cy + size * 0.35f, size, ink.muted.with_alpha(a), std::max(right - left, 20.0f));
+         }
+         return;
+     }
+@@ -378,8 +376,7 @@ void Legend::draw_at(Canvas &canvas, const Rect &bounds) const
+             float room = widths[i] - style.swatch - 8.0f + 0.5f;
+             if (!item.value.empty())
+                 room -= 8.0f + number_width(paint, item.value, size);
+-            text_x += paint.label(fit_label(paint, item.label, size, std::max(room, 16.0f)), text_x,
+-                                  cy + size * 0.35f, size, ink.muted.with_alpha(a));
++            text_x += paint.bounded_label(item.label, text_x, cy + size * 0.35f, size, ink.muted.with_alpha(a), std::max(room, 16.0f));
+             if (!item.value.empty())
+                 draw_number(paint, list, item.value, text_x + 8.0f, cy + size * 0.35f, size,
+                             ink.text.with_alpha(a));
+@@ -812,9 +809,7 @@ void BarChart::draw(Canvas &canvas) const
+                 first_letters(categories_[static_cast<std::size_t>(c)], letters);
+             const float centre = start + (static_cast<float>(c) + 0.5f) * slot;
+             if (across)
+-                paint.label(fit_label(paint, name, axis.label_size, plot.x - frame.plot.x - 8.0f),
+-                            plot.x - 10.0f, centre + axis.label_size * 0.35f, axis.label_size, tone,
+-                            gfx::Align::right);
++                paint.bounded_label(name, plot.x - 10.0f, centre + axis.label_size * 0.35f, axis.label_size, tone, plot.x - frame.plot.x - 8.0f, gfx::Align::right);
+             else
+                 paint.label(name, centre, plot.y + plot.h + axis.label_size + 6.0f, axis.label_size,
+                             tone, gfx::Align::center);
+diff --git a/src/ui/components/choice.cpp b/src/ui/components/choice.cpp
+index 153cdc4..bb24eae 100644
+--- a/src/ui/components/choice.cpp
++++ b/src/ui/components/choice.cpp
+@@ -160,9 +160,7 @@ void ChoicePicker::draw(Canvas &canvas, const ChoiceStyle &look, const Rect &rec
+         if (option)
+             option(canvas, {area.x, area.y, area.w, 2.0f * (cy - area.y)}, index, focus);
+         else
+-            paint.label(fit_label(paint, options_[static_cast<std::size_t>(index)], look.value_size,
+-                                  area.w),
+-                        area.cx(), baseline, look.value_size, ink, gfx::Align::center);
++            paint.bounded_label(options_[static_cast<std::size_t>(index)], area.cx(), baseline, look.value_size, ink, area.w, gfx::Align::center);
+         list.pop_transform();
+         list.pop_opacity();
+     };
+diff --git a/src/ui/components/choice_group.cpp b/src/ui/components/choice_group.cpp
+index c1f5800..918b855 100644
+--- a/src/ui/components/choice_group.cpp
++++ b/src/ui/components/choice_group.cpp
+@@ -257,8 +257,7 @@ void ChoiceGroup::draw(Canvas &canvas) const
+     const Color resting = style.on_page ? paint.page_text() : theme.text;
+     const Color quiet = style.on_page ? paint.page_text_muted() : theme.text_muted;
+     if (!title_.empty())
+-        paint.label(fit_label(paint, title_, style.title_size, bounds_.w), bounds_.x,
+-                    bounds_.y + style.title_size * 0.82f, style.title_size, quiet);
++        paint.bounded_label(title_, bounds_.x, bounds_.y + style.title_size * 0.82f, style.title_size, quiet, bounds_.w);
+     if (items_.empty())
+         return;
+ 
+@@ -305,18 +304,14 @@ void ChoiceGroup::draw(Canvas &canvas) const
+         const float room = std::max(cell.x + cell.w - style.padding - left, 30.0f);
+         if (description.empty())
+         {
+-            paint.label(fit_label(paint, label, style.label_size, room), left,
+-                        cell.cy() + style.label_size * 0.35f, style.label_size, ink);
++            paint.bounded_label(label, left, cell.cy() + style.label_size * 0.35f, style.label_size, ink, room);
+         }
+         else
+         {
+             const float block = style.label_size + style.description_size * 1.25f;
+             const float first = cell.cy() - block * 0.5f + style.label_size * 0.84f;
+-            paint.label(fit_label(paint, label, style.label_size, room), left, first,
+-                        style.label_size, ink);
+-            paint.body(fit_body(paint, description, style.description_size, room), left,
+-                       first + style.description_size * 1.3f, style.description_size,
+-                       gfx::mix(quiet, ink, focus * 0.6f));
++            paint.bounded_label(label, left, first, style.label_size, ink, room);
++            paint.bounded_body(description, left, first + style.description_size * 1.3f, style.description_size, gfx::mix(quiet, ink, focus * 0.6f), room);
+         }
+         if (disabled)
+             list.pop_opacity();
+diff --git a/src/ui/components/color_picker.cpp b/src/ui/components/color_picker.cpp
+index 0ac2dc9..6e0e41c 100644
+--- a/src/ui/components/color_picker.cpp
++++ b/src/ui/components/color_picker.cpp
+@@ -497,8 +497,7 @@ void ColorPicker::draw(Canvas &canvas) const
+     const Color quiet = style.on_page ? paint.page_text_muted() : theme.text_muted;
+     const Color resting = style.on_page ? paint.page_text() : theme.text;
+     if (!title_.empty())
+-        paint.label(fit_label(paint, title_, style.title_size, bounds_.w), bounds_.x,
+-                    bounds_.y + style.title_size * 0.82f, style.title_size, quiet);
++        paint.bounded_label(title_, bounds_.x, bounds_.y + style.title_size * 0.82f, style.title_size, quiet, bounds_.w);
+ 
+     const Layout at = layout();
+     const auto placed = [&](const Rect &r)
+@@ -634,8 +633,7 @@ void ColorPicker::draw(Canvas &canvas) const
+         if (style.hex)
+         {
+             const float first = box.y + box.h + 6.0f + style.hex_size;
+-            paint.label(fit_label(paint, hex(), style.hex_size, column.w), column.x, first,
+-                        style.hex_size, resting);
++            paint.bounded_label(hex(), column.x, first, style.hex_size, resting, column.w);
+             char text[48];
+             if (style.kind == ColorPickerKind::hsv)
+             {
+@@ -659,8 +657,7 @@ void ColorPicker::draw(Canvas &canvas) const
+             {
+                 std::snprintf(text, sizeof(text), "Custom");
+             }
+-            paint.body(fit_body(paint, text, 19.0f, column.w), column.x, first + 19.0f * 1.4f,
+-                       19.0f, quiet);
++            paint.bounded_body(text, column.x, first + 19.0f * 1.4f, 19.0f, quiet, column.w);
+         }
+     }
+ }
+diff --git a/src/ui/components/component.cpp b/src/ui/components/component.cpp
+index 8d498c4..4d94564 100644
+--- a/src/ui/components/component.cpp
++++ b/src/ui/components/component.cpp
+@@ -56,9 +56,9 @@ template <typename Measure> std::string fit(std::string_view text, float width,
+     std::string cut(text);
+     while (!cut.empty())
+     {
+-        do
+-            cut.pop_back();
+-        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xc0) == 0x80);
++        std::size_t start = cut.size()-1;
++        while (start > 0 && (static_cast<unsigned char>(cut[start]) & 0xc0) == 0x80) --start;
++        cut.resize(start);
+         while (!cut.empty() && cut.back() == ' ')
+             cut.pop_back();
+         if (measure(cut + "...") <= width)
+diff --git a/src/ui/components/detail_list.cpp b/src/ui/components/detail_list.cpp
+index 27042b9..01572bb 100644
+--- a/src/ui/components/detail_list.cpp
++++ b/src/ui/components/detail_list.cpp
+@@ -442,15 +442,12 @@ void DetailList::draw(Canvas &canvas) const
+         if (rows)
+         {
+             first = r.cy() - text_h * 0.5f + lh * 0.5f + style.value_size * 0.35f;
+-            paint.label(fit_label(paint, item.label, style.label_size, label_room), left,
+-                        r.cy() - text_h * 0.5f + lh * 0.5f + style.label_size * 0.35f,
+-                        style.label_size, quiet);
++            paint.bounded_label(item.label, left, r.cy() - text_h * 0.5f + lh * 0.5f + style.label_size * 0.35f, style.label_size, quiet, label_room);
+         }
+         else
+         {
+             const float top = r.y + style.padding_y;
+-            paint.label(fit_label(paint, item.label, style.label_size, label_room), left,
+-                        top + style.label_size * 0.86f, style.label_size, quiet);
++            paint.bounded_label(item.label, left, top + style.label_size * 0.86f, style.label_size, quiet, label_room);
+             first = top + style.label_size * 1.15f + style.stack_gap + lh * 0.5f +
+                     style.value_size * 0.35f;
+         }
+@@ -468,8 +465,7 @@ void DetailList::draw(Canvas &canvas) const
+         }
+         else if (one_line)
+         {
+-            paint.body(fit_body(paint, item.value, style.value_size, room), at, first,
+-                       style.value_size, value_ink, align);
++            paint.bounded_body(item.value, at, first, style.value_size, value_ink, room, align);
+         }
+         else
+         {
+diff --git a/src/ui/components/dialog.cpp b/src/ui/components/dialog.cpp
+index e8b133b..8891d95 100644
+--- a/src/ui/components/dialog.cpp
++++ b/src/ui/components/dialog.cpp
+@@ -327,17 +327,19 @@ void Dialog::draw(Canvas &canvas) const
+         const float top =
+             panel.y + at.title_top +
+             static_cast<float>(i) * (style.title_size * style.theme.text_scale) * kTitleLine;
+-        paint.heading(at.title[i], text_x,
+-                      top + (style.title_size * style.theme.text_scale) * 0.88f,
+-                      (style.title_size * style.theme.text_scale), theme.text, align);
++        paint.bounded_heading(at.title[i], text_x,
++                              top + (style.title_size * style.theme.text_scale) * 0.88f,
++                              (style.title_size * style.theme.text_scale), theme.text,
++                              inner_width()-(has_icon() && !style.centered ? style.icon_size+style.gap*1.3f : 0.0f), align);
+     }
+     for (std::size_t i = 0; i < at.body.size(); ++i)
+     {
+         const float top =
+             panel.y + at.body_top +
+             static_cast<float>(i) * (style.body_size * style.theme.text_scale) * style.body_line;
+-        paint.body(at.body[i], text_x, top + (style.body_size * style.theme.text_scale) * 0.95f,
+-                   (style.body_size * style.theme.text_scale), theme.text_muted, align);
++        paint.bounded_body(at.body[i], text_x, top + (style.body_size * style.theme.text_scale) * 0.95f,
++                           (style.body_size * style.theme.text_scale), theme.text_muted,
++                           inner_width()-(has_icon() && !style.centered ? style.icon_size+style.gap*1.3f : 0.0f), align);
+     }
+ 
+     // A destructive answer is the same button in a theme whose main colour
+@@ -357,7 +359,7 @@ void Dialog::draw(Canvas &canvas) const
+         const Rect r{block_x + local.x, block_y + local.y, local.w, local.h};
+         Look look;
+         look.press = i == choice_ ? tween::clamp01(press_.value) : 0.0f;
+-        const std::string label = fit_label(paint, button.label, 24.0f, r.w - 28.0f);
++        const std::string &label = button.label;
+         if (button.destructive)
+             alarm_paint.button(r, label, ButtonKind::primary, look);
+         else
+diff --git a/src/ui/components/form.cpp b/src/ui/components/form.cpp
+index c41302d..4effc52 100644
+--- a/src/ui/components/form.cpp
++++ b/src/ui/components/form.cpp
+@@ -244,8 +244,27 @@ float Form::type(float size) const
+     return sized * style.theme.text_scale;
+ }
+ 
++void Form::set_visible(int id, bool visible)
++{
++    FormRow *item = row(id);
++    if (!item || item->visible == visible)
++        return;
++    item->visible = visible;
++    if (focus_ >= 0 && !rows_[static_cast<std::size_t>(focus_)].visible)
++    {
++        int to = next(focus_, -1);
++        if (to < 0)
++            to = next(focus_, 1);
++        focus_ = to;
++    }
++    layout();
++    retarget(true);
++}
++
+ float Form::base_size(int index) const
+ {
++    if (!rows_[static_cast<std::size_t>(index)].visible)
++        return 0.0f;
+     const bool header = rows_[static_cast<std::size_t>(index)].kind == FormRowKind::header;
+     return (header ? style.header_height : style.row_height) * scale();
+ }
+@@ -254,7 +273,8 @@ float Form::base_size(int index) const
+ float Form::fold_size(int index) const
+ {
+     const FormRow &row = rows_[static_cast<std::size_t>(index)];
+-    if (!style.description_inline || row.description.empty() || row.kind == FormRowKind::header)
++    if (!row.visible || !style.description_inline || row.description.empty() ||
++        row.kind == FormRowKind::header)
+         return 0.0f;
+     return type(style.description_size) * 1.5f;
+ }
+@@ -264,7 +284,8 @@ float Form::target_top(int index) const
+ {
+     float y = 0.0f;
+     for (int i = 0; i < index; ++i)
+-        y += base_size(i) + style.gap * scale();
++        y += base_size(i) +
++             (rows_[static_cast<std::size_t>(i)].visible ? style.gap * scale() : 0.0f);
+     if (focus_ >= 0 && focus_ < index)
+         y += fold_size(focus_);
+     return y;
+@@ -289,7 +310,7 @@ void Form::layout()
+     {
+         tops_[static_cast<std::size_t>(i)] = y;
+         y += base_size(i) + fold_size(i) * rows_[static_cast<std::size_t>(i)].open.value +
+-             style.gap * scale();
++             (rows_[static_cast<std::size_t>(i)].visible ? style.gap * scale() : 0.0f);
+     }
+ }
+ 
+@@ -304,7 +325,8 @@ Rect Form::row_rect(int index) const
+ bool Form::focusable(int index) const
+ {
+     const FormRowKind kind = rows_[static_cast<std::size_t>(index)].kind;
+-    return kind != FormRowKind::header && (kind != FormRowKind::value || style.focus_values);
++    return rows_[static_cast<std::size_t>(index)].visible && kind != FormRowKind::header &&
++           (kind != FormRowKind::value || style.focus_values);
+ }
+ 
+ // The next focusable row in a direction, or -1 at the end.
+@@ -660,8 +682,7 @@ void Form::draw_row(Canvas &canvas, Painter &paint, const FormRow &row, const Re
+     {
+         const float midpoint = cy + em * 0.35f;
+         if (theme.text_scale <= 1.0f || paint.label_width(text, em) <= width)
+-            return paint.label(fit_label(paint, text, em, width), x, midpoint, em, color,
+-                               alignment);
++            return paint.bounded_label(text, x, midpoint, em, color, width, alignment);
+ 
+         const auto &face = paint.font(theme.label);
+         const auto lines =
+@@ -732,8 +753,8 @@ void Form::draw_row(Canvas &canvas, Painter &paint, const FormRow &row, const Re
+         look.press = row.press.value;
+         look.disabled = row.disabled;
+         paint.slider({at.x, cy - height * 0.5f, at.w - number, height}, row.shown.value, look);
+-        paint.label(fit_label(paint, slider_text(row), value_size, number - 8.0f), at.x + at.w,
+-                    cy + value_size * 0.35f, value_size, ink, gfx::Align::right);
++        paint.bounded_label(slider_text(row), at.x + at.w, cy + value_size * 0.35f, value_size, ink,
++                            number - 8.0f, gfx::Align::right);
+         label_end = at.x;
+         break;
+     }
+@@ -809,8 +830,8 @@ void Form::draw_row(Canvas &canvas, Painter &paint, const FormRow &row, const Re
+     {
+         const float size = type(style.description_size);
+         list.push_opacity(tween::clamp01(unfolded));
+-        paint.body(fit_body(paint, row.description, size, rect.w - 2.0f * style.padding), left,
+-                   rect.y + base - 9.0f * scale() + size * 0.8f, size, quiet);
++        paint.bounded_body(row.description, left, rect.y + base - 9.0f * scale() + size * 0.8f,
++                           size, quiet, rect.w - 2.0f * style.padding);
+         list.pop_opacity();
+     }
+ }
+@@ -870,6 +891,9 @@ void Form::draw(Canvas &canvas) const
+     {
+         for (int i = 0; i + 1 < count; ++i)
+         {
++            if (!rows_[static_cast<std::size_t>(i)].visible ||
++                !rows_[static_cast<std::size_t>(i + 1)].visible)
++                continue;
+             const Rect row = row_rect(i);
+             const float alpha = visibility(row) * entrance(i);
+             if (alpha <= 0.0f || rows_[static_cast<std::size_t>(i)].kind == FormRowKind::header ||
+@@ -917,6 +941,8 @@ void Form::draw(Canvas &canvas) const
+     for (int i = 0; i < count; ++i)
+     {
+         const FormRow &row = rows_[static_cast<std::size_t>(i)];
++        if (!row.visible)
++            continue;
+         const Rect rect = row_rect(i);
+         const float arrived = entrance(i);
+         const float alpha = visibility(rect) * arrived;
+diff --git a/src/ui/components/form.hpp b/src/ui/components/form.hpp
+index 0d94a14..5a1d203 100644
+--- a/src/ui/components/form.hpp
++++ b/src/ui/components/form.hpp
+@@ -37,6 +37,7 @@ struct FormRow
+     int id = 0; // yours; what changed_id() and the getters use
+     std::string label;
+     std::string description; // shown while the row is focused, and by help_text()
++    bool visible = true;     // hidden rows take no space and cannot receive focus
+     bool disabled = false;   // focusable and dimmed; every input is refused
+ 
+     // ---- toggle ----
+@@ -188,6 +189,7 @@ class Form
+     void set_stepper(int id, int value);
+     void set_value_text(int id, std::string text);
+     void set_disabled(int id, bool disabled);
++    void set_visible(int id, bool visible);
+ 
+     // ---- the five rules ----
+     void set_bounds(const gfx::Rect &bounds);
+diff --git a/src/ui/components/hold_button.cpp b/src/ui/components/hold_button.cpp
+index caabcab..d58b159 100644
+--- a/src/ui/components/hold_button.cpp
++++ b/src/ui/components/hold_button.cpp
+@@ -201,10 +201,10 @@ void HoldButton::draw(Canvas &canvas) const
+     const float lead = has_glyph ? glyph_w + 2.0f * ring_reach : 0.0f;
+     const float lead_gap = has_glyph ? style.gap : 0.0f;
+     const float room = std::max(content.w - 2.0f * m.padding - lead - lead_gap, 0.0f);
+-    const std::string text = fit_label(paint, label, m.text_size, room);
+-    const std::string nudge = fit_label(paint, hint, m.text_size, room);
+-    const float text_w = tween::lerp(paint.label_width(text, m.text_size),
+-                                     paint.label_width(nudge, m.text_size), hinting);
++    const std::string &text = label;
++    const std::string &nudge = hint;
++    const float text_w = std::min(tween::lerp(paint.label_width(text, m.text_size),
++                                     paint.label_width(nudge, m.text_size), hinting), room);
+     const float x = content.cx() - (lead + lead_gap + text_w) * 0.5f;
+     const bool lined = style.variant == HoldVariant::underline;
+     const float cy = content.cy() - (lined ? style.line_height * 0.5f + 1.0f : 0.0f);
+@@ -229,9 +229,9 @@ void HoldButton::draw(Canvas &canvas) const
+     const float text_x = x + lead + lead_gap;
+     const float baseline = baseline_for(cy, m.text_size);
+     if (hinting < 0.99f)
+-        paint.label(text, text_x, baseline, m.text_size, ink.with_alpha(1.0f - hinting));
++        paint.bounded_label(text, text_x, baseline, m.text_size, ink.with_alpha(1.0f - hinting), room);
+     if (hinting > 0.01f)
+-        paint.label(nudge, text_x, baseline, m.text_size, ink.with_alpha(hinting));
++        paint.bounded_label(nudge, text_x, baseline, m.text_size, ink.with_alpha(hinting), room);
+ 
+     if (lined)
+     {
+diff --git a/src/ui/components/image_viewer.cpp b/src/ui/components/image_viewer.cpp
+index b29f3a4..222b3cb 100644
+--- a/src/ui/components/image_viewer.cpp
++++ b/src/ui/components/image_viewer.cpp
+@@ -659,10 +659,9 @@ void ImageViewer::draw_caption(Canvas &canvas, Painter &paint) const
+     canvas.list.push_opacity(1.0f - 0.85f * swap_.value);
+     const float room = std::max(right - st.x, 40.0f);
+     const float taken =
+-        paint.label(fit_label(paint, image.title, size, room), st.x, baseline, size, ink);
++        paint.bounded_label(image.title, st.x, baseline, size, ink, room);
+     if (!image.caption.empty() && room - taken > 120.0f)
+-        paint.body(fit_body(paint, image.caption, size, room - taken - 18.0f), st.x + taken + 18.0f,
+-                   baseline, size, quiet);
++        paint.bounded_body(image.caption, st.x + taken + 18.0f, baseline, size, quiet, room - taken - 18.0f);
+     canvas.list.pop_opacity();
+ }
+ 
+diff --git a/src/ui/components/input_prompt.cpp b/src/ui/components/input_prompt.cpp
+index 9d793bf..d97bb06 100644
+--- a/src/ui/components/input_prompt.cpp
++++ b/src/ui/components/input_prompt.cpp
+@@ -305,7 +305,7 @@ void InputPrompt::draw(Canvas &canvas) const
+             Look look;
+             look.press = i == pressed_ ? tween::clamp01(press_.value) : 0.0f;
+             const std::string &label = i == kDone ? style.done_label : style.cancel_label;
+-            paint.button(r, fit_label(paint, label, 24.0f, r.w - 28.0f),
++            paint.button(r, label,
+                          i == kDone ? ButtonKind::primary : ButtonKind::secondary, look);
+         }
+         // One ring that glides between the two answers.
+diff --git a/src/ui/components/key_binder.cpp b/src/ui/components/key_binder.cpp
+index 338f73d..ffe11b8 100644
+--- a/src/ui/components/key_binder.cpp
++++ b/src/ui/components/key_binder.cpp
+@@ -428,8 +428,7 @@ void KeyBinder::draw(Canvas &canvas) const
+             const float strength = is_default() ? 0.5f : 1.0f;
+             draw_reset(list, right - 14.0f, cy, 13.0f, quiet.with_alpha(strength));
+             right -= 44.0f;
+-            paint.label(fit_label(paint, style.reset_label, style.label_size, right - left), left,
+-                        cy + style.label_size * 0.35f, style.label_size, ink.with_alpha(strength));
++            paint.bounded_label(style.reset_label, left, cy + style.label_size * 0.35f, style.label_size, ink.with_alpha(strength), right - left);
+             continue;
+         }
+ 
+@@ -459,12 +458,9 @@ void KeyBinder::draw(Canvas &canvas) const
+                 paint.label_width(binding.label, style.label_size) + style.padding;
+             const float room = right - left - label_room;
+             if (room > 60.0f)
+-                paint.body(fit_body(paint, style.listening_text, style.hint_size, room), right,
+-                           cy + style.hint_size * 0.35f, style.hint_size, base_quiet,
+-                           gfx::Align::right);
++                paint.bounded_body(style.listening_text, right, cy + style.hint_size * 0.35f, style.hint_size, base_quiet, room, gfx::Align::right);
+             list.pop_opacity();
+-            paint.label(fit_label(paint, binding.label, style.label_size, right - left), left,
+-                        cy + style.label_size * 0.35f, style.label_size, base_ink);
++            paint.bounded_label(binding.label, left, cy + style.label_size * 0.35f, style.label_size, base_ink, right - left);
+             continue;
+         }
+ 
+@@ -487,8 +483,7 @@ void KeyBinder::draw(Canvas &canvas) const
+             right -= width;
+         }
+         right -= 18.0f;
+-        paint.label(fit_label(paint, binding.label, style.label_size, right - left), left,
+-                    cy + style.label_size * 0.35f, style.label_size, ink);
++        paint.bounded_label(binding.label, left, cy + style.label_size * 0.35f, style.label_size, ink, right - left);
+         list.pop_opacity();
+     }
+     list.pop_clip();
+diff --git a/src/ui/components/list.cpp b/src/ui/components/list.cpp
+index 0dc7e50..25ccf0a 100644
+--- a/src/ui/components/list.cpp
++++ b/src/ui/components/list.cpp
+@@ -357,17 +357,14 @@ void ListView::draw(Canvas &canvas) const
+                 const float room = std::max(right - left, 40.0f);
+                 if (item.subtitle.empty())
+                 {
+-                    paint.label(fit_label(paint, item.title, style.title_size, room), left,
+-                                row.cy() + style.title_size * 0.34f, style.title_size, ink);
++                    paint.bounded_label(item.title, left, row.cy() + style.title_size * 0.34f, style.title_size, ink, room);
+                 }
+                 else
+                 {
+                     const float block = style.title_size + style.subtitle_size * 1.25f;
+                     const float first = row.cy() - block * 0.5f + style.title_size * 0.84f;
+-                    paint.label(fit_label(paint, item.title, style.title_size, room), left, first,
+-                                style.title_size, ink);
+-                    paint.body(fit_body(paint, item.subtitle, style.subtitle_size, room), left,
+-                               first + style.subtitle_size * 1.3f, style.subtitle_size, quiet);
++                    paint.bounded_label(item.title, left, first, style.title_size, ink, room);
++                    paint.bounded_body(item.subtitle, left, first + style.subtitle_size * 1.3f, style.subtitle_size, quiet, room);
+                 }
+             }
+         }
+diff --git a/src/ui/components/loading_screen.cpp b/src/ui/components/loading_screen.cpp
+index 4e29942..dd634e8 100644
+--- a/src/ui/components/loading_screen.cpp
++++ b/src/ui/components/loading_screen.cpp
+@@ -509,9 +509,7 @@ void LoadingScreen::draw(Canvas &canvas) const
+     end();
+     begin(1);
+     if (!subtitle.empty())
+-        paint.body(fit_body(paint, subtitle, style.subtitle_size, l.text_width), l.title_x,
+-                   l.title_baseline + style.subtitle_size * 1.9f, style.subtitle_size, quiet,
+-                   l.align);
++        paint.bounded_body(subtitle, l.title_x, l.title_baseline + style.subtitle_size * 1.9f, style.subtitle_size, quiet, l.text_width, l.align);
+     end();
+ 
+     // ---- the tip: a label, dots, and two texts while one replaces the other ----
+diff --git a/src/ui/components/media_controls.cpp b/src/ui/components/media_controls.cpp
+index fbdf12b..266823b 100644
+--- a/src/ui/components/media_controls.cpp
++++ b/src/ui/components/media_controls.cpp
+@@ -991,12 +991,10 @@ void MediaControls::draw(Canvas &canvas) const
+         if (g.text.w > 60.0f && !title.empty())
+         {
+             const float baseline = g.row_cy + style.title_size * 0.35f;
+-            const float used = paint.label(fit_label(paint, title, style.title_size, g.text.w),
+-                                           g.text.x, baseline, style.title_size, ink);
++            const float used = paint.bounded_label(title, g.text.x, baseline, style.title_size, ink, g.text.w);
+             const float room = g.text.w - used - 18.0f;
+             if (!artist.empty() && room > 90.0f)
+-                paint.body(fit_body(paint, artist, style.artist_size, room),
+-                           g.text.x + used + 18.0f, baseline, style.artist_size, quiet);
++                paint.bounded_body(artist, g.text.x + used + 18.0f, baseline, style.artist_size, quiet, room);
+         }
+     }
+     else
+diff --git a/src/ui/components/menu.cpp b/src/ui/components/menu.cpp
+index a19956e..9fe33fd 100644
+--- a/src/ui/components/menu.cpp
++++ b/src/ui/components/menu.cpp
+@@ -450,8 +450,7 @@ void Menu::draw(Canvas &canvas) const
+                                  style.shortcut_size, quiet, gfx::Align::right);
+             right -= 16.0f;
+         }
+-        paint.label(fit_label(paint, item.label, style.text_size, std::max(right - left, 40.0f)),
+-                    left, cy + style.text_size * 0.35f, style.text_size, ink);
++        paint.bounded_label(item.label, left, cy + style.text_size * 0.35f, style.text_size, ink, std::max(right - left, 40.0f));
+         list.pop_opacity();
+     }
+ 
+diff --git a/src/ui/components/node_map.cpp b/src/ui/components/node_map.cpp
+index de58117..beeddd4 100644
+--- a/src/ui/components/node_map.cpp
++++ b/src/ui/components/node_map.cpp
+@@ -462,9 +462,7 @@ void NodeMap::draw(Canvas &canvas) const
+             const float focus = highlight_.coverage(box) * active;
+             const Color rest = node.state == NodeState::locked ? quiet : gfx::mix(quiet, ink, 0.7f);
+             list.push_opacity(entrance(i));
+-            paint.label(fit_label(paint, node.label, style.label_size, style.label_width), box.cx(),
+-                        box.y + box.h + style.label_gap + below + style.label_size * 0.8f,
+-                        style.label_size, gfx::mix(rest, ink, focus), gfx::Align::center);
++            paint.bounded_label(node.label, box.cx(), box.y + box.h + style.label_gap + below + style.label_size * 0.8f, style.label_size, gfx::mix(rest, ink, focus), style.label_width, gfx::Align::center);
+             list.pop_opacity();
+         }
+     }
+diff --git a/src/ui/components/notification_center.cpp b/src/ui/components/notification_center.cpp
+index 1b81c1f..734e856 100644
+--- a/src/ui/components/notification_center.cpp
++++ b/src/ui/components/notification_center.cpp
+@@ -405,11 +405,9 @@ void NotificationCenter::draw_row(Canvas &canvas, const Rect &row, const Notific
+             title_right = std::min(title_right, body_right);
+     }
+ 
+-    paint.label(fit_label(paint, note.title, style.title_size, std::max(title_right - left, 40.0f)),
+-                left, first, style.title_size, ink);
++    paint.bounded_label(note.title, left, first, style.title_size, ink, std::max(title_right - left, 40.0f));
+     if (!second.empty())
+-        paint.body(fit_body(paint, second, style.body_size, std::max(body_right - left, 40.0f)),
+-                   left, under, style.body_size, quiet);
++        paint.bounded_body(second, left, under, style.body_size, quiet, std::max(body_right - left, 40.0f));
+ }
+ 
+ void NotificationCenter::draw(Canvas &canvas) const
+@@ -452,10 +450,7 @@ void NotificationCenter::draw(Canvas &canvas) const
+             std::snprintf(number, sizeof(number), "%d", fresh);
+             summary = number + style.unread_suffix;
+         }
+-        paint.body(fit_body(paint, summary, style.meta_size + 2.0f,
+-                            std::max(button.x - bar.x - 16.0f, 40.0f)),
+-                   bar.x + 2.0f, bar.cy() + (style.meta_size + 2.0f) * 0.35f,
+-                   style.meta_size + 2.0f, muted);
++        paint.bounded_body(summary, bar.x + 2.0f, bar.cy() + (style.meta_size + 2.0f) * 0.35f, style.meta_size + 2.0f, muted, std::max(button.x - bar.x - 16.0f, 40.0f));
+ 
+         const float press = tween::clamp01(clear_press_.value);
+         Look look;
+@@ -465,9 +460,7 @@ void NotificationCenter::draw(Canvas &canvas) const
+         list.push_transform(scale, button.cx(), button.cy(), 0.0f, 0.0f);
+         const ButtonFace face = draw_button_face(inside, theme, button, ButtonRole::secondary, look,
+                                                  -1.0f, !style.on_panel);
+-        paint.label(fit_label(paint, style.clear_label, style.button_text, button.w - 16.0f),
+-                    face.content.cx(), face.content.cy() + style.button_text * 0.35f,
+-                    style.button_text, face.ink, gfx::Align::center);
++        paint.bounded_label(style.clear_label, face.content.cx(), face.content.cy() + style.button_text * 0.35f, style.button_text, face.ink, button.w - 16.0f, gfx::Align::center);
+         list.pop_transform();
+     }
+     list_.draw(canvas);
+diff --git a/src/ui/components/overlay.cpp b/src/ui/components/overlay.cpp
+index 320e519..fcdca16 100644
+--- a/src/ui/components/overlay.cpp
++++ b/src/ui/components/overlay.cpp
+@@ -34,20 +34,6 @@ bool can_frost(const Canvas &canvas, const Theme &theme)
+            theme.style == SurfaceStyle::glow;
+ }
+ 
+-// Removes whole UTF-8 characters from the end until the line and "..." fit.
+-template <typename Measure> std::string ellipsize(std::string line, float width, Measure measure)
+-{
+-    while (!line.empty() && measure(line + "...") > width)
+-    {
+-        do
+-            line.pop_back();
+-        while (!line.empty() && (static_cast<unsigned char>(line.back()) & 0xc0) == 0x80);
+-        while (!line.empty() && line.back() == ' ')
+-            line.pop_back();
+-    }
+-    return line + "...";
+-}
+-
+ // Greedy word wrap. Measuring is the caller's, so one routine serves every
+ // face a theme may pick for its body, label and heading.
+ template <typename Measure>
+@@ -103,12 +89,10 @@ std::vector<std::string> wrap(std::string_view text, float width, int max_lines,
+     }
+     if (!line.empty() || cut)
+         lines.push_back(line);
+-    for (std::size_t i = 0; i < lines.size(); ++i)
+-    {
+-        const bool last = i + 1 == lines.size();
+-        // A single word wider than the column is cut as well.
+-        if ((last && cut) || measure(lines[i]) > width)
+-            lines[i] = ellipsize(lines[i], width, measure);
++    if (cut && !lines.empty()) {
++        std::string tail(text.substr(at));
++        std::replace(tail.begin(), tail.end(), '\n', ' ');
++        lines.back() += " " + tail;
+     }
+     return lines;
+ }
+diff --git a/src/ui/components/pause_menu.cpp b/src/ui/components/pause_menu.cpp
+index b02ab8c..dc18e6e 100644
+--- a/src/ui/components/pause_menu.cpp
++++ b/src/ui/components/pause_menu.cpp
+@@ -276,8 +276,7 @@ void PauseMenu::draw(Canvas &canvas) const
+         const float mark = style.kicker_size * 0.8f;
+         paint.fill({x, y + style.kicker_size * 0.1f, 4.0f, mark},
+                    theme.corner == Corner::round ? 2.0f : 0.0f, theme.accent);
+-        paint.label(fit_label(paint, upper(kicker), style.kicker_size, room - 14.0f), x + 14.0f,
+-                    y + style.kicker_size * 0.84f, style.kicker_size, theme.text_muted);
++        paint.bounded_label(upper(kicker), x + 14.0f, y + style.kicker_size * 0.84f, style.kicker_size, theme.text_muted, room - 14.0f);
+         leave();
+         y += style.kicker_size + 14.0f;
+     }
+@@ -295,8 +294,7 @@ void PauseMenu::draw(Canvas &canvas) const
+     if (!subtitle.empty())
+     {
+         arrive();
+-        paint.body(fit_body(paint, subtitle, style.subtitle_size, room), x,
+-                   y + style.subtitle_size * 0.9f, style.subtitle_size, theme.text_muted);
++        paint.bounded_body(subtitle, x, y + style.subtitle_size * 0.9f, style.subtitle_size, theme.text_muted, room);
+         leave();
+         y += style.subtitle_size + 10.0f;
+     }
+diff --git a/src/ui/components/pin_entry.cpp b/src/ui/components/pin_entry.cpp
+index 6285660..db177d3 100644
+--- a/src/ui/components/pin_entry.cpp
++++ b/src/ui/components/pin_entry.cpp
+@@ -370,9 +370,7 @@ void PinEntry::draw(Canvas &canvas) const
+                         0.0f);
+ 
+     if (!label_.empty())
+-        paint.label(fit_label(paint, label_, style.label_size, bounds_.w), bounds_.x,
+-                    bounds_.y + style.label_size * 0.82f, style.label_size,
+-                    gfx::mix(page_quiet, page_ink, focus));
++        paint.bounded_label(label_, bounds_.x, bounds_.y + style.label_size * 0.82f, style.label_size, gfx::mix(page_quiet, page_ink, focus), bounds_.w);
+ 
+     // How far the success colour has reached a box.
+     const auto filled = [&](int index)
+@@ -488,11 +486,9 @@ void PinEntry::draw(Canvas &canvas) const
+                            (style.spin && style.chevrons ? kChevronRoom : 0.0f) +
+                            style.message_gap + style.message_size * 0.82f;
+     if (!error_.empty())
+-        paint.body(fit_body(paint, error_, style.message_size, bounds_.w), bounds_.x, baseline,
+-                   style.message_size, theme.danger.with_alpha(wrong));
++        paint.bounded_body(error_, bounds_.x, baseline, style.message_size, theme.danger.with_alpha(wrong), bounds_.w);
+     if (!message_.empty() && wrong < 0.99f)
+-        paint.body(fit_body(paint, message_, style.message_size, bounds_.w), bounds_.x, baseline,
+-                   style.message_size, page_quiet.with_alpha(1.0f - wrong));
++        paint.bounded_body(message_, bounds_.x, baseline, style.message_size, page_quiet.with_alpha(1.0f - wrong), bounds_.w);
+ 
+     list.pop_transform();
+ }
+diff --git a/src/ui/components/profile_picker.cpp b/src/ui/components/profile_picker.cpp
+index 2db16f3..3eae505 100644
+--- a/src/ui/components/profile_picker.cpp
++++ b/src/ui/components/profile_picker.cpp
+@@ -344,8 +344,7 @@ void ProfilePicker::draw_card(Canvas &canvas, int index, float entrance) const
+         const float arm = reach * 0.42f;
+         list.line(cx - arm, avatar_cy, cx + arm, avatar_cy, 4.0f, ink);
+         list.line(cx, avatar_cy - arm, cx, avatar_cy + arm, 4.0f, ink);
+-        paint.label(fit_label(paint, style.add_label, style.name_size, room), cx, name_y,
+-                    style.name_size, ink, gfx::Align::center);
++        paint.bounded_label(style.add_label, cx, name_y, style.name_size, ink, room, gfx::Align::center);
+     }
+     else
+     {
+@@ -371,18 +370,14 @@ void ProfilePicker::draw_card(Canvas &canvas, int index, float entrance) const
+                 paint.stroke(face.inset(-6.0f), std::min(theme.radius, face.w * 0.5f) + 6.0f, 3.0f,
+                              accent.with_alpha(f));
+         }
+-        paint.label(fit_label(paint, who.name, style.name_size, room), cx, name_y, style.name_size,
+-                    theme.text, gfx::Align::center);
++        paint.bounded_label(who.name, cx, name_y, style.name_size, theme.text, room, gfx::Align::center);
+         const float detail_y = name_y + style.detail_size + 10.0f;
+         if (!who.detail.empty())
+-            paint.body(fit_body(paint, who.detail, style.detail_size, room), cx, detail_y,
+-                       style.detail_size, theme.text_muted, gfx::Align::center);
++            paint.bounded_body(who.detail, cx, detail_y, style.detail_size, theme.text_muted, room, gfx::Align::center);
+         if (!who.extra.empty() && f > 0.02f && style.expand > 0.0f)
+         {
+             list.push_opacity(tween::clamp01(f * 1.6f - 0.6f));
+-            paint.body(fit_body(paint, who.extra, style.detail_size, room), cx,
+-                       detail_y + style.detail_size + 12.0f, style.detail_size,
+-                       gfx::mix(theme.text_muted, theme.text, 0.6f), gfx::Align::center);
++            paint.bounded_body(who.extra, cx, detail_y + style.detail_size + 12.0f, style.detail_size, gfx::mix(theme.text_muted, theme.text, 0.6f), room, gfx::Align::center);
+             list.pop_opacity();
+         }
+         if (style.slots && who.controller >= 1 && who.controller <= 4)
+diff --git a/src/ui/components/progress.cpp b/src/ui/components/progress.cpp
+index 1d093bb..22ba81f 100644
+--- a/src/ui/components/progress.cpp
++++ b/src/ui/components/progress.cpp
+@@ -268,8 +268,7 @@ void ProgressBar::draw(Canvas &canvas) const
+                                 gfx::Align::right) +
+                     16.0f;
+         if (!label.empty())
+-            paint.label(fit_label(paint, label, size, std::max(room, 40.0f)), bounds_.x, baseline,
+-                        size, theme.text_muted);
++            paint.bounded_label(label, bounds_.x, baseline, size, theme.text_muted, std::max(room, 40.0f));
+     }
+     else if (style.placement == LabelPlacement::right)
+     {
+@@ -571,8 +570,7 @@ void ProgressRing::draw(Canvas &canvas) const
+     }
+     else
+     {
+-        paint.label(fit_label(paint, label, small, hole * 1.7f), cx, cy + small * 0.35f, small,
+-                    theme.text_muted, gfx::Align::center);
++        paint.bounded_label(label, cx, cy + small * 0.35f, small, theme.text_muted, hole * 1.7f, gfx::Align::center);
+     }
+ }
+ 
+@@ -779,8 +777,7 @@ void Meter::draw_linear(Canvas &canvas, Painter &paint) const
+                     16.0f;
+         }
+         if (!label.empty())
+-            paint.label(fit_label(paint, label, style.text_size, std::max(room, 40.0f)), bounds_.x,
+-                        baseline, style.text_size, theme.text_muted);
++            paint.bounded_label(label, bounds_.x, baseline, style.text_size, theme.text_muted, std::max(room, 40.0f));
+     }
+ 
+     const float radius = bar_radius(theme, style.radius_source, style.radius, bar.h);
+@@ -906,9 +903,7 @@ void Meter::draw_radial(Canvas &canvas, Painter &paint) const
+     }
+     // The label sits in the opening at the bottom of the dial.
+     if (!label.empty())
+-        paint.label(fit_label(paint, label, style.text_size, diameter * 0.9f), cx,
+-                    cy + diameter * 0.5f - 2.0f, style.text_size, theme.text_muted,
+-                    gfx::Align::center);
++        paint.bounded_label(label, cx, cy + diameter * 0.5f - 2.0f, style.text_size, theme.text_muted, diameter * 0.9f, gfx::Align::center);
+ }
+ 
+ } // namespace hui::ui
+diff --git a/src/ui/components/quick_action.cpp b/src/ui/components/quick_action.cpp
+index 70bdb94..b1afa1a 100644
+--- a/src/ui/components/quick_action.cpp
++++ b/src/ui/components/quick_action.cpp
+@@ -177,9 +177,7 @@ void QuickAction::draw(Canvas &canvas) const
+         const float text_x = gx + glyph_w + style.gap;
+         const float room =
+             std::max(content.x + content.w - style.text_padding * 0.5f - text_x, 0.0f);
+-        paint.label(fit_label(paint, label, style.text_size, room), text_x,
+-                    content.cy() + style.text_size * 0.35f, style.text_size,
+-                    face.ink.with_alpha(words));
++        paint.bounded_label(label, text_x, content.cy() + style.text_size * 0.35f, style.text_size, face.ink.with_alpha(words), room);
+     }
+     list.pop_opacity();
+ 
+diff --git a/src/ui/components/radial.cpp b/src/ui/components/radial.cpp
+index 902413b..1f0f3dc 100644
+--- a/src/ui/components/radial.cpp
++++ b/src/ui/components/radial.cpp
+@@ -578,10 +578,7 @@ void RadialMenu::draw_wedge(Canvas &canvas, int index, Color on_scrim) const
+                                : (align == gfx::Align::right
+                                       ? x - left
+                                       : std::min(2.0f * std::min(x - left, right - x), 320.0f));
+-        paint.label(fit_label(paint, item.label, style.label_size, std::max(room, 40.0f)), x,
+-                    y + style.label_size * 0.35f * (1.0f - up), style.label_size,
+-                    on_scrim.with_alpha((0.74f + 0.26f * lit) * (item.disabled ? 0.55f : 1.0f)),
+-                    align);
++        paint.bounded_label(item.label, x, y + style.label_size * 0.35f * (1.0f - up), style.label_size, on_scrim.with_alpha((0.74f + 0.26f * lit) * (item.disabled ? 0.55f : 1.0f)), std::max(room, 40.0f), align);
+     }
+     list.pop_opacity();
+ }
+@@ -642,9 +639,7 @@ void RadialMenu::draw_hub_item(Canvas &canvas, const Rect &area, int index, floa
+                         (item.value.empty() ? 0.0f : small * 1.6f);
+     const float x = area.cx() + (index == focus_ ? shake(refusal_.value, canvas.time, 8.0f) : 0.0f);
+     float y = area.cy() - block * 0.5f + drop;
+-    paint.label(fit_label(paint, item.label, style.title_size, area.w), x,
+-                y + style.title_size * 0.84f, style.title_size,
+-                theme.text.with_alpha(item.disabled ? 0.55f : 1.0f), gfx::Align::center);
++    paint.bounded_label(item.label, x, y + style.title_size * 0.84f, style.title_size, theme.text.with_alpha(item.disabled ? 0.55f : 1.0f), area.w, gfx::Align::center);
+     y += style.title_size + 8.0f;
+     for (const std::string &line : lines)
+     {
+@@ -655,8 +650,7 @@ void RadialMenu::draw_hub_item(Canvas &canvas, const Rect &area, int index, floa
+     {
+         // What a disabled wedge says here is why it cannot be used.
+         const Color note = item.disabled ? gfx::mix(theme.danger, theme.text, 0.25f) : theme.text;
+-        paint.label(fit_label(paint, item.value, small, area.w), x, y + small * 1.25f, small, note,
+-                    gfx::Align::center);
++        paint.bounded_label(item.value, x, y + small * 1.25f, small, note, area.w, gfx::Align::center);
+     }
+     canvas.list.pop_opacity();
+ }
+diff --git a/src/ui/components/range_slider.cpp b/src/ui/components/range_slider.cpp
+index 09c5d43..dea85b1 100644
+--- a/src/ui/components/range_slider.cpp
++++ b/src/ui/components/range_slider.cpp
+@@ -278,8 +278,7 @@ void Slider::draw(Canvas &canvas) const
+             room -= paint.label(text(), bounds_.x + bounds_.w, parts.label_baseline,
+                                 style.value_size, resting, gfx::Align::right) +
+                     16.0f;
+-        paint.label(fit_label(paint, label_, style.label_size, std::max(room, 40.0f)), bounds_.x,
+-                    parts.label_baseline, style.label_size, gfx::mix(quiet, resting, focus * 0.5f));
++        paint.bounded_label(label_, bounds_.x, parts.label_baseline, style.label_size, gfx::mix(quiet, resting, focus * 0.5f), std::max(room, 40.0f));
+     }
+ 
+     Rect track = parts.track;
+@@ -428,9 +427,7 @@ void RangeSlider::draw(Canvas &canvas) const
+             room -= paint.label(text(), bounds_.x + bounds_.w, parts.label_baseline,
+                                 style.value_size, resting, gfx::Align::right) +
+                     16.0f;
+-        paint.label(fit_label(paint, label_, style.label_size, std::max(room, 40.0f)), bounds_.x,
+-                    parts.label_baseline, style.label_size,
+-                    gfx::mix(quiet, resting, active * 0.5f));
++        paint.bounded_label(label_, bounds_.x, parts.label_baseline, style.label_size, gfx::mix(quiet, resting, active * 0.5f), std::max(room, 40.0f));
+     }
+ 
+     // ---- the track, as Painter::slider builds it ----
+diff --git a/src/ui/components/search_field.cpp b/src/ui/components/search_field.cpp
+index b0c42ed..97a1372 100644
+--- a/src/ui/components/search_field.cpp
++++ b/src/ui/components/search_field.cpp
+@@ -504,8 +504,7 @@ void SearchField::draw_field(Canvas &canvas, Painter &paint) const
+     else if (!placeholder_.empty())
+     {
+         // It steps aside for the caret instead of sitting under it.
+-        paint.body(fit_body(paint, placeholder_, style.text_size, room - 12.0f),
+-                   text_x + 12.0f * focus, baseline, style.text_size, quiet);
++        paint.bounded_body(placeholder_, text_x + 12.0f * focus, baseline, style.text_size, quiet, room - 12.0f);
+     }
+     const bool lit = style.caret_period <= 0.0f || style.reduced_motion ||
+                      std::fmod(blink_, style.caret_period) < style.caret_period * 0.5f;
+@@ -581,9 +580,7 @@ void SearchField::draw_list(Canvas &canvas, Painter &paint) const
+         }
+         if (!row.detail.empty())
+         {
+-            right -= paint.body(fit_body(paint, row.detail, style.detail_size, rect.w * 0.4f),
+-                                right, rect.cy() + style.detail_size * 0.35f, style.detail_size,
+-                                soft, gfx::Align::right);
++            right -= paint.bounded_body(row.detail, right, rect.cy() + style.detail_size * 0.35f, style.detail_size, soft, rect.w * 0.4f, gfx::Align::right);
+             right -= 16.0f;
+         }
+ 
+@@ -619,9 +616,7 @@ void SearchField::draw_list(Canvas &canvas, Painter &paint) const
+     {
+         const Rect rect = row_rect(0);
+         list.push_opacity(tween::cubic_out(results_age_ / 0.2f));
+-        paint.body(fit_body(paint, style.empty_text, style.row_size, rect.w - 2.0f * kRowInset),
+-                   rect.x + kRowInset, rect.cy() + style.row_size * 0.35f, style.row_size,
+-                   base_quiet);
++        paint.bounded_body(style.empty_text, rect.x + kRowInset, rect.cy() + style.row_size * 0.35f, style.row_size, base_quiet, rect.w - 2.0f * kRowInset);
+         list.pop_opacity();
+     }
+ 
+diff --git a/src/ui/components/select.cpp b/src/ui/components/select.cpp
+index 72cbf45..18b05b5 100644
+--- a/src/ui/components/select.cpp
++++ b/src/ui/components/select.cpp
+@@ -316,9 +316,7 @@ void Select::draw(Canvas &canvas) const
+     const float focus = focus_.value;
+     const bool above = style.label == SelectLabel::above && !label_.empty();
+     if (above)
+-        paint.label(fit_label(paint, label_, style.label_size, bounds_.w), bounds_.x,
+-                    bounds_.y + style.label_size * 0.82f, style.label_size,
+-                    style.on_page ? paint.page_text_muted() : theme.text_muted);
++        paint.bounded_label(label_, bounds_.x, bounds_.y + style.label_size * 0.82f, style.label_size, style.on_page ? paint.page_text_muted() : theme.text_muted, bounds_.w);
+ 
+     const float shift = style.reduced_motion ? 0.0f : shake(refusal_.value, canvas.time, 8.0f);
+     Rect box = field_rect();
+@@ -350,12 +348,10 @@ void Select::draw(Canvas &canvas) const
+     {
+         // The label keeps at most half the field; the value gets the rest.
+         const float room = std::max(right - left, 40.0f);
+-        const std::string name = fit_label(paint, label_, style.value_size, room * 0.5f);
+-        const float used = paint.label(name, left, baseline, style.value_size, theme.text_muted);
++        const float used = paint.bounded_label(label_, left, baseline, style.value_size, theme.text_muted, room * 0.5f);
+         const float value_room = std::max(room - used - 24.0f, 30.0f);
+         float end = right;
+-        end -= paint.label(fit_label(paint, text, style.value_size, value_room), end, baseline,
+-                           style.value_size, ink, gfx::Align::right);
++        end -= paint.bounded_label(text, end, baseline, style.value_size, ink, value_room, gfx::Align::right);
+         if (chosen && options_[static_cast<std::size_t>(index_)].swatch.a > 0.0f)
+             list.circle(end - 20.0f, box.cy(), 8.0f,
+                         options_[static_cast<std::size_t>(index_)].swatch);
+@@ -368,8 +364,7 @@ void Select::draw(Canvas &canvas) const
+                         options_[static_cast<std::size_t>(index_)].swatch);
+             left += 30.0f;
+         }
+-        paint.label(fit_label(paint, text, style.value_size, std::max(right - left, 40.0f)), left,
+-                    baseline, style.value_size, ink);
++        paint.bounded_label(text, left, baseline, style.value_size, ink, std::max(right - left, 40.0f));
+     }
+ 
+     if (style.focus_ring && !ring_first)
+diff --git a/src/ui/components/sidenav.cpp b/src/ui/components/sidenav.cpp
+index e345275..799bedc 100644
+--- a/src/ui/components/sidenav.cpp
++++ b/src/ui/components/sidenav.cpp
+@@ -330,10 +330,7 @@ void SideNav::draw(Canvas &canvas) const
+         if (i > 0)
+             list.rounded_rect({inner_x + 6.0f, line_y - 0.75f, inner_w - 12.0f, 1.5f}, 0.0f, hair);
+         if (title > 0.01f)
+-            paint.label(fit_label(paint, upper(entry.section), style.section_size,
+-                                  style.expanded_width - 2.0f * style.padding - 24.0f),
+-                        inner_x + 12.0f, row.y - 12.0f, style.section_size,
+-                        theme.text_muted.with_alpha(title));
++            paint.bounded_label(upper(entry.section), inner_x + 12.0f, row.y - 12.0f, style.section_size, theme.text_muted.with_alpha(title), style.expanded_width - 2.0f * style.padding - 24.0f);
+         list.pop_opacity();
+     }
+     if (pinned(count - 1))
+@@ -489,9 +486,7 @@ void SideNav::draw(Canvas &canvas) const
+                         style.badge_size, Painter::on(body), gfx::Align::center);
+             room -= width + 12.0f;
+         }
+-        paint.label(fit_label(paint, entry.label, style.text_size, std::max(room, 40.0f)),
+-                    label_x + shift, at.row.cy() + style.text_size * 0.35f, style.text_size,
+-                    at.ink);
++        paint.bounded_label(entry.label, label_x + shift, at.row.cy() + style.text_size * 0.35f, style.text_size, at.ink, std::max(room, 40.0f));
+         list.pop_opacity();
+     }
+     list.pop_clip();
+diff --git a/src/ui/components/stat.cpp b/src/ui/components/stat.cpp
+index 1859a1c..b87afeb 100644
+--- a/src/ui/components/stat.cpp
++++ b/src/ui/components/stat.cpp
+@@ -147,8 +147,7 @@ void StatTile::draw(Canvas &canvas) const
+         paint.panel(bounds_);
+     const Rect in = bounds_.inset(style.padding);
+ 
+-    paint.label(fit_label(paint, label, style.label_size, in.w), in.x,
+-                in.y + style.label_size * 0.8f, style.label_size, theme.text_muted);
++    paint.bounded_label(label, in.x, in.y + style.label_size * 0.8f, style.label_size, theme.text_muted, in.w);
+ 
+     // The figure is the tile's own Counter wearing the tile's current style:
+     // a copy, because draw() may not change the tile.
+@@ -195,8 +194,7 @@ void StatTile::draw(Canvas &canvas) const
+         {
+             const float room = in.x + in.w - x - 10.0f;
+             if (room > 40.0f)
+-                paint.body(fit_body(paint, style.delta_note, size, room), x + 10.0f, baseline, size,
+-                           theme.text_muted);
++                paint.bounded_body(style.delta_note, x + 10.0f, baseline, size, theme.text_muted, room);
+         }
+         bottom = baseline + size * 0.3f;
+     }
+@@ -360,8 +358,7 @@ void EmptyState::draw(Canvas &canvas) const
+     {
+         begin();
+         y += style.gap + style.title_size;
+-        paint.label(fit_label(paint, title, style.title_size, width), cx,
+-                    y - style.title_size * 0.2f, style.title_size, theme.text, gfx::Align::center);
++        paint.bounded_label(title, cx, y - style.title_size * 0.2f, style.title_size, theme.text, width, gfx::Align::center);
+         end();
+     }
+     if (!lines.empty())
+diff --git a/src/ui/components/status.cpp b/src/ui/components/status.cpp
+index 367e8b1..296ac95 100644
+--- a/src/ui/components/status.cpp
++++ b/src/ui/components/status.cpp
+@@ -196,9 +196,7 @@ void Countdown::draw(Canvas &canvas) const
+         draw_number(paint, list, time, cx, cy + fitted * 0.35f, fitted, figure, gfx::Align::center);
+         list.pop_transform();
+         if (!label.empty())
+-            paint.label(fit_label(paint, label, style.label_size, bounds_.w), cx,
+-                        bounds_.y + size + style.label_size + 4.0f, style.label_size, ink.muted,
+-                        gfx::Align::center);
++            paint.bounded_label(label, cx, bounds_.y + size + style.label_size + 4.0f, style.label_size, ink.muted, bounds_.w, gfx::Align::center);
+         return;
+     }
+ 
+@@ -208,9 +206,9 @@ void Countdown::draw(Canvas &canvas) const
+     const float room = std::max(bounds_.w - time_width - 12.0f, 0.0f);
+     const std::string caption = label.empty() || room < 30.0f
+                                     ? std::string()
+-                                    : fit_label(paint, label, style.label_size, room);
++                                    : label;
+     const float caption_width =
+-        caption.empty() ? 0.0f : paint.label_width(caption, style.label_size) + 12.0f;
++        caption.empty() ? 0.0f : std::min(paint.label_width(caption, style.label_size), room) + 12.0f;
+     const float group = caption_width + time_width;
+     float x = bounds_.x;
+     if (style.align == gfx::Align::right)
+@@ -219,7 +217,7 @@ void Countdown::draw(Canvas &canvas) const
+         x = bounds_.cx() - group * 0.5f;
+     const float cy = bounds_.cy();
+     if (!caption.empty())
+-        paint.label(caption, x, cy + style.label_size * 0.35f, style.label_size, ink.muted);
++        paint.bounded_label(caption, x, cy + style.label_size * 0.35f, style.label_size, ink.muted, room);
+     const float figure_cx = x + caption_width + time_width * 0.5f;
+     list.push_transform(1.0f + bump, figure_cx, cy, 0.0f, 0.0f);
+     draw_number(paint, list, time, x + caption_width, cy + size * 0.35f, size, figure);
+@@ -379,8 +377,7 @@ void StorageBar::draw(Canvas &canvas) const
+                                     format_value(capacity_, style.decimals) + style.unit;
+         const float width = draw_number(paint, list, figures, bounds_.x + bounds_.w,
+                                         y + size * 0.86f, size, ink.muted, gfx::Align::right);
+-        paint.label(fit_label(paint, title, size, std::max(bounds_.w - width - 16.0f, 20.0f)),
+-                    bounds_.x, y + size * 0.86f, size, ink.text);
++        paint.bounded_label(title, bounds_.x, y + size * 0.86f, size, ink.text, std::max(bounds_.w - width - 16.0f, 20.0f));
+         y += size + style.spacing;
+     }
+ 
+@@ -602,8 +599,7 @@ void StatusBar::draw(Canvas &canvas) const
+ 
+     const float left = bounds_.x + style.padding;
+     if (!title.empty() && right - left > 40.0f)
+-        paint.label(fit_label(paint, title, style.text_size, right - left), left,
+-                    cy + style.text_size * 0.35f, style.text_size, ink.text);
++        paint.bounded_label(title, left, cy + style.text_size * 0.35f, style.text_size, ink.text, right - left);
+ }
+ 
+ } // namespace hui::ui
+diff --git a/src/ui/components/stepper.cpp b/src/ui/components/stepper.cpp
+index 210450a..501ae97 100644
+--- a/src/ui/components/stepper.cpp
++++ b/src/ui/components/stepper.cpp
+@@ -187,8 +187,7 @@ void Stepper::draw(Canvas &canvas, const StepperStyle &look, const Rect &rect, f
+     const auto number = [&](int value, float dy, float opacity)
+     {
+         list.push_opacity(opacity);
+-        paint.label(fit_label(paint, text_for(value), look.value_size, room), box.cx(),
+-                    baseline + dy, look.value_size, ink, gfx::Align::center);
++        paint.bounded_label(text_for(value), box.cx(), baseline + dy, look.value_size, ink, room, gfx::Align::center);
+         list.pop_opacity();
+     };
+     if (t > 0.01f)
+diff --git a/src/ui/components/surface.cpp b/src/ui/components/surface.cpp
+index e1b88c6..8c1bcf7 100644
+--- a/src/ui/components/surface.cpp
++++ b/src/ui/components/surface.cpp
+@@ -260,12 +260,9 @@ void Panel::draw(Canvas &canvas, const Rect &bounds) const
+         const float slot = header_right ? std::min(style.header_slot, width * 0.5f) : 0.0f;
+         const float room = std::max(left + width - slot - x - (slot > 0.0f ? 12.0f : 0.0f), 20.0f);
+         const float baseline = top + style.title_size * 0.86f;
+-        paint.label(fit_label(paint, title, style.title_size, room), x, baseline, style.title_size,
+-                    theme.text);
++        paint.bounded_label(title, x, baseline, style.title_size, theme.text, room);
+         if (!subtitle.empty())
+-            paint.body(fit_body(paint, subtitle, style.subtitle_size, room), x,
+-                       baseline + style.subtitle_size * 1.3f, style.subtitle_size,
+-                       theme.text_muted);
++            paint.bounded_body(subtitle, x, baseline + style.subtitle_size * 1.3f, style.subtitle_size, theme.text_muted, room);
+         if (header_right)
+             header_right(canvas, {left + width - slot, head.y, slot, head.h});
+         if (style.header_rule)
+@@ -335,6 +332,7 @@ void SectionHeader::draw(Canvas &canvas, const Rect &bounds) const
+     badge.style.fill = style.count_fill;
+     badge.style.height = style.count_height;
+     badge.style.text_size = style.count_size;
++    badge.style.max_count = style.count_max;
+     badge.style.hide_zero = false;
+     badge.style.align = gfx::Align::left;
+     if (!style.on_panel)
+diff --git a/src/ui/components/surface.hpp b/src/ui/components/surface.hpp
+index 11cac97..213a911 100644
+--- a/src/ui/components/surface.hpp
++++ b/src/ui/components/surface.hpp
+@@ -195,6 +195,7 @@ struct SectionHeaderStyle : ComponentStyle
+     BadgeFill count_fill = BadgeFill::tinted;
+     float count_height = 28.0f;
+     float count_size = 17.0f;
++    int count_max = 99;     // counts above this value show a plus suffix
+     bool hide_zero = false; // a count of 0 hides the badge (a negative one always does)
+     // ---- action ----
+     float hint_size = 20.0f;  // the action's words
+diff --git a/src/ui/components/table.cpp b/src/ui/components/table.cpp
+index f3e677d..906e881 100644
+--- a/src/ui/components/table.cpp
++++ b/src/ui/components/table.cpp
+@@ -564,11 +564,9 @@ void Table::draw_cells(Canvas &canvas, Painter &paint, const std::vector<Column>
+             draw_number(paint, list, fit_number(paint, text, style.text_size, cell.w), at, baseline,
+                         style.text_size, ink, column.align);
+         else if (column.strong)
+-            paint.label(fit_label(paint, text, style.text_size, cell.w), at, baseline,
+-                        style.text_size, ink, column.align);
++            paint.bounded_label(text, at, baseline, style.text_size, ink, cell.w, column.align);
+         else
+-            paint.body(fit_body(paint, text, style.text_size, cell.w), at, baseline,
+-                       style.text_size, quiet, column.align);
++            paint.bounded_body(text, at, baseline, style.text_size, quiet, cell.w, column.align);
+     }
+ }
+ 
+diff --git a/src/ui/components/tabs.cpp b/src/ui/components/tabs.cpp
+index 773e88e..7a21878 100644
+--- a/src/ui/components/tabs.cpp
++++ b/src/ui/components/tabs.cpp
+@@ -436,8 +436,8 @@ void TabBar::draw(Canvas &canvas) const
+         // A pixel to spare: a tab sized from its label must not cut that label
+         // because two sums of the same numbers rounded differently.
+         const std::string label =
+-            fit_label(paint, item.label, style.text_size, std::max(room - extras, 24.0f) + 1.0f);
+-        const float label_w = paint.label_width(label, style.text_size);
++            item.label;
++        const float label_w = std::min(paint.label_width(label, style.text_size), std::max(room - extras, 24.0f));
+         float x = tab.cx() - (label_w + extras) * 0.5f;
+         // Text on a rule sits a little higher: the bar takes the bottom.
+         const float cy = tab.cy() - (style.kind == TabKind::underline ? style.thickness : 0.0f);
+@@ -449,7 +449,7 @@ void TabBar::draw(Canvas &canvas) const
+                       ink);
+             x += style.glyph_width + (item.label.empty() ? 0.0f : style.glyph_gap);
+         }
+-        paint.label(label, x, cy + style.text_size * 0.35f, style.text_size, ink);
++        paint.bounded_label(label, x, cy + style.text_size * 0.35f, style.text_size, ink, std::max(room-extras,24.0f));
+         x += label_w;
+         if (item.badge > 0)
+         {
+diff --git a/src/ui/components/tag_select.cpp b/src/ui/components/tag_select.cpp
+index 95a9dc7..6286149 100644
+--- a/src/ui/components/tag_select.cpp
++++ b/src/ui/components/tag_select.cpp
+@@ -377,8 +377,7 @@ void TagSelect::draw(Canvas &canvas) const
+         title_room -= used + 20.0f;
+     }
+     if (!title_.empty())
+-        paint.label(fit_label(paint, title_, style.title_size, std::max(title_room, 40.0f)),
+-                    bounds_.x, baseline, style.title_size, quiet);
++        paint.bounded_label(title_, bounds_.x, baseline, style.title_size, quiet, std::max(title_room, 40.0f));
+     if (options_.empty())
+         return;
+ 
+diff --git a/src/ui/components/text_field.cpp b/src/ui/components/text_field.cpp
+index 5028a19..7a532ba 100644
+--- a/src/ui/components/text_field.cpp
++++ b/src/ui/components/text_field.cpp
+@@ -211,8 +211,7 @@ void TextField::draw(Canvas &canvas) const
+                                             gfx::Align::right);
+             room -= width + 18.0f;
+         }
+-        paint.label(fit_label(paint, label_, style.label_size, room), bounds_.x, baseline,
+-                    style.label_size, gfx::mix(quiet, ink, focus));
++        paint.bounded_label(label_, bounds_.x, baseline, style.label_size, gfx::mix(quiet, ink, focus), room);
+     }
+ 
+     const Rect field = field_rect();
+@@ -246,8 +245,7 @@ void TextField::draw(Canvas &canvas) const
+         // It steps aside for the caret instead of sitting under it.
+         const float x = field.x + (line ? 2.0f : 20.0f) + 12.0f * focus;
+         const float em = kTextSize * theme.text_scale;
+-        paint.body(fit_body(paint, placeholder_, em, room - 12.0f), x, field.cy() + em * 0.35f, em,
+-                   faint);
++        paint.bounded_body(placeholder_, x, field.cy() + em * 0.35f, em, faint, room - 12.0f);
+     }
+ 
+     if (wrong > 0.01f)
+@@ -262,11 +260,9 @@ void TextField::draw(Canvas &canvas) const
+ 
+     const float baseline = field.y + field.h + style.helper_gap + style.helper_size * 0.82f;
+     if (!error_.empty())
+-        paint.body(fit_body(paint, error_, style.helper_size, bounds_.w), bounds_.x, baseline,
+-                   style.helper_size, theme.danger.with_alpha(wrong));
++        paint.bounded_body(error_, bounds_.x, baseline, style.helper_size, theme.danger.with_alpha(wrong), bounds_.w);
+     if (!helper_.empty() && wrong < 0.99f)
+-        paint.body(fit_body(paint, helper_, style.helper_size, bounds_.w), bounds_.x, baseline,
+-                   style.helper_size, quiet.with_alpha(1.0f - wrong));
++        paint.bounded_body(helper_, bounds_.x, baseline, style.helper_size, quiet.with_alpha(1.0f - wrong), bounds_.w);
+ 
+     list.pop_opacity();
+     list.pop_transform();
+diff --git a/src/ui/components/text_view.cpp b/src/ui/components/text_view.cpp
+index 8045a30..27b1ee8 100644
+--- a/src/ui/components/text_view.cpp
++++ b/src/ui/components/text_view.cpp
+@@ -763,9 +763,7 @@ void TextView::draw_toc(Canvas &canvas, Painter &paint) const
+             continue;
+         const float left = box.x + 16.0f + (block.level > 1 ? 16.0f : 0.0f);
+         const float room = std::max(box.x + box.w - 8.0f - left, 20.0f);
+-        paint.label(fit_label(paint, block.text, size, room), left,
+-                    top + style.toc_row * 0.5f + size * 0.34f, size,
+-                    index == current ? ink : quiet);
++        paint.bounded_label(block.text, left, top + style.toc_row * 0.5f + size * 0.34f, size, index == current ? ink : quiet, room);
+     }
+     list.pop_clip();
+     list.rounded_rect({box.x + box.w + style.toc_gap * 0.5f - 0.75f, box.y, 1.5f, box.h}, 0.0f,
+@@ -796,9 +794,7 @@ void TextView::draw_footer(Canvas &canvas, Painter &paint) const
+         paint.label(percent, foot.x + foot.w, baseline, size, ink, gfx::Align::right);
+     const int current = current_heading();
+     if (current >= 0)
+-        paint.label(fit_label(paint, blocks_[static_cast<std::size_t>(current)].text, size,
+-                              std::max(foot.w - taken - 24.0f, 40.0f)),
+-                    foot.x, baseline, size, quiet);
++        paint.bounded_label(blocks_[static_cast<std::size_t>(current)].text, foot.x, baseline, size, quiet, std::max(foot.w - taken - 24.0f, 40.0f));
+ }
+ 
+ void TextView::draw(Canvas &canvas) const
+diff --git a/src/ui/components/timeline.cpp b/src/ui/components/timeline.cpp
+index e7182f7..cbd323a 100644
+--- a/src/ui/components/timeline.cpp
++++ b/src/ui/components/timeline.cpp
+@@ -322,8 +322,7 @@ void Timeline::draw(Canvas &canvas) const
+             const float baseline = r.y + r.h - 12.0f;
+             const float x = in.x + style.padding;
+             const float width =
+-                paint.label(fit_label(paint, entry.title, style.group_size, right - x), x, baseline,
+-                            style.group_size, ink.muted);
++                paint.bounded_label(entry.title, x, baseline, style.group_size, ink.muted, right - x);
+             if (right - (x + width + 14.0f) > 20.0f)
+                 list.rounded_rect({x + width + 14.0f, baseline - style.group_size * 0.35f,
+                                    right - (x + width + 14.0f), 1.5f},
+@@ -373,19 +372,15 @@ void Timeline::draw(Canvas &canvas) const
+         if (!entry.time.empty() && style.time == TimelineTime::column)
+         {
+             const float edge = in.x + style.padding + style.time_width;
+-            paint.body(fit_body(paint, entry.time, style.time_size, style.time_width), edge,
+-                       baseline - (style.title_size - style.time_size) * 0.2f, style.time_size,
+-                       quiet, gfx::Align::right);
++            paint.bounded_body(entry.time, edge, baseline - (style.title_size - style.time_size) * 0.2f, style.time_size, quiet, style.time_width, gfx::Align::right);
+         }
+         else if (!entry.time.empty() && style.time == TimelineTime::line)
+         {
+             const float width =
+-                paint.body(fit_body(paint, entry.time, style.time_size, title_room * 0.45f), right,
+-                           baseline, style.time_size, quiet, gfx::Align::right);
++                paint.bounded_body(entry.time, right, baseline, style.time_size, quiet, title_room * 0.45f, gfx::Align::right);
+             title_room -= width + 14.0f;
+         }
+-        paint.label(fit_label(paint, entry.title, style.title_size, std::max(title_room, 30.0f)),
+-                    text_left, baseline, style.title_size, strong);
++        paint.bounded_label(entry.title, text_left, baseline, style.title_size, strong, std::max(title_room, 30.0f));
+         float y = r.y + style.padding_y + title_line();
+         if (style.body_lines > 0 && !entry.body.empty())
+         {
+diff --git a/src/ui/components/toast.cpp b/src/ui/components/toast.cpp
+index d708cd0..3958bc2 100644
+--- a/src/ui/components/toast.cpp
++++ b/src/ui/components/toast.cpp
+@@ -211,14 +211,13 @@ void ToastStack::draw_toast(Canvas &canvas, const Toast &toast, const Rect &r) c
+     if (!body.empty())
+         block += kBodyGap + static_cast<float>(body.size()) * style.body_size * kBodyLine;
+     const float block_top = top + (room - block) * 0.5f;
+-    paint.label(fit_label(paint, toast.title, style.title_size, text_width), x,
+-                block_top + style.title_size * 0.88f, style.title_size, theme.text);
++    paint.bounded_label(toast.title, x, block_top + style.title_size * 0.88f, style.title_size, theme.text, text_width);
+     for (std::size_t i = 0; i < body.size(); ++i)
+     {
+         const float line_top = block_top + style.title_size * kTitleLine + kBodyGap +
+                                static_cast<float>(i) * style.body_size * kBodyLine;
+-        paint.body(body[i], x, line_top + style.body_size * 0.9f, style.body_size,
+-                   theme.text_muted);
++        paint.bounded_body(body[i], x, line_top + style.body_size * 0.9f, style.body_size,
++                   theme.text_muted, text_width);
+     }
+ 
+     if (bar)
+diff --git a/src/ui/components/unlock_popup.cpp b/src/ui/components/unlock_popup.cpp
+index 2ee2ed6..fb65ec0 100644
+--- a/src/ui/components/unlock_popup.cpp
++++ b/src/ui/components/unlock_popup.cpp
+@@ -343,16 +343,13 @@ void UnlockPopup::draw(Canvas &canvas) const
+     float y = r.cy() - block * 0.5f;
+     if (has_kicker)
+     {
+-        paint.label(fit_label(paint, upper(kicker), style.kicker_size, room), left,
+-                    y + style.kicker_size * 0.84f, style.kicker_size, theme.text_muted);
++        paint.bounded_label(upper(kicker), left, y + style.kicker_size * 0.84f, style.kicker_size, theme.text_muted, room);
+         y += style.kicker_size + 8.0f;
+     }
+-    paint.label(fit_label(paint, current_.title, style.title_size, room), left,
+-                y + style.title_size * 0.82f, style.title_size, theme.text);
++    paint.bounded_label(current_.title, left, y + style.title_size * 0.82f, style.title_size, theme.text, room);
+     y += style.title_size + 8.0f;
+     if (has_subtitle)
+-        paint.body(fit_body(paint, current_.subtitle, style.subtitle_size, room), left,
+-                   y + style.subtitle_size * 0.82f, style.subtitle_size, theme.text_muted);
++        paint.bounded_body(current_.subtitle, left, y + style.subtitle_size * 0.82f, style.subtitle_size, theme.text_muted, room);
+ 
+     // ---- the shine: one narrow band of light crossing the plate ----
+     if (style.shine && !calm && style.shine_time > 0.0f)
+diff --git a/src/ui/components/wheel_picker.cpp b/src/ui/components/wheel_picker.cpp
+index cbeb7e1..44a50ff 100644
+--- a/src/ui/components/wheel_picker.cpp
++++ b/src/ui/components/wheel_picker.cpp
+@@ -275,9 +275,7 @@ void WheelPicker::draw(Canvas &canvas) const
+     const Color resting = on_page ? paint.page_text() : theme.text;
+     const Color quiet = on_page ? paint.page_text_muted() : theme.text_muted;
+     if (!title_.empty())
+-        paint.label(fit_label(paint, title_, style.title_size, bounds_.w), bounds_.x,
+-                    bounds_.y + style.title_size * 0.82f, style.title_size,
+-                    style.on_page ? paint.page_text_muted() : theme.text_muted);
++        paint.bounded_label(title_, bounds_.x, bounds_.y + style.title_size * 0.82f, style.title_size, style.on_page ? paint.page_text_muted() : theme.text_muted, bounds_.w);
+ 
+     const auto placed = [&](const Rect &r)
+     { return Rect{bounds_.x + r.x, bounds_.y + r.y, r.w, r.h}; };
+diff --git a/src/ui/components/wizard.cpp b/src/ui/components/wizard.cpp
+index 1efa1ec..3587aa6 100644
+--- a/src/ui/components/wizard.cpp
++++ b/src/ui/components/wizard.cpp
+@@ -389,26 +389,20 @@ void Wizard::draw_marker(Canvas &canvas, int index) const
+         const float room = std::max(in.x + in.w - x, 40.0f);
+         if (step.caption.empty())
+         {
+-            paint.label(fit_label(paint, step.label, style.label_size, room), x,
+-                        cy + style.label_size * 0.35f, style.label_size, title);
++            paint.bounded_label(step.label, x, cy + style.label_size * 0.35f, style.label_size, title, room);
+         }
+         else
+         {
+-            paint.label(fit_label(paint, step.label, style.label_size, room), x, cy - 3.0f,
+-                        style.label_size, title);
+-            paint.body(fit_body(paint, step.caption, style.caption_size, room), x,
+-                       cy + style.caption_size + 3.0f, style.caption_size, note);
++            paint.bounded_label(step.label, x, cy - 3.0f, style.label_size, title, room);
++            paint.bounded_body(step.caption, x, cy + style.caption_size + 3.0f, style.caption_size, note, room);
+         }
+         return;
+     }
+     const float room = std::max(in.w / static_cast<float>(count()) - 12.0f, 40.0f);
+     const float baseline = cy + reach + style.label_gap + style.label_size * 0.8f;
+-    paint.label(fit_label(paint, step.label, style.label_size, room), cx, baseline,
+-                style.label_size, title, gfx::Align::center);
++    paint.bounded_label(step.label, cx, baseline, style.label_size, title, room, gfx::Align::center);
+     if (!step.caption.empty())
+-        paint.body(fit_body(paint, step.caption, style.caption_size, room), cx,
+-                   baseline + style.caption_size * 1.4f, style.caption_size, note,
+-                   gfx::Align::center);
++        paint.bounded_body(step.caption, cx, baseline + style.caption_size * 1.4f, style.caption_size, note, room, gfx::Align::center);
+ }
+ 
+ void Wizard::draw_compact(Canvas &canvas) const
+@@ -430,13 +424,11 @@ void Wizard::draw_compact(Canvas &canvas) const
+     else
+         std::snprintf(counter, sizeof(counter), "%s %d %s %d", style.step_word.c_str(), step_ + 1,
+                       style.of_word.c_str(), n);
+-    const float used = paint.label(fit_label(paint, counter, style.label_size, in.w), in.x,
+-                                   baseline, style.label_size, finished() ? strong : quiet);
++    const float used = paint.bounded_label(counter, in.x, baseline, style.label_size, finished() ? strong : quiet, in.w);
+     if (!finished() && in.w - used > 80.0f)
+     {
+         const WizardStep &step = steps_[static_cast<std::size_t>(step_)];
+-        paint.label(fit_label(paint, step.label, style.label_size, in.w - used - 18.0f),
+-                    in.x + used + 18.0f, baseline, style.label_size, strong);
++        paint.bounded_label(step.label, in.x + used + 18.0f, baseline, style.label_size, strong, in.w - used - 18.0f);
+     }
+ 
+     float x = in.x;
+diff --git a/src/ui/flow_layout.hpp b/src/ui/flow_layout.hpp
+new file mode 100644
+index 0000000..d050dbe
+--- /dev/null
++++ b/src/ui/flow_layout.hpp
+@@ -0,0 +1,31 @@
++// Copyright (C) 2026 BlackBearReloaded
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include "gfx/draw_list.hpp"
++#include <algorithm>
++#include <vector>
++
++namespace hui::ui
++{
++// Natural-width controls wrap as complete items, retaining their reading order.
++inline std::vector<gfx::Rect> flow_layout(const gfx::Rect &room, const std::vector<float> &widths,
++                                          float height, float gap)
++{
++    std::vector<gfx::Rect> result;
++    float x = room.x;
++    float y = room.y;
++    for (float natural : widths)
++    {
++        const float width = std::min(std::max(natural, 1.0f), room.w);
++        if (x > room.x && x + width > room.x + room.w)
++        {
++            x = room.x;
++            y += height + gap;
++        }
++        result.push_back({x, y, width, height});
++        x += width + gap;
++    }
++    return result;
++}
++} // namespace hui::ui
+diff --git a/src/ui/fonts.hpp b/src/ui/fonts.hpp
+index 1542565..022f8e5 100644
+--- a/src/ui/fonts.hpp
++++ b/src/ui/fonts.hpp
+@@ -6,6 +6,7 @@
+ 
+ #include "gfx/draw_list.hpp"
+ #include "gfx/font.hpp"
++#include "ui/text_lane.hpp"
+ 
+ #include <algorithm>
+ #include <cstddef>
+@@ -101,14 +102,32 @@ inline float paragraph(gfx::DrawList &list, const FontRef &font, const Paragraph
+ }
+ 
+ // Draws word-wrapped text from its first baseline at y, at most max_lines
+-// lines (the last one ends in an ellipsis if text remains). Returns the
++// lines; overflow remains readable by slow clipped scrolling. Returns the
+ // baseline after the last line drawn.
+ inline float paragraph(gfx::DrawList &list, const FontRef &font, std::string_view value, float x,
+                        float y, float size, float width, float line_height, gfx::Color color,
+                        int max_lines = 99, gfx::Align align = gfx::Align::left)
+ {
+-    return paragraph(list, font, paragraph_lines(font, value, size, width, max_lines), x, y, size,
+-                     line_height, color, align);
++    const std::vector<std::string> lines = font.font->wrap(value, size, width);
++    max_lines = std::max(max_lines, 1);
++    const int visible = std::min(max_lines, static_cast<int>(lines.size()));
++    const float left = align == gfx::Align::right ? x-width : align == gfx::Align::center ? x-width*0.5f : x;
++    const float distance = std::max(static_cast<int>(lines.size())-visible, 0)*line_height;
++    const float offset = text_lane_offset(text_lane_seconds(), distance, 0.0f);
++    list.push_clip({left, y-size*1.3f, width, std::max((visible-1)*line_height+size*1.8f, size*1.8f)});
++    list.readable_text(true);
++    for (std::size_t i=0; i<lines.size(); ++i) {
++        const float baseline = y+static_cast<float>(i)*line_height-offset;
++        const float measured = font.measure(lines[i], size);
++        if (measured > width) {
++            const float horizontal = text_lane_offset(text_lane_seconds(), measured, width);
++            text(list, font, lines[i], left-horizontal, baseline, size, color);
++        } else text(list, font, lines[i], x, baseline, size, color, align);
++    }
++    list.readable_text(false);
++    list.pop_clip();
++    y += visible*line_height;
++    return y;
+ }
+ 
+ // The space paragraph() will take, measured without drawing. Lay out what
+diff --git a/src/ui/text_lane.hpp b/src/ui/text_lane.hpp
+new file mode 100644
+index 0000000..44fe451
+--- /dev/null
++++ b/src/ui/text_lane.hpp
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <algorithm>
++#include <cmath>
++#include <chrono>
++namespace hui::ui
++{
++inline float text_lane_seconds()
++{
++    static const auto start = std::chrono::steady_clock::now();
++    return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
++}
++// Two seconds to read each end; 24 virtual pixels per second in either direction.
++inline float text_lane_offset(float elapsed, float measured, float available)
++{
++    const float distance = std::max(measured - available, 0.0f);
++    if (distance <= 0.0f)
++        return 0.0f;
++    const float travel = distance / 24.0f;
++    const float phase = std::fmod(std::max(elapsed, 0.0f), 4.0f + 2.0f * travel);
++    if (phase < 2.0f)
++        return 0.0f;
++    if (phase < 2.0f + travel)
++        return (phase - 2.0f) * 24.0f;
++    if (phase < 4.0f + travel)
++        return distance;
++    return std::max(0.0f, distance - (phase - 4.0f - travel) * 24.0f);
++}
++} // namespace hui::ui
+diff --git a/src/ui/widgets.cpp b/src/ui/widgets.cpp
+index c2e55aa..c4ecc4d 100644
+--- a/src/ui/widgets.cpp
++++ b/src/ui/widgets.cpp
+@@ -6,9 +6,11 @@
+ 
+ #include "core/tween.hpp"
+ #include "ui/pixel_font.hpp"
++#include "ui/text_lane.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <chrono>
+ #include <string>
+ 
+ namespace hui::ui
+@@ -147,6 +149,61 @@ float Painter::label(std::string_view value, float x, float baseline, float size
+     return text(list_, font(theme_.label), value, x, baseline, size, color, align, theme_.tracking);
+ }
+ 
++namespace
++{
++float readable_offset(float distance)
++{
++    return text_lane_offset(text_lane_seconds(), distance, 0.0f);
++}
++}
++
++float Painter::bounded_heading(std::string_view value, float x, float baseline, float size,
++                              gfx::Color color, float width, gfx::Align align)
++{
++    const float measured = heading_width(value, size);
++    width = std::max(width, 1.0f);
++    if (measured <= width) return heading(value, x, baseline, size, color, align);
++    const float left = align == gfx::Align::right ? x-width : align == gfx::Align::center ? x-width*0.5f : x;
++    list_.push_clip({left, baseline-size*1.5f, width, size*2.0f});
++    list_.readable_text(true);
++    heading(value, left-readable_offset(measured-width), baseline, size, color);
++    list_.readable_text(false);
++    list_.pop_clip();
++    return width;
++}
++
++float Painter::bounded_label(std::string_view value, float x, float baseline, float size,
++                            gfx::Color color, float width, gfx::Align align)
++{
++    const float measured = label_width(value, size);
++    width = std::max(width, 1.0f);
++    if (measured <= width) return label(value, x, baseline, size, color, align);
++    const float left = align == gfx::Align::right ? x-width :
++                       align == gfx::Align::center ? x-width*0.5f : x;
++    list_.push_clip({left, baseline-size*1.5f, width, size*2.0f});
++    list_.readable_text(true);
++    label(value, left-readable_offset(measured-width), baseline, size, color);
++    list_.readable_text(false);
++    list_.pop_clip();
++    return width;
++}
++
++float Painter::bounded_body(std::string_view value, float x, float baseline, float size,
++                           gfx::Color color, float width, gfx::Align align)
++{
++    const float measured = body_width(value, size);
++    width = std::max(width, 1.0f);
++    if (measured <= width) return body(value, x, baseline, size, color, align);
++    const float left = align == gfx::Align::right ? x-width :
++                       align == gfx::Align::center ? x-width*0.5f : x;
++    list_.push_clip({left, baseline-size*1.5f, width, size*2.0f});
++    list_.readable_text(true);
++    body(value, left-readable_offset(measured-width), baseline, size, color);
++    list_.readable_text(false);
++    list_.pop_clip();
++    return width;
++}
++
+ float Painter::label_width(std::string_view value, float size) const
+ {
+     if (theme_.label == FontRole::pixel)
+@@ -596,7 +653,8 @@ void Painter::button(const gfx::Rect &r, std::string_view value, ButtonKind kind
+         list_.rounded_rect({r.cx() - w * 0.5f, r.y + r.h - 13.0f, w, 2.0f}, 0.0f,
+                            underline.with_alpha(0.45f + 0.55f * look.press));
+     }
+-    label(value, content.cx(), baseline_for(content.cy(), em), em, ink, gfx::Align::center);
++    bounded_label(value, content.cx(), baseline_for(content.cy(), em), em, ink, content.w - 28.0f,
++                  gfx::Align::center);
+     focus_ring(r, radius, look.focus);
+     if (look.disabled)
+         list_.pop_opacity();
+diff --git a/src/ui/widgets.hpp b/src/ui/widgets.hpp
+index 98b6ff9..4b15b01 100644
+--- a/src/ui/widgets.hpp
++++ b/src/ui/widgets.hpp
+@@ -70,6 +70,14 @@ class Painter
+                gfx::Align align = gfx::Align::left);
+     float body_width(std::string_view text, float size) const;
+ 
++    // Complete text, clipped to its allocated lane; long text scrolls slowly.
++    float bounded_heading(std::string_view text, float x, float baseline, float size,
++                          gfx::Color color, float width, gfx::Align align = gfx::Align::left);
++    float bounded_label(std::string_view text, float x, float baseline, float size,
++                        gfx::Color color, float width, gfx::Align align = gfx::Align::left);
++    float bounded_body(std::string_view text, float x, float baseline, float size,
++                       gfx::Color color, float width, gfx::Align align = gfx::Align::left);
++
+     // ---- building blocks ----
+     // The corner size for a control of this rectangle ("pill" resolved).
+     float control_radius(const gfx::Rect &r) const;

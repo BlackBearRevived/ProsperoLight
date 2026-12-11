@@ -92,7 +92,7 @@ enum class WakeState : std::uint8_t
 // network. Requests run one at a time on a worker thread, so the screen keeps
 // moving while a PC is slow to answer; Poll() applies what they return.
 // A newer release the prosperostore.net catalog lists
-// (third_party/update-check/self_update.h).
+// (self_update.h of the boilerplate's update-check kit).
 struct UpdateOffer
 {
     bool installable = false; // the app can download and install it by itself

@@ -9,7 +9,8 @@ make app
 
 On Windows, `./build.ps1` runs the same build through WSL.
 
-Tagged GitHub Releases and every CI build attach three files:
+Tagged GitHub Releases and every CI build attach four files (the steps to make a
+release are in [Releasing](RELEASING.md)):
 
 - `<TITLE_ID>.zip`, the app folder. To install it, extract the ZIP and upload
   its `<TITLE_ID>/` folder to `/data/homebrew`; see [Deployment](DEPLOYMENT.md).
@@ -17,7 +18,10 @@ Tagged GitHub Releases and every CI build attach three files:
   and verified in CI by a pinned, hash-checked
   [ps5-pkgkit](https://github.com/BlackBearRevived/ps5-pkgkit) release. Install
   it with a package installer instead of copying the folder.
-- `SHA256SUMS`, the checksums of the ZIP and the PKG.
+- `ProsperoLight-<version>-source.tar.gz`, the complete source of the build:
+  the repository at that commit plus every dependency it was built from, as
+  fetched and patched (see [Dependencies](DEPENDENCIES.md)).
+- `SHA256SUMS`, the checksums of the other three files.
 
 Install one or the other, not both: the folder and the package register the
 same title ID.

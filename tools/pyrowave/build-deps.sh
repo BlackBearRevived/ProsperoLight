@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Sourced by tools/build.sh. Uses the exact hardware-proven dependency pins.
 prepare_pyrowave_build() {
-    bash "$root/tools/pyrowave/fetch-deps.sh"
+    # PyroWave, Granite and the RADV sources are pinned in deps.json; the pyrowave
+    # patches (patches/pyrowave/) are applied as they are fetched.
+    python3 "$root/tools/deps.py" fetch --group pyrowave --group pyrowave-console
     local deps="$root/.deps/pyrowave"
     export PS5_VULKAN_ROOT="$deps/PS5_Vulkan"
     export PS5_PAYLOAD_SDK="$PS5_VULKAN_ROOT/.deps/native/ps5-payload-sdk"
     export PS5_MESA_FORK="$deps/PS5_Mesa" PS5_PAYLOADSDK_FORK="$deps/PS5_PayloadSDK"
-    # Build the Mesa revision pinned here, not PS5_Vulkan's own default.
-    source "$root/tools/pyrowave/pins.sh"
-    export PS5_MESA_REVISION="$PS5_MESA_REV"
+    # Build the Mesa revision pinned in deps.json, not PS5_Vulkan's own default.
+    PS5_MESA_REVISION=$(python3 "$root/tools/deps.py" get PS5_Mesa commit)
+    export PS5_MESA_REVISION
     # The pinned Vulkan bootstrap checks this tarball itself before extracting it.
     # Share only the source archive; each toolchain builds its own library.
     local zlib_archive vulkan_zlib="$PS5_VULKAN_ROOT/.deps/native/zlib"

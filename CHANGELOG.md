@@ -6,6 +6,7 @@
 
 - **Streaming no longer crashes on system software without VRR (#82).** On 4.50 the PS5 has no VRR calls, and starting a stream crashed on the first one. ProsperoLight now checks for them and keeps the output at a fixed refresh rate when they are missing. Confirmed on a 4.50 console.
 - **The launcher log lists functions the system software does not have.** At start, `prosperolight-launcher.log` shows an `unresolved imports` line. Each listed function would crash the app when first used, and `tools/name-imports.py` names them from the build. A crash report for such a call now says so.
+- **7.1 surround audio (#137).** The **Audio** setting adds **7.1 surround**, next to Stereo and 5.1. The eight channels play through the PS5's 8-channel output, with the side and back pairs in the order the PS5 expects. As with 5.1, the stream falls back to stereo when the PS5's surround output is unavailable. To hear 7.1, set the PS5's audio output to Linear PCM and use a receiver or headset that handles 7.1; with Bitstream (Dolby or DTS) the PS5 mixes it down. The host must also be set up for 7.1.
 
 ## 1.000.300
 

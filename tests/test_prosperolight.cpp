@@ -9,6 +9,7 @@
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
 #include "moonlight_stream_input.hpp"
+#include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
@@ -1267,6 +1268,56 @@ TEST(Configuration, FailedSaveKeepsLastSettingsAndSavedHost)
     kernel_read_size = 0;
     committed_settings = nullptr;
     kernel_write_capture = nullptr;
+}
+
+TEST(Configuration, Keeps71SurroundAndResetsUnknownAudioToStereo)
+{
+    std::vector<std::uint8_t> staged, committed;
+    kernel_write_capture = &staged;
+    committed_settings = &committed;
+    for (const auto [saved, expected] :
+         {std::pair{MOONLIGHT_AUDIO_71_SURROUND, MOONLIGHT_AUDIO_71_SURROUND},
+          std::pair{MOONLIGHT_AUDIO_71_SURROUND + 1U, MOONLIGHT_AUDIO_STEREO}})
+    {
+        moonlight_config_t settings{};
+        moonlight_config_defaults(&settings);
+        settings.audio_configuration = saved;
+        ASSERT_TRUE(moonlight_config_save(&settings));
+        kernel_read_data = committed.data();
+        kernel_read_size = committed.size();
+        moonlight_config_t restored{};
+        ASSERT_TRUE(moonlight_config_load(&restored));
+        EXPECT_EQ(restored.audio_configuration, expected) << saved;
+    }
+    kernel_read_data = nullptr;
+    kernel_read_size = 0;
+    committed_settings = nullptr;
+    kernel_write_capture = nullptr;
+}
+
+TEST(Ps5Audio, CopiesFramesInThePs5ChannelOrder)
+{
+    const int16_t stereo[2] = {1, 2};
+    const int16_t surround51[6] = {1, 2, 3, 4, 5, 6};       // FL FR FC LFE BL BR
+    const int16_t surround71[8] = {1, 2, 3, 4, 5, 6, 7, 8}; // ... BL BR SL SR
+    int16_t out[8];
+
+    std::fill(std::begin(out), std::end(out), int16_t(-1));
+    ps5_audio_copy_frame(stereo, 2, out, 2);
+    EXPECT_EQ(out[0], 1);
+    EXPECT_EQ(out[1], 2);
+    EXPECT_EQ(out[2], -1); // untouched past the output's channels
+
+    // 5.1: the rear pair plays on the PS5's surround pair; back stays silent.
+    std::fill(std::begin(out), std::end(out), int16_t(-1));
+    ps5_audio_copy_frame(surround51, 6, out, 8);
+    const int16_t expected51[8] = {1, 2, 3, 4, 5, 6, 0, 0};
+    EXPECT_TRUE(std::equal(std::begin(out), std::end(out), std::begin(expected51)));
+
+    // 7.1: PS5 order is L R C LFE, side L/R, back L/R.
+    ps5_audio_copy_frame(surround71, 8, out, 8);
+    const int16_t expected71[8] = {1, 2, 3, 4, 7, 8, 5, 6};
+    EXPECT_TRUE(std::equal(std::begin(out), std::end(out), std::begin(expected71)));
 }
 
 TEST(Configuration, SavesAndReloadsVersionNineMacAndPorts)

@@ -370,28 +370,40 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
     static const uint32_t gap = 4u;
     const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
     const bool editor = s.kind == stream_panel::Kind::editor;
-    char title[96];
+    const moonlight_keyboard_layout &layout = stream_panel::layout(s);
+    char title[112];
+    char hint[160];
 
     if (editor)
     {
         char chord[64];
-        prosperolight::shortcuts::chord_text(s.chord, s.chord_count, chord, sizeof(chord));
-        snprintf(title, sizeof(title), "Novo atalho: %s",
-                 s.chord_count ? chord : "escolha at\xc3\xa9 4 teclas");
-        panel_header(luma, title,
-                     "Cruz: marcar/desmarcar   Quadrado: limpar   Options: salvar   "
-                     "C\xc3\xadrculo: cancelar",
-                     s.status, hdr);
+        prosperolight::shortcuts::chord_text(layout, s.chord, s.chord_count, chord, sizeof(chord));
+        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::EditorTitle),
+                 s.chord_count ? chord : stream_panel::text(s, stream_text::EditorEmpty));
+        panel_header(luma, title, stream_panel::text(s, stream_text::EditorHint), s.status, hdr);
     }
     else
-        panel_header(luma, "Teclado ABNT2",
-                     "Cruz: digitar   Quadrado: apagar   Tri\xc3\xa2ngulo: Shift   L1: "
-                     "espa\xc3\xa7o   Options: Enter   C\xc3\xadrculo: fechar",
-                     s.status, hdr);
-
-    for (uint32_t index = 0; index < moonlight_keyboard_key_count; ++index)
     {
-        const moonlight_keyboard_key &key = moonlight_keyboard_keys[index];
+        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::KeyboardTitle),
+                 layout.name);
+        const char *status = s.status;
+        if (!status[0] && s.latches)
+        {
+            // Name the held modifier and how to send it on its own.
+            const char *held = (s.latches & MOONLIGHT_KEYBOARD_LATCH_WIN)     ? "Win"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_CTRL)  ? "Ctrl"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALT)   ? "Alt"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALTGR) ? "AltGr"
+                                                                              : "Shift";
+            snprintf(hint, sizeof(hint), stream_panel::text(s, stream_text::LatchHint), held, held);
+            status = hint;
+        }
+        panel_header(luma, title, stream_panel::text(s, stream_text::KeyboardHint), status, hdr);
+    }
+
+    for (uint32_t index = 0; index < layout.key_count; ++index)
+    {
+        const moonlight_keyboard_key &key = layout.keys[index];
         const uint32_t x = margin + key.x * span / moonlight_keyboard_units;
         const uint32_t right = margin + (key.x + key.width) * span / moonlight_keyboard_units;
         const uint32_t width = right - x - gap;
@@ -412,7 +424,12 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
             fill = 96u;
         overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, width, height,
                           panel_shade(fill, hdr));
-        const char *label = moonlight_keyboard_label(index, s.shifted != 0, s.caps != 0);
+        const char *label =
+            key.action == moonlight_keyboard_action::close
+                ? stream_panel::text(s, stream_text::KeyClose)
+            : key.virtual_key == 0x20
+                ? stream_panel::text(s, stream_text::KeySpace)
+                : moonlight_keyboard_label(layout, index, s.shifted != 0, s.caps != 0);
         const uint32_t glyph = panel_fit_glyph(label, width - 6u, 16u);
         panel_text_centered(luma, label, x, width, y + (height - glyph) / 2u, glyph,
                             panel_shade(selected ? 20u : 240u, hdr));
@@ -426,12 +443,11 @@ inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int 
     const uint32_t card_width = (KEYBOARD_WIDTH - margin * 2u - gap * 3u) / 4u;
     static const uint32_t card_height = 150u;
 
-    panel_header(luma, "Menu do stream",
-                 "Cruz: escolher   C\xc3\xadrculo: voltar ao jogo   Touchpad + Options: abrir "
-                 "e fechar este menu",
-                 s.status, hdr);
+    panel_header(luma, stream_panel::text(s, stream_text::MenuTitle),
+                 stream_panel::text(s, stream_text::MenuHint), s.status, hdr);
     for (uint32_t item = 0; item < stream_panel::MenuItemCount; ++item)
     {
+        const stream_panel::MenuCard &card = stream_panel::kMenuCards[item];
         const uint32_t column = item % stream_panel::kMenuColumns;
         const uint32_t row = item / stream_panel::kMenuColumns;
         const uint32_t x = margin + column * (card_width + gap);
@@ -442,17 +458,18 @@ inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int 
 
         overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, card_width, card_height,
                           panel_shade(selected ? 225u : 70u, hdr));
-        const char *title = stream_panel::kMenuCards[item].title;
+        const char *title = stream_panel::text(s, card.title);
         panel_text_centered(luma, title, x, card_width, y + 34u,
                             panel_fit_glyph(title, card_width - 16u, 18u), ink);
         if (item == stream_panel::MenuMouse)
-            state = s.mouse ? "Ligado" : "Desligado";
+            state = stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off);
         else if (item == stream_panel::MenuStatistics)
-            state = s.statistics ? "Ligadas" : "Desligadas";
+            state = stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off);
         if (state)
             panel_text_centered(luma, state, x, card_width, y + 72u, 12u, ink);
         char button[48];
-        snprintf(button, sizeof(button), "[%s]", stream_panel::kMenuCards[item].button);
+        snprintf(button, sizeof(button), "[%s]",
+                 card.button_name ? card.button_name : stream_panel::text(s, card.button));
         panel_text_centered(luma, button, x, card_width, y + 110u,
                             panel_fit_glyph(button, card_width - 16u, 12u),
                             panel_shade(selected ? 60u : 180u, hdr));
@@ -481,11 +498,10 @@ inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
                                  const prosperolight::shortcuts::CustomList &custom, int hdr)
 {
     const uint32_t rows = stream_panel::shortcut_row_count(s);
-    char title[48];
-    snprintf(title, sizeof(title), "Atalhos (%u/%u)", s.selected + 1u, rows);
-    panel_header(luma, title,
-                 "Cruz: enviar ao PC   Quadrado: apagar atalho seu   C\xc3\xadrculo: voltar",
-                 s.status, hdr);
+    char title[64];
+    snprintf(title, sizeof(title), stream_panel::text(s, stream_text::ShortcutsTitle),
+             s.selected + 1u, rows);
+    panel_header(luma, title, stream_panel::text(s, stream_text::ShortcutsHint), s.status, hdr);
     for (uint32_t i = 0; i < stream_panel::kListVisible && s.first_visible + i < rows; ++i)
     {
         const uint32_t row = s.first_visible + i;
@@ -494,46 +510,45 @@ inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
         char chord[64];
         if (shortcut)
         {
-            prosperolight::shortcuts::chord_text(shortcut->keys, shortcut->count, chord,
-                                                 sizeof(chord));
-            panel_draw_row(luma, i, row == s.selected, shortcut->name, chord, hdr);
+            prosperolight::shortcuts::chord_text(stream_panel::layout(s), shortcut->keys,
+                                                 shortcut->count, chord, sizeof(chord));
+            panel_draw_row(luma, i, row == s.selected, stream_panel::shortcut_name(s, custom, row),
+                           chord, hdr);
         }
         else
-            panel_draw_row(luma, i, row == s.selected, "+ Novo atalho", "monte no teclado ABNT2",
-                           hdr);
+            panel_draw_row(luma, i, row == s.selected,
+                           stream_panel::text(s, stream_text::NewShortcut),
+                           stream_panel::text(s, stream_text::NewShortcutNote), hdr);
     }
 }
 
 inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
 {
-    panel_header(luma,
-                 "Configura\xc3\xa7\xc3\xb5"
-                 "es",
-                 "Cruz: ligar/desligar   Esquerda/Direita: ajustar   C\xc3\xadrculo: voltar",
-                 s.status, hdr);
+    panel_header(luma, stream_panel::text(s, stream_text::SettingsTitle),
+                 stream_panel::text(s, stream_text::SettingsHint), s.status, hdr);
     char speed[24];
     snprintf(speed, sizeof(speed), "<  %u%%  >",
-             stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
-                                            ? s.mouse_speed
-                                            : stream_panel::kMouseSpeedDefault]);
-    const char *names[stream_panel::SettingItemCount] = {
-        "Estat\xc3\xadsticas de desempenho",
-        "Mostrar estat\xc3\xadsticas ao iniciar",
-        "Modo mouse (controle vira mouse)",
-        "Velocidade do mouse",
+             (unsigned)stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
+                                                      ? s.mouse_speed
+                                                      : stream_panel::kMouseSpeedDefault]);
+    char layout[24];
+    snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
+    const stream_text::Id names[stream_panel::SettingItemCount] = {
+        stream_text::SettingStatistics,     stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
+        stream_text::SettingKeyboardLayout,
     };
     const char *details[stream_panel::SettingItemCount] = {
-        s.statistics ? "Ligado" : "Desligado",
-        s.statistics_at_start ? "Ligado" : "Desligado",
-        s.mouse ? "Ligado" : "Desligado",
+        stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off),
+        stream_panel::text(s, s.statistics_at_start ? stream_text::On : stream_text::Off),
+        stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off),
         speed,
+        layout,
     };
     for (uint32_t i = 0; i < stream_panel::SettingItemCount; ++i)
-        panel_draw_row(luma, i, i == s.selected, names[i], details[i], hdr);
-    panel_text(luma,
-               "Resolu\xc3\xa7\xc3\xa3o, FPS, bitrate e codec ficam nas Configura\xc3\xa7\xc3\xb5"
-               "es do launcher.",
-               28u, 52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr));
+        panel_draw_row(luma, i, i == s.selected, stream_panel::text(s, names[i]), details[i], hdr);
+    panel_text(luma, stream_panel::text(s, stream_text::SettingsFooter), 28u,
+               52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr));
 }
 
 /* Draws the published panel into the KEYBOARD_WIDTH x KEYBOARD_HEIGHT surface. */

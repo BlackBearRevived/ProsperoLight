@@ -96,18 +96,18 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | **Touchpad + R1** | Toggle performance statistics |
 | **Touchpad + Square** | Toggle controller/mouse mode (first controller) |
 | **Touchpad + Options** | Open/close the stream menu (first controller) |
-| **Touchpad + Triangle** | Toggle the ABNT2 on-screen keyboard (first controller) |
+| **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
 | **Touchpad + L3** | Send Back to host |
 | **Touchpad + R3** | Send Guide to host |
 | USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host |
 
 In mouse mode, either stick moves the pointer; Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and D-pad to scrolling. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
 
-The **on-screen keyboard** is a full Brazilian ABNT2 keyboard: Esc and F1-F12, the main block with Ç and the ´ ~ ^ ` ¨ dead keys, the navigation cluster, arrows and the numeric keypad. Set the PC's Windows keyboard layout to **Portuguese (Brazil ABNT2)** so every key types what its cap shows. D-pad navigates (hold to repeat), Cross types, Square deletes, L1 types a space, Triangle latches Shift, Options sends Enter, and Circle closes it. Shift, Ctrl, Alt, AltGr and Win on the keyboard latch for the next key, so Ctrl then C sends Ctrl+C; Caps Lock toggles on the PC.
+The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main block, the navigation cluster, arrows and the numeric keypad. It comes in two layouts, **US** and Brazilian **ABNT2** (with Ç and the ´ ~ ^ ` ¨ dead keys); pick the one the PC uses in the stream menu's Settings (the default follows the launcher language). Keys are sent by physical position, so the PC's Windows keyboard layout decides the character, as with a USB keyboard. D-pad navigates (hold to repeat), Cross types, Square deletes, L1 types a space, Triangle latches Shift, Options sends Enter, and Circle closes it. Ctrl, Alt, AltGr and Win latch for the next key, so Ctrl then C sends Ctrl+C; pressing a latched modifier again sends it on its own (Win opens Start). Caps Lock toggles on the PC.
 
-**Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
+The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, statistics at start, mouse mode and mouse speed (25-300%) without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
 
 See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, rumble and adaptive-trigger forwarding and its host-side limitations.
 

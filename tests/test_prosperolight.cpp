@@ -762,55 +762,82 @@ TEST(PhysicalInput, ClampsNativeMouseRangesForMoonlightPackets)
     EXPECT_EQ(ClampScroll(-200), -INT8_MAX);
 }
 
-TEST(StreamKeyboard, Abnt2RowsFillTheSameWidthWithoutOverlap)
+TEST(StreamKeyboard, RowsFillTheSameWidthWithoutOverlap)
 {
-    for (uint32_t row = 0; row < moonlight_keyboard_row_count; ++row)
-    {
-        uint32_t edge = 0;
-        for (uint32_t index = moonlight_keyboard_row_offsets[row];
-             index < moonlight_keyboard_row_offsets[row + 1]; ++index)
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+        for (uint32_t row = 0; row < moonlight_keyboard_row_count; ++row)
         {
-            const moonlight_keyboard_key &key = moonlight_keyboard_keys[index];
-            EXPECT_EQ(key.row, row) << "key " << index;
-            EXPECT_GE(key.x, edge) << "key " << index;
-            edge = key.x + key.width;
+            uint32_t edge = 0;
+            for (uint32_t index = layout.row_offsets[row]; index < layout.row_offsets[row + 1];
+                 ++index)
+            {
+                const moonlight_keyboard_key &key = layout.keys[index];
+                EXPECT_EQ(key.row, row) << layout.name << " key " << index;
+                EXPECT_GE(key.x, edge) << layout.name << " key " << index;
+                edge = key.x + key.width;
+            }
+            EXPECT_LE(edge, moonlight_keyboard_units) << layout.name;
         }
-        EXPECT_LE(edge, moonlight_keyboard_units);
+}
+
+TEST(StreamKeyboard, EveryLayoutOpensOnTheAKey)
+{
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+    {
+        EXPECT_EQ(layout.row_offsets[moonlight_keyboard_row_count], layout.key_count);
+        EXPECT_STREQ(moonlight_keyboard_label(layout, layout.home_key, false), "a") << layout.name;
     }
 }
 
 TEST(StreamKeyboard, NavigationWrapsAndFollowsTheKeyColumn)
 {
+    const moonlight_keyboard_layout &layout =
+        moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2);
     // Row 1 starts with the ' key (17) and ends with the keypad's - (37).
-    EXPECT_EQ(moonlight_keyboard_move(17, -1, 0), 37u);
-    EXPECT_EQ(moonlight_keyboard_move(37, 1, 0), 17u);
-    EXPECT_STREQ(moonlight_keyboard_label(moonlight_keyboard_home_key, false), "a");
-    // Down from "a" lands on "z"'s row under it: "\" or "z".
-    const uint32_t below = moonlight_keyboard_move(moonlight_keyboard_home_key, 0, 1);
-    EXPECT_EQ(moonlight_keyboard_row(below), 4u);
-    EXPECT_STREQ(moonlight_keyboard_label(below, false), "z");
+    EXPECT_EQ(moonlight_keyboard_move(layout, 17, -1, 0), 37u);
+    EXPECT_EQ(moonlight_keyboard_move(layout, 37, 1, 0), 17u);
+    // Down from "a" lands on "z", under it.
+    const uint32_t below = moonlight_keyboard_move(layout, layout.home_key, 0, 1);
+    EXPECT_EQ(moonlight_keyboard_row(layout, below), 4u);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, below, false), "z");
     // Up from the top row wraps to the bottom row.
-    EXPECT_EQ(moonlight_keyboard_row(moonlight_keyboard_move(0, 0, -1)), 5u);
+    EXPECT_EQ(moonlight_keyboard_row(layout, moonlight_keyboard_move(layout, 0, 0, -1)), 5u);
     // The up arrow sits above the down arrow.
-    const int up = moonlight_keyboard_find(0x26);
+    const int up = moonlight_keyboard_find(layout, 0x26);
     ASSERT_GE(up, 0);
-    EXPECT_EQ(moonlight_keyboard_keys[moonlight_keyboard_move((uint32_t)up, 0, 1)].virtual_key,
-              0x28u);
+    EXPECT_EQ(layout.keys[moonlight_keyboard_move(layout, (uint32_t)up, 0, 1)].virtual_key, 0x28u);
+    // An index from a longer layout falls back to the home key.
+    const moonlight_keyboard_layout &us = moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US);
+    EXPECT_EQ(moonlight_keyboard_move(us, 108, 0, 0), us.home_key);
 }
 
 TEST(StreamKeyboard, Abnt2KeysSendTheirPhysicalPositions)
 {
-    const int cedilla = moonlight_keyboard_find(0xba);
+    const moonlight_keyboard_layout &layout =
+        moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2);
+    const int cedilla = moonlight_keyboard_find(layout, 0xba);
     ASSERT_GE(cedilla, 0);
-    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)cedilla, false), "\xc3\xa7");
-    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)cedilla, false, true), "\xc3\x87");
-    const int slash = moonlight_keyboard_find(0xc1);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)cedilla, false), "\xc3\xa7");
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)cedilla, false, true), "\xc3\x87");
+    const int slash = moonlight_keyboard_find(layout, 0xc1);
     ASSERT_GE(slash, 0);
-    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)slash, true), "?");
-    EXPECT_EQ(moonlight_keyboard_keys[slash].flags, MOONLIGHT_KEYBOARD_NON_NORMALIZED);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)slash, true), "?");
+    EXPECT_EQ(layout.keys[slash].flags, MOONLIGHT_KEYBOARD_NON_NORMALIZED);
     // Caps Lock swaps letters only.
-    EXPECT_STREQ(moonlight_keyboard_label(moonlight_keyboard_home_key, false, true), "A");
-    EXPECT_STREQ(moonlight_keyboard_label(18, false, true), "1");
+    EXPECT_STREQ(moonlight_keyboard_label(layout, layout.home_key, false, true), "A");
+    EXPECT_STREQ(moonlight_keyboard_label(layout, 18, false, true), "1");
+}
+
+TEST(StreamKeyboard, UsKeysMatchAnAnsiKeyboard)
+{
+    const moonlight_keyboard_layout &layout = moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US);
+    const int semicolon = moonlight_keyboard_find(layout, 0xba);
+    ASSERT_GE(semicolon, 0);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)semicolon, true), ":");
+    EXPECT_LT(moonlight_keyboard_find(layout, 0xc1), 0);
+    EXPECT_LT(moonlight_keyboard_find(layout, 0xe2), 0);
+    for (uint32_t index = 0; index < layout.key_count; ++index)
+        EXPECT_EQ(layout.keys[index].flags, 0u) << index;
 }
 
 TEST(StreamShortcuts, ParsesFormatsAndSortsModifiersFirst)
@@ -844,7 +871,9 @@ TEST(StreamShortcuts, ToggleAddsRemovesAndCapsAtFourKeys)
     EXPECT_TRUE(toggle_key(keys, count, 0x44));
     EXPECT_TRUE(toggle_key(keys, count, 0x45));
     EXPECT_FALSE(toggle_key(keys, count, 0x46));
-    EXPECT_STREQ(key_name(0xba), "\xc3\x87");
+    EXPECT_STREQ(key_name(moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2), 0xba),
+                 "\xc3\x87");
+    EXPECT_STREQ(key_name(moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US), 0xba), ";");
 }
 
 TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
@@ -857,22 +886,49 @@ TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
     EXPECT_EQ(stream_panel::scroll_to(4, 2, 5), 0u);
 }
 
+TEST(StreamPanel, TextFollowsTheLauncherLanguage)
+{
+    EXPECT_EQ(stream_text::language_for("pt_BR"), stream_text::Portuguese);
+    EXPECT_EQ(stream_text::language_for("pt"), stream_text::Portuguese);
+    EXPECT_EQ(stream_text::language_for("en"), stream_text::English);
+    EXPECT_EQ(stream_text::language_for("ja"), stream_text::English);
+    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts, stream_text::English), "Shortcuts");
+    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts, stream_text::Portuguese), "Atalhos");
+    stream_panel::Snapshot snapshot{};
+    prosperolight::shortcuts::CustomList custom{};
+    snapshot.language = stream_text::Portuguese;
+    EXPECT_STREQ(stream_panel::shortcut_name(snapshot, custom, 0), "Gerenciador de Tarefas");
+    snapshot.language = stream_text::English;
+    EXPECT_STREQ(stream_panel::shortcut_name(snapshot, custom, 0), "Task Manager");
+    // Every string draws with the overlay font: ASCII and Latin-1 only.
+    for (uint32_t id = 0; id < stream_text::Count; ++id)
+        for (uint8_t language : {stream_text::English, stream_text::Portuguese})
+        {
+            const char *text = stream_text::get((stream_text::Id)id, language);
+            ASSERT_TRUE(text[0]) << id;
+            for (const unsigned char *p = (const unsigned char *)text; *p; ++p)
+                EXPECT_TRUE(*p < 0x80 || *p == 0xc2 || *p == 0xc3 || (*p >= 0x80 && *p < 0xc0))
+                    << id;
+        }
+}
+
 TEST(StreamKeyboard, CoversEveryPrintableUsAsciiPasswordCharacter)
 {
-    for (int character = 0x20; character <= 0x7e; ++character)
-    {
-        bool found = character == ' ';
-
-        for (uint32_t index = 0; !found && index < moonlight_keyboard_key_count; ++index)
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+        for (int character = 0x20; character <= 0x7e; ++character)
         {
-            const char *normal = moonlight_keyboard_keys[index].normal;
-            const char *shifted = moonlight_keyboard_keys[index].shifted;
+            bool found = character == ' ';
 
-            found = (normal[0] == character && normal[1] == '\0') ||
-                    (shifted[0] == character && shifted[1] == '\0');
+            for (uint32_t index = 0; !found && index < layout.key_count; ++index)
+            {
+                const char *normal = layout.keys[index].normal;
+                const char *shifted = layout.keys[index].shifted;
+
+                found = (normal[0] == character && normal[1] == '\0') ||
+                        (shifted[0] == character && shifted[1] == '\0');
+            }
+            EXPECT_TRUE(found) << layout.name << " misses printable ASCII character " << character;
         }
-        EXPECT_TRUE(found) << "Missing printable ASCII character " << character;
-    }
 }
 
 TEST(Configuration, DefaultsMatchLauncherDefaults)

@@ -44,20 +44,19 @@ constexpr uint32_t kMenuColumns = 4;
 
 struct MenuCard
 {
-    const char *title;
-    const char *button; // the direct button for it while the menu is open
+    stream_text::Id title;
+    stream_text::Id button;  // the direct button for it while the menu is open (0: none)
+    const char *button_name; // a button whose name needs no translation
 };
 inline constexpr MenuCard kMenuCards[MenuItemCount] = {
-    {"Teclado", "Tri\xc3\xa2ngulo"},
-    {"Modo mouse", "Quadrado"},
-    {"Atalhos", "L1"},
-    {"Estat\xc3\xadsticas", "R1"},
-    {"Configura\xc3\xa7\xc3\xb5"
-     "es",
-     "Options"},
-    {"Voltar ao jogo", "C\xc3\xadrculo"},
-    {"Desconectar", "jogo segue no PC"},
-    {"Encerrar jogo", "fecha o jogo no PC"},
+    {stream_text::MenuKeyboard, stream_text::ButtonTriangle, nullptr},
+    {stream_text::MenuMouse, stream_text::ButtonSquare, nullptr},
+    {stream_text::MenuShortcuts, stream_text::Count, "L1"},
+    {stream_text::MenuStatistics, stream_text::Count, "R1"},
+    {stream_text::MenuSettings, stream_text::Count, "Options"},
+    {stream_text::MenuResume, stream_text::ButtonCircle, nullptr},
+    {stream_text::MenuDisconnect, stream_text::DisconnectNote, nullptr},
+    {stream_text::MenuQuitGame, stream_text::QuitGameNote, nullptr},
 };
 
 /* In-game settings rows. */
@@ -67,6 +66,7 @@ enum SettingItem : uint8_t
     SettingStatisticsAtStart,
     SettingMouseMode,
     SettingMouseSpeed,
+    SettingKeyboardLayout,
     SettingItemCount,
 };
 
@@ -82,6 +82,8 @@ constexpr uint32_t kListVisible = 9;
 struct Snapshot
 {
     Kind kind;
+    uint8_t language;  // stream_text::Language
+    uint8_t layout;    // moonlight_keyboard_layout_id
     uint32_t selected; // key, card or row
     uint8_t shifted, caps, latches;
     // Settings and menu state shown on the cards.
@@ -148,6 +150,26 @@ inline void read(Snapshot &snapshot, prosperolight::shortcuts::CustomList &custo
     snapshot = detail::published;
     custom = detail::custom;
     detail::lock.clear(std::memory_order_release);
+}
+
+inline const moonlight_keyboard_layout &layout(const Snapshot &s)
+{
+    return moonlight_keyboard_layout_for(s.layout);
+}
+
+inline const char *text(const Snapshot &s, stream_text::Id id)
+{
+    return stream_text::get(id, s.language);
+}
+
+/* The name a row of the shortcuts list shows: built-ins in the panel language. */
+inline const char *shortcut_name(const Snapshot &s,
+                                 const prosperolight::shortcuts::CustomList &custom, uint32_t row)
+{
+    if (row < (uint32_t)prosperolight::shortcuts::kBuiltinCount)
+        return text(s, prosperolight::shortcuts::kBuiltinNames[row]);
+    row -= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
+    return row < (uint32_t)custom.count ? custom.items[row].name : "";
 }
 
 /* The name and chord of row `row` of the shortcuts list. */

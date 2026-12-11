@@ -10,6 +10,7 @@
  */
 #pragma once
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_text.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -29,18 +30,29 @@ struct Shortcut
     uint8_t count;
 };
 
+/* Built-in shortcuts: their names are panel text, so they follow the language. */
 inline constexpr Shortcut kBuiltins[] = {
-    {"Gerenciador de Tarefas", {kCtrl, kShift, 0x1b}, 3},
-    {"Alternar janela", {kAlt, 0x09}, 2},
-    {"Fechar janela", {kAlt, 0x73}, 2},
-    {"Tela cheia (Alt + Enter)", {kAlt, 0x0d}, 2},
-    {"Menu Iniciar", {kWin}, 1},
-    {"Mostrar \xc3\xa1rea de trabalho", {kWin, 'D'}, 2},
-    {"Explorador de Arquivos", {kWin, 'E'}, 2},
-    {"Barra de Jogo", {kWin, 'G'}, 2},
-    {"Gravar \xc3\xbaltimos momentos", {kWin, kAlt, 'G'}, 3},
-    {"Captura de tela", {kWin, kAlt, 0x2c}, 3},
+    {"Task Manager", {kCtrl, kShift, 0x1b}, 3},
+    {"Switch window", {kAlt, 0x09}, 2},
+    {"Close window", {kAlt, 0x73}, 2},
+    {"Full screen (Alt + Enter)", {kAlt, 0x0d}, 2},
+    {"Start menu", {kWin}, 1},
+    {"Show desktop", {kWin, 'D'}, 2},
+    {"File Explorer", {kWin, 'E'}, 2},
+    {"Game Bar", {kWin, 'G'}, 2},
+    {"Record that", {kWin, kAlt, 'G'}, 3},
+    {"Screenshot", {kWin, kAlt, 0x2c}, 3},
 };
+inline constexpr stream_text::Id kBuiltinNames[] = {
+    stream_text::BuiltinTaskManager, stream_text::BuiltinSwitchWindow,
+    stream_text::BuiltinCloseWindow, stream_text::BuiltinFullScreen,
+    stream_text::BuiltinStart,       stream_text::BuiltinDesktop,
+    stream_text::BuiltinExplorer,    stream_text::BuiltinGameBar,
+    stream_text::BuiltinRecord,      stream_text::BuiltinScreenshot,
+};
+static_assert(sizeof(kBuiltins) / sizeof(kBuiltins[0]) ==
+                  sizeof(kBuiltinNames) / sizeof(kBuiltinNames[0]),
+              "every built-in shortcut has a name");
 constexpr int kBuiltinCount = (int)(sizeof(kBuiltins) / sizeof(kBuiltins[0]));
 
 inline bool is_modifier(uint16_t vk)
@@ -83,8 +95,8 @@ inline void sort_keys(Shortcut &shortcut)
     }
 }
 
-/* The cap label of a key: "Ctrl", "Esc", "F4", "D", "Ç". */
-inline const char *key_name(uint16_t vk)
+/* The cap label of a key on the layout: "Ctrl", "Esc", "F4", "D", "Ç". */
+inline const char *key_name(const moonlight_keyboard_layout &layout, uint16_t vk)
 {
     switch (vk)
     {
@@ -101,16 +113,17 @@ inline const char *key_name(uint16_t vk)
     default:
         break;
     }
-    const int index = moonlight_keyboard_find(vk);
+    const int index = moonlight_keyboard_find(layout, vk);
     if (index < 0)
         return "?";
-    // Letters and the like read better upper case, symbols as on the cap.
-    const moonlight_keyboard_key &key = moonlight_keyboard_keys[index];
+    // Letters read better upper case, symbols as on the cap.
+    const moonlight_keyboard_key &key = layout.keys[index];
     return key.action == moonlight_keyboard_action::letter ? key.shifted : key.normal;
 }
 
 /* "Ctrl + Shift + Esc". */
-inline void chord_text(const uint16_t *keys, int count, char *buffer, size_t size)
+inline void chord_text(const moonlight_keyboard_layout &layout, const uint16_t *keys, int count,
+                       char *buffer, size_t size)
 {
     if (!size)
         return;
@@ -119,7 +132,7 @@ inline void chord_text(const uint16_t *keys, int count, char *buffer, size_t siz
     for (int i = 0; i < count && length < size; ++i)
     {
         const int written = std::snprintf(buffer + length, size - length, "%s%s", i ? " + " : "",
-                                          key_name(keys[i]));
+                                          key_name(layout, keys[i]));
         if (written < 0)
             break;
         length += (size_t)written;
@@ -143,7 +156,7 @@ inline bool toggle_key(uint16_t *keys, uint8_t &count, uint16_t vk)
     return true;
 }
 
-/* Parses "Name|A2+A0+1B". An empty name takes the chord text. */
+/* Parses "Name|A2+A0+1B". An empty name takes the chord text (US key names). */
 inline bool parse(Shortcut &out, const char *line)
 {
     std::memset(&out, 0, sizeof(out));
@@ -174,7 +187,8 @@ inline bool parse(Shortcut &out, const char *line)
         return false;
     sort_keys(out);
     if (!out.name[0])
-        chord_text(out.keys, out.count, out.name, sizeof(out.name));
+        chord_text(moonlight_keyboard_layouts[MOONLIGHT_KEYBOARD_US], out.keys, out.count, out.name,
+                   sizeof(out.name));
     return true;
 }
 

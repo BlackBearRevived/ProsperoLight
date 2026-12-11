@@ -403,7 +403,7 @@ typedef struct ps5_controller_state
     uint8_t connected_count_valid;
     int announced;
     int mouse_mode;
-    int keyboard_mode; // the stream panel (menu, keyboard, ...) has the controller
+    int keyboard_mode;   // the stream panel (menu, keyboard, ...) has the controller
     uint32_t panel_held; // buttons down when the panel closed, kept from the game until released
     std::atomic<int> requested_stop;
     ps5_pad_sample_t sample_batch[PS5_PAD_SAMPLE_CAPACITY];
@@ -4622,8 +4622,7 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
     }
     snprintf(notification.message, sizeof(notification.message),
              "ProsperoLight: modo %s ativado. Touchpad + Quadrado volta para o %s.",
-             state->mouse_mode ? "mouse" : "controle",
-             state->mouse_mode ? "controle" : "mouse");
+             state->mouse_mode ? "mouse" : "controle", state->mouse_mode ? "controle" : "mouse");
     (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
     (void)lan_http_report_text(notification.message);
 }

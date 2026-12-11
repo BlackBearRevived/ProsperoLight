@@ -225,14 +225,13 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
         return;
     if (metrics)
         hud_metrics_ = *metrics;
-    int keyboard = 0, shifted = 0;
-    uint32_t selected = 0;
-    native_agc_keyboard_snapshot(&keyboard, &selected, &shifted);
+    const int keyboard = stream_panel::visible();
+    const uint32_t panel_generation = stream_panel::generation();
     const unsigned kind = keyboard ? 2u : enabled ? 1u : 0u;
     if (!kind && !overlay_kind_)
         return;
     const bool changed =
-        kind != overlay_kind_ || (keyboard && (selected != last_key_ || shifted != last_shift_));
+        kind != overlay_kind_ || (keyboard && panel_generation != last_panel_generation_);
     if (!changed && (!enabled || ++overlay_tick_ % 6u != 0))
         return;
     hud_mapped_[0] = keyboard ? KEYBOARD_WIDTH : HUD_WIDTH;
@@ -240,16 +239,20 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
     hud_mapped_[2] = kind;
     auto *surface = reinterpret_cast<uint8_t *>(hud_mapped_ + 4);
     if (keyboard)
-        stream_overlay::refresh_keyboard_surface(surface, selected, shifted,
-                                                 conversion.blue_extent[3] > .5f);
+    {
+        static stream_panel::Snapshot panel;
+        static prosperolight::shortcuts::CustomList shortcuts;
+        stream_panel::read(panel, shortcuts);
+        stream_overlay::refresh_panel_surface(surface, panel, shortcuts,
+                                              conversion.blue_extent[3] > .5f);
+    }
     else if (enabled)
         stream_overlay::refresh_hud_surface(surface, &hud_metrics_, hud_metrics_.stream_width,
                                             hud_metrics_.stream_height, out_width_, out_height_,
                                             hud_metrics_.output_refresh_x100,
                                             conversion.blue_extent[3] > .5f);
     overlay_kind_ = kind;
-    last_key_ = selected;
-    last_shift_ = shifted;
+    last_panel_generation_ = panel_generation;
     if (!hud_coherent_)
     {
         VkMappedMemoryRange range = {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};

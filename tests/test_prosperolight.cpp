@@ -10,6 +10,7 @@
 #include "native_agc_output.hpp"
 #include "moonlight_stream_input.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_panel.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "moonlight_discovery.hpp"
@@ -733,6 +734,9 @@ TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)
     EXPECT_EQ(MapKey(69).virtual_key, 0x7bu);
     EXPECT_EQ(MapKey(100).virtual_key, 0xe2u);
     EXPECT_EQ(MapKey(100).flags, prosperolight::physical_input::kNonNormalized);
+    EXPECT_EQ(MapKey(135).virtual_key, 0xc1u); // ABNT2 /?
+    EXPECT_EQ(MapKey(135).flags, prosperolight::physical_input::kNonNormalized);
+    EXPECT_EQ(MapKey(133).virtual_key, 0xc2u); // ABNT2 keypad "."
     EXPECT_FALSE(static_cast<bool>(MapKey(0)));
 }
 
@@ -758,24 +762,99 @@ TEST(PhysicalInput, ClampsNativeMouseRangesForMoonlightPackets)
     EXPECT_EQ(ClampScroll(-200), -INT8_MAX);
 }
 
-TEST(StreamKeyboard, NavigationWrapsAndPreservesAValidColumn)
+TEST(StreamKeyboard, Abnt2RowsFillTheSameWidthWithoutOverlap)
 {
-    EXPECT_EQ(moonlight_keyboard_move(0, -1, 0), 12u);
-    EXPECT_EQ(moonlight_keyboard_move(12, 1, 0), 0u);
-    EXPECT_EQ(moonlight_keyboard_move(12, 0, 1), 25u);
-    EXPECT_EQ(moonlight_keyboard_move(51, 0, 1), 4u);
+    for (uint32_t row = 0; row < moonlight_keyboard_row_count; ++row)
+    {
+        uint32_t edge = 0;
+        for (uint32_t index = moonlight_keyboard_row_offsets[row];
+             index < moonlight_keyboard_row_offsets[row + 1]; ++index)
+        {
+            const moonlight_keyboard_key &key = moonlight_keyboard_keys[index];
+            EXPECT_EQ(key.row, row) << "key " << index;
+            EXPECT_GE(key.x, edge) << "key " << index;
+            edge = key.x + key.width;
+        }
+        EXPECT_LE(edge, moonlight_keyboard_units);
+    }
 }
 
-TEST(StreamKeyboard, ShiftedLabelsMatchTheSentVirtualKeys)
+TEST(StreamKeyboard, NavigationWrapsAndFollowsTheKeyColumn)
 {
-    EXPECT_STREQ(moonlight_keyboard_label(0, false), "1");
-    EXPECT_STREQ(moonlight_keyboard_label(0, true), "!");
-    EXPECT_STREQ(moonlight_keyboard_label(12, false), "`");
-    EXPECT_STREQ(moonlight_keyboard_label(12, true), "~");
-    EXPECT_STREQ(moonlight_keyboard_label(13, false), "q");
-    EXPECT_STREQ(moonlight_keyboard_label(13, true), "Q");
-    EXPECT_EQ(moonlight_keyboard_keys[13].virtual_key, 0x51u);
-    EXPECT_EQ(moonlight_keyboard_keys[47].action, moonlight_keyboard_action::shift);
+    // Row 1 starts with the ' key (17) and ends with the keypad's - (37).
+    EXPECT_EQ(moonlight_keyboard_move(17, -1, 0), 37u);
+    EXPECT_EQ(moonlight_keyboard_move(37, 1, 0), 17u);
+    EXPECT_STREQ(moonlight_keyboard_label(moonlight_keyboard_home_key, false), "a");
+    // Down from "a" lands on "z"'s row under it: "\" or "z".
+    const uint32_t below = moonlight_keyboard_move(moonlight_keyboard_home_key, 0, 1);
+    EXPECT_EQ(moonlight_keyboard_row(below), 4u);
+    EXPECT_STREQ(moonlight_keyboard_label(below, false), "z");
+    // Up from the top row wraps to the bottom row.
+    EXPECT_EQ(moonlight_keyboard_row(moonlight_keyboard_move(0, 0, -1)), 5u);
+    // The up arrow sits above the down arrow.
+    const int up = moonlight_keyboard_find(0x26);
+    ASSERT_GE(up, 0);
+    EXPECT_EQ(moonlight_keyboard_keys[moonlight_keyboard_move((uint32_t)up, 0, 1)].virtual_key,
+              0x28u);
+}
+
+TEST(StreamKeyboard, Abnt2KeysSendTheirPhysicalPositions)
+{
+    const int cedilla = moonlight_keyboard_find(0xba);
+    ASSERT_GE(cedilla, 0);
+    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)cedilla, false), "\xc3\xa7");
+    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)cedilla, false, true), "\xc3\x87");
+    const int slash = moonlight_keyboard_find(0xc1);
+    ASSERT_GE(slash, 0);
+    EXPECT_STREQ(moonlight_keyboard_label((uint32_t)slash, true), "?");
+    EXPECT_EQ(moonlight_keyboard_keys[slash].flags, MOONLIGHT_KEYBOARD_NON_NORMALIZED);
+    // Caps Lock swaps letters only.
+    EXPECT_STREQ(moonlight_keyboard_label(moonlight_keyboard_home_key, false, true), "A");
+    EXPECT_STREQ(moonlight_keyboard_label(18, false, true), "1");
+}
+
+TEST(StreamShortcuts, ParsesFormatsAndSortsModifiersFirst)
+{
+    using namespace prosperolight::shortcuts;
+    Shortcut shortcut{};
+    ASSERT_TRUE(parse(shortcut, "|1B+A0+A2\n"));
+    EXPECT_EQ(shortcut.count, 3);
+    EXPECT_EQ(shortcut.keys[0], kCtrl);
+    EXPECT_EQ(shortcut.keys[1], kShift);
+    EXPECT_EQ(shortcut.keys[2], 0x1b);
+    EXPECT_STREQ(shortcut.name, "Ctrl + Shift + Esc");
+    char line[128];
+    format(shortcut, line, sizeof(line));
+    EXPECT_STREQ(line, "Ctrl + Shift + Esc|A2+A0+1B");
+    EXPECT_FALSE(parse(shortcut, "no keys|"));
+    EXPECT_FALSE(parse(shortcut, "too many|41+42+43+44+45"));
+}
+
+TEST(StreamShortcuts, ToggleAddsRemovesAndCapsAtFourKeys)
+{
+    using namespace prosperolight::shortcuts;
+    uint16_t keys[kMaxKeys]{};
+    uint8_t count = 0;
+    EXPECT_TRUE(toggle_key(keys, count, 0x41));
+    EXPECT_TRUE(toggle_key(keys, count, 0x42));
+    EXPECT_TRUE(toggle_key(keys, count, 0x41));
+    EXPECT_EQ(count, 1);
+    EXPECT_EQ(keys[0], 0x42);
+    EXPECT_TRUE(toggle_key(keys, count, 0x43));
+    EXPECT_TRUE(toggle_key(keys, count, 0x44));
+    EXPECT_TRUE(toggle_key(keys, count, 0x45));
+    EXPECT_FALSE(toggle_key(keys, count, 0x46));
+    EXPECT_STREQ(key_name(0xba), "\xc3\x87");
+}
+
+TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
+{
+    EXPECT_TRUE(
+        moonlight_stream_menu_requested(MOONLIGHT_PS5_PAD_TOUCHPAD | MOONLIGHT_PS5_PAD_OPTIONS));
+    EXPECT_FALSE(moonlight_stream_menu_requested(MOONLIGHT_PS5_PAD_OPTIONS));
+    EXPECT_EQ(stream_panel::scroll_to(0, 12, 30), 12u - stream_panel::kListVisible + 1u);
+    EXPECT_EQ(stream_panel::scroll_to(5, 2, 30), 2u);
+    EXPECT_EQ(stream_panel::scroll_to(4, 2, 5), 0u);
 }
 
 TEST(StreamKeyboard, CoversEveryPrintableUsAsciiPasswordCharacter)

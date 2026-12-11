@@ -794,10 +794,9 @@ static native_agc_presenter_t presenter = {
 };
 static uint8_t agc_initialized;
 static std::atomic<int> hud_enabled = 0;
-static std::atomic<int> keyboard_enabled = 0;
-static std::atomic<uint32_t> keyboard_selected = 0;
-static std::atomic<int> keyboard_shifted = 0;
-static std::atomic<uint32_t> keyboard_generation = 0;
+// The stream panel (menu, keyboard, ...) the overlay last drew; presentation thread only.
+static stream_panel::Snapshot drawn_panel;
+static prosperolight::shortcuts::CustomList drawn_shortcuts;
 static std::atomic<uint32_t> requested_flip_mode = VIDEO_OUT_FLIP_MODE_VSYNC;
 static std::atomic<int> hsync_rejected = 0;
 static std::atomic<int> vrr_requested = 0;
@@ -1238,21 +1237,6 @@ int native_agc_hud_enabled(void)
     return std::atomic_load_explicit(&hud_enabled, std::memory_order_relaxed);
 }
 
-void native_agc_keyboard_snapshot(int *enabled, uint32_t *selected, int *shifted)
-{
-    *enabled = keyboard_enabled.load(std::memory_order_acquire);
-    *selected = keyboard_selected.load(std::memory_order_relaxed);
-    *shifted = keyboard_shifted.load(std::memory_order_relaxed);
-}
-
-void native_agc_set_keyboard_state(int enabled, uint32_t selected, int shifted)
-{
-    std::atomic_store_explicit(&keyboard_selected, selected, std::memory_order_relaxed);
-    std::atomic_store_explicit(&keyboard_shifted, shifted != 0, std::memory_order_relaxed);
-    std::atomic_store_explicit(&keyboard_enabled, enabled != 0, std::memory_order_release);
-    std::atomic_fetch_add_explicit(&keyboard_generation, 1u, std::memory_order_relaxed);
-}
-
 void native_agc_set_output_size(uint32_t width, uint32_t height)
 {
     requested_output_width.store(width, std::memory_order_relaxed);
@@ -1458,7 +1442,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     int64_t render_marker = INT64_C(0x4444) + ((int64_t)frame_number << 8);
     void *target;
     uint32_t words = 0;
-    int draw_keyboard = std::atomic_load_explicit(&keyboard_enabled, std::memory_order_acquire);
+    int draw_keyboard = stream_panel::visible();
     int draw_hud = !draw_keyboard && native_agc_hud_enabled() && metrics;
     int draw_overlay = draw_keyboard || draw_hud;
     uint32_t render_width;
@@ -1517,8 +1501,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     target = (uint8_t *)presenter.framebuffer + buffer_index * presenter.framebuffer_bytes;
     if (draw_keyboard)
     {
-        uint32_t generation =
-            std::atomic_load_explicit(&keyboard_generation, std::memory_order_relaxed);
+        uint32_t generation = stream_panel::generation();
 
         if (presenter.overlay_kind != 2u || presenter.keyboard_generation != generation)
         {
@@ -1526,10 +1509,9 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             if (result != 0)
                 return result;
             const uint64_t overlay_started = moonlight::performance_now_us();
-            refresh_keyboard_surface(
-                presenter.shader_memory + HUD_SURFACE_OFFSET,
-                std::atomic_load_explicit(&keyboard_selected, std::memory_order_relaxed),
-                std::atomic_load_explicit(&keyboard_shifted, std::memory_order_relaxed), hdr);
+            stream_panel::read(drawn_panel, drawn_shortcuts);
+            refresh_panel_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, drawn_panel,
+                                  drawn_shortcuts, hdr);
             flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET, KEYBOARD_SURFACE_BYTES);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
             presenter.keyboard_generation = generation;

@@ -63,11 +63,29 @@ inline constexpr MenuCard kMenuCards[MenuItemCount] = {
 enum SettingItem : uint8_t
 {
     SettingStatistics,
+    SettingStatisticsStyle,
+    SettingStatisticsSize,
     SettingStatisticsAtStart,
     SettingMouseMode,
     SettingMouseSpeed,
     SettingKeyboardLayout,
     SettingItemCount,
+};
+
+/* Statistics overlay: detailed (every counter and the frame graph) or compact (one
+ * line), at three sizes for players far from the TV. */
+enum StatisticsStyle : uint8_t
+{
+    StatisticsDetailed,
+    StatisticsCompact,
+    StatisticsStyleCount,
+};
+enum StatisticsSize : uint8_t
+{
+    StatisticsSmall,
+    StatisticsMedium,
+    StatisticsLarge,
+    StatisticsSizeCount,
 };
 
 /* Mouse speed steps, in percent; the default is 100. */
@@ -88,6 +106,7 @@ struct Snapshot
     uint8_t shifted, caps, latches;
     // Settings and menu state shown on the cards.
     uint8_t mouse, statistics, statistics_at_start, mouse_speed;
+    uint8_t statistics_style, statistics_size;
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;
@@ -104,6 +123,8 @@ inline uint32_t shortcut_row_count(const Snapshot &s)
 
 namespace detail
 {
+inline std::atomic<uint8_t> statistics_style{StatisticsDetailed};
+inline std::atomic<uint8_t> statistics_size{StatisticsSmall};
 inline std::atomic_flag lock; // clear: C++20 value-initializes it
 inline Snapshot published{};
 inline std::atomic<uint32_t> generation{0};
@@ -150,6 +171,23 @@ inline void read(Snapshot &snapshot, prosperolight::shortcuts::CustomList &custo
     snapshot = detail::published;
     custom = detail::custom;
     detail::lock.clear(std::memory_order_release);
+}
+
+/* The statistics overlay style, read by the presenters whenever they redraw it. */
+inline void set_statistics_layout(uint8_t style, uint8_t size)
+{
+    detail::statistics_style.store(style < StatisticsStyleCount ? style : StatisticsDetailed,
+                                   std::memory_order_relaxed);
+    detail::statistics_size.store(size < StatisticsSizeCount ? size : StatisticsSmall,
+                                  std::memory_order_relaxed);
+}
+inline uint8_t statistics_style()
+{
+    return detail::statistics_style.load(std::memory_order_relaxed);
+}
+inline uint8_t statistics_size()
+{
+    return detail::statistics_size.load(std::memory_order_relaxed);
 }
 
 inline const moonlight_keyboard_layout &layout(const Snapshot &s)

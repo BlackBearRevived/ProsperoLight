@@ -1528,9 +1528,14 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             refresh_hud_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, metrics,
                                 visible_width, visible_height, render_width, render_height,
                                 presenter.scanout_refresh_x100, hdr);
-            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET, HUD_SURFACE_BYTES);
+            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET,
+                           (size_t)stream_overlay::hud.width * stream_overlay::hud.height * 3u /
+                               2u);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
         }
+        // The statistics surface is sized for their style and size.
+        overlay_width = stream_overlay::hud.width;
+        overlay_height = stream_overlay::hud.height;
     }
     presenter.overlay_kind = draw_keyboard ? 2u : draw_hud ? 1u : 0u;
     // Loading frames always wait for vblank; only stream frames may tear.

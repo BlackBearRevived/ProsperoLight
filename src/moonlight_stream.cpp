@@ -4095,19 +4095,30 @@ void panel_load_extras()
     panel_model.s.language = stream_text::language_for(code);
     panel_model.s.layout =
         strcmp(code, "pt_BR") == 0 ? MOONLIGHT_KEYBOARD_ABNT2 : MOONLIGHT_KEYBOARD_US;
+    uint8_t style = stream_panel::StatisticsDetailed;
+    uint8_t size = stream_panel::StatisticsSmall;
     if (FILE *file = fopen(panel_extras_path().c_str(), "rb"))
     {
-        unsigned char bytes[6]{};
-        if (fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes) && bytes[0] == 'P' &&
-            bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
+        // Mouse speed, keyboard layout, statistics style and size; older files stop
+        // after the layout.
+        unsigned char bytes[8]{};
+        const size_t length = fread(bytes, 1, sizeof(bytes), file);
+        if (length >= 6 && bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
         {
             if (bytes[4] < stream_panel::kMouseSpeedCount)
                 panel_model.mouse_speed = bytes[4];
             if (bytes[5] < MOONLIGHT_KEYBOARD_LAYOUT_COUNT)
                 panel_model.s.layout = bytes[5];
+            if (length >= 8 && bytes[6] < stream_panel::StatisticsStyleCount &&
+                bytes[7] < stream_panel::StatisticsSizeCount)
+            {
+                style = bytes[6];
+                size = bytes[7];
+            }
         }
         fclose(file);
     }
+    stream_panel::set_statistics_layout(style, size);
 }
 
 void panel_save_extras()
@@ -4116,7 +4127,14 @@ void panel_save_extras()
     FILE *file = fopen(temporary.c_str(), "wb");
     if (!file)
         return;
-    const unsigned char bytes[] = {'P', 'L', 'X', 1, panel_model.mouse_speed, panel_model.s.layout};
+    const unsigned char bytes[] = {'P',
+                                   'L',
+                                   'X',
+                                   1,
+                                   panel_model.mouse_speed,
+                                   panel_model.s.layout,
+                                   stream_panel::statistics_style(),
+                                   stream_panel::statistics_size()};
     const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
     if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
         remove(temporary.c_str());
@@ -4676,6 +4694,8 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
     s.mouse_speed = panel_model.mouse_speed;
+    s.statistics_style = stream_panel::statistics_style();
+    s.statistics_size = stream_panel::statistics_size();
     s.custom_count = (uint8_t)panel_model.custom.count;
     stream_panel::publish(s, &panel_model.custom);
 }
@@ -4765,22 +4785,25 @@ static char ps5_modifier_flag(uint16_t virtual_key)
     }
 }
 
-/* Presses the keys in order (modifiers come first) and releases them in reverse. */
+/* Presses the keys in order (modifiers come first) and releases them in reverse. Each
+ * event carries the modifiers held before it, as a real keyboard reports them: a
+ * modifier's own key down and key up do not carry its flag. Win flagged on its own
+ * key down reaches the PC as a second Win press, and Start never opens. */
 static int ps5_send_chord(const uint16_t *keys, int count)
 {
-    char modifiers = 0;
+    char held = 0;
     int result = 0;
     int pressed = 0;
 
     for (; pressed < count && result == 0; ++pressed)
     {
-        modifiers = (char)(modifiers | ps5_modifier_flag(keys[pressed]));
-        result = ps5_send_key_event(keys[pressed], KEY_ACTION_DOWN, modifiers);
+        result = ps5_send_key_event(keys[pressed], KEY_ACTION_DOWN, held);
+        held = (char)(held | ps5_modifier_flag(keys[pressed]));
     }
     for (int index = pressed - 1; index >= 0; --index)
     {
-        const int released = ps5_send_key_event(keys[index], KEY_ACTION_UP, modifiers);
-        modifiers = (char)(modifiers & ~ps5_modifier_flag(keys[index]));
+        held = (char)(held & ~ps5_modifier_flag(keys[index]));
+        const int released = ps5_send_key_event(keys[index], KEY_ACTION_UP, held);
         if (result == 0)
             result = released;
     }
@@ -4999,6 +5022,27 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         panel_save_extras();
         break;
     }
+    case stream_panel::SettingStatisticsStyle:
+        stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
+                                                    stream_panel::StatisticsCompact
+                                                ? stream_panel::StatisticsDetailed
+                                                : stream_panel::StatisticsCompact,
+                                            stream_panel::statistics_size());
+        panel_save_extras();
+        break;
+    case stream_panel::SettingStatisticsSize:
+    {
+        int size = (int)stream_panel::statistics_size() + (direction ? direction : 1);
+        if (direction == 0 && size >= (int)stream_panel::StatisticsSizeCount)
+            size = 0;
+        if (size < 0)
+            size = 0;
+        if (size >= (int)stream_panel::StatisticsSizeCount)
+            size = stream_panel::StatisticsSizeCount - 1;
+        stream_panel::set_statistics_layout(stream_panel::statistics_style(), (uint8_t)size);
+        panel_save_extras();
+        break;
+    }
     case stream_panel::SettingKeyboardLayout:
     {
         const int count = (int)MOONLIGHT_KEYBOARD_LAYOUT_COUNT;
@@ -5092,6 +5136,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
     {
         if (s.kind == stream_panel::Kind::settings &&
             (s.selected == stream_panel::SettingMouseSpeed ||
+             s.selected == stream_panel::SettingStatisticsStyle ||
+             s.selected == stream_panel::SettingStatisticsSize ||
              s.selected == stream_panel::SettingKeyboardLayout) &&
             (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
@@ -5199,7 +5245,10 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
     if (panel_open_now() && memcmp(&before, &s, sizeof(s)) != 0)
         panel_publish(state);
     else if (panel_open_now() && (before.mouse != (state->mouse_mode != 0) ||
-                                  before.statistics != (native_agc_hud_enabled() != 0)))
+                                  before.statistics != (native_agc_hud_enabled() != 0) ||
+                                  before.statistics_style != stream_panel::statistics_style() ||
+                                  before.statistics_size != stream_panel::statistics_size() ||
+                                  before.mouse_speed != panel_model.mouse_speed))
         panel_publish(state);
 }
 

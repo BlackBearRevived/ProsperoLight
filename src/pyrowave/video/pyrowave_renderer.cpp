@@ -234,9 +234,6 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
         kind != overlay_kind_ || (keyboard && panel_generation != last_panel_generation_);
     if (!changed && (!enabled || ++overlay_tick_ % 6u != 0))
         return;
-    hud_mapped_[0] = keyboard ? KEYBOARD_WIDTH : HUD_WIDTH;
-    hud_mapped_[1] = keyboard ? KEYBOARD_HEIGHT : HUD_HEIGHT;
-    hud_mapped_[2] = kind;
     auto *surface = reinterpret_cast<uint8_t *>(hud_mapped_ + 4);
     if (keyboard)
     {
@@ -251,6 +248,10 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
                                             hud_metrics_.stream_height, out_width_, out_height_,
                                             hud_metrics_.output_refresh_x100,
                                             conversion.blue_extent[3] > .5f);
+    // The statistics surface is sized for their style and size once drawn.
+    hud_mapped_[0] = keyboard ? KEYBOARD_WIDTH : stream_overlay::hud.width;
+    hud_mapped_[1] = keyboard ? KEYBOARD_HEIGHT : stream_overlay::hud.height;
+    hud_mapped_[2] = kind;
     overlay_kind_ = kind;
     last_panel_generation_ = panel_generation;
     if (!hud_coherent_)

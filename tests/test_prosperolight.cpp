@@ -912,6 +912,17 @@ TEST(StreamPanel, TextFollowsTheLauncherLanguage)
         }
 }
 
+TEST(StreamPanel, StatisticsLayoutClampsUnknownValues)
+{
+    stream_panel::set_statistics_layout(stream_panel::StatisticsCompact,
+                                        stream_panel::StatisticsLarge);
+    EXPECT_EQ(stream_panel::statistics_style(), stream_panel::StatisticsCompact);
+    EXPECT_EQ(stream_panel::statistics_size(), stream_panel::StatisticsLarge);
+    stream_panel::set_statistics_layout(9, 9);
+    EXPECT_EQ(stream_panel::statistics_style(), stream_panel::StatisticsDetailed);
+    EXPECT_EQ(stream_panel::statistics_size(), stream_panel::StatisticsSmall);
+}
+
 TEST(StreamKeyboard, CoversEveryPrintableUsAsciiPasswordCharacter)
 {
     for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)

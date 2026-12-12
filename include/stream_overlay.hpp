@@ -184,26 +184,134 @@ inline void overlay_draw_text(uint8_t *luma, uint32_t width, uint32_t height, co
                              HUD_GLYPH_HEIGHT);
 }
 
+/* The statistics overlay comes in two styles, detailed and compact, at three sizes.
+ * The text is drawn at the chosen size into a surface sized to fit it, so it stays
+ * sharp; both presenters read the surface's width and height with every frame. */
+inline constexpr uint32_t kHudDetailedGlyph[stream_panel::StatisticsSizeCount] = {10u, 12u, 15u};
+inline constexpr uint32_t kHudCompactGlyph[stream_panel::StatisticsSizeCount] = {12u, 16u, 24u};
+inline constexpr uint32_t kHudMaxWidth = 1600u;
+inline constexpr unsigned kHudMaxLines = 10u;
+inline constexpr const char *kHudGraphLabel = "Unique-frame submit interval (CPU), 0-50 ms";
+
+struct HudLayout
+{
+    uint32_t width = HUD_WIDTH, height = HUD_HEIGHT;
+    uint32_t glyph = HUD_GLYPH_WIDTH;
+    unsigned lines = 0;
+    bool graph = true;
+    char text[kHudMaxLines][112]{};
+};
+// Owned solely by the active presentation worker, like the frame graph.
+inline HudLayout hud;
+
+/* Queues a line of the statistics; refresh_hud_surface draws them once measured. */
 inline void hud_line(uint8_t *luma, unsigned index, uint8_t value, const char *text)
 {
-    overlay_draw_text(luma, HUD_WIDTH, HUD_HEIGHT, text, HUD_TEXT_X, 4u + HUD_LINE_HEIGHT * index,
-                      value);
+    (void)luma;
+    (void)value;
+    if (index >= kHudMaxLines)
+        return;
+    snprintf(hud.text[index], sizeof(hud.text[index]), "%s", text);
+    hud.lines = std::max(hud.lines, index + 1u);
+}
+
+struct HudMetrics
+{
+    uint32_t pad, top, line_height, graph_step, graph_height, label_y, graph_base;
+};
+
+inline HudMetrics hud_metrics(uint32_t glyph, unsigned lines)
+{
+    HudMetrics m{};
+    m.pad = glyph * 16u / 10u;
+    m.top = glyph * 4u / 10u;
+    m.line_height = glyph + glyph * 3u / 10u;
+    m.graph_step = glyph * 4u / 10u;
+    m.graph_height = glyph * 5u;
+    m.label_y = m.top + m.line_height * lines + glyph * 8u / 10u;
+    m.graph_base = m.label_y + m.line_height + m.graph_height;
+    return m;
+}
+
+/* The surface size for the queued lines at `glyph`; 0 when it does not fit. */
+inline bool hud_measure(uint32_t glyph, bool with_graph, uint32_t &width, uint32_t &height)
+{
+    const HudMetrics m = hud_metrics(glyph, hud.lines);
+    uint32_t columns = with_graph ? overlay_text_columns(kHudGraphLabel) : 0u;
+    for (unsigned i = 0; i < hud.lines; ++i)
+        columns = std::max(columns, overlay_text_columns(hud.text[i]));
+    width = columns * glyph + m.pad * 2u;
+    if (with_graph)
+        width = std::max(width, (uint32_t)graph.samples.size() * m.graph_step + m.pad * 2u);
+    width = (width + 7u) & ~7u;
+    height = with_graph ? m.graph_base + glyph : m.top * 2u + m.line_height * hud.lines;
+    height = (height + 1u) & ~1u;
+    return width <= kHudMaxWidth && (size_t)width * height * 3u / 2u <= KEYBOARD_SURFACE_BYTES;
 }
 
 inline void draw_graph(uint8_t *luma, uint8_t ink)
 {
-    overlay_draw_text(luma, HUD_WIDTH, HUD_HEIGHT, "Unique-frame submit interval (CPU), 0-50 ms",
-                      16, 142, ink);
-    const unsigned base = 208;
+    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
+    overlay_draw_text_scaled(luma, hud.width, hud.height, kHudGraphLabel, m.pad, m.label_y, ink,
+                             hud.glyph, hud.glyph);
+    const uint32_t bar = m.graph_step > 1u ? m.graph_step - 1u : 1u;
     for (unsigned i = 0; i < graph.count; ++i)
     {
         const unsigned us = graph.samples[(graph.next + graph.samples.size() - graph.count + i) %
                                           graph.samples.size()];
-        const unsigned y = base - std::min(50u, us / 1000u);
-        for (unsigned x = 0; x < 3; ++x)
-            for (unsigned row = y; row <= base; ++row)
-                luma[row * HUD_WIDTH + 16 + i * 4 + x] = ink;
+        const uint32_t y = m.graph_base - std::min(50u, us / 1000u) * m.graph_height / 50u;
+        for (uint32_t x = 0; x < bar; ++x)
+            for (uint32_t row = y; row <= m.graph_base && row < hud.height; ++row)
+                luma[row * hud.width + m.pad + i * m.graph_step + x] = ink;
     }
+}
+
+/* Lays out the queued lines at the chosen size (or the largest smaller one that fits),
+ * clears the surface and draws them. */
+inline void hud_draw(uint8_t *surface, bool compact, uint8_t ink)
+{
+    const uint8_t size = stream_panel::statistics_size();
+    const uint32_t *glyphs = compact ? kHudCompactGlyph : kHudDetailedGlyph;
+    hud.graph = !compact;
+    for (int level = size < stream_panel::StatisticsSizeCount ? size : 0; level >= 0; --level)
+    {
+        hud.glyph = glyphs[level];
+        if (hud_measure(hud.glyph, hud.graph, hud.width, hud.height))
+            break;
+    }
+    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
+    memset(surface, 76, (size_t)hud.width * hud.height);
+    memset(surface + (size_t)hud.width * hud.height, 128, (size_t)hud.width * (hud.height / 2u));
+    for (unsigned i = 0; i < hud.lines; ++i)
+        overlay_draw_text_scaled(surface, hud.width, hud.height, hud.text[i], m.pad,
+                                 m.top + m.line_height * i, ink, hud.glyph, hud.glyph);
+    if (hud.graph)
+        draw_graph(surface, ink);
+}
+
+/* One line: what a player glances at from the couch. */
+inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
+                                uint32_t video_height, int hdr, uint8_t ink)
+{
+    char line[112];
+    char latency[16];
+    const uint64_t decode_us = metrics->decode_average_us;
+    if (metrics->rtt_valid)
+        snprintf(latency, sizeof(latency), "%u ms", metrics->rtt_ms);
+    else
+        snprintf(latency, sizeof(latency), "N/A");
+    snprintf(line, sizeof(line), "%u.%u FPS  %up %s%s  decode %llu.%llu ms  RTT %s  loss %u.%02u%%",
+             metrics->rendering_fps_x100 / 100u, (metrics->rendering_fps_x100 % 100u) / 10u,
+             video_height,
+             metrics->video_codec == 2 ? "PyroWave"
+             : metrics->video_codec    ? "HEVC"
+                                       : "H.264",
+             hdr ? " HDR" : "", (unsigned long long)(decode_us / 1000u),
+             (unsigned long long)((decode_us % 1000u) / 100u), latency,
+             metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
+    hud.lines = 0;
+    hud_line(surface, 0, ink, line);
+    hud_draw(surface, true, ink);
 }
 
 inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *metrics,
@@ -216,8 +324,12 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
     const uint64_t decode_us = metrics->decode_average_us;
     const uint64_t p95_us = metrics->decode_p95_us;
 
-    memset(luma, 76, HUD_Y_BYTES);
-    memset(surface + HUD_Y_BYTES, 128, HUD_UV_BYTES);
+    if (stream_panel::statistics_style() == stream_panel::StatisticsCompact)
+    {
+        refresh_compact_hud(surface, metrics, video_height, hdr, text_luma);
+        return;
+    }
+    hud.lines = 0;
 
     snprintf(line, sizeof(line), "Video stream: %ux%u %u.%02u FPS (Codec: %s%s) / slices %u of %u",
              video_width, video_height, metrics->incoming_fps_x100 / 100u,
@@ -300,7 +412,7 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
              (unsigned long long)(metrics->queue_delay_max_us / 1000u),
              (unsigned long long)((metrics->queue_delay_max_us % 1000u) / 10u));
     hud_line(luma, 9, text_luma, line);
-    draw_graph(luma, text_luma);
+    hud_draw(surface, false, text_luma);
 }
 
 inline void overlay_fill_rect(uint8_t *luma, uint32_t width, uint32_t height, uint32_t x,
@@ -533,13 +645,29 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
                                                       : stream_panel::kMouseSpeedDefault]);
     char layout[24];
     snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
+    char style[32];
+    snprintf(style, sizeof(style), "<  %s  >",
+             stream_panel::text(s, s.statistics_style == stream_panel::StatisticsCompact
+                                       ? stream_text::StatisticsCompact
+                                       : stream_text::StatisticsDetailed));
+    static const stream_text::Id sizes[stream_panel::StatisticsSizeCount] = {
+        stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
+    char size[32];
+    snprintf(
+        size, sizeof(size), "<  %s  >",
+        stream_panel::text(
+            s,
+            sizes[s.statistics_size < stream_panel::StatisticsSizeCount ? s.statistics_size : 0]));
     const stream_text::Id names[stream_panel::SettingItemCount] = {
-        stream_text::SettingStatistics,     stream_text::SettingStatisticsAtStart,
+        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
         stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
         stream_text::SettingKeyboardLayout,
     };
     const char *details[stream_panel::SettingItemCount] = {
         stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off),
+        style,
+        size,
         stream_panel::text(s, s.statistics_at_start ? stream_text::On : stream_text::Off),
         stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off),
         speed,

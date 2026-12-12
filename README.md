@@ -62,6 +62,7 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![R1](docs/images/buttons/r1.svg) | Toggle performance overlay |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Square](docs/images/buttons/square.svg) | Toggle controller/mouse mode |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Triangle](docs/images/buttons/triangle.svg) | Open/close the on-screen keyboard |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + Options | Open/close the stream menu: keyboard, mouse, shortcuts, statistics, settings, disconnect, quit game |
 
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 

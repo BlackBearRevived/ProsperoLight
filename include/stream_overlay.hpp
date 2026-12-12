@@ -6,6 +6,7 @@
 #pragma once
 #include "native_agc_present.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_panel.hpp"
 #include "frame_pacing.hpp"
 #include <array>
 #include <algorithm>
@@ -66,18 +67,100 @@ static const uint8_t hud_font[96 * 8] = {
 #include "../src/native_hud_font.inc"
 };
 
+/* Latin-1 letters the Portuguese panels and the ABNT2 caps need, and arrows. */
+struct ExtendedGlyph
+{
+    uint16_t codepoint;
+    uint8_t rows[8];
+};
+static const ExtendedGlyph hud_font_extended[] = {
+    {0x00a8, {0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    {0x00aa, {0x1c, 0x30, 0x3e, 0x3c, 0x00, 0x3e, 0x00, 0x00}},
+    {0x00b0, {0x1c, 0x36, 0x1c, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    {0x00b4, {0x30, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    {0x00ba, {0x1c, 0x36, 0x1c, 0x00, 0x3e, 0x00, 0x00, 0x00}},
+    {0x00c0, {0x0c, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
+    {0x00c1, {0x30, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
+    {0x00c2, {0x1c, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
+    {0x00c3, {0x6e, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
+    {0x00c7, {0x3c, 0x66, 0x03, 0x03, 0x03, 0x66, 0x3c, 0x18}},
+    {0x00c9, {0x30, 0x00, 0x7f, 0x46, 0x16, 0x16, 0x46, 0x7f}},
+    {0x00ca, {0x1c, 0x00, 0x7f, 0x46, 0x16, 0x16, 0x46, 0x7f}},
+    {0x00cd, {0x30, 0x00, 0x1e, 0x0c, 0x0c, 0x0c, 0x0c, 0x1e}},
+    {0x00d3, {0x30, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
+    {0x00d4, {0x1c, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
+    {0x00d5, {0x6e, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
+    {0x00da, {0x30, 0x00, 0x33, 0x33, 0x33, 0x33, 0x33, 0x3f}},
+    {0x00dc, {0x36, 0x00, 0x33, 0x33, 0x33, 0x33, 0x33, 0x3f}},
+    {0x00e0, {0x0c, 0x18, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
+    {0x00e1, {0x30, 0x18, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
+    {0x00e2, {0x1c, 0x36, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
+    {0x00e3, {0x6e, 0x3b, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
+    {0x00e7, {0x00, 0x00, 0x1e, 0x33, 0x03, 0x33, 0x1e, 0x18}},
+    {0x00e9, {0x30, 0x18, 0x00, 0x1e, 0x33, 0x3f, 0x03, 0x1e}},
+    {0x00ea, {0x1c, 0x36, 0x00, 0x1e, 0x33, 0x3f, 0x03, 0x1e}},
+    {0x00ed, {0x30, 0x18, 0x00, 0x0e, 0x0c, 0x0c, 0x0c, 0x1e}},
+    {0x00f3, {0x30, 0x18, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
+    {0x00f4, {0x1c, 0x36, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
+    {0x00f5, {0x6e, 0x3b, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
+    {0x00fa, {0x30, 0x18, 0x00, 0x33, 0x33, 0x33, 0x33, 0x6e}},
+    {0x00fc, {0x00, 0x33, 0x00, 0x33, 0x33, 0x33, 0x33, 0x6e}},
+    {0x2190, {0x00, 0x04, 0x06, 0x7f, 0x06, 0x04, 0x00, 0x00}},
+    {0x2191, {0x18, 0x3c, 0x7e, 0x18, 0x18, 0x18, 0x18, 0x00}},
+    {0x2192, {0x00, 0x10, 0x30, 0x7f, 0x30, 0x10, 0x00, 0x00}},
+    {0x2193, {0x18, 0x18, 0x18, 0x18, 0x7e, 0x3c, 0x18, 0x00}},
+};
+
+/* Decodes one UTF-8 character and advances text; malformed input reads as '?'. */
+inline uint32_t overlay_next_codepoint(const char *&text)
+{
+    const uint8_t first = (uint8_t)*text++;
+    if (first < 0x80u)
+        return first;
+    int extra = first >= 0xf0u ? 3 : first >= 0xe0u ? 2 : first >= 0xc0u ? 1 : -1;
+    if (extra < 0)
+        return '?';
+    uint32_t codepoint = first & (0x3fu >> extra);
+    while (extra--)
+    {
+        const uint8_t next = (uint8_t)*text;
+        if ((next & 0xc0u) != 0x80u)
+            return '?';
+        ++text;
+        codepoint = (codepoint << 6) | (next & 0x3fu);
+    }
+    return codepoint;
+}
+
+inline const uint8_t *overlay_glyph(uint32_t codepoint)
+{
+    if (codepoint >= 0x20u && codepoint <= 0x7fu)
+        return hud_font + (codepoint - 0x20u) * 8u;
+    for (const ExtendedGlyph &glyph : hud_font_extended)
+        if (glyph.codepoint == codepoint)
+            return glyph.rows;
+    return hud_font + ('?' - 0x20u) * 8u;
+}
+
+/* Characters (not bytes) in a UTF-8 string. */
+inline uint32_t overlay_text_columns(const char *text)
+{
+    uint32_t columns = 0;
+    while (*text)
+    {
+        (void)overlay_next_codepoint(text);
+        ++columns;
+    }
+    return columns;
+}
+
 inline void overlay_draw_text_scaled(uint8_t *luma, uint32_t width, uint32_t height,
                                      const char *text, uint32_t x, uint32_t y, uint8_t value,
                                      uint32_t glyph_width, uint32_t glyph_height)
 {
     while (*text && x + glyph_width <= width && y + glyph_height <= height)
     {
-        uint8_t character = (uint8_t)*text++;
-        const uint8_t *glyph;
-
-        if (character < 0x20u || character > 0x7fu)
-            character = '?';
-        glyph = hud_font + (character - 0x20u) * 8u;
+        const uint8_t *glyph = overlay_glyph(overlay_next_codepoint(text));
         for (uint32_t row = 0; row < glyph_height; ++row)
         {
             uint32_t source_row = row * 8u / glyph_height;
@@ -101,26 +184,134 @@ inline void overlay_draw_text(uint8_t *luma, uint32_t width, uint32_t height, co
                              HUD_GLYPH_HEIGHT);
 }
 
+/* The statistics overlay comes in two styles, detailed and compact, at three sizes.
+ * The text is drawn at the chosen size into a surface sized to fit it, so it stays
+ * sharp; both presenters read the surface's width and height with every frame. */
+inline constexpr uint32_t kHudDetailedGlyph[stream_panel::StatisticsSizeCount] = {10u, 12u, 15u};
+inline constexpr uint32_t kHudCompactGlyph[stream_panel::StatisticsSizeCount] = {12u, 16u, 24u};
+inline constexpr uint32_t kHudMaxWidth = 1600u;
+inline constexpr unsigned kHudMaxLines = 10u;
+inline constexpr const char *kHudGraphLabel = "Unique-frame submit interval (CPU), 0-50 ms";
+
+struct HudLayout
+{
+    uint32_t width = HUD_WIDTH, height = HUD_HEIGHT;
+    uint32_t glyph = HUD_GLYPH_WIDTH;
+    unsigned lines = 0;
+    bool graph = true;
+    char text[kHudMaxLines][112]{};
+};
+// Owned solely by the active presentation worker, like the frame graph.
+inline HudLayout hud;
+
+/* Queues a line of the statistics; refresh_hud_surface draws them once measured. */
 inline void hud_line(uint8_t *luma, unsigned index, uint8_t value, const char *text)
 {
-    overlay_draw_text(luma, HUD_WIDTH, HUD_HEIGHT, text, HUD_TEXT_X, 4u + HUD_LINE_HEIGHT * index,
-                      value);
+    (void)luma;
+    (void)value;
+    if (index >= kHudMaxLines)
+        return;
+    snprintf(hud.text[index], sizeof(hud.text[index]), "%s", text);
+    hud.lines = std::max(hud.lines, index + 1u);
+}
+
+struct HudMetrics
+{
+    uint32_t pad, top, line_height, graph_step, graph_height, label_y, graph_base;
+};
+
+inline HudMetrics hud_metrics(uint32_t glyph, unsigned lines)
+{
+    HudMetrics m{};
+    m.pad = glyph * 16u / 10u;
+    m.top = glyph * 4u / 10u;
+    m.line_height = glyph + glyph * 3u / 10u;
+    m.graph_step = glyph * 4u / 10u;
+    m.graph_height = glyph * 5u;
+    m.label_y = m.top + m.line_height * lines + glyph * 8u / 10u;
+    m.graph_base = m.label_y + m.line_height + m.graph_height;
+    return m;
+}
+
+/* The surface size for the queued lines at `glyph`; 0 when it does not fit. */
+inline bool hud_measure(uint32_t glyph, bool with_graph, uint32_t &width, uint32_t &height)
+{
+    const HudMetrics m = hud_metrics(glyph, hud.lines);
+    uint32_t columns = with_graph ? overlay_text_columns(kHudGraphLabel) : 0u;
+    for (unsigned i = 0; i < hud.lines; ++i)
+        columns = std::max(columns, overlay_text_columns(hud.text[i]));
+    width = columns * glyph + m.pad * 2u;
+    if (with_graph)
+        width = std::max(width, (uint32_t)graph.samples.size() * m.graph_step + m.pad * 2u);
+    width = (width + 7u) & ~7u;
+    height = with_graph ? m.graph_base + glyph : m.top * 2u + m.line_height * hud.lines;
+    height = (height + 1u) & ~1u;
+    return width <= kHudMaxWidth && (size_t)width * height * 3u / 2u <= KEYBOARD_SURFACE_BYTES;
 }
 
 inline void draw_graph(uint8_t *luma, uint8_t ink)
 {
-    overlay_draw_text(luma, HUD_WIDTH, HUD_HEIGHT, "Unique-frame submit interval (CPU), 0-50 ms",
-                      16, 142, ink);
-    const unsigned base = 208;
+    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
+    overlay_draw_text_scaled(luma, hud.width, hud.height, kHudGraphLabel, m.pad, m.label_y, ink,
+                             hud.glyph, hud.glyph);
+    const uint32_t bar = m.graph_step > 1u ? m.graph_step - 1u : 1u;
     for (unsigned i = 0; i < graph.count; ++i)
     {
         const unsigned us = graph.samples[(graph.next + graph.samples.size() - graph.count + i) %
                                           graph.samples.size()];
-        const unsigned y = base - std::min(50u, us / 1000u);
-        for (unsigned x = 0; x < 3; ++x)
-            for (unsigned row = y; row <= base; ++row)
-                luma[row * HUD_WIDTH + 16 + i * 4 + x] = ink;
+        const uint32_t y = m.graph_base - std::min(50u, us / 1000u) * m.graph_height / 50u;
+        for (uint32_t x = 0; x < bar; ++x)
+            for (uint32_t row = y; row <= m.graph_base && row < hud.height; ++row)
+                luma[row * hud.width + m.pad + i * m.graph_step + x] = ink;
     }
+}
+
+/* Lays out the queued lines at the chosen size (or the largest smaller one that fits),
+ * clears the surface and draws them. */
+inline void hud_draw(uint8_t *surface, bool compact, uint8_t ink)
+{
+    const uint8_t size = stream_panel::statistics_size();
+    const uint32_t *glyphs = compact ? kHudCompactGlyph : kHudDetailedGlyph;
+    hud.graph = !compact;
+    for (int level = size < stream_panel::StatisticsSizeCount ? size : 0; level >= 0; --level)
+    {
+        hud.glyph = glyphs[level];
+        if (hud_measure(hud.glyph, hud.graph, hud.width, hud.height))
+            break;
+    }
+    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
+    memset(surface, 76, (size_t)hud.width * hud.height);
+    memset(surface + (size_t)hud.width * hud.height, 128, (size_t)hud.width * (hud.height / 2u));
+    for (unsigned i = 0; i < hud.lines; ++i)
+        overlay_draw_text_scaled(surface, hud.width, hud.height, hud.text[i], m.pad,
+                                 m.top + m.line_height * i, ink, hud.glyph, hud.glyph);
+    if (hud.graph)
+        draw_graph(surface, ink);
+}
+
+/* One line: what a player glances at from the couch. */
+inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
+                                uint32_t video_height, int hdr, uint8_t ink)
+{
+    char line[112];
+    char latency[16];
+    const uint64_t decode_us = metrics->decode_average_us;
+    if (metrics->rtt_valid)
+        snprintf(latency, sizeof(latency), "%u ms", metrics->rtt_ms);
+    else
+        snprintf(latency, sizeof(latency), "N/A");
+    snprintf(line, sizeof(line), "%u.%u FPS  %up %s%s  decode %llu.%llu ms  RTT %s  loss %u.%02u%%",
+             metrics->rendering_fps_x100 / 100u, (metrics->rendering_fps_x100 % 100u) / 10u,
+             video_height,
+             metrics->video_codec == 2 ? "PyroWave"
+             : metrics->video_codec    ? "HEVC"
+                                       : "H.264",
+             hdr ? " HDR" : "", (unsigned long long)(decode_us / 1000u),
+             (unsigned long long)((decode_us % 1000u) / 100u), latency,
+             metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
+    hud.lines = 0;
+    hud_line(surface, 0, ink, line);
+    hud_draw(surface, true, ink);
 }
 
 inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *metrics,
@@ -133,8 +324,12 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
     const uint64_t decode_us = metrics->decode_average_us;
     const uint64_t p95_us = metrics->decode_p95_us;
 
-    memset(luma, 76, HUD_Y_BYTES);
-    memset(surface + HUD_Y_BYTES, 128, HUD_UV_BYTES);
+    if (stream_panel::statistics_style() == stream_panel::StatisticsCompact)
+    {
+        refresh_compact_hud(surface, metrics, video_height, hdr, text_luma);
+        return;
+    }
+    hud.lines = 0;
 
     snprintf(line, sizeof(line), "Video stream: %ux%u %u.%02u FPS (Codec: %s%s) / slices %u of %u",
              video_width, video_height, metrics->incoming_fps_x100 / 100u,
@@ -217,7 +412,7 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
              (unsigned long long)(metrics->queue_delay_max_us / 1000u),
              (unsigned long long)((metrics->queue_delay_max_us % 1000u) / 10u));
     hud_line(luma, 9, text_luma, line);
-    draw_graph(luma, text_luma);
+    hud_draw(surface, false, text_luma);
 }
 
 inline void overlay_fill_rect(uint8_t *luma, uint32_t width, uint32_t height, uint32_t x,
@@ -233,51 +428,282 @@ inline void overlay_fill_rect(uint8_t *luma, uint32_t width, uint32_t height, ui
         memset(luma + (size_t)(y + row) * width + x, value, rect_width);
 }
 
-inline void refresh_keyboard_surface(uint8_t *surface, uint32_t selected, int shifted, int hdr)
+/* ---- Stream panel (menu, keyboard, shortcuts, settings, shortcut editor) ---- */
+
+/* PQ-coded HDR output needs lower code values for the same apparent brightness. */
+inline uint8_t panel_shade(uint32_t value, int hdr)
 {
-    static const uint32_t margin = 18u;
-    static const uint32_t gap = 8u;
-    static const uint32_t row_height = 54u;
-    static const uint32_t first_row_y = 70u;
-    uint8_t *luma = surface;
-    uint8_t text_luma = hdr ? 143u : 245u;
+    return (uint8_t)(hdr ? value * 143u / 245u : value);
+}
 
-    memset(luma, 44, KEYBOARD_Y_BYTES);
-    memset(surface + KEYBOARD_Y_BYTES, 128, KEYBOARD_UV_BYTES);
-    overlay_draw_text(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, "ProsperoLight keyboard", margin, 10u,
-                      text_luma);
-    overlay_draw_text(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT,
-                      "Cross: type   Square: backspace   Triangle: shift   Options: enter   "
-                      "Circle: close",
-                      margin, 32u, text_luma);
+inline void panel_text(uint8_t *luma, const char *text, uint32_t x, uint32_t y, uint32_t glyph,
+                       uint8_t value)
+{
+    overlay_draw_text_scaled(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, x, y, value, glyph,
+                             glyph);
+}
 
-    for (uint32_t row = 0; row < moonlight_keyboard_row_count; ++row)
+inline void panel_text_centered(uint8_t *luma, const char *text, uint32_t x, uint32_t width,
+                                uint32_t y, uint32_t glyph, uint8_t value)
+{
+    const uint32_t text_width = overlay_text_columns(text) * glyph;
+    panel_text(luma, text, x + (text_width < width ? (width - text_width) / 2u : 0u), y, glyph,
+               value);
+}
+
+/* The biggest glyph, at most `largest`, that fits `text` in `width` pixels. */
+inline uint32_t panel_fit_glyph(const char *text, uint32_t width, uint32_t largest)
+{
+    static const uint32_t sizes[] = {18u, 16u, 14u, 12u, 10u, 8u};
+    const uint32_t columns = overlay_text_columns(text);
+    for (uint32_t size : sizes)
+        if (size <= largest && columns * size <= width)
+            return size;
+    return 8u;
+}
+
+inline void panel_header(uint8_t *luma, const char *title, const char *hint, const char *status,
+                         int hdr)
+{
+    static const uint32_t margin = 14u;
+    panel_text(luma, title, margin, 8u, 16u, panel_shade(245u, hdr));
+    if (status && status[0])
     {
-        uint32_t start = moonlight_keyboard_row_offsets[row];
-        uint32_t count = moonlight_keyboard_row_offsets[row + 1] - start;
-        uint32_t key_width = (KEYBOARD_WIDTH - margin * 2u - gap * (count - 1u)) / count;
-        uint32_t row_width = key_width * count + gap * (count - 1u);
-        uint32_t row_x = (KEYBOARD_WIDTH - row_width) / 2u;
-        uint32_t y = first_row_y + row * (row_height + gap);
+        const uint32_t width = overlay_text_columns(status) * 10u;
+        panel_text(luma, status, KEYBOARD_WIDTH - margin - std::min(width, KEYBOARD_WIDTH / 2u),
+                   11u, 10u, panel_shade(200u, hdr));
+    }
+    panel_text(luma, hint, margin, 30u, 10u, panel_shade(190u, hdr));
+}
 
-        for (uint32_t column = 0; column < count; ++column)
+inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
+{
+    static const uint32_t margin = 14u;
+    static const uint32_t gap = 4u;
+    const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
+    const bool editor = s.kind == stream_panel::Kind::editor;
+    const moonlight_keyboard_layout &layout = stream_panel::layout(s);
+    char title[112];
+    char hint[160];
+
+    if (editor)
+    {
+        char chord[64];
+        prosperolight::shortcuts::chord_text(layout, s.chord, s.chord_count, chord, sizeof(chord));
+        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::EditorTitle),
+                 s.chord_count ? chord : stream_panel::text(s, stream_text::EditorEmpty));
+        panel_header(luma, title, stream_panel::text(s, stream_text::EditorHint), s.status, hdr);
+    }
+    else
+    {
+        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::KeyboardTitle),
+                 layout.name);
+        const char *status = s.status;
+        if (!status[0] && s.latches)
         {
-            uint32_t index = start + column;
-            uint32_t x = row_x + column * (key_width + gap);
-            const char *label = moonlight_keyboard_label(index, shifted != 0);
-            uint32_t label_width = (uint32_t)strlen(label) * KEYBOARD_GLYPH_WIDTH;
-            uint8_t fill = index == selected ? (hdr ? 112u : 168u) : (hdr ? 60u : 72u);
-
-            if (moonlight_keyboard_keys[index].action == moonlight_keyboard_action::shift &&
-                shifted)
-                fill = hdr ? 92u : 136u;
-            overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, key_width, row_height,
-                              fill);
-            overlay_draw_text_scaled(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, label,
-                                     x + (key_width - label_width) / 2u,
-                                     y + (row_height - KEYBOARD_GLYPH_HEIGHT) / 2u, text_luma,
-                                     KEYBOARD_GLYPH_WIDTH, KEYBOARD_GLYPH_HEIGHT);
+            // Name the held modifier and how to send it on its own.
+            const char *held = (s.latches & MOONLIGHT_KEYBOARD_LATCH_WIN)     ? "Win"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_CTRL)  ? "Ctrl"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALT)   ? "Alt"
+                               : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALTGR) ? "AltGr"
+                                                                              : "Shift";
+            snprintf(hint, sizeof(hint), stream_panel::text(s, stream_text::LatchHint), held, held);
+            status = hint;
         }
+        panel_header(luma, title, stream_panel::text(s, stream_text::KeyboardHint), status, hdr);
+    }
+
+    for (uint32_t index = 0; index < layout.key_count; ++index)
+    {
+        const moonlight_keyboard_key &key = layout.keys[index];
+        const uint32_t x = margin + key.x * span / moonlight_keyboard_units;
+        const uint32_t right = margin + (key.x + key.width) * span / moonlight_keyboard_units;
+        const uint32_t width = right - x - gap;
+        const uint32_t y = key.row == 0 ? 48u : 102u + (key.row - 1u) * 58u;
+        const uint32_t height = key.row == 0 ? 44u : 52u;
+        const uint8_t latch = moonlight_keyboard_latch(key.action);
+        bool marked = (latch && (s.latches & latch)) ||
+                      (key.action == moonlight_keyboard_action::caps && s.caps);
+        if (editor)
+        {
+            marked = false;
+            for (int i = 0; i < s.chord_count; ++i)
+                marked = marked || s.chord[i] == key.virtual_key;
+        }
+        const bool selected = index == s.selected;
+        uint32_t fill = selected ? 225u : marked ? 140u : 70u;
+        if (key.action == moonlight_keyboard_action::close && !selected)
+            fill = 96u;
+        overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, width, height,
+                          panel_shade(fill, hdr));
+        const char *label =
+            key.action == moonlight_keyboard_action::close
+                ? stream_panel::text(s, stream_text::KeyClose)
+            : key.virtual_key == 0x20
+                ? stream_panel::text(s, stream_text::KeySpace)
+                : moonlight_keyboard_label(layout, index, s.shifted != 0, s.caps != 0);
+        const uint32_t glyph = panel_fit_glyph(label, width - 6u, 16u);
+        panel_text_centered(luma, label, x, width, y + (height - glyph) / 2u, glyph,
+                            panel_shade(selected ? 20u : 240u, hdr));
+    }
+}
+
+inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
+{
+    static const uint32_t margin = 14u;
+    static const uint32_t gap = 12u;
+    const uint32_t card_width = (KEYBOARD_WIDTH - margin * 2u - gap * 3u) / 4u;
+    static const uint32_t card_height = 150u;
+
+    panel_header(luma, stream_panel::text(s, stream_text::MenuTitle),
+                 stream_panel::text(s, stream_text::MenuHint), s.status, hdr);
+    for (uint32_t item = 0; item < stream_panel::MenuItemCount; ++item)
+    {
+        const stream_panel::MenuCard &card = stream_panel::kMenuCards[item];
+        const uint32_t column = item % stream_panel::kMenuColumns;
+        const uint32_t row = item / stream_panel::kMenuColumns;
+        const uint32_t x = margin + column * (card_width + gap);
+        const uint32_t y = 72u + row * (card_height + gap);
+        const bool selected = item == s.selected;
+        const uint8_t ink = panel_shade(selected ? 20u : 240u, hdr);
+        const char *state = nullptr;
+
+        overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, card_width, card_height,
+                          panel_shade(selected ? 225u : 70u, hdr));
+        const char *title = stream_panel::text(s, card.title);
+        panel_text_centered(luma, title, x, card_width, y + 34u,
+                            panel_fit_glyph(title, card_width - 16u, 18u), ink);
+        if (item == stream_panel::MenuMouse)
+            state = stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off);
+        else if (item == stream_panel::MenuStatistics)
+            state = stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off);
+        if (state)
+            panel_text_centered(luma, state, x, card_width, y + 72u, 12u, ink);
+        char button[48];
+        snprintf(button, sizeof(button), "[%s]",
+                 card.button_name ? card.button_name : stream_panel::text(s, card.button));
+        panel_text_centered(luma, button, x, card_width, y + 110u,
+                            panel_fit_glyph(button, card_width - 16u, 12u),
+                            panel_shade(selected ? 60u : 180u, hdr));
+    }
+}
+
+inline void panel_draw_row(uint8_t *luma, uint32_t row, bool selected, const char *name,
+                           const char *detail, int hdr)
+{
+    static const uint32_t margin = 14u;
+    const uint32_t y = 52u + row * 37u;
+    const uint8_t ink = panel_shade(selected ? 20u : 240u, hdr);
+    overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, margin, y,
+                      KEYBOARD_WIDTH - margin * 2u, 33u, panel_shade(selected ? 225u : 64u, hdr));
+    panel_text(luma, name, margin + 14u, y + 9u, 14u, ink);
+    if (detail && detail[0])
+    {
+        const uint32_t glyph = 12u;
+        const uint32_t width = overlay_text_columns(detail) * glyph;
+        panel_text(luma, detail, KEYBOARD_WIDTH - margin - 14u - std::min(width, 520u), y + 11u,
+                   glyph, ink);
+    }
+}
+
+inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
+                                 const prosperolight::shortcuts::CustomList &custom, int hdr)
+{
+    const uint32_t rows = stream_panel::shortcut_row_count(s);
+    char title[64];
+    snprintf(title, sizeof(title), stream_panel::text(s, stream_text::ShortcutsTitle),
+             s.selected + 1u, rows);
+    panel_header(luma, title, stream_panel::text(s, stream_text::ShortcutsHint), s.status, hdr);
+    for (uint32_t i = 0; i < stream_panel::kListVisible && s.first_visible + i < rows; ++i)
+    {
+        const uint32_t row = s.first_visible + i;
+        const prosperolight::shortcuts::Shortcut *shortcut =
+            stream_panel::shortcut_row(custom, row);
+        char chord[64];
+        if (shortcut)
+        {
+            prosperolight::shortcuts::chord_text(stream_panel::layout(s), shortcut->keys,
+                                                 shortcut->count, chord, sizeof(chord));
+            panel_draw_row(luma, i, row == s.selected, stream_panel::shortcut_name(s, custom, row),
+                           chord, hdr);
+        }
+        else
+            panel_draw_row(luma, i, row == s.selected,
+                           stream_panel::text(s, stream_text::NewShortcut),
+                           stream_panel::text(s, stream_text::NewShortcutNote), hdr);
+    }
+}
+
+inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
+{
+    panel_header(luma, stream_panel::text(s, stream_text::SettingsTitle),
+                 stream_panel::text(s, stream_text::SettingsHint), s.status, hdr);
+    char speed[24];
+    snprintf(speed, sizeof(speed), "<  %u%%  >",
+             (unsigned)stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
+                                                      ? s.mouse_speed
+                                                      : stream_panel::kMouseSpeedDefault]);
+    char layout[24];
+    snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
+    char style[32];
+    snprintf(style, sizeof(style), "<  %s  >",
+             stream_panel::text(s, s.statistics_style == stream_panel::StatisticsCompact
+                                       ? stream_text::StatisticsCompact
+                                       : stream_text::StatisticsDetailed));
+    static const stream_text::Id sizes[stream_panel::StatisticsSizeCount] = {
+        stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
+    char size[32];
+    snprintf(
+        size, sizeof(size), "<  %s  >",
+        stream_panel::text(
+            s,
+            sizes[s.statistics_size < stream_panel::StatisticsSizeCount ? s.statistics_size : 0]));
+    const stream_text::Id names[stream_panel::SettingItemCount] = {
+        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
+        stream_text::SettingKeyboardLayout,
+    };
+    const char *details[stream_panel::SettingItemCount] = {
+        stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off),
+        style,
+        size,
+        stream_panel::text(s, s.statistics_at_start ? stream_text::On : stream_text::Off),
+        stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off),
+        speed,
+        layout,
+    };
+    for (uint32_t i = 0; i < stream_panel::SettingItemCount; ++i)
+        panel_draw_row(luma, i, i == s.selected, stream_panel::text(s, names[i]), details[i], hdr);
+    panel_text(luma, stream_panel::text(s, stream_text::SettingsFooter), 28u,
+               52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr));
+}
+
+/* Draws the published panel into the KEYBOARD_WIDTH x KEYBOARD_HEIGHT surface. */
+inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot &s,
+                                  const prosperolight::shortcuts::CustomList &custom, int hdr)
+{
+    uint8_t *luma = surface;
+
+    memset(luma, panel_shade(40u, hdr), KEYBOARD_Y_BYTES);
+    memset(surface + KEYBOARD_Y_BYTES, 128, KEYBOARD_UV_BYTES);
+    switch (s.kind)
+    {
+    case stream_panel::Kind::menu:
+        panel_draw_menu(luma, s, hdr);
+        break;
+    case stream_panel::Kind::keyboard:
+    case stream_panel::Kind::editor:
+        panel_draw_keyboard(luma, s, hdr);
+        break;
+    case stream_panel::Kind::shortcuts:
+        panel_draw_shortcuts(luma, s, custom, hdr);
+        break;
+    case stream_panel::Kind::settings:
+        panel_draw_settings(luma, s, hdr);
+        break;
+    case stream_panel::Kind::none:
+        break;
     }
 }
 

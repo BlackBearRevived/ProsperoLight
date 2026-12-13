@@ -13,6 +13,11 @@ class BuildLabelTests(unittest.TestCase):
         self.assertIn('echo "artifact=ProsperoLight-PR$PR_NUMBER-$short" >> "$GITHUB_OUTPUT"', workflow)
         self.assertIn('echo "BUILD_LABEL=PR $PR_NUMBER, $short" >> "$GITHUB_ENV"', workflow)
         self.assertIn("name: ${{ steps.label.outputs.artifact }}", workflow)
+        # A pull request uploads its ZIP, PKG and source bundle as three unarchived artifacts.
+        for suffix in (".zip", ".pkg", "-source.tar.gz"):
+            self.assertIn(f"path: dist/pr/${{{{ steps.label.outputs.artifact }}}}{suffix}\n          archive: false", workflow)
+        self.assertEqual(workflow.count("archive: false"), 3)
+        self.assertIn("- name: Upload build\n        if: github.event_name != 'pull_request'", workflow)
         # The release job still finds a tag's build under its commit.
         self.assertIn('echo "artifact=prosperolight-release-$GITHUB_SHA" >> "$GITHUB_OUTPUT"', workflow)
         self.assertIn('--name "prosperolight-release-$GITHUB_SHA"', workflow)

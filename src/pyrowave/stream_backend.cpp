@@ -81,7 +81,10 @@ class FrameBytes
         }
         return *this;
     }
-    ~FrameBytes() noexcept { release(); }
+    ~FrameBytes() noexcept
+    {
+        release();
+    }
     // Contents are indeterminate after a successful call.
     bool resize(size_t bytes) noexcept
     {
@@ -131,7 +134,10 @@ class FrameBytes
     {
         return block_ ? reinterpret_cast<const uint8_t *>(block_) + sizeof(Header) : nullptr;
     }
-    size_t size() const noexcept { return size_; }
+    size_t size() const noexcept
+    {
+        return size_;
+    }
     static void trim() noexcept
     {
         for (auto &slot : slots())
@@ -1214,9 +1220,8 @@ int submit(PDECODE_UNIT unit)
     const uint64_t submit_us = now_us() - submit_started;
     session->submit_total_us += submit_us;
     uint64_t previous = session->submit_max_us.load(std::memory_order_relaxed);
-    while (submit_us > previous &&
-           !session->submit_max_us.compare_exchange_weak(previous, submit_us,
-                                                         std::memory_order_relaxed))
+    while (submit_us > previous && !session->submit_max_us.compare_exchange_weak(
+                                       previous, submit_us, std::memory_order_relaxed))
     {
     }
     return DR_OK;

@@ -43,6 +43,7 @@
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_stream_input.hpp"
+#include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "moonlight_performance.hpp"
 #include "moonlight_pipeline.hpp"
@@ -88,6 +89,7 @@
 #define AUDIO_GRAIN_FRAMES 256u
 #define AUDIO_STEREO_CHANNELS 2u
 #define AUDIO_51_CHANNELS 6u
+#define AUDIO_71_CHANNELS 8u
 #define AUDIO_MAX_CHANNELS 8u
 #define AUDIO_RING_FRAMES (AUDIO_GRAIN_FRAMES * 6u)
 #define AUDIO_DECODE_MAX_FRAMES 5760u
@@ -3775,10 +3777,8 @@ static void audio_ring_push(ps5_audio_state_t *state, const int16_t *pcm, uint32
     {
         int16_t *output = &state->ring[state->ring_tail * state->output_channels];
 
-        memcpy(output, &pcm[i * state->channels], state->channels * sizeof(int16_t));
-        if (state->output_channels > state->channels)
-            memset(output + state->channels, 0,
-                   (state->output_channels - state->channels) * sizeof(int16_t));
+        ps5_audio_copy_frame(&pcm[i * state->channels], (unsigned)state->channels, output,
+                             (unsigned)state->output_channels);
         state->ring_tail = (state->ring_tail + 1u) % AUDIO_RING_FRAMES;
     }
     state->ring_count += frames;
@@ -3811,7 +3811,7 @@ static bool ps5_audio_surround_available()
     if (handle > 0)
         close_result = sceAudioOutClose(handle);
     snprintf(receipt, sizeof(receipt),
-             "Moonlight 5.1 probe: init=%08x open=%08x close=%08x available=%u",
+             "Moonlight surround probe: init=%08x open=%08x close=%08x available=%u",
              (uint32_t)init_result, (uint32_t)handle, (uint32_t)close_result, handle > 0 ? 1u : 0u);
     (void)lan_http_report_text(receipt);
     return handle > 0;
@@ -3832,11 +3832,12 @@ static int ps5_audio_init(int audio_configuration, const POPUS_MULTISTREAM_CONFI
     audio_state.opus_error = OPUS_BAD_ARG;
     audio_state.channels = opus->channelCount;
     audio_state.output_channels =
-        opus->channelCount == AUDIO_51_CHANNELS ? AUDIO_MAX_CHANNELS : AUDIO_STEREO_CHANNELS;
+        opus->channelCount == AUDIO_STEREO_CHANNELS ? AUDIO_STEREO_CHANNELS : AUDIO_MAX_CHANNELS;
     audio_state.samples_per_frame = opus->samplesPerFrame;
 
     if (opus->sampleRate != 48000 ||
-        (opus->channelCount != AUDIO_STEREO_CHANNELS && opus->channelCount != AUDIO_51_CHANNELS) ||
+        (opus->channelCount != AUDIO_STEREO_CHANNELS && opus->channelCount != AUDIO_51_CHANNELS &&
+         opus->channelCount != AUDIO_71_CHANNELS) ||
         CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(audio_configuration) != opus->channelCount ||
         opus->samplesPerFrame <= 0 || opus->samplesPerFrame > (int)AUDIO_DECODE_MAX_FRAMES)
     {
@@ -5344,10 +5345,15 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
              "Moonlight output policy: mode=%u vrr_requested=%u vsync_requested=%u",
              stream_presentation_mode, stream_presentation_mode == 2 ? 1u : 0u, vsync_enabled);
     (void)lan_http_report_text(notification.message);
-    if (requested_audio == MOONLIGHT_AUDIO_51_SURROUND && ps5_audio_surround_available())
-        audio_configuration = AUDIO_CONFIGURATION_51_SURROUND;
-    else if (requested_audio == MOONLIGHT_AUDIO_51_SURROUND)
-        (void)lan_http_report_text("Moonlight 5.1 unavailable; falling back to stereo");
+    if (requested_audio != MOONLIGHT_AUDIO_STEREO)
+    {
+        if (ps5_audio_surround_available())
+            audio_configuration = requested_audio == MOONLIGHT_AUDIO_71_SURROUND
+                                      ? AUDIO_CONFIGURATION_71_SURROUND
+                                      : AUDIO_CONFIGURATION_51_SURROUND;
+        else
+            (void)lan_http_report_text("Moonlight surround unavailable; falling back to stereo");
+    }
 
     direct_memory_limit = sceKernelGetDirectMemorySize();
     result = connecting_screen_begin(options ? options->connecting : NULL, profile.hdr,

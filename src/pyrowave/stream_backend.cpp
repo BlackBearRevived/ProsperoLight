@@ -48,6 +48,12 @@ unsigned selected_pacing = 0, selected_vrr_profile = 1;
 // allocated on the receive thread and freed on the render thread. Blocks are
 // recycled instead and are not zero-filled. Allocation failure is reported to
 // the caller rather than thrown through the C callback.
+//
+// The spare pool is lock-free: six atomic slots, each empty or holding one
+// block. A thread owns a block exclusively once it has exchanged it out of a
+// slot (or allocated it), so nothing is shared while a frame is being filled or
+// decoded, and release() can run under the session mutex without taking a
+// second lock.
 class FrameBytes
 {
   public:
@@ -58,111 +64,120 @@ class FrameBytes
     FrameBytes() = default;
     FrameBytes(const FrameBytes &) = delete;
     FrameBytes &operator=(const FrameBytes &) = delete;
-    FrameBytes(FrameBytes &&other) noexcept
-        : block_(std::move(other.block_)), capacity_(other.capacity_), size_(other.size_)
+    FrameBytes(FrameBytes &&other) noexcept : block_(other.block_), size_(other.size_)
     {
-        other.capacity_ = other.size_ = 0;
+        other.block_ = nullptr;
+        other.size_ = 0;
     }
     FrameBytes &operator=(FrameBytes &&other) noexcept
     {
         if (this != &other)
         {
             release();
-            block_ = std::move(other.block_);
-            capacity_ = other.capacity_;
+            block_ = other.block_;
             size_ = other.size_;
-            other.capacity_ = other.size_ = 0;
+            other.block_ = nullptr;
+            other.size_ = 0;
         }
         return *this;
     }
     ~FrameBytes() noexcept { release(); }
     // Contents are indeterminate after a successful call.
-    bool resize(size_t bytes)
+    bool resize(size_t bytes) noexcept
     {
         release();
         if (bytes > kMaxBytes)
             return false;
         if (!bytes)
             return true;
+        for (auto &slot : slots())
         {
-            std::lock_guard<std::mutex> lock(pool().mutex);
-            for (auto &slot : pool().slots)
+            // Cheap peek: avoid a locked exchange on empty slots.
+            if (!slot.load(std::memory_order_relaxed))
+                continue;
+            // The exchange makes this thread the block's only owner, so its
+            // capacity can be read safely (a pointer compared first could be
+            // freed and reused by another thread in the meantime).
+            Header *candidate = slot.exchange(nullptr, std::memory_order_acquire);
+            if (!candidate)
+                continue;
+            // Reuse only blocks of a similar size, so a small frame does not
+            // pin a block sized for a large one.
+            if (candidate->capacity >= bytes && candidate->capacity <= bytes * 2)
             {
-                // Reuse only blocks of a similar size, so a small frame does
-                // not pin a block sized for a large one.
-                if (slot.memory && slot.capacity >= bytes && slot.capacity <= bytes * 2)
-                {
-                    block_ = std::move(slot.memory);
-                    capacity_ = slot.capacity;
-                    slot.capacity = 0;
-                    size_ = bytes;
-                    return true;
-                }
+                block_ = candidate;
+                size_ = bytes;
+                return true;
             }
+            Header *expected = nullptr;
+            if (!slot.compare_exchange_strong(expected, candidate, std::memory_order_release,
+                                              std::memory_order_relaxed))
+                destroy(candidate);
         }
         // 25% headroom: PyroWave frame sizes vary slightly from frame to frame.
         const size_t capacity = bytes + bytes / 4;
-        block_.reset(new (std::nothrow) uint8_t[capacity]);
-        if (!block_)
+        void *memory = ::operator new(sizeof(Header) + capacity, std::nothrow);
+        if (!memory)
             return false;
-        capacity_ = capacity;
+        block_ = new (memory) Header{capacity};
         size_ = bytes;
         return true;
     }
-    uint8_t *data() { return block_.get(); }
-    const uint8_t *data() const { return block_.get(); }
-    size_t size() const { return size_; }
+    uint8_t *data() noexcept
+    {
+        return block_ ? reinterpret_cast<uint8_t *>(block_) + sizeof(Header) : nullptr;
+    }
+    const uint8_t *data() const noexcept
+    {
+        return block_ ? reinterpret_cast<const uint8_t *>(block_) + sizeof(Header) : nullptr;
+    }
+    size_t size() const noexcept { return size_; }
     static void trim() noexcept
     {
-        std::lock_guard<std::mutex> lock(pool().mutex);
-        for (auto &slot : pool().slots)
-        {
-            slot.memory.reset();
-            slot.capacity = 0;
-        }
+        for (auto &slot : slots())
+            destroy(slot.exchange(nullptr, std::memory_order_acquire));
     }
 
   private:
     // Queue (2) + frame being decoded (1) + frame being filled (1) + margin.
-    // A fixed array: nothing here allocates, so release() cannot throw from a
-    // destructor.
     static constexpr size_t kSpareSlots = 6;
-    struct Slot
+    // Keeps the payload 16-byte aligned, as malloc'd vector storage was.
+    struct alignas(16) Header
     {
-        std::unique_ptr<uint8_t[]> memory;
-        size_t capacity{};
+        size_t capacity;
     };
-    struct Pool
+    static std::atomic<Header *> (&slots() noexcept)[kSpareSlots]
     {
-        std::mutex mutex;
-        Slot slots[kSpareSlots];
-    };
-    static Pool &pool() noexcept
+        static std::atomic<Header *> pool[kSpareSlots] = {};
+        return pool;
+    }
+    static void destroy(Header *block) noexcept
     {
-        static Pool instance;
-        return instance;
+        if (block)
+            ::operator delete(static_cast<void *>(block));
     }
     void release() noexcept
     {
         if (block_)
         {
-            std::lock_guard<std::mutex> lock(pool().mutex);
-            for (auto &slot : pool().slots)
+            for (auto &slot : slots())
             {
-                if (!slot.memory)
+                Header *expected = nullptr;
+                if (slot.compare_exchange_strong(expected, block_, std::memory_order_release,
+                                                 std::memory_order_relaxed))
                 {
-                    slot.memory = std::move(block_);
-                    slot.capacity = capacity_;
+                    block_ = nullptr;
                     break;
                 }
             }
+            // Every slot taken: free the block.
+            destroy(block_);
         }
-        // If every slot was taken, the block is freed here, outside the lock.
-        block_.reset();
-        capacity_ = size_ = 0;
+        block_ = nullptr;
+        size_ = 0;
     }
-    std::unique_ptr<uint8_t[]> block_;
-    size_t capacity_{}, size_{};
+    Header *block_{};
+    size_t size_{};
 };
 struct Frame
 {

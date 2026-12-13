@@ -291,7 +291,48 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # A pull request's ZIP, PKG and source bundle are three artifacts, each downloaded as the
+      # file itself (no archive around it), named by the build so a download says which one it is.
+      - name: Name the pull request files
+        if: github.event_name == 'pull_request'
+        env:
+          ARTIFACT: ${{ steps.label.outputs.artifact }}
+        run: |
+          mkdir -p dist/pr
+          ln "dist/$TITLE_ID.zip" "dist/pr/$ARTIFACT.zip"
+          ln "dist/$TITLE_ID.pkg" "dist/pr/$ARTIFACT.pkg"
+          ln "dist/ProsperoLight-$CONTENT_VERSION-source.tar.gz" "dist/pr/$ARTIFACT-source.tar.gz"
+
+      - name: Upload the pull request ZIP
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: dist/pr/${{ steps.label.outputs.artifact }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the pull request PKG
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: dist/pr/${{ steps.label.outputs.artifact }}.pkg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the pull request source bundle
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: dist/pr/${{ steps.label.outputs.artifact }}-source.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      # Every other run uploads one artifact the release job downloads whole.
       - name: Upload build
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ steps.label.outputs.artifact }}

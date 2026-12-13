@@ -360,6 +360,27 @@ inline const char *tr(const char *source)
                ? found->second.c_str()
                : source;
 }
+// The readable translation, for text the console draws itself (system
+// notifications): the rendered catalogs hold pre-shaped private-use glyphs that
+// only the app's baked fonts carry.
+inline std::array<std::map<std::string, std::string>, std::size(languages)> plain_catalogs;
+inline std::array<bool, std::size(languages)> plain_loaded{};
+inline const char *tr_plain(const char *source)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    const unsigned i = active.load();
+    if (!plain_loaded[i])
+    {
+        (void)read(folder + "/" + languages[i].code + ".json", plain_catalogs[i]);
+        plain_loaded[i] = true;
+    }
+    const auto &catalog = plain_catalogs[i];
+    const auto found = catalog.find(source);
+    return found != catalog.end() && !found->second.empty() &&
+                   formats(found->second) == formats(source)
+               ? found->second.c_str()
+               : source;
+}
 inline int selected()
 {
     std::lock_guard<std::mutex> guard(mutex);

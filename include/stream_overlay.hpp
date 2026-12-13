@@ -7,6 +7,7 @@
 #include "native_agc_present.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
+#include "stream_panel_font.hpp"
 #include "frame_pacing.hpp"
 #include <array>
 #include <algorithm>
@@ -436,28 +437,57 @@ inline uint8_t panel_shade(uint32_t value, int hdr)
     return (uint8_t)(hdr ? value * 143u / 245u : value);
 }
 
-inline void panel_text(uint8_t *luma, const char *text, uint32_t x, uint32_t y, uint32_t glyph,
-                       uint8_t value)
+/* Panel text is laid out in "glyph" units: the cell height of the bitmap font. With the
+ * launcher's font, a glyph of g pixels is drawn at a pixel size whose capitals are as
+ * tall as the bitmap's, on a baseline 7/8 of the cell down. */
+inline float panel_font_size(uint32_t glyph)
 {
-    overlay_draw_text_scaled(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, x, y, value, glyph,
-                             glyph);
+    return (float)glyph * 1.2f;
+}
+
+/* Width of `text` in pixels at `glyph`. */
+inline uint32_t panel_measure(const char *text, uint32_t glyph)
+{
+    if (const hui::gfx::Font *font = stream_panel_font::get())
+        return (uint32_t)std::ceil(font->measure(text, panel_font_size(glyph)));
+    return overlay_text_columns(text) * glyph;
+}
+
+/* Draws `text` with its cell's top at y. Text wider than `max_width` is drawn smaller,
+ * down to 70% of `glyph`, and anything still past the edge is cut off. */
+inline void panel_text(uint8_t *luma, const char *text, uint32_t x, uint32_t y, uint32_t glyph,
+                       uint8_t value, uint32_t max_width = KEYBOARD_WIDTH)
+{
+    const hui::gfx::Font *font = stream_panel_font::get();
+    if (!font)
+    {
+        overlay_draw_text_scaled(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, x, y, value, glyph,
+                                 glyph);
+        return;
+    }
+    float size = panel_font_size(glyph);
+    const float width = font->measure(text, size);
+    if (width > (float)max_width && width > 0.0f)
+        size = std::max(size * (float)max_width / width, size * 0.7f);
+    const float baseline = (float)y + (float)glyph * 0.875f;
+    stream_panel_font::draw(*font, luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, (float)x, baseline,
+                            size, value, (float)x + (float)max_width);
 }
 
 inline void panel_text_centered(uint8_t *luma, const char *text, uint32_t x, uint32_t width,
                                 uint32_t y, uint32_t glyph, uint8_t value)
 {
-    const uint32_t text_width = overlay_text_columns(text) * glyph;
+    const uint32_t text_width = panel_measure(text, glyph);
     panel_text(luma, text, x + (text_width < width ? (width - text_width) / 2u : 0u), y, glyph,
-               value);
+               value, width);
 }
 
 /* The biggest glyph, at most `largest`, that fits `text` in `width` pixels. */
 inline uint32_t panel_fit_glyph(const char *text, uint32_t width, uint32_t largest)
 {
     static const uint32_t sizes[] = {18u, 16u, 14u, 12u, 10u, 8u};
-    const uint32_t columns = overlay_text_columns(text);
     for (uint32_t size : sizes)
-        if (size <= largest && columns * size <= width)
+        if (size <= largest && panel_measure(text, size) <= width)
             return size;
     return 8u;
 }
@@ -466,14 +496,17 @@ inline void panel_header(uint8_t *luma, const char *title, const char *hint, con
                          int hdr)
 {
     static const uint32_t margin = 14u;
-    panel_text(luma, title, margin, 8u, 16u, panel_shade(245u, hdr));
+    const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
+    uint32_t status_width = 0;
     if (status && status[0])
     {
-        const uint32_t width = overlay_text_columns(status) * 10u;
-        panel_text(luma, status, KEYBOARD_WIDTH - margin - std::min(width, KEYBOARD_WIDTH / 2u),
-                   11u, 10u, panel_shade(200u, hdr));
+        status_width = std::min(panel_measure(status, 10u), span / 2u);
+        panel_text(luma, status, KEYBOARD_WIDTH - margin - status_width, 11u, 10u,
+                   panel_shade(200u, hdr), status_width);
     }
-    panel_text(luma, hint, margin, 30u, 10u, panel_shade(190u, hdr));
+    panel_text(luma, title, margin, 8u, 16u, panel_shade(245u, hdr),
+               status_width ? span - status_width - 16u : span);
+    panel_text(luma, hint, margin, 30u, 10u, panel_shade(190u, hdr), span);
 }
 
 inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
@@ -483,21 +516,20 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
     const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
     const bool editor = s.kind == stream_panel::Kind::editor;
     const moonlight_keyboard_layout &layout = stream_panel::layout(s);
-    char title[112];
-    char hint[160];
+    char title[256];
+    char hint[256];
 
     if (editor)
     {
         char chord[64];
         prosperolight::shortcuts::chord_text(layout, s.chord, s.chord_count, chord, sizeof(chord));
-        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::EditorTitle),
-                 s.chord_count ? chord : stream_panel::text(s, stream_text::EditorEmpty));
-        panel_header(luma, title, stream_panel::text(s, stream_text::EditorHint), s.status, hdr);
+        snprintf(title, sizeof(title), stream_panel::text(stream_text::EditorTitle),
+                 s.chord_count ? chord : stream_panel::text(stream_text::EditorEmpty));
+        panel_header(luma, title, stream_panel::text(stream_text::EditorHint), s.status, hdr);
     }
     else
     {
-        snprintf(title, sizeof(title), stream_panel::text(s, stream_text::KeyboardTitle),
-                 layout.name);
+        snprintf(title, sizeof(title), stream_panel::text(stream_text::KeyboardTitle), layout.name);
         const char *status = s.status;
         if (!status[0] && s.latches)
         {
@@ -507,10 +539,10 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
                                : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALT)   ? "Alt"
                                : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALTGR) ? "AltGr"
                                                                               : "Shift";
-            snprintf(hint, sizeof(hint), stream_panel::text(s, stream_text::LatchHint), held, held);
+            snprintf(hint, sizeof(hint), stream_panel::text(stream_text::LatchHint), held, held);
             status = hint;
         }
-        panel_header(luma, title, stream_panel::text(s, stream_text::KeyboardHint), status, hdr);
+        panel_header(luma, title, stream_panel::text(stream_text::KeyboardHint), status, hdr);
     }
 
     for (uint32_t index = 0; index < layout.key_count; ++index)
@@ -538,9 +570,9 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
                           panel_shade(fill, hdr));
         const char *label =
             key.action == moonlight_keyboard_action::close
-                ? stream_panel::text(s, stream_text::KeyClose)
+                ? stream_panel::text(stream_text::KeyClose)
             : key.virtual_key == 0x20
-                ? stream_panel::text(s, stream_text::KeySpace)
+                ? stream_panel::text(stream_text::KeySpace)
                 : moonlight_keyboard_label(layout, index, s.shifted != 0, s.caps != 0);
         const uint32_t glyph = panel_fit_glyph(label, width - 6u, 16u);
         panel_text_centered(luma, label, x, width, y + (height - glyph) / 2u, glyph,
@@ -555,8 +587,8 @@ inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int 
     const uint32_t card_width = (KEYBOARD_WIDTH - margin * 2u - gap * 3u) / 4u;
     static const uint32_t card_height = 150u;
 
-    panel_header(luma, stream_panel::text(s, stream_text::MenuTitle),
-                 stream_panel::text(s, stream_text::MenuHint), s.status, hdr);
+    panel_header(luma, stream_panel::text(stream_text::MenuTitle),
+                 stream_panel::text(stream_text::MenuHint), s.status, hdr);
     for (uint32_t item = 0; item < stream_panel::MenuItemCount; ++item)
     {
         const stream_panel::MenuCard &card = stream_panel::kMenuCards[item];
@@ -570,18 +602,18 @@ inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int 
 
         overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, card_width, card_height,
                           panel_shade(selected ? 225u : 70u, hdr));
-        const char *title = stream_panel::text(s, card.title);
+        const char *title = stream_panel::text(card.title);
         panel_text_centered(luma, title, x, card_width, y + 34u,
                             panel_fit_glyph(title, card_width - 16u, 18u), ink);
         if (item == stream_panel::MenuMouse)
-            state = stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off);
+            state = stream_panel::text(s.mouse ? stream_text::On : stream_text::Off);
         else if (item == stream_panel::MenuStatistics)
-            state = stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off);
+            state = stream_panel::text(s.statistics ? stream_text::On : stream_text::Off);
         if (state)
             panel_text_centered(luma, state, x, card_width, y + 72u, 12u, ink);
-        char button[48];
+        char button[128];
         snprintf(button, sizeof(button), "[%s]",
-                 card.button_name ? card.button_name : stream_panel::text(s, card.button));
+                 card.button_name ? card.button_name : stream_panel::text(card.button));
         panel_text_centered(luma, button, x, card_width, y + 110u,
                             panel_fit_glyph(button, card_width - 16u, 12u),
                             panel_shade(selected ? 60u : 180u, hdr));
@@ -596,24 +628,27 @@ inline void panel_draw_row(uint8_t *luma, uint32_t row, bool selected, const cha
     const uint8_t ink = panel_shade(selected ? 20u : 240u, hdr);
     overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, margin, y,
                       KEYBOARD_WIDTH - margin * 2u, 33u, panel_shade(selected ? 225u : 64u, hdr));
-    panel_text(luma, name, margin + 14u, y + 9u, 14u, ink);
+    const uint32_t inner = KEYBOARD_WIDTH - margin * 2u - 28u;
+    uint32_t detail_width = 0;
     if (detail && detail[0])
     {
         const uint32_t glyph = 12u;
-        const uint32_t width = overlay_text_columns(detail) * glyph;
-        panel_text(luma, detail, KEYBOARD_WIDTH - margin - 14u - std::min(width, 520u), y + 11u,
-                   glyph, ink);
+        detail_width = std::min(panel_measure(detail, glyph), 520u);
+        panel_text(luma, detail, KEYBOARD_WIDTH - margin - 14u - detail_width, y + 11u, glyph, ink,
+                   detail_width);
     }
+    panel_text(luma, name, margin + 14u, y + 9u, 14u, ink,
+               detail_width ? inner - detail_width - 24u : inner);
 }
 
 inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
                                  const prosperolight::shortcuts::CustomList &custom, int hdr)
 {
     const uint32_t rows = stream_panel::shortcut_row_count(s);
-    char title[64];
-    snprintf(title, sizeof(title), stream_panel::text(s, stream_text::ShortcutsTitle),
-             s.selected + 1u, rows);
-    panel_header(luma, title, stream_panel::text(s, stream_text::ShortcutsHint), s.status, hdr);
+    char title[256];
+    snprintf(title, sizeof(title), stream_panel::text(stream_text::ShortcutsTitle), s.selected + 1u,
+             rows);
+    panel_header(luma, title, stream_panel::text(stream_text::ShortcutsHint), s.status, hdr);
     for (uint32_t i = 0; i < stream_panel::kListVisible && s.first_visible + i < rows; ++i)
     {
         const uint32_t row = s.first_visible + i;
@@ -624,20 +659,19 @@ inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
         {
             prosperolight::shortcuts::chord_text(stream_panel::layout(s), shortcut->keys,
                                                  shortcut->count, chord, sizeof(chord));
-            panel_draw_row(luma, i, row == s.selected, stream_panel::shortcut_name(s, custom, row),
+            panel_draw_row(luma, i, row == s.selected, stream_panel::shortcut_name(custom, row),
                            chord, hdr);
         }
         else
-            panel_draw_row(luma, i, row == s.selected,
-                           stream_panel::text(s, stream_text::NewShortcut),
-                           stream_panel::text(s, stream_text::NewShortcutNote), hdr);
+            panel_draw_row(luma, i, row == s.selected, stream_panel::text(stream_text::NewShortcut),
+                           stream_panel::text(stream_text::NewShortcutNote), hdr);
     }
 }
 
 inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
 {
-    panel_header(luma, stream_panel::text(s, stream_text::SettingsTitle),
-                 stream_panel::text(s, stream_text::SettingsHint), s.status, hdr);
+    panel_header(luma, stream_panel::text(stream_text::SettingsTitle),
+                 stream_panel::text(stream_text::SettingsHint), s.status, hdr);
     char speed[24];
     snprintf(speed, sizeof(speed), "<  %u%%  >",
              (unsigned)stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
@@ -645,18 +679,17 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
                                                       : stream_panel::kMouseSpeedDefault]);
     char layout[24];
     snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
-    char style[32];
+    char style[128];
     snprintf(style, sizeof(style), "<  %s  >",
-             stream_panel::text(s, s.statistics_style == stream_panel::StatisticsCompact
-                                       ? stream_text::StatisticsCompact
-                                       : stream_text::StatisticsDetailed));
+             stream_panel::text(s.statistics_style == stream_panel::StatisticsCompact
+                                    ? stream_text::StatisticsCompact
+                                    : stream_text::StatisticsDetailed));
     static const stream_text::Id sizes[stream_panel::StatisticsSizeCount] = {
         stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
-    char size[32];
+    char size[128];
     snprintf(
         size, sizeof(size), "<  %s  >",
         stream_panel::text(
-            s,
             sizes[s.statistics_size < stream_panel::StatisticsSizeCount ? s.statistics_size : 0]));
     const stream_text::Id names[stream_panel::SettingItemCount] = {
         stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
@@ -665,18 +698,19 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
         stream_text::SettingKeyboardLayout,
     };
     const char *details[stream_panel::SettingItemCount] = {
-        stream_panel::text(s, s.statistics ? stream_text::On : stream_text::Off),
+        stream_panel::text(s.statistics ? stream_text::On : stream_text::Off),
         style,
         size,
-        stream_panel::text(s, s.statistics_at_start ? stream_text::On : stream_text::Off),
-        stream_panel::text(s, s.mouse ? stream_text::On : stream_text::Off),
+        stream_panel::text(s.statistics_at_start ? stream_text::On : stream_text::Off),
+        stream_panel::text(s.mouse ? stream_text::On : stream_text::Off),
         speed,
         layout,
     };
     for (uint32_t i = 0; i < stream_panel::SettingItemCount; ++i)
-        panel_draw_row(luma, i, i == s.selected, stream_panel::text(s, names[i]), details[i], hdr);
-    panel_text(luma, stream_panel::text(s, stream_text::SettingsFooter), 28u,
-               52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr));
+        panel_draw_row(luma, i, i == s.selected, stream_panel::text(names[i]), details[i], hdr);
+    panel_text(luma, stream_panel::text(stream_text::SettingsFooter), 28u,
+               52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr),
+               KEYBOARD_WIDTH - 56u);
 }
 
 /* Draws the published panel into the KEYBOARD_WIDTH x KEYBOARD_HEIGHT surface. */

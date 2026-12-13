@@ -1083,8 +1083,9 @@ class ToolTests(unittest.TestCase):
             self.assertIsNone(old_name.search(text), name)
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(len(old_name.findall(changelog)), 1)
-        stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
-        self.assertIn("Touchpad + Square switches to %s.", stream)
+        panel_text = (ROOT / "include/stream_text.hpp").read_text(encoding="utf-8")
+        self.assertIn("Touchpad + Square switches back to the controller.", panel_text)
+        self.assertIn("Touchpad + Square switches to the mouse.", panel_text)
 
     def test_buttons_are_shown_as_icons(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

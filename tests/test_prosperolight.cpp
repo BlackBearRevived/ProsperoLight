@@ -886,30 +886,16 @@ TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
     EXPECT_EQ(stream_panel::scroll_to(4, 2, 5), 0u);
 }
 
-TEST(StreamPanel, TextFollowsTheLauncherLanguage)
+TEST(StreamPanel, TextIsTheEnglishSourceUntilACatalogTranslatesIt)
 {
-    EXPECT_EQ(stream_text::language_for("pt_BR"), stream_text::Portuguese);
-    EXPECT_EQ(stream_text::language_for("pt"), stream_text::Portuguese);
-    EXPECT_EQ(stream_text::language_for("en"), stream_text::English);
-    EXPECT_EQ(stream_text::language_for("ja"), stream_text::English);
-    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts, stream_text::English), "Shortcuts");
-    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts, stream_text::Portuguese), "Atalhos");
-    stream_panel::Snapshot snapshot{};
+    // With no catalog loaded the launcher's translation falls back to English; the
+    // catalogs themselves are checked by tests/test_i18n.py.
+    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts), "Shortcuts");
+    EXPECT_STREQ(stream_text::plain(stream_text::MenuShortcuts), "Shortcuts");
     prosperolight::shortcuts::CustomList custom{};
-    snapshot.language = stream_text::Portuguese;
-    EXPECT_STREQ(stream_panel::shortcut_name(snapshot, custom, 0), "Gerenciador de Tarefas");
-    snapshot.language = stream_text::English;
-    EXPECT_STREQ(stream_panel::shortcut_name(snapshot, custom, 0), "Task Manager");
-    // Every string draws with the overlay font: ASCII and Latin-1 only.
+    EXPECT_STREQ(stream_panel::shortcut_name(custom, 0), "Task Manager");
     for (uint32_t id = 0; id < stream_text::Count; ++id)
-        for (uint8_t language : {stream_text::English, stream_text::Portuguese})
-        {
-            const char *text = stream_text::get((stream_text::Id)id, language);
-            ASSERT_TRUE(text[0]) << id;
-            for (const unsigned char *p = (const unsigned char *)text; *p; ++p)
-                EXPECT_TRUE(*p < 0x80 || *p == 0xc2 || *p == 0xc3 || (*p >= 0x80 && *p < 0xc0))
-                    << id;
-        }
+        ASSERT_TRUE(stream_text::kSource[id] && stream_text::kSource[id][0]) << id;
 }
 
 TEST(StreamPanel, StatisticsLayoutClampsUnknownValues)

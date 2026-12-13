@@ -14,6 +14,7 @@
 #include "stream_shortcuts.hpp"
 #include <atomic>
 #include <cstring>
+#include <mutex>
 
 namespace stream_panel
 {
@@ -100,7 +101,6 @@ constexpr uint32_t kListVisible = 9;
 struct Snapshot
 {
     Kind kind;
-    uint8_t language;  // stream_text::Language
     uint8_t layout;    // moonlight_keyboard_layout_id
     uint32_t selected; // key, card or row
     uint8_t shifted, caps, latches;
@@ -113,7 +113,7 @@ struct Snapshot
     // Shortcut editor.
     uint16_t chord[prosperolight::shortcuts::kMaxKeys];
     uint8_t chord_count;
-    char status[80];
+    char status[256]; // UTF-8; translated text can take 3-4 bytes a character
 };
 
 inline uint32_t shortcut_row_count(const Snapshot &s)
@@ -125,7 +125,9 @@ namespace detail
 {
 inline std::atomic<uint8_t> statistics_style{StatisticsDetailed};
 inline std::atomic<uint8_t> statistics_size{StatisticsSmall};
-inline std::atomic_flag lock; // clear: C++20 value-initializes it
+// A mutex, not a spinlock: the controller thread and the presenter run at fixed
+// priorities, and a spinning waiter could starve a preempted holder.
+inline std::mutex lock;
 inline Snapshot published{};
 inline std::atomic<uint32_t> generation{0};
 inline std::atomic<int> visible{0};
@@ -135,13 +137,12 @@ inline prosperolight::shortcuts::CustomList custom{};
 
 inline void publish(const Snapshot &snapshot, const prosperolight::shortcuts::CustomList *custom)
 {
-    while (detail::lock.test_and_set(std::memory_order_acquire))
     {
+        const std::lock_guard<std::mutex> guard(detail::lock);
+        detail::published = snapshot;
+        if (custom)
+            detail::custom = *custom;
     }
-    detail::published = snapshot;
-    if (custom)
-        detail::custom = *custom;
-    detail::lock.clear(std::memory_order_release);
     detail::visible.store(snapshot.kind != Kind::none, std::memory_order_release);
     detail::generation.fetch_add(1u, std::memory_order_release);
 }
@@ -165,12 +166,9 @@ inline uint32_t generation()
 /* Copies the snapshot and the custom shortcut names into the caller's storage. */
 inline void read(Snapshot &snapshot, prosperolight::shortcuts::CustomList &custom)
 {
-    while (detail::lock.test_and_set(std::memory_order_acquire))
-    {
-    }
+    const std::lock_guard<std::mutex> guard(detail::lock);
     snapshot = detail::published;
     custom = detail::custom;
-    detail::lock.clear(std::memory_order_release);
 }
 
 /* The statistics overlay style, read by the presenters whenever they redraw it. */
@@ -195,17 +193,16 @@ inline const moonlight_keyboard_layout &layout(const Snapshot &s)
     return moonlight_keyboard_layout_for(s.layout);
 }
 
-inline const char *text(const Snapshot &s, stream_text::Id id)
+inline const char *text(stream_text::Id id)
 {
-    return stream_text::get(id, s.language);
+    return stream_text::get(id);
 }
 
-/* The name a row of the shortcuts list shows: built-ins in the panel language. */
-inline const char *shortcut_name(const Snapshot &s,
-                                 const prosperolight::shortcuts::CustomList &custom, uint32_t row)
+/* The name a row of the shortcuts list shows: built-ins in the launcher's language. */
+inline const char *shortcut_name(const prosperolight::shortcuts::CustomList &custom, uint32_t row)
 {
     if (row < (uint32_t)prosperolight::shortcuts::kBuiltinCount)
-        return text(s, prosperolight::shortcuts::kBuiltinNames[row]);
+        return text(prosperolight::shortcuts::kBuiltinNames[row]);
     row -= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
     return row < (uint32_t)custom.count ? custom.items[row].name : "";
 }

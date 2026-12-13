@@ -45,6 +45,7 @@
 #include "moonlight_stream_input.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
+#include "stream_panel_font.hpp"
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
@@ -4070,6 +4071,8 @@ struct StreamPanelModel
     uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
     bool keyboard_from_menu = false;
     bool quit_armed = false;
+    // Set by the in-game settings; the file is written once when they close.
+    bool extras_dirty = false;
     uint32_t repeat_button = 0;
     uint64_t repeat_at = 0;
     // -1: what the PC's preferences say; 0: leave the game running; 1: quit it.
@@ -4092,7 +4095,6 @@ void panel_load_extras()
     panel_model.mouse_speed = stream_panel::kMouseSpeedDefault;
     // Until the player picks one, the keyboard follows the launcher language.
     const char *code = i18n::languages[i18n::active.load() % std::size(i18n::languages)].code;
-    panel_model.s.language = stream_text::language_for(code);
     panel_model.s.layout =
         strcmp(code, "pt_BR") == 0 ? MOONLIGHT_KEYBOARD_ABNT2 : MOONLIGHT_KEYBOARD_US;
     uint8_t style = stream_panel::StatisticsDetailed;
@@ -4139,11 +4141,28 @@ void panel_save_extras()
     if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
         remove(temporary.c_str());
 }
+
+/* Writes the in-game settings if they changed. Called when the settings page closes
+ * and when the stream ends, not on every press: a held D-pad repeats every 70 ms on
+ * the controller thread. */
+void panel_flush_extras()
+{
+    if (!panel_model.extras_dirty)
+        return;
+    panel_model.extras_dirty = false;
+    panel_save_extras();
+}
 } // namespace
 
 static void panel_reset_for_stream(void)
 {
     panel_model = StreamPanelModel{};
+    // The launcher's font draws the panel in any of its languages. Loaded on the first
+    // stream and kept; without it the panel falls back to the bitmap font.
+    const std::string font =
+        std::string(storage::paths().app) + "/assets/fonts/inter-regular.huifont";
+    if (!stream_panel_font::load(font.c_str()))
+        (void)lan_http_report_text("ProsperoLight: stream panel font missing; using the HUD font");
     (void)prosperolight::shortcuts::load(panel_shortcuts_path().c_str(), panel_model.custom);
     panel_load_extras();
     stream_panel::hide();
@@ -4648,16 +4667,9 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
         /* Force the first restored gamepad sample through the deduplicator. */
         state->last_event_us = 0;
     }
-    snprintf(notification.message, sizeof(notification.message),
-             panel_model.s.language == stream_text::Portuguese
-                 ? "ProsperoLight: modo %s ativado. Touchpad + Quadrado volta para o %s."
-                 : "ProsperoLight: %s mode enabled. Touchpad + Square switches to %s.",
-             panel_model.s.language == stream_text::Portuguese
-                 ? (state->mouse_mode ? "mouse" : "controle")
-                 : (state->mouse_mode ? "Mouse" : "Controller"),
-             panel_model.s.language == stream_text::Portuguese
-                 ? (state->mouse_mode ? "controle" : "mouse")
-                 : (state->mouse_mode ? "controller" : "mouse"));
+    snprintf(notification.message, sizeof(notification.message), "%s",
+             stream_text::plain(state->mouse_mode ? stream_text::MouseModeOn
+                                                  : stream_text::ControllerModeOn));
     (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
     (void)lan_http_report_text(notification.message);
 }
@@ -4674,7 +4686,7 @@ static bool panel_open_now(void)
 
 static const char *panel_text(stream_text::Id id)
 {
-    return stream_text::get(id, panel_model.s.language);
+    return stream_text::get(id);
 }
 
 static const moonlight_keyboard_layout &panel_layout(void)
@@ -4711,6 +4723,8 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
         ps5_controller_release_mouse_buttons(state);
         ps5_controller_send(state, &neutral_event);
     }
+    if (s.kind == stream_panel::Kind::settings && kind != stream_panel::Kind::settings)
+        panel_flush_extras();
     if (s.kind == stream_panel::Kind::keyboard)
         panel_model.keyboard_selected = s.selected;
     else if (s.kind == stream_panel::Kind::menu)
@@ -4749,6 +4763,7 @@ static void panel_close(ps5_controller_state_t *state)
         panel_model.keyboard_selected = s.selected;
     else if (s.kind == stream_panel::Kind::menu)
         panel_model.menu_selected = s.selected;
+    panel_flush_extras();
     s.kind = stream_panel::Kind::none;
     s.latches = 0;
     s.shifted = 0;
@@ -4815,7 +4830,7 @@ static void panel_report_send_error(int result)
     if (result == 0)
         return;
     snprintf(notification.message, sizeof(notification.message), "%s",
-             panel_text(stream_text::KeyboardSendFailed));
+             stream_text::plain(stream_text::KeyboardSendFailed));
     (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
     (void)lan_http_report_text(notification.message);
 }
@@ -5019,7 +5034,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         if (speed >= (int)stream_panel::kMouseSpeedCount)
             speed = stream_panel::kMouseSpeedCount - 1;
         panel_model.mouse_speed = (uint8_t)speed;
-        panel_save_extras();
+        panel_model.extras_dirty = true;
         break;
     }
     case stream_panel::SettingStatisticsStyle:
@@ -5028,7 +5043,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
                                                 ? stream_panel::StatisticsDetailed
                                                 : stream_panel::StatisticsCompact,
                                             stream_panel::statistics_size());
-        panel_save_extras();
+        panel_model.extras_dirty = true;
         break;
     case stream_panel::SettingStatisticsSize:
     {
@@ -5040,7 +5055,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         if (size >= (int)stream_panel::StatisticsSizeCount)
             size = stream_panel::StatisticsSizeCount - 1;
         stream_panel::set_statistics_layout(stream_panel::statistics_style(), (uint8_t)size);
-        panel_save_extras();
+        panel_model.extras_dirty = true;
         break;
     }
     case stream_panel::SettingKeyboardLayout:
@@ -5048,7 +5063,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         const int count = (int)MOONLIGHT_KEYBOARD_LAYOUT_COUNT;
         const int step = direction ? direction : 1;
         s.layout = (uint8_t)((((int)s.layout + step) % count + count) % count);
-        panel_save_extras();
+        panel_model.extras_dirty = true;
         break;
     }
     default:
@@ -6646,6 +6661,8 @@ done:
              (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
+    // The stream can end with the settings page still open.
+    panel_flush_extras();
     bool lab_owns_session = false;
 #if PROSPEROLIGHT_TEST_LAB
     lab_owns_session = prosperolight::test_lab::active();

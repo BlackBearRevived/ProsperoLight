@@ -250,15 +250,18 @@ class ToolTests(unittest.TestCase):
         view = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")
 
         self.assertIn("#define MOONLIGHT_AUDIO_51_SURROUND 1U", config)
-        self.assertCodeContains('form_.add_choice(kAudio, "Audio", {"Stereo", "5.1 surround"}, 0)', view)
+        self.assertIn("#define MOONLIGHT_AUDIO_71_SURROUND 2U", config)
+        self.assertCodeContains(
+            'form_.add_choice(kAudio, "Audio", {"Stereo", "5.1 surround", "7.1 surround"}, 0)', view)
         selection = (ROOT / "include/stream_selection.hpp").read_text(encoding="utf-8")
         self.assertIn("o.audio_configuration = c.audio_configuration;", selection)
         self.assertIn("selection->audio_configuration = effective.audio_configuration;", platform)
         self.assertIn("options.audio_configuration = selection.audio_configuration;", launcher)
-        self.assertIn("audio_configuration = AUDIO_CONFIGURATION_51_SURROUND;", stream)
+        self.assertIn("? AUDIO_CONFIGURATION_71_SURROUND", stream)
+        self.assertIn(": AUDIO_CONFIGURATION_51_SURROUND;", stream)
         self.assertIn("#define PS5_AUDIO_FORMAT_S16_8CH 2", stream)
-        self.assertIn("opus->channelCount == AUDIO_51_CHANNELS", stream)
-        self.assertIn("state->output_channels - state->channels", stream)
+        self.assertIn("opus->channelCount != AUDIO_71_CHANNELS", stream)
+        self.assertIn("ps5_audio_copy_frame(", stream)
 
     def test_frame_rate_is_independent_of_resolution_and_bitrate(self):
         source = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")

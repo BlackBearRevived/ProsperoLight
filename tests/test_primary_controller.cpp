@@ -41,6 +41,11 @@ extern "C"
         assert(false);
         return -1;
     }
+    int LiSendKeyboardEvent2(short, char, char, char)
+    {
+        assert(false);
+        return -1;
+    }
 }
 static int hud_enabled;
 int native_agc_hud_enabled()
@@ -50,9 +55,6 @@ int native_agc_hud_enabled()
 void native_agc_set_hud_enabled(int enabled)
 {
     hud_enabled = enabled;
-}
-void native_agc_set_keyboard_state(int, uint32_t, int)
-{
 }
 void test_primary_batch()
 {

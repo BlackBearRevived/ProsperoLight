@@ -128,9 +128,12 @@ constexpr KeyMapping MapKey(uint16_t usage)
         return {0x60, 0};
     case 99:
         return {0x6e, 0};
-    case 100:
-    case 135:
+    case 100: // \| left of Z on ISO and ABNT2 keyboards
         return {0xe2, kNonNormalized};
+    case 133: // the ABNT2 keypad's extra "." (VK_ABNT_C2)
+        return {0xc2, kNonNormalized};
+    case 135: // /? left of the right Shift on ABNT2 (VK_ABNT_C1)
+        return {0xc1, kNonNormalized};
     case 101:
         return {0x5d, 0};
     case 116:

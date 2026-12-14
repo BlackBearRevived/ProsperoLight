@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#define MOONLIGHT_PS5_PAD_OPTIONS   UINT32_C(0x000008)
 #define MOONLIGHT_PS5_PAD_L1        UINT32_C(0x000400)
 #define MOONLIGHT_PS5_PAD_R1        UINT32_C(0x000800)
 #define MOONLIGHT_PS5_PAD_TRIANGLE  UINT32_C(0x001000)
@@ -41,6 +42,14 @@ static inline int moonlight_stream_keyboard_requested(uint32_t buttons)
 {
     const uint32_t mask = MOONLIGHT_PS5_PAD_TOUCHPAD |
                           MOONLIGHT_PS5_PAD_TRIANGLE;
+    return (buttons & mask) == mask;
+}
+
+/* Touchpad + Options opens and closes the stream menu. */
+static inline int moonlight_stream_menu_requested(uint32_t buttons)
+{
+    const uint32_t mask = MOONLIGHT_PS5_PAD_TOUCHPAD |
+                          MOONLIGHT_PS5_PAD_OPTIONS;
     return (buttons & mask) == mask;
 }
 

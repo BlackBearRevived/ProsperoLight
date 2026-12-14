@@ -306,6 +306,9 @@ test-video-lifecycle:
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Iinclude -fsanitize=address,undefined -fno-sanitize-recover=all tests/test_video_stream_policy.cpp -o build/tests/video_stream_policy
 	@build/tests/video_stream_policy
 
+# The stream panel draws with the UI kit's SDF font (include/stream_panel_font.hpp).
+PANEL_FONT_TEST := -Ithird_party/ps5-homebrew-ui/src third_party/ps5-homebrew-ui/src/gfx/font.cpp
+
 .PHONY: test-performance-guards
 test-performance-guards: test-video-lifecycle | source-deps
 	@mkdir -p build/tests
@@ -319,13 +322,14 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
-		tests/test_decoder_pipeline.cpp build/tests/fake_callbacks.o $(HOST_TEST_LDFLAGS) \
+		tests/test_decoder_pipeline.cpp build/tests/fake_callbacks.o $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
 		-o build/tests/decoder_pipeline
 	@build/tests/decoder_pipeline
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
-		tests/test_controllers.cpp tests/test_primary_controller.cpp $(HOST_TEST_LDFLAGS) -o build/tests/controllers
+		tests/test_controllers.cpp tests/test_primary_controller.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		-o build/tests/controllers
 	@build/tests/controllers
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform
@@ -346,7 +350,8 @@ test-performance-guards: test-video-lifecycle | source-deps
 		tests/test_thread_placement.c -o build/tests/thread_placement
 	@build/tests/thread_placement
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Wno-unused-function -Iinclude -Isrc \
-		tests/test_presentation_lifetime.cpp $(HOST_TEST_LDFLAGS) -o build/tests/presentation_lifetime
+		tests/test_presentation_lifetime.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		-o build/tests/presentation_lifetime
 	@build/tests/presentation_lifetime
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-DVIDEO_SLICES_PER_FRAME=$(VIDEO_SLICES_PER_FRAME) \
@@ -354,7 +359,8 @@ test-performance-guards: test-video-lifecycle | source-deps
 		-DDECODER_CPU_PRIORITY=$(DECODER_CPU_PRIORITY) -DINPUT_POLL_US=$(INPUT_POLL_US) \
 		-Iinclude -Isrc -Iplatform/ps5 -Ithird_party/opus/include -Ithird_party/mbedtls/include \
 		-Ithird_party/moonlight-common-c/src \
-		tests/test_performance_summary.cpp src/stream_network.cpp $(HOST_TEST_LDFLAGS) -o build/tests/performance_summary
+		tests/test_performance_summary.cpp src/stream_network.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		-o build/tests/performance_summary
 	@build/tests/performance_summary | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["schema"]==3 and r["present_overlap"]==1 and r["presented"]==95 and r["refresh_x100"]==11988 and r["client_refresh_x100"]==11988; t=r["timings_us"]; assert t["decode"]["count"]==100 and t["decode"]["mean"]==3000; assert t["receive_to_enqueue"]["mean"]==3000 and r["reassembly_invalid_samples"]==1; assert len(t)==20; assert r["performance_detail"]==1 and r["stream_bytes"]==123456 and r["flip_queries"]==7 and r["flip_sleeps"]==3; assert t["agc_prepare"]["mean"]==150 and t["agc_cache_flush"]["mean"]==50 and t["agc_submit"]["mean"]==250 and t["flush"]["mean"]==1250 and t["completion_wait"]["mean"]==500 and t["ready_to_present"]["mean"]==100; assert r["decoded"]==99 and r["not_displayed"]==4 and r["network_frame_gaps"]==2 and r["decoder_frame_gaps"]==30; assert r["decoder_mode"]=="adaptive" and r["decoder_pipeline_depth"]==3 and r["decoder_drain"]==1 and r["drain_calls"]==40 and r["decoder_cores"]==5 and r["decoder_cpu_affinity"]==1023; assert r["placement_applied"]==11 and r["placement_failed"]==1 and r["receive_placement_verified"]==1024; assert r["vsync_requested"]==1 and r["vsync_active"]==1 and r["flip_events_active"]==1 and r["flip_event_wakeups"]==2; assert r["controllers_peak"]==3 and r["controller_arrivals"]==2 and r["controller_removals"]==1 and r["controller_open_errors"]==4 and r["controller_send_errors"]==5 and r["user_scan_errors"]==6; print("Performance JSON / partial-write failure checks PASS")'
 
 # Everything in deps.json; tools/deps.py and docs/DEPENDENCIES.md explain the rest.

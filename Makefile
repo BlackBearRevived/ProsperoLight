@@ -190,8 +190,9 @@ self-update-helper: source-deps
 test-self-update: test-deps source-deps
 	@printf '%s\n' '==> [test-self-update] Running the self-update engine against its helper'
 	@mkdir -p build/tests/self-update
+	@# gnu11: miniz 3.1 calls fseeko/ftello, which glibc hides under strict ISO C.
 	@for name in miniz miniz_tinfl miniz_tdef miniz_zip; do \
-		$(HOST_CC) -std=c11 -O2 -w -g -fsanitize=address,undefined \
+		$(HOST_CC) -std=gnu11 -O2 -w -g -fsanitize=address,undefined \
 			-c third_party/miniz/$$name.c -o build/tests/self-update/$$name.o || exit 1; \
 	done
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all \

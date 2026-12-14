@@ -500,10 +500,10 @@ void View::build()
         i18n::tr("Language changes immediately. Automatic follows the console language.");
     form_.add_header(i18n::tr("Video"));
     form_
-        .add_choice(kResolution, i18n::tr("Resolution"),
-                    {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440",
-                     "3840 \xC3\x97 2160"},
-                    1)
+        .add_choice(
+            kResolution, i18n::tr("Resolution"),
+            {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"},
+            1)
         .description = i18n::tr("The picture Sunshine encodes. It is scaled to the output "
                                 "resolution below.");
     form_

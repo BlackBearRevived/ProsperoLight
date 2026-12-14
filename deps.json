@@ -27,10 +27,10 @@
       "name": "mbedtls",
       "kind": "git",
       "url": "https://github.com/Mbed-TLS/mbedtls.git",
-      "version": "v3.6.4",
-      "commit": "c765c831e5c2a0971410692f92f7a81d6ec65ec2",
+      "version": "v3.6.8",
+      "commit": "82e69999f91126589a28b70dd75b69fbcabe2711",
       "submodules": {
-        "framework": "2a3e2c5ea053c14b745dbdf41f609b1edc6a72fa"
+        "framework": "ced31491c5ec907a6be533512f19dc1779230ac1"
       },
       "path": "third_party/mbedtls",
       "track": {

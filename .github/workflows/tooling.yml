@@ -111,7 +111,10 @@ jobs:
       - name: Fetch and verify the pinned sources
         run: |
           python3 tools/deps.py fetch --group source
-          python3 tools/deps.py verify
+          # Only what was just fetched: the cache may restore toolchain entries placed
+          # from an older deps.json (a restore-keys match), and the steps that use them
+          # fetch them again. Verifying them here failed every pull request that moves one.
+          python3 tools/deps.py verify --group source
 
       # Built outputs that take minutes and change rarely: the stream archives and the Lapy
       # helper. Each script reuses what it finds only when it was built from the same inputs

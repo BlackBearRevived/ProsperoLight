@@ -47,8 +47,8 @@
       "name": "opus",
       "kind": "git",
       "url": "https://github.com/xiph/opus.git",
-      "version": "v1.5.2",
-      "commit": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
+      "version": "v1.6.1",
+      "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be",
       "path": "third_party/opus",
       "track": {
         "type": "tag",

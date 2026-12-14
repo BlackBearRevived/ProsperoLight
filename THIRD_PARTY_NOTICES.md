@@ -35,7 +35,7 @@ source bundle with this repository and every fetched, patched source tree.
 | --- | --- | --- | --- | --- |
 | [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c) | — | commit `94c65fd364d1` | GPL-3.0-or-later | GameStream/Sunshine streaming protocol |
 | [mbedtls](https://github.com/Mbed-TLS/mbedtls) | v3.6.4 | commit `c765c831e5c2` | Apache-2.0 OR GPL-2.0-or-later | TLS for pairing and the control stream |
-| [opus](https://github.com/xiph/opus) | v1.5.2 | commit `ddbe48383984` | BSD-3-Clause | Audio decoding |
+| [opus](https://github.com/xiph/opus) | v1.6.1 | commit `22244de5a79b` | BSD-3-Clause | Audio decoding |
 | [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) | 1.000.020 | commit `a8a6346ff37b` | GPL-3.0-or-later | Launcher widgets, text and audio cues; the fonts and stb headers the font baker reads |
 | [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `73ff15d32b70` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.0.2 | commit `293d4db1b7d0` | MIT | ZIP reading in the self-update helper |

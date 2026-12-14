@@ -45,7 +45,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [ps5log](https://github.com/mpereiraesaa/ps5-agc-gears) | `1ae1f9182abd` | SHA-256 `394af67d0f8b60b3…` | GPL-3.0-or-later | Logging header the Lapy helper is built with |
 | [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) | 1.0.4 | SHA-256 `503dd4b62b497b06…` | GPL-3.0-or-later; Mesa and the other parts it contains keep their licences | OpenGL ES the launcher draws with (linked statically) |
 | [pacbrew](https://github.com/ps5-payload-dev/pacbrew-repo) | v0.40.2 | SHA-256 `a85f65de418a8e6a…` | Each port keeps its own licence (third_party/licenses/) | Prebuilt libcurl, OpenSSL, libpng, libjpeg-turbo and libwebp |
-| [googletest](https://github.com/google/googletest) | 1.17.0 | SHA-256 `65fab701d9829d38…` | BSD-3-Clause | Host unit tests only |
+| [googletest](https://github.com/google/googletest) | 1.18.0 | SHA-256 `6e3191c1455468b3…` | BSD-3-Clause | Host unit tests only |
 | [pyrowave](https://github.com/Themaister/pyrowave) | — | commit `186f0393b77f` | MIT | PyroWave video codec (PYROWAVE=1) |
 | [Granite](https://github.com/Themaister/Granite) | — | commit `b6cffd5ce81f` | MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT | Vulkan helpers PyroWave builds on |
 | [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) | — | commit `7f492b4c6f67` | GPL-3.0-or-later | RADV build and link integration for the PS5 |

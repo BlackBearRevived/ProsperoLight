@@ -319,7 +319,7 @@
       "name": "pyrowave",
       "kind": "git",
       "url": "https://github.com/Themaister/pyrowave.git",
-      "commit": "186f0393b77f7755953b5ecde994bb1cec2e4155",
+      "commit": "a32b05e03d70826b19d4d11ff74fe166ed74371b",
       "path": ".deps/pyrowave/pyrowave",
       "track": {
         "type": "branch",

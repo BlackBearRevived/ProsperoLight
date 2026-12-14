@@ -9,6 +9,7 @@
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
@@ -719,6 +720,190 @@ TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
     remainder = 0.7f;
     EXPECT_EQ(moonlight_stream_mouse_axis_step(0.0f, 8000, &remainder), 0);
     EXPECT_EQ(remainder, 0.0f);
+}
+
+namespace touchpad_test
+{
+using prosperolight::touchpad_mouse::Button;
+using prosperolight::touchpad_mouse::Contact;
+using prosperolight::touchpad_mouse::Gesture;
+using prosperolight::touchpad_mouse::Output;
+
+static Output One(Gesture &g, uint16_t x, uint16_t y, uint64_t ms, bool pressed = false,
+                  uint8_t id = 1)
+{
+    const Contact contact = {x, y, id};
+    return g.Update(&contact, 1, pressed, ms * 1000, 1.0f);
+}
+
+static Output Two(Gesture &g, uint16_t x, uint16_t y, uint64_t ms)
+{
+    const Contact contacts[2] = {{x, y, 1}, {(uint16_t)(x + 300), y, 2}};
+    return g.Update(contacts, 2, false, ms * 1000, 1.0f);
+}
+
+static Output Lift(Gesture &g, uint64_t ms, bool pressed = false)
+{
+    return g.Update(nullptr, 0, pressed, ms * 1000, 1.0f);
+}
+
+static std::string Buttons(const Output &out)
+{
+    std::string text;
+    for (uint8_t i = 0; i < out.button_count; ++i)
+    {
+        text += out.buttons[i].button == Button::left ? 'L' : 'R';
+        text += out.buttons[i].down ? '+' : '-';
+    }
+    return text;
+}
+} // namespace touchpad_test
+
+TEST(TouchpadMouse, OneFingerMovesThePointer)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Output out = One(g, 500, 500, 0);
+    EXPECT_EQ(out.dx, 0); // touching down never jumps
+    out = One(g, 510, 495, 10);
+    EXPECT_EQ(out.dx, 10);
+    EXPECT_EQ(out.dy, -5);
+    // Speed setting scales the movement.
+    const Contact c = {530, 495, 1};
+    out = g.Update(&c, 1, false, 30000, 2.0f);
+    EXPECT_EQ(out.dx, 40);
+    One(g, 620, 495, 100);
+    EXPECT_EQ(Buttons(Lift(g, 110)), ""); // a slide is not a tap
+}
+
+TEST(TouchpadMouse, FastSlidesAccelerate)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 100, 500, 0);
+    // 90 units in 10 ms is 9 units per ms: the most speed-up, 3x.
+    EXPECT_EQ(One(g, 190, 500, 10).dx, 270);
+    // 5 units in 10 ms stays 1:1.
+    EXPECT_EQ(One(g, 195, 500, 20).dx, 5);
+}
+
+TEST(TouchpadMouse, TapClicksAndReleasesAfterTheDragWindow)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    One(g, 520, 510, 50); // within the slop
+    EXPECT_EQ(Buttons(Lift(g, 100)), "L+");
+    EXPECT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Tick(200000)), "");
+    EXPECT_EQ(Buttons(g.Tick((100 + 180) * 1000)), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, LongTouchOrMovedTouchIsNotATap)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 300)), "");
+    One(g, 500, 500, 1000);
+    One(g, 600, 500, 1050);
+    EXPECT_EQ(Buttons(Lift(g, 1100)), "");
+}
+
+TEST(TouchpadMouse, TwoFingerTapIsARightClick)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 500, 0);
+    Two(g, 505, 505, 40);
+    EXPECT_EQ(Buttons(Lift(g, 80)), "R+R-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, TwoFingersScrollLikeAWheel)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 600, 0);
+    // A small wobble does not scroll, so a two-finger tap never scrolls.
+    EXPECT_EQ(Two(g, 500, 580, 10).scroll, 0);
+    // Past the slop, sliding up scrolls up: 80 pad units are one notch.
+    Output out = Two(g, 500, 500, 20);
+    EXPECT_EQ(out.scroll, 120);
+    out = Two(g, 500, 580, 30);
+    EXPECT_EQ(out.scroll, -120);
+    out = Two(g, 580, 580, 40);
+    EXPECT_EQ(out.hscroll, 120);
+    EXPECT_EQ(out.dx, 0); // scrolling never moves the pointer
+    EXPECT_EQ(Buttons(Lift(g, 50)), "");
+}
+
+TEST(TouchpadMouse, LiftingOneOfTwoFingersDoesNotJump)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 500, 0);
+    Two(g, 500, 400, 20);
+    // Finger 2 lifts; finger 1 stays where it is.
+    Output out = One(g, 500, 400, 30);
+    EXPECT_EQ(out.dx, 0);
+    EXPECT_EQ(out.dy, 0);
+    EXPECT_EQ(One(g, 503, 400, 40).dx, 3);
+}
+
+TEST(TouchpadMouse, TapThenTouchAgainDrags)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 50)), "L+");
+    // The finger comes back before the press ends: the press is kept.
+    EXPECT_EQ(Buttons(One(g, 500, 500, 150, false, 2)), "");
+    EXPECT_EQ(Buttons(g.Tick(400000)), "");
+    One(g, 600, 500, 400, false, 2);
+    EXPECT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(Lift(g, 900)), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, TwoQuickTapsAreADoubleClick)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 50)), "L+");
+    One(g, 500, 500, 120, false, 2);
+    EXPECT_EQ(Buttons(Lift(g, 170)), "L-L+L-");
+    EXPECT_FALSE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Tick(1000000)), "");
+}
+
+TEST(TouchpadMouse, PressingThePadForAShortcutNeitherClicksNorMoves)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    // Touchpad + Square: the press comes with a little finger travel.
+    EXPECT_EQ(One(g, 520, 500, 20, true).dx, 0);
+    EXPECT_EQ(One(g, 530, 500, 60, true).dx, 0);
+    EXPECT_EQ(Buttons(Lift(g, 80)), "");
+    // Right after the press, the next touch does not move yet.
+    One(g, 500, 500, 100);
+    EXPECT_EQ(One(g, 520, 500, 120).dx, 0);
+    EXPECT_EQ(One(g, 540, 500, 400).dx, 20);
+}
+
+TEST(TouchpadMouse, ResetReleasesAHeldTap)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    Lift(g, 50);
+    ASSERT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Reset()), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Reset()), "");
 }
 
 TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)

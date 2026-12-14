@@ -177,19 +177,37 @@ ui::StatusKind toast_kind(NoticeKind kind)
 }
 
 // A number pad that also types an address: digits, a dot and a colon.
-ui::KeyboardLayout address_layout()
+// The last row of an address layout: switch layouts, erase, done.
+std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, int done_span)
 {
-    ui::KeyboardLayout layout;
-    layout.name = "123";
-    layout.columns = 3;
-    layout.add_row("123").add_row("456").add_row("789").add_row(".0:");
+    ui::KeyboardKey layout;
+    layout.kind = ui::KeyKind::layout;
+    layout.span = layout_span;
     ui::KeyboardKey erase;
     erase.kind = ui::KeyKind::backspace;
+    erase.span = erase_span;
     ui::KeyboardKey done;
     done.kind = ui::KeyKind::done;
-    done.span = 2;
-    layout.add_row({erase, done});
-    return layout;
+    done.span = done_span;
+    return {layout, erase, done};
+}
+
+// An IP address is typed on the number pad. The letters are for a PC with a
+// name, such as a dynamic DNS name for a PC outside the home network.
+std::vector<ui::KeyboardLayout> address_layouts()
+{
+    ui::KeyboardLayout digits;
+    digits.name = "123";
+    digits.columns = 3;
+    digits.add_row("123").add_row("456").add_row("789").add_row(".0:");
+    digits.add_row(address_controls(1, 1, 1));
+
+    ui::KeyboardLayout letters;
+    letters.name = "abc";
+    letters.columns = 10;
+    letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
+    letters.add_row(address_controls(3, 3, 4));
+    return {digits, letters};
 }
 
 } // namespace
@@ -667,16 +685,18 @@ void View::build()
     port_prompt_.field.set_helper(i18n::tr("Sunshine's default is 47989"));
     port_prompt_.keyboard.set_layouts({ui::KeyboardLayout::numeric()});
 
-    host_prompt_.style.width = 560.0f;
-    host_prompt_.style.max_length = 21;
+    // Wide enough for ten letter keys; a name plus ":65535" fits max_length.
+    host_prompt_.style.width = 720.0f;
+    host_prompt_.style.max_length = static_cast<int>(MOONLIGHT_CONFIG_ADDRESS_SIZE - 1U) + 6;
     host_prompt_.style.auto_capital = false;
     host_prompt_.style.key_height = 62.0f;
     host_prompt_.style.buttons = false;
     host_prompt_.style.empty_error = i18n::tr("Type the PC's address");
     host_prompt_.set_title(i18n::tr("Add a PC"));
     host_prompt_.field.set_label(i18n::tr("Address of the PC"));
-    host_prompt_.field.set_helper(i18n::tr("For example 192.168.1.50, or 192.168.1.50:48989"));
-    host_prompt_.keyboard.set_layouts({address_layout()});
+    host_prompt_.field.set_helper(
+        i18n::tr("For example 192.168.1.50 or my-pc.example.org, with :48989 for another port"));
+    host_prompt_.keyboard.set_layouts(address_layouts());
 
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;

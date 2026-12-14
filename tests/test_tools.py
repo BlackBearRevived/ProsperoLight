@@ -181,7 +181,8 @@ class ToolTests(unittest.TestCase):
         stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         modes = stream[stream.index("static const native_video_mode_t video_modes[]") :]
         modes = modes[: modes.index("static_assert")]
-        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 3)
+        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 4)
+        self.assertIn("MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10", modes)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10", modes)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10", modes)
 

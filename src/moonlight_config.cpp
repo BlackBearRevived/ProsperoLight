@@ -469,8 +469,10 @@ void moonlight_output_size(uint32_t output_resolution, uint32_t stream_resolutio
 {
     uint32_t w = 3840, h = 2160;
 
+    /* A 720p stream is shown at 1080p: the console has no 720p output mode here. */
     if (output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
-        output_resolution = stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P
+        output_resolution = stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P ||
+                                    stream_resolution == MOONLIGHT_STREAM_RESOLUTION_720P
                                 ? MOONLIGHT_OUTPUT_RESOLUTION_1080P
                             : stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1440P
                                 ? MOONLIGHT_OUTPUT_RESOLUTION_1440P
@@ -652,7 +654,7 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->display_area = MOONLIGHT_DISPLAY_AREA_FULL;
     if (config->video_codec > MOONLIGHT_VIDEO_CODEC_PYROWAVE)
         config->video_codec = MOONLIGHT_VIDEO_CODEC_H264;
-    if (config->stream_resolution > MOONLIGHT_STREAM_RESOLUTION_2160P)
+    if (config->stream_resolution > MOONLIGHT_STREAM_RESOLUTION_720P)
         config->stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
     if (config->output_resolution > MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
         config->output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;

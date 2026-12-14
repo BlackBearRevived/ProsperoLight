@@ -80,7 +80,14 @@ int main() {
         std::string input(base); auto at=input.find(find); assert(at!=std::string::npos);
         input.replace(at,strlen(find),replacement);assert(!parse_profile(input,"run-1",profile,error));
     };
-    reject("\"fps\":60","\"fps\":121"); reject("\"bitrate_mbps\":20","\"bitrate_mbps\":0");
+    {
+        std::string hd(base); auto at=hd.find("\"1080p\""); hd.replace(at,7,"\"720p\"");
+        TestProfile p720; moonlight_stream_options_t r720{};
+        assert(parse_profile(hd,"run-1",p720,error));
+        assert(resolve_profile(p720,saved,host,0,1,r720,error));
+        assert(r720.stream_resolution==MOONLIGHT_STREAM_RESOLUTION_720P);
+    }
+    reject("\"fps\":60","\"fps\":121");reject("\"1080p\"","\"480p\""); reject("\"bitrate_mbps\":20","\"bitrate_mbps\":0");
     reject("\"hdr\":false","\"hdr\":1");reject("\"codec\":\"hevc\"","\"codec\":\"bogus\"");
     reject("\"chroma\":\"420\"","\"chroma\":\"444\"");reject("\"hard_seconds\":120","\"hard_seconds\":1");
     reject("\"vsync\":true","\"vsync\":true,\"unknown\":0");

@@ -254,7 +254,7 @@ bool parse_profile(std::string_view json, std::string_view expected_id, TestProf
         !text(*client, "app", p.app, true) || p.app.size() > 127 ||
         !choice(*client, "codec", p.codec, {"h264", "hevc", "pyrowave"}) ||
         !choice(*client, "chroma", p.chroma, {"420", "444"}) ||
-        !choice(*client, "resolution", p.resolution, {"1080p", "1440p", "2160p"}) ||
+        !choice(*client, "resolution", p.resolution, {"1080p", "1440p", "2160p", "720p"}) ||
         !choice(*client, "pacing", p.pacing, {"unpaced", "paced", "vrr"}) ||
         !choice(*client, "decoder_pipeline", p.pipeline, {"classic", "adaptive"}) ||
         !choice(*client, "vrr_profile", p.vrr_profile, {"low-latency", "balanced", "smooth"}) ||

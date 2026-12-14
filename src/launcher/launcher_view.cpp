@@ -125,6 +125,20 @@ int output_choice_index(std::uint32_t output_resolution)
     return 3;
 }
 
+// The Resolution rows, in menu order: 720p, 1080p, 1440p, 4K. 720p was added
+// last, so its saved value is not its row.
+constexpr std::uint32_t kResolutionChoices[] = {
+    MOONLIGHT_STREAM_RESOLUTION_720P, MOONLIGHT_STREAM_RESOLUTION_1080P,
+    MOONLIGHT_STREAM_RESOLUTION_1440P, MOONLIGHT_STREAM_RESOLUTION_2160P};
+
+int resolution_choice_index(std::uint32_t stream_resolution)
+{
+    for (int i = 0; i < 4; ++i)
+        if (kResolutionChoices[i] == stream_resolution)
+            return i;
+    return 1;
+}
+
 constexpr float kBitrateStep = 10.0f;
 constexpr float kBitrateMax = 300.0f;
 // PyroWave works in the hundreds of Mbps: the slider reaches further for it.
@@ -149,6 +163,7 @@ const char *resolution_name(unsigned resolution)
 {
     return resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? "3840 \xC3\x97 2160"
            : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? "2560 \xC3\x97 1440"
+           : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? "1280 \xC3\x97 720"
                                                              : "1920 \xC3\x97 1080";
 }
 
@@ -486,7 +501,9 @@ void View::build()
     form_.add_header(i18n::tr("Video"));
     form_
         .add_choice(kResolution, i18n::tr("Resolution"),
-                    {"1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"}, 0)
+                    {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440",
+                     "3840 \xC3\x97 2160"},
+                    1)
         .description = i18n::tr("The picture Sunshine encodes. It is scaled to the output "
                                 "resolution below.");
     form_
@@ -971,7 +988,7 @@ void View::sync_games()
 void View::sync_settings_from_config()
 {
     const moonlight_config_t &config = model_.config();
-    form_.set_choice(kResolution, static_cast<int>(std::min(config.stream_resolution, 2u)));
+    form_.set_choice(kResolution, resolution_choice_index(config.stream_resolution));
     form_.set_choice(kOutput, output_choice_index(config.output_resolution));
     const bool custom = prosperolight::client_preferences().custom_fps ||
                         (config.stream_fps != 30 && config.stream_fps != 60 &&
@@ -1067,7 +1084,8 @@ void View::apply_setting(int id)
     switch (id)
     {
     case kResolution:
-        config.stream_resolution = static_cast<std::uint32_t>(form_.choice_index(kResolution));
+        config.stream_resolution =
+            kResolutionChoices[std::clamp(form_.choice_index(kResolution), 0, 3)];
         break;
     case kOutput:
         config.output_resolution = kOutputChoices[std::clamp(form_.choice_index(kOutput), 0, 3)];
@@ -1344,10 +1362,10 @@ void View::sync_profile(bool snap)
                       (hevc_limits && bitrate > limit.smooth);
     warning_.set_shown(warn, snap);
 
-    static const char *const kShort[] = {"1080p", "1440p", i18n::tr("4K")};
+    static const char *const kShort[] = {"720p", "1080p", "1440p", i18n::tr("4K")};
     char chip[64];
     std::snprintf(chip, sizeof(chip), "%s  \xC2\xB7  %u FPS%s",
-                  kShort[std::min(config.stream_resolution, 2u)], config.stream_fps,
+                  kShort[resolution_choice_index(config.stream_resolution)], config.stream_fps,
                   config.hdr_enabled ? i18n::tr("  \xC2\xB7  HDR") : "");
     profile_.label = chip;
 }

@@ -310,18 +310,26 @@ typedef struct native_video_mode
 } native_video_mode_t;
 
 static const native_video_mode_t video_modes[] = {
+    // 1280 is a multiple of the 256-pixel NV12 pitch and 720 of the 16-line
+    // macroblock, so the decoded picture needs no padding.
+    {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H264, 1, 100, 51,
+     1280, 720, 1280, 720, 0, 1280, 1280, 720, 0, "H.264 720p"},
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H264, 1, 100, 51,
      1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "H.264 1080p"},
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H264, 1, 100, 51,
      2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, "H.264 1440p"},
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H264, 1, 100, 52,
      3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, "H.264 2160p beta"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265, 0x000ee049,
+     1, 123, 1280, 720, 1280, 720, 0, 1280, 1280, 720, 0, "HEVC Main 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H265, 0x000ee049,
      1, 123, 1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "HEVC Main 1080p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265, 0x000ee049,
      1, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, "HEVC Main 1440p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265, 0x000ee049,
      1, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, "HEVC Main 2160p beta"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 123, 1280, 720, 1280, 720, 0, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H265_MAIN10,
      0x000ee049, 2, 123, 1920, 1088, 1920, 1088, 0, 1920, 1920, 1080, 1, "HEVC Main10 HDR 1080p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10,
@@ -331,7 +339,7 @@ static const native_video_mode_t video_modes[] = {
      "HEVC Main10 HDR 2160p"},
 };
 
-static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 9,
+static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 12,
               "every supported SDR and Main10 HDR mode needs one entry");
 
 static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resolution, uint32_t hdr)
@@ -5899,9 +5907,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         options ? options->stream_resolution : MOONLIGHT_STREAM_RESOLUTION_1080P;
     const unsigned stream_width = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 3840
                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 2560
+                                  : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 1280
                                                                                     : 1920;
     const unsigned stream_height = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 2160
                                    : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 1440
+                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 720
                                                                                      : 1080;
     const native_video_mode_t *mode =
         use_pyrowave ? nullptr : find_video_mode(profile.codec, resolution, profile.hdr);

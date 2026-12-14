@@ -120,7 +120,7 @@
       "name": "ps5-native-app-boilerplate",
       "kind": "git",
       "url": "https://github.com/BlackBearRevived/ps5-native-app-boilerplate.git",
-      "commit": "73ff15d32b7091a34d0a29af289ab5f850d51472",
+      "commit": "3aa44e2cdd71d84d5df475fd9c0271d7c8d4bd7e",
       "path": "third_party/ps5-native-app-boilerplate",
       "sparse": [
         "/LICENSE",

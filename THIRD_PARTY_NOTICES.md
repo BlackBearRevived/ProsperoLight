@@ -37,7 +37,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [mbedtls](https://github.com/Mbed-TLS/mbedtls) | v3.6.4 | commit `c765c831e5c2` | Apache-2.0 OR GPL-2.0-or-later | TLS for pairing and the control stream |
 | [opus](https://github.com/xiph/opus) | v1.5.2 | commit `ddbe48383984` | BSD-3-Clause | Audio decoding |
 | [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) | 1.000.020 | commit `a8a6346ff37b` | GPL-3.0-or-later | Launcher widgets, text and audio cues; the fonts and stb headers the font baker reads |
-| [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `73ff15d32b70` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
+| [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `3aa44e2cdd71` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.0.2 | commit `293d4db1b7d0` | MIT | ZIP reading in the self-update helper |
 | [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
 | [zlib](https://zlib.net) | 1.3.2 | SHA-256 `bb329a0a2cd0274d…` | Zlib | Compression in the host packaging tool; RADV's build |

@@ -144,8 +144,8 @@
       "name": "miniz",
       "kind": "git",
       "url": "https://github.com/richgel999/miniz.git",
-      "version": "3.0.2",
-      "commit": "293d4db1b7d0ffee9756d035b9ac6f7431ef8492",
+      "version": "3.1.2",
+      "commit": "77d0dce8627735138c51770d1799a1ef48f2117d",
       "path": "third_party/miniz",
       "sparse": [
         "/LICENSE",

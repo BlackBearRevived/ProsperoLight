@@ -335,6 +335,9 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform
 	@build/tests/waveform
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
+		tests/test_speaker.cpp src/ps5_speaker.cpp $(HOST_TEST_LDFLAGS) -o build/tests/speaker
+	@build/tests/speaker
 	@for profile in 0 1 2; do \
 		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude \
 			-DPROSPEROLIGHT_HAPTICS_PROFILE=$$profile tests/test_waveform_policy.cpp \

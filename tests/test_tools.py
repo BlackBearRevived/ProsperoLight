@@ -229,7 +229,7 @@ class ToolTests(unittest.TestCase):
         negotiation = stream.index("stream_config.clientRefreshRateX100 =")
         self.assertLess(stream.index("result = connecting_screen_begin("), negotiation)
         self.assertLess(negotiation, stream.index("result = prepare_native_session("))
-        self.assertLess(negotiation, stream.index("connection_result = LiStartConnection("))
+        self.assertLess(negotiation, stream.index("connection_result = LiStartConnectionWithSpeakerPcm("))
         begin = stream[stream.index("static int connecting_screen_begin("):]
         self.assertLess(begin.index("native_agc_output_status("), begin.index("pthread_create("))
         self.assertIn("redraw_rate != (int)state->stream_fps", stream)
@@ -240,7 +240,7 @@ class ToolTests(unittest.TestCase):
         self.assertLess(prepare.index("network_proposal = prosperolight::configure_stream_network("),
                         prepare.index("result = gs_start_app("))
         run = source[source.index("int moonlight_stream_run("):]
-        self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnection("))
+        self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnectionWithSpeakerPcm("))
 
     def test_selectable_surround_audio_reaches_sunshine_and_ps5_audioout(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
@@ -664,7 +664,7 @@ class ToolTests(unittest.TestCase):
         run = source[source.index("int moonlight_stream_run(") :]
         self.assertLess(
             run.index("prepare_video_callbacks(stream_slices, mode->codec_type == 1u);"),
-            run.index("connection_result = LiStartConnection("),
+            run.index("connection_result = LiStartConnectionWithSpeakerPcm("),
         )
         prepare = source[source.index("static void prepare_video_callbacks(") :]
         prepare = prepare[: prepare.index("static int moonlight_renderer_setup(")]
@@ -706,8 +706,8 @@ class ToolTests(unittest.TestCase):
         steps = [run.index(f"connecting_screen_stage({step}") for step in
                  ("connecting_screen.progress, 0.45f", "0.45f, 0.70f", "0.70f, 0.88f", "0.88f, 0.97f")]
         self.assertEqual(steps, sorted(steps))
-        self.assertLess(steps[2], run.index("connection_result = LiStartConnection("))
-        self.assertLess(run.index("connection_result = LiStartConnection("), steps[3])
+        self.assertLess(steps[2], run.index("connection_result = LiStartConnectionWithSpeakerPcm("))
+        self.assertLess(run.index("connection_result = LiStartConnectionWithSpeakerPcm("), steps[3])
         # It leaves when the first picture is about to be shown, on the thread
         # that shows it, and never later than the stream's own teardown.
         present = stream[stream.index("static void *video_present_thread(") :]

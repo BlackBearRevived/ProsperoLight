@@ -13,6 +13,10 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
 - `0003-vibepollo-haptics.patch`: the DualSense haptics control packet
   (`ControllerHaptics.h`), following Nonary's wire contract at `927eba9`. See
   docs/DUALSENSE.md.
+- `0004-vibepollo-controller-speaker.patch`: the DualSense speaker extension
+  (`ControllerSpeakerPcm.h`, control packet `0x5602`, an owner binding before the
+  controller arrival and `LiStartConnectionWithSpeakerPcm`), following
+  Nonary/moonlight-common-c PR #2. See docs/DUALSENSE.md.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

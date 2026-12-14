@@ -103,9 +103,29 @@ comparison. Balanced reduced software call-start age in the matched smoke; Low
 latency recorded resumed-stream starvation. Balanced/profile 1 is now the production default; baseline/profile 0 remains
 available as an explicit compile-time override.
 
-Only HD rumble is implemented in this change. Controller speaker and microphone
-work is deferred. Vibepollo 2.0.1's actuator-only extension is not repurposed for
-other audio; ordinary stereo/5.1 Opus output is unchanged.
+Microphone input is not implemented. Ordinary stereo/5.1/7.1 Opus output is unchanged.
+
+## Controller speaker
+
+Vibepollo 2.0.2 and later forward the composite DualSense endpoint's speaker
+channels 1/2 as encrypted control packet `0x5602` (48 kHz S16LE stereo, 240 frames).
+Games that talk through the controller, such as radio calls, use this output.
+ProsperoLight opens AudioOut's pad speaker port (type 4, index 0, 256-frame grains,
+48 kHz, S16 mono) per controller and mixes the two channels to mono.
+
+- The connection advertises session feature `0x08` only when a speaker port opened
+  during the 50ms startup preflight. Each controller then advertises
+  `LI_CCAP_PS_SPEAKER_PCM` (`0x4000`, PlayStation type only) and sends a 20-byte
+  owner binding (`0x55000009`) immediately before its arrival. Every allocation gets
+  a new nonzero owner; packets carrying another owner are rejected.
+- A per-controller jitter buffer primes 40ms, fills gaps up to 20ms with silence,
+  re-primes after longer gaps, restarts on a new generation or discontinuity flag
+  and trims back to 40ms whenever more than 100ms is queued. There is no resampling.
+- An output failure closes the port and retries every second, withdrawing readiness
+  meanwhile. Counters are logged as `DualSense speaker` rows at the diagnostic cadence.
+
+References: [Vibepollo controller speaker contract](https://github.com/Nonary/Vibepollo/blob/master/docs/controller_speaker_pcm.md),
+[Nonary/moonlight-common-c PR #2](https://github.com/Nonary/moonlight-common-c/pull/2).
 
 ## Native API provenance and licensing
 

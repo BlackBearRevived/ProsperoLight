@@ -39,7 +39,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) | 1.000.020 | commit `a8a6346ff37b` | GPL-3.0-or-later | Launcher widgets, text and audio cues; the fonts and stb headers the font baker reads |
 | [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `73ff15d32b70` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.0.2 | commit `293d4db1b7d0` | MIT | ZIP reading in the self-update helper |
-| [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
+| [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.50 | SHA-256 `2993a69e52fea04a…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
 | [zlib](https://zlib.net) | 1.3.2 | SHA-256 `bb329a0a2cd0274d…` | Zlib | Compression in the host packaging tool; RADV's build |
 | [ps5-lapy-bootstrap](https://github.com/BlackBearRevived/ps5-lapy-bootstrap) | — | commit `57fcc19b7f57` | MIT | The one-shot elevation helper the package carries |
 | [ps5log](https://github.com/mpereiraesaa/ps5-agc-gears) | `1ae1f9182abd` | SHA-256 `394af67d0f8b60b3…` | GPL-3.0-or-later | Logging header the Lapy helper is built with |

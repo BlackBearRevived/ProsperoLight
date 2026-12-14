@@ -7,10 +7,10 @@
       "name": "moonlight-common-c",
       "kind": "git",
       "url": "https://github.com/moonlight-stream/moonlight-common-c.git",
-      "commit": "94c65fd364d17b223f00a8763c9a5d94a66cb8dd",
+      "commit": "268247a0165e806bfd842b4adb2442b269213e04",
       "submodules": {
-        "enet": "98dbb897ac4a7208038e0782cddedf89dcf0723a",
-        "nanors": "a9b1636f9c98dbfdd0daeaf6982ccd24d1c30f29"
+        "enet": "dc2b340ad5014bdda041b331a118410569475e04",
+        "nanors": "5438d0e7a3740edd3986b3d844a0988113bfa228"
       },
       "path": "third_party/moonlight-common-c",
       "track": {

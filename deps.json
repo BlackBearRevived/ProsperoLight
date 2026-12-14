@@ -185,12 +185,12 @@
     {
       "name": "zlib",
       "kind": "archive",
-      "version": "1.3.2",
+      "version": "1.4",
       "url": "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz",
       "mirrors": [
         "https://zlib.net/fossils/zlib-{version}.tar.gz"
       ],
-      "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+      "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
       "extract": false,
       "path": ".deps/native/zlib/zlib-{version}.tar.gz",
       "homepage": "https://zlib.net",

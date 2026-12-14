@@ -40,7 +40,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `73ff15d32b70` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.0.2 | commit `293d4db1b7d0` | MIT | ZIP reading in the self-update helper |
 | [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
-| [zlib](https://zlib.net) | 1.3.2 | SHA-256 `bb329a0a2cd0274d…` | Zlib | Compression in the host packaging tool; RADV's build |
+| [zlib](https://zlib.net) | 1.4 | SHA-256 `02dd159783677a74…` | Zlib | Compression in the host packaging tool; RADV's build |
 | [ps5-lapy-bootstrap](https://github.com/BlackBearRevived/ps5-lapy-bootstrap) | — | commit `57fcc19b7f57` | MIT | The one-shot elevation helper the package carries |
 | [ps5log](https://github.com/mpereiraesaa/ps5-agc-gears) | `1ae1f9182abd` | SHA-256 `394af67d0f8b60b3…` | GPL-3.0-or-later | Logging header the Lapy helper is built with |
 | [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) | 1.0.4 | SHA-256 `503dd4b62b497b06…` | GPL-3.0-or-later; Mesa and the other parts it contains keep their licences | OpenGL ES the launcher draws with (linked statically) |

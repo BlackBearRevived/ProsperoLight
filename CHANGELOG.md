@@ -1,12 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.000.320
+
+### Upgrading from 1.000.300
+
+Your saved PCs, pairings and settings carry over; nothing needs to be done. Custom shortcuts made in the new stream menu are saved in `prosperolight-shortcuts.txt`, next to the settings.
 
 ### Streaming
+
+- **Stream menu (#139).** Press **Touchpad + Options** during a stream for Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (Cross twice; closes the game on the PC). The menu is in English, or in Portuguese when the launcher language is Portuguese.
+- **Full-size on-screen keyboard (#139).** **Touchpad + Triangle** still opens it, now with Esc, F1-F12, the navigation keys, arrows and the numeric keypad, in **US** or **Brazilian ABNT2** layout. The layout follows the launcher language (ABNT2 for Portuguese (Brazil)) and can be changed in the menu's Settings. Keys are sent by position, so the PC's keyboard layout decides the character, as with a USB keyboard. Ctrl, Alt, AltGr and Win apply to the next key (Ctrl, then C sends Ctrl+C); pressing one again sends it alone, so Win opens Start. Holding the D-pad repeats.
+- **Windows shortcuts (#139).** Ten built-in shortcuts (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, Record that, screenshot) and up to 16 of your own, of up to four keys each, built on the keyboard.
+- **In-game settings (#139).** Performance statistics, statistics at start, mouse mode, mouse speed (25-300%) and keyboard layout can be changed without leaving the stream. Resolution, frame rate, bitrate and codec stay in the launcher.
+- **USB keyboards with ABNT2 keys (#139).** The `/?` key next to the right Shift and the keypad's separator now reach the PC as the ABNT2 keys instead of the backslash key.
+- **Audio on the DualSense speaker (#161).** With Vibepollo 2.0.2 or later and its USB DualSense (`gamepad = usbip_ds5`), sound a game sends to the controller, such as radio calls in Control or Cyberpunk 2077, plays on the DualSense's own speaker. Audio the game sends to both the TV and the pad is heard on both, as on a console. Other hosts and stereo, 5.1 and 7.1 audio are unaffected.
 
 - **Streaming no longer crashes on system software without VRR (#82).** On 4.50 the PS5 has no VRR calls, and starting a stream crashed on the first one. ProsperoLight now checks for them and keeps the output at a fixed refresh rate when they are missing. Confirmed on a 4.50 console.
 - **The launcher log lists functions the system software does not have.** At start, `prosperolight-launcher.log` shows an `unresolved imports` line. Each listed function would crash the app when first used, and `tools/name-imports.py` names them from the build. A crash report for such a call now says so.
 - **7.1 surround audio (#137).** The **Audio** setting adds **7.1 surround**, next to Stereo and 5.1. The eight channels play through the PS5's 8-channel output, with the side and back pairs in the order the PS5 expects. As with 5.1, the stream falls back to stereo when the PS5's surround output is unavailable. To hear 7.1, set the PS5's audio output to Linear PCM and use a receiver or headset that handles 7.1; with Bitstream (Dolby or DTS) the PS5 mixes it down. The host must also be set up for 7.1.
+
+### Launcher
+
+- **Add a PC by host name (#125).** **Add a PC** accepts a host name such as `my-pc.dyndns.org:47989` as well as an IPv4 address, for a PC reached by a dynamic DNS name. The prompt has an **abc** layout next to the number pad. Names are saved in lower case, so one PC is kept once.
+
+### Build
+
+- **Dependency updates:** mbedTLS 3.6.8, Opus 1.6.1, miniz 3.1.2, zlib 1.4, PacBrew 0.41.1, googletest 1.18.0, and newer PyroWave, Granite and UI kit revisions (#158). The weekly workflow now keeps a single dependency pull request open and leaves out an update whose patches no longer apply (#157).
+- Pull request builds are uploaded as separate ZIP and PKG artifacts, and CI caches are saved from `main` only (#140, #145).
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.320-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.300
 

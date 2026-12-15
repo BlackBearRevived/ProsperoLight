@@ -57,6 +57,46 @@ Statistics GetStatistics(unsigned)
     return s;
 }
 } // namespace prosperolight::waveform
+// The speaker worker has its own mocked AudioOut suite (tests/test_speaker.cpp).
+namespace prosperolight::speaker
+{
+bool mock_ready = false;
+uint64_t binds = 0;
+void Configure(unsigned, int32_t)
+{
+}
+void Disable(unsigned)
+{
+}
+void DisableAll()
+{
+}
+bool Ready(unsigned)
+{
+    return mock_ready;
+}
+bool AnyReady()
+{
+    return mock_ready;
+}
+bool Pending(unsigned)
+{
+    return false;
+}
+uint64_t Bind(unsigned)
+{
+    return ++binds;
+}
+void Push(unsigned, uint64_t, uint32_t, uint32_t, uint64_t, uint16_t, const uint8_t *, unsigned)
+{
+}
+Statistics GetStatistics(unsigned)
+{
+    Statistics s{};
+    s.open_result = -1;
+    return s;
+}
+} // namespace prosperolight::speaker
 namespace waveform = prosperolight::waveform;
 using namespace prosperolight::dualsense;
 struct MockPad
@@ -208,6 +248,13 @@ extern "C"
         assert(type == LI_CTYPE_PS);
         sent.push_back({true, number, mask, 0});
         return 0;
+    }
+    int LiSendControllerSpeakerArrivalEvent(uint8_t number, uint16_t mask, uint8_t type,
+                                            uint32_t buttons, uint16_t caps, uint64_t owner)
+    {
+        assert(prosperolight::speaker::mock_ready && owner != 0 && (caps & LI_CCAP_PS_SPEAKER_PCM));
+        return LiSendControllerArrivalEvent(number, mask, type, buttons,
+                                            uint16_t(caps & ~LI_CCAP_PS_SPEAKER_PCM));
     }
     int LiSendMultiControllerEvent(uint8_t number, uint16_t mask, int buttons, unsigned char,
                                    unsigned char, short, short, short, short)
@@ -448,5 +495,14 @@ int main()
     poll();
     assert(vibration_mode == 2 && last_rumble[0] == 255 && last_rumble[1] == 128);
     finish();
+    fail_native = 0;
+    // An open pad speaker port binds a fresh owner for every allocation.
+    prosperolight::speaker::mock_ready = true;
+    const uint64_t binds_before = prosperolight::speaker::binds;
+    begin({1});
+    poll();
+    assert(event(true, 0, 1) && prosperolight::speaker::binds == binds_before + 1);
+    finish();
+    prosperolight::speaker::mock_ready = false;
     printf("DualSense / multiple controller lifecycle checks PASS\n");
 }

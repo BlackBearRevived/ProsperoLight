@@ -15,6 +15,7 @@
 #endif
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "ps5_speaker.hpp"
 
 #include <limits.h>
 #include <math.h>
@@ -5586,6 +5587,7 @@ static void connection_set_hdr_mode(bool enabled)
     (void)lan_http_report_text(receipt);
 }
 
+static ConnListenerControllerSpeakerPcm moonlight_speaker_callback = nullptr;
 static CONNECTION_LISTENER_CALLBACKS moonlight_connection_callbacks = {
     .stageStarting = connection_stage_starting,
     .stageComplete = connection_stage_complete,
@@ -6156,6 +6158,9 @@ configure_stream:
     prosperolight::dualsense::Init(controller.user_id, controller.handle);
     moonlight_connection_callbacks.controllerHaptics =
         prosperolight::waveform::AnyReady() ? prosperolight::dualsense::Haptics : nullptr;
+    // Advertise controller speaker PCM only when a pad speaker port is open.
+    moonlight_speaker_callback =
+        prosperolight::speaker::AnyReady() ? prosperolight::dualsense::Speaker : nullptr;
     if (controller_ready && controller.user_id >= 0)
         physical_input_ready = ps5_physical_input_init(&physical_input, controller.user_id) == 0;
     // Discovery in Init() has already populated the connected controller mask.
@@ -6273,14 +6278,14 @@ configure_stream:
         main_mask_changed = renderer.main_placement_result == 0;
     }
     renderer.delivery_session_floor_us = PltGetMicroseconds();
-    connection_result = LiStartConnection(
+    connection_result = LiStartConnectionWithSpeakerPcm(
         &gs_server.server_info, &stream_config, &moonlight_connection_callbacks,
 #if PROSPEROLIGHT_PYROWAVE
         use_pyrowave ? prosperolight::pyrowave::callbacks() : &moonlight_video_callbacks,
 #else
         &moonlight_video_callbacks,
 #endif
-        &moonlight_audio_callbacks, &renderer, 0, NULL, 0);
+        &moonlight_audio_callbacks, &renderer, 0, NULL, 0, moonlight_speaker_callback);
     std::atomic_store_explicit(&loading.connection_pending, 0, std::memory_order_release);
     stop_connection_loading();
     if (connection_result != 0)

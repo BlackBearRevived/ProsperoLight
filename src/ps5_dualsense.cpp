@@ -5,10 +5,12 @@
  */
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "ps5_speaker.hpp"
 #include <unistd.h>
 #include "lan_http_report.hpp"
 #include <Limelight.h>
 #include <ControllerHaptics.h>
+#include <ControllerSpeakerPcm.h>
 #include <pthread.h>
 #include <cmath>
 #include <cstdio>
@@ -192,6 +194,7 @@ int Disconnect(unsigned index)
             ++statistics.send_errors;
     }
     waveform::Disable(index);
+    speaker::Disable(index);
     ResetOutput(slot);
     slot.connected = slot.announced = slot.sent_valid = false;
     slot.last_input = 0;
@@ -222,6 +225,7 @@ void SetConnection(unsigned index, const PadSample &sample)
             waveform::Configure(index, slot.user);
         else
             waveform::Disable(index);
+        speaker::Configure(index, slot.user);
         slot.native_pending_until = Now() + 50000;
         active_mask |= 1u << index;
         const unsigned count = __builtin_popcount(active_mask);
@@ -249,12 +253,20 @@ int Announce(unsigned index)
         return -1;
     if (slot.announced)
         return 0;
-    if (!waveform::Ready(index) && waveform::GetStatistics(index).open_result == 0 &&
-        Now() < slot.native_pending_until)
+    const bool haptics_pending =
+        !waveform::Ready(index) && waveform::GetStatistics(index).open_result == 0;
+    if ((haptics_pending || speaker::Pending(index)) && Now() < slot.native_pending_until)
         return -1;
-    const int result = LiSendControllerArrivalEvent(
-        index, WireMask() | (1u << index), LI_CTYPE_PS, SupportedButtons(),
-        Capabilities | (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0));
+    const uint16_t capabilities = Capabilities | (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0);
+    // The speaker owner binds this allocation; the library drops the capability
+    // when the connection did not register a speaker callback.
+    const int result =
+        speaker::Ready(index)
+            ? LiSendControllerSpeakerArrivalEvent(
+                  index, WireMask() | (1u << index), LI_CTYPE_PS, SupportedButtons(),
+                  capabilities | LI_CCAP_PS_SPEAKER_PCM, speaker::Bind(index))
+            : LiSendControllerArrivalEvent(index, WireMask() | (1u << index), LI_CTYPE_PS,
+                                           SupportedButtons(), capabilities);
     if (result == 0)
     {
         slot.announced = true;
@@ -591,6 +603,7 @@ int RemoteShortcuts(uint32_t raw, int mapped)
 void Init(int32_t user, int32_t handle)
 {
     waveform::DisableAll();
+    speaker::DisableAll();
     Lock lock;
     for (Slot &slot : slots)
         slot = Slot{};
@@ -608,7 +621,7 @@ void Init(int32_t user, int32_t handle)
     next_discovery = Now() + 1000000;
     next_report = 0;
     // Open is asynchronous; cap startup cost at 50ms, never delay network callbacks.
-    for (unsigned wait = 0; wait < 25 && !waveform::AnyReady(); ++wait)
+    for (unsigned wait = 0; wait < 25 && !(waveform::AnyReady() && speaker::AnyReady()); ++wait)
         usleep(2000);
 }
 uint16_t ActiveMask()
@@ -693,6 +706,18 @@ void Poll()
                      (unsigned long long)pcm.dequeued_frames,
                      (unsigned long long)pcm.starvation_frames,
                      (unsigned long long)pcm.ignored_silent_frames);
+            lan_http_report_text(line);
+            const auto spk = speaker::GetStatistics(i);
+            snprintf(line, sizeof(line),
+                     "DualSense speaker slot=%u ready=%d playing=%d open=%08x rx=%llu "
+                     "rejected=%llu duplicate=%llu gaps=%llu filled=%llu trimmed=%llu "
+                     "underrun=%llu resets=%llu outputs=%llu errors=%llu output=%08x",
+                     i, spk.ready, spk.playing, spk.open_result, (unsigned long long)spk.received,
+                     (unsigned long long)spk.rejected, (unsigned long long)spk.duplicate,
+                     (unsigned long long)spk.gaps, (unsigned long long)spk.filled,
+                     (unsigned long long)spk.trimmed, (unsigned long long)spk.underruns,
+                     (unsigned long long)spk.resets, (unsigned long long)spk.output_calls,
+                     (unsigned long long)spk.output_errors, spk.output_result);
             lan_http_report_text(line);
             snprintf(line, sizeof(line),
                      "DualSense waveform policy slot=%u profile=%d frames=%u min_us=%llu "
@@ -819,6 +844,7 @@ int Stop()
     if (!initialized)
         return 0;
     waveform::DisableAll();
+    speaker::DisableAll();
     // Bounded grace for ordinary grain completion, never join a stalled AudioOut.
     for (unsigned wait = 0; wait < 5; ++wait)
     {
@@ -849,6 +875,7 @@ int Stop()
 void Shutdown()
 {
     waveform::DisableAll();
+    speaker::DisableAll();
     Lock lock;
     if (!initialized)
         return;
@@ -946,5 +973,13 @@ void Haptics(uint16_t index, uint32_t sequence, const uint8_t *pcm, uint16_t fra
     // Native readiness/epochs already gate disconnect, suppression and shutdown.
     // Do not contend with pad polling or diagnostics on the receive thread.
     waveform::Push(index, sequence, pcm, frames);
+}
+void Speaker(uint16_t index, uint64_t owner, uint32_t generation, uint32_t sequence,
+             uint64_t position, uint16_t flags, const uint8_t *pcm, uint16_t frames)
+{
+    if (index >= MaxControllers || !pcm || !frames || frames > ML_SPEAKER_PCM_MAX_FRAMES)
+        return;
+    // Owner and readiness gate stale allocations; never touch pad state here.
+    speaker::Push(index, owner, generation, sequence, position, flags, pcm, frames);
 }
 } // namespace prosperolight::dualsense

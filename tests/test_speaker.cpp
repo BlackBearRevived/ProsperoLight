@@ -58,9 +58,9 @@ static std::array<uint8_t, PacketFrames * 4> block(int16_t left, int16_t right)
     }
     return pcm;
 }
-template <class Predicate> static bool wait_for(Predicate predicate)
+template <class Predicate> static bool wait_for(Predicate predicate, int milliseconds = 2000)
 {
-    for (int i = 0; i < 2000; ++i)
+    for (int i = 0; i < milliseconds; ++i)
     {
         if (predicate())
             return true;
@@ -141,9 +141,19 @@ static void test_worker()
     assert(wait_for([] { return GetStatistics(0).output_errors >= 1 && !Ready(0); }));
     fail_output = false;
     assert(wait_for([] { return Ready(0); }) && opens == 2);
-    // Disabling closes the port and withdraws readiness.
+    // A reconnect disables and reconfigures the same user: the port is reused,
+    // never closed and reopened (the system holds one pad speaker port per user).
+    const int closes_before = closes;
     Disable(0);
     assert(wait_for([] { return !Ready(0) && !Pending(0); }));
+    Configure(0, 5);
+    assert(wait_for([] { return Ready(0); }) && opens == 2 && closes == closes_before);
+    // A different user replaces the port.
+    Configure(0, 7);
+    assert(wait_for([] { return Ready(0); }) && opens == 3 && closes == closes_before + 1);
+    // A disabled port is released after it lingers unused.
+    Disable(0);
+    assert(wait_for([closes_before] { return closes == closes_before + 2; }, 6000) && !Ready(0));
     // A failed open is reported and retried without readiness.
     fail_open = true;
     Configure(1, 6);

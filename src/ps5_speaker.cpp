@@ -20,7 +20,13 @@ namespace
 {
 // Public AudioOut ABI: port type 4 is the controller speaker, format 0 is S16 mono.
 constexpr int32_t PadSpeakerPort = 4, MonoS16 = 0;
-constexpr uint64_t RetryUs = 1000000, IdleUs = 2000;
+constexpr uint64_t IdleUs = 2000;
+// A reconnect disables and reconfigures the same user within milliseconds. The
+// system allows one pad speaker port per user and may release a closed one
+// asynchronously, so the port lingers after Disable() and is reused by the next
+// stream; a failed open is retried quickly, then once a second.
+constexpr uint64_t LingerUs = 3000000, FastRetryUs = 50000, SlowRetryUs = 1000000;
+constexpr unsigned FastRetries = 20;
 struct Sink
 {
     pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -49,8 +55,11 @@ void Sleep(uint64_t us)
 void *Worker(void *argument)
 {
     auto &sink = *static_cast<Sink *>(argument);
-    uint64_t owned_epoch = 0, deadline = 0, remainder = 0, retry_at = 0;
+    uint64_t owned_epoch = 0, deadline = 0, remainder = 0, retry_at = 0, linger_until = 0;
+    unsigned retries = 0;
     int handle = -1;
+    int32_t open_user = -1;
+    bool open_now = false;
     alignas(64) int16_t output[Grain]{};
     for (;;)
     {
@@ -59,26 +68,55 @@ void *Worker(void *argument)
         const int32_t user = sink.user;
         pthread_mutex_unlock(&sink.mutex);
         const uint64_t now = Now();
-        if (owned_epoch != epoch || (handle < 0 && user >= 0 && retry_at && now >= retry_at))
+        if (owned_epoch != epoch)
         {
             sink.ready_epoch.store(0);
-            if (handle >= 0)
-                (void)sceAudioOutClose(handle);
-            handle = -1;
             owned_epoch = epoch;
             deadline = remainder = retry_at = 0;
-            if (user >= 0)
+            retries = 0;
+            open_now = false;
+            if (user < 0)
+                linger_until = handle >= 0 ? now + LingerUs : 0;
+            else if (handle >= 0 && user == open_user)
             {
-                (void)sceAudioOutInit();
-                handle = sceAudioOutOpen(user, PadSpeakerPort, 0, Grain, 48000, MonoS16);
+                // Same controller user: keep the open port for the new owner.
+                linger_until = 0;
                 pthread_mutex_lock(&sink.mutex);
                 sink.open_result = handle;
-                if (sink.epoch == epoch && handle >= 0)
+                if (sink.epoch == epoch)
                     sink.ready_epoch.store(epoch);
                 pthread_mutex_unlock(&sink.mutex);
-                if (handle < 0)
-                    retry_at = Now() + RetryUs;
             }
+            else
+            {
+                if (handle >= 0)
+                    (void)sceAudioOutClose(handle);
+                handle = -1;
+                linger_until = 0;
+                open_now = true;
+            }
+        }
+        if (handle >= 0 && user < 0 && linger_until && now >= linger_until)
+        {
+            (void)sceAudioOutClose(handle);
+            handle = -1;
+            open_user = -1;
+            linger_until = 0;
+        }
+        if (handle < 0 && user >= 0 && (open_now || (retry_at && now >= retry_at)))
+        {
+            open_now = false;
+            (void)sceAudioOutInit();
+            handle = sceAudioOutOpen(user, PadSpeakerPort, 0, Grain, 48000, MonoS16);
+            open_user = handle >= 0 ? user : -1;
+            pthread_mutex_lock(&sink.mutex);
+            sink.open_result = handle;
+            if (sink.epoch == epoch && handle >= 0)
+                sink.ready_epoch.store(epoch);
+            pthread_mutex_unlock(&sink.mutex);
+            retry_at = 0;
+            if (handle < 0)
+                retry_at = Now() + (++retries <= FastRetries ? FastRetryUs : SlowRetryUs);
         }
         if (handle < 0 || sink.ready_epoch.load() != epoch)
         {
@@ -120,7 +158,9 @@ void *Worker(void *argument)
             sink.ready_epoch.store(0);
             (void)sceAudioOutClose(handle);
             handle = -1;
-            retry_at = Now() + RetryUs;
+            open_user = -1;
+            retries = 0;
+            retry_at = Now() + FastRetryUs;
             continue;
         }
         remainder += uint64_t(Grain) * 1000000;

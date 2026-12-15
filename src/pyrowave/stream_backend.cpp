@@ -24,6 +24,9 @@
 #include <ctime>
 #include <deque>
 #include <exception>
+#include <memory>
+#include <new>
+#include <vector>
 #include <mutex>
 #include <pthread.h>
 
@@ -39,9 +42,152 @@ namespace prosperolight::pyrowave
 namespace
 {
 unsigned selected_pacing = 0, selected_vrr_profile = 1;
+// Frame payload storage for submit(), which runs on the UDP receive thread
+// (CAPABILITY_DIRECT_SUBMIT). std::vector::resize() value-initialises, so every
+// megabyte-sized frame was zeroed and then overwritten, and the block was
+// allocated on the receive thread and freed on the render thread. Blocks are
+// recycled instead and are not zero-filled. Allocation failure is reported to
+// the caller rather than thrown through the C callback.
+//
+// The spare pool is lock-free: six atomic slots, each empty or holding one
+// block. A thread owns a block exclusively once it has exchanged it out of a
+// slot (or allocated it), so nothing is shared while a frame is being filled or
+// decoded, and release() can run under the session mutex without taking a
+// second lock.
+class FrameBytes
+{
+  public:
+    // submit() already rejects frames over 16 MiB; the class enforces its own
+    // bound so the size arithmetic below cannot overflow for any caller.
+    static constexpr size_t kMaxBytes = size_t(64) << 20;
+
+    FrameBytes() = default;
+    FrameBytes(const FrameBytes &) = delete;
+    FrameBytes &operator=(const FrameBytes &) = delete;
+    FrameBytes(FrameBytes &&other) noexcept : block_(other.block_), size_(other.size_)
+    {
+        other.block_ = nullptr;
+        other.size_ = 0;
+    }
+    FrameBytes &operator=(FrameBytes &&other) noexcept
+    {
+        if (this != &other)
+        {
+            release();
+            block_ = other.block_;
+            size_ = other.size_;
+            other.block_ = nullptr;
+            other.size_ = 0;
+        }
+        return *this;
+    }
+    ~FrameBytes() noexcept
+    {
+        release();
+    }
+    // Contents are indeterminate after a successful call.
+    bool resize(size_t bytes) noexcept
+    {
+        release();
+        if (bytes > kMaxBytes)
+            return false;
+        if (!bytes)
+            return true;
+        for (auto &slot : slots())
+        {
+            // Cheap peek: avoid a locked exchange on empty slots.
+            if (!slot.load(std::memory_order_relaxed))
+                continue;
+            // The exchange makes this thread the block's only owner, so its
+            // capacity can be read safely (a pointer compared first could be
+            // freed and reused by another thread in the meantime).
+            Header *candidate = slot.exchange(nullptr, std::memory_order_acquire);
+            if (!candidate)
+                continue;
+            // Reuse only blocks of a similar size, so a small frame does not
+            // pin a block sized for a large one.
+            if (candidate->capacity >= bytes && candidate->capacity <= bytes * 2)
+            {
+                block_ = candidate;
+                size_ = bytes;
+                return true;
+            }
+            Header *expected = nullptr;
+            if (!slot.compare_exchange_strong(expected, candidate, std::memory_order_release,
+                                              std::memory_order_relaxed))
+                destroy(candidate);
+        }
+        // 25% headroom: PyroWave frame sizes vary slightly from frame to frame.
+        const size_t capacity = bytes + bytes / 4;
+        void *memory = ::operator new(sizeof(Header) + capacity, std::nothrow);
+        if (!memory)
+            return false;
+        block_ = new (memory) Header{capacity};
+        size_ = bytes;
+        return true;
+    }
+    uint8_t *data() noexcept
+    {
+        return block_ ? reinterpret_cast<uint8_t *>(block_) + sizeof(Header) : nullptr;
+    }
+    const uint8_t *data() const noexcept
+    {
+        return block_ ? reinterpret_cast<const uint8_t *>(block_) + sizeof(Header) : nullptr;
+    }
+    size_t size() const noexcept
+    {
+        return size_;
+    }
+    static void trim() noexcept
+    {
+        for (auto &slot : slots())
+            destroy(slot.exchange(nullptr, std::memory_order_acquire));
+    }
+
+  private:
+    // Queue (2) + frame being decoded (1) + frame being filled (1) + margin.
+    static constexpr size_t kSpareSlots = 6;
+    // Keeps the payload 16-byte aligned, as malloc'd vector storage was.
+    struct alignas(16) Header
+    {
+        size_t capacity;
+    };
+    static std::atomic<Header *> (&slots() noexcept)[kSpareSlots]
+    {
+        static std::atomic<Header *> pool[kSpareSlots] = {};
+        return pool;
+    }
+    static void destroy(Header *block) noexcept
+    {
+        if (block)
+            ::operator delete(static_cast<void *>(block));
+    }
+    void release() noexcept
+    {
+        if (block_)
+        {
+            for (auto &slot : slots())
+            {
+                Header *expected = nullptr;
+                if (slot.compare_exchange_strong(expected, block_, std::memory_order_release,
+                                                 std::memory_order_relaxed))
+                {
+                    block_ = nullptr;
+                    break;
+                }
+            }
+            // Every slot taken: free the block.
+            destroy(block_);
+        }
+        block_ = nullptr;
+        size_ = 0;
+    }
+    Header *block_{};
+    size_t size_{};
+};
 struct Frame
 {
-    std::vector<uint8_t> bytes;
+    FrameBytes bytes;
     std::vector<PyroWaveFraming::Segment> segments;
     uint64_t presentation_us{}, receive_us{}, enqueue_us{}, queued_us{};
     uint32_t rtp_timestamp{};
@@ -63,6 +209,7 @@ struct Session
     std::atomic<uint64_t> incoming{0}, decoded{0}, shown{0}, stale{0}, partial{0}, rejected{0},
         losses{0}, bytes{0};
     size_t high_water{};
+    std::atomic<uint64_t> submit_total_us{0}, submit_max_us{0};
 };
 std::unique_ptr<Session> session;
 void (*error_callback)(int) = nullptr;
@@ -1013,8 +1160,16 @@ int submit(PDECODE_UNIT unit)
             error_callback(-1);
         return DR_OK;
     }
+    const uint64_t submit_started = now_us();
     Frame frame;
-    frame.bytes.resize(unit->fullLength);
+    if (!frame.bytes.resize(size_t(unit->fullLength)))
+        return DR_OK;
+    {
+        size_t buffers = 0;
+        for (auto *buffer = unit->bufferList; buffer; buffer = buffer->next)
+            ++buffers;
+        frame.segments.reserve(buffers);
+    }
     frame.presentation_us = unit->presentationTimeUs;
     frame.rtp_timestamp = unit->rtpTimestamp;
     frame.queued_us = now_us();
@@ -1060,6 +1215,15 @@ int submit(PDECODE_UNIT unit)
         session->high_water = std::max(session->high_water, session->queue.size());
     }
     session->wake.notify_one();
+    // Time spent on the receive thread per frame. While this runs, the socket
+    // is not being drained.
+    const uint64_t submit_us = now_us() - submit_started;
+    session->submit_total_us += submit_us;
+    uint64_t previous = session->submit_max_us.load(std::memory_order_relaxed);
+    while (submit_us > previous && !session->submit_max_us.compare_exchange_weak(
+                                       previous, submit_us, std::memory_order_relaxed))
+    {
+    }
     return DR_OK;
 }
 DECODER_RENDERER_CALLBACKS video_callbacks{};
@@ -1072,16 +1236,22 @@ void cleanup()
         log_line(
             "PyroWave session summary: incoming=%llu decoded=%llu shown=%llu "
             "stale=%llu "
-            "partial=%llu rejected=%llu lost_packets=%llu high_water=%zu",
+            "partial=%llu rejected=%llu lost_packets=%llu high_water=%zu "
+            "submit_mean_us=%llu submit_max_us=%llu",
             (unsigned long long)session->incoming.load(),
             (unsigned long long)session->decoded.load(), (unsigned long long)session->shown.load(),
             (unsigned long long)session->stale.load(), (unsigned long long)session->partial.load(),
             (unsigned long long)session->rejected.load(),
-            (unsigned long long)session->losses.load(), session->high_water);
+            (unsigned long long)session->losses.load(), session->high_water,
+            (unsigned long long)(session->incoming.load()
+                                     ? session->submit_total_us.load() / session->incoming.load()
+                                     : 0),
+            (unsigned long long)session->submit_max_us.load());
         requested_hdr = false;
         session->backend.reset();
         session->context.reset();
         session.reset();
+        FrameBytes::trim();
         const int release_result = wsi_ps5_release_videoout();
         if (release_result)
             record_error("VideoOut release failed; restart ProsperoLight before "

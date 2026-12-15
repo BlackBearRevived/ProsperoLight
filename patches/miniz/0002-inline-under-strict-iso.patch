@@ -1,0 +1,19 @@
+diff --git a/miniz.h b/miniz.h
+index d4aa222..dade487 100644
+--- a/miniz.h
++++ b/miniz.h
+@@ -114,8 +114,13 @@
+ 
+ #include "miniz_export.h"
+ 
+-#if defined(__STRICT_ANSI__)
++#if defined(__STRICT_ANSI__) && !defined(__cplusplus) && \
++    (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 199901L)
++/* C89 has no inline. C99, C11 and C++ do: without it the static zlib-compatible
++   wrappers below are unused functions in every file that includes this header. */
+ #define MZ_FORCEINLINE
++#elif defined(__STRICT_ANSI__)
++#define MZ_FORCEINLINE inline
+ #elif defined(_MSC_VER)
+ #define MZ_FORCEINLINE __forceinline
+ #elif defined(__GNUC__)

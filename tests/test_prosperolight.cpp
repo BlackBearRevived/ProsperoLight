@@ -1887,10 +1887,61 @@ TEST(Configuration, ParsesAnAddressWithAnOptionalPort)
     for (const char *text :
          {"", " ", "192.168.1", "192.168.1.256", "192.168.1.50.1",
           "192.168.1.50:", "192.168.1.50:0", "192.168.1.50:65536", "192.168.1.50:-1",
-          "192.168.1.50 :80", "192.168.1.50:80:1", "192.168.1.50 x", "-1.2.3.4", "a.b.c.d",
-          "1..2.3", "pc.local:80", "192.168.1.50:99999999999999999999"})
+          "192.168.1.50 :80", "192.168.1.50:80:1", "192.168.1.50 x", "-1.2.3.4", "1..2.3",
+          "192.168.1.50:99999999999999999999"})
         EXPECT_FALSE(moonlight_config_parse_endpoint(text, address, &port)) << text;
     EXPECT_FALSE(moonlight_config_parse_endpoint(nullptr, address, &port));
+}
+
+TEST(Configuration, ParsesAHostNameWithAnOptionalPort)
+{
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 1;
+
+    ASSERT_TRUE(moonlight_config_parse_endpoint("My-PC.DynDNS.org", address, &port));
+    EXPECT_STREQ(address, "my-pc.dyndns.org");
+    EXPECT_EQ(port, 0U);
+    ASSERT_TRUE(moonlight_config_parse_endpoint(" pc.local:48989 ", address, &port));
+    EXPECT_STREQ(address, "pc.local");
+    EXPECT_EQ(port, 48989U);
+    ASSERT_TRUE(moonlight_config_parse_endpoint("gaming-pc", address, &port));
+    EXPECT_STREQ(address, "gaming-pc");
+    ASSERT_TRUE(moonlight_config_parse_endpoint("a.b.c.d", address, &port));
+    EXPECT_STREQ(address, "a.b.c.d");
+    ASSERT_TRUE(moonlight_config_parse_endpoint("1pc.example.org:65535", address, &port));
+    EXPECT_STREQ(address, "1pc.example.org");
+    EXPECT_EQ(port, 65535U);
+
+    // The longest name that fits the saved address.
+    const std::string longest = std::string(63, 'a');
+    ASSERT_TRUE(moonlight_config_parse_endpoint(longest.c_str(), address, &port));
+    EXPECT_EQ(longest, address);
+
+    const std::string label_too_long = std::string(64, 'a') + ".org";
+    const std::string name_too_long = std::string(40, 'a') + "." + std::string(30, 'b');
+    for (const std::string &text :
+         {std::string("-pc.lan"), std::string("pc-.lan"), std::string("pc..lan"),
+          std::string(".pc.lan"), std::string("pc.lan."), std::string("my_pc"),
+          std::string("pc lan"), std::string("pc.lan:0"), std::string("pc.lan:"),
+          std::string("pc.lan:1:2"), std::string("http://pc.lan"), std::string("[::1]"),
+          std::string("pc.123"), label_too_long, name_too_long})
+        EXPECT_FALSE(moonlight_config_parse_endpoint(text.c_str(), address, &port)) << text;
+}
+
+TEST(Configuration, SavesAPcByHostNameOnce)
+{
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 0;
+
+    ASSERT_TRUE(moonlight_config_parse_endpoint("Home.Example.org:48000", address, &port));
+    ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "", nullptr, true), 0);
+    ASSERT_TRUE(moonlight_config_parse_endpoint("home.example.ORG:48000", address, &port));
+    ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "", nullptr, true), 0);
+    EXPECT_EQ(config.host_count, 1U);
+    EXPECT_STREQ(config.hosts[0].address, "home.example.org");
+    EXPECT_EQ(moonlight_config_host_port(&config.hosts[0]), 48000U);
 }
 
 TEST(Configuration, ParsesAPortNumber)

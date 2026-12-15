@@ -6,6 +6,10 @@ ProsperoLight packages an exact-title one-shot helper built from pinned revision
 That revision includes the donor-release fix, 32-byte credential attributes and
 the guarded target lifetime;
 the helper builds with payload SDK v0.42 for firmware 13.40 through 13.60.
+`deps.json` does not track the SDK, so the weekly dependency update never proposes
+a newer one: move it by hand (`make deps-update NAME=ps5-payload-sdk TO=<tag>`) only
+after the helper is proven on those firmwares, together with the version check in
+`tests/test_tools.py`.
 
 At single-threaded startup the client first proves whether `/data` access is
 already present. It then gives a resident Lapy service a bounded opportunity

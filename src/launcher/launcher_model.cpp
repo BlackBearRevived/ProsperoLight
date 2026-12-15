@@ -395,7 +395,8 @@ bool Model::AddHost(const char *text, std::string *error)
     std::uint16_t port = 0;
     if (!moonlight_config_parse_endpoint(text, address, &port))
     {
-        *error = i18n::tr("Type an address such as 192.168.1.50, or 192.168.1.50:48989");
+        *error = i18n::tr("Type an address such as 192.168.1.50 or my-pc.example.org, with "
+                          ":48989 for another port");
         return false;
     }
     // Without a port, a PC already saved at this address keeps the port it has.

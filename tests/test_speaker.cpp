@@ -176,8 +176,39 @@ static void test_wire()
     packet[0] = 1; // version 1 is rejected
     assert(!MlSpeakerPcmValidate(packet.data(), packet.size()));
 }
+static void test_volume()
+{
+    assert(Mix(1000, 2000, 100) == 1500);
+    assert(Mix(1000, 2000, 50) == 750);
+    assert(Mix(1000, 1000, 0) == 0);
+    // Amplification saturates instead of wrapping.
+    assert(Mix(20000, 20000, 200) == 32767);
+    assert(Mix(-20000, -20000, 200) == -32768);
+    assert(Mix(1000, 1000, 999) == 2000);
+    Stream stream;
+    stream.volume = 50;
+    std::array<uint8_t, PacketFrames * 4> pcm{};
+    for (unsigned i = 0; i < PacketFrames; ++i)
+    {
+        const int16_t left = 4000, right = 2000;
+        std::memcpy(&pcm[i * 4], &left, 2);
+        std::memcpy(&pcm[i * 4 + 2], &right, 2);
+    }
+    for (unsigned block = 0; block * PacketFrames < PrimeFrames + Grain; ++block)
+        assert(stream.Push(1, uint64_t(block) * PacketFrames, 0, pcm.data(), PacketFrames));
+    std::array<int16_t, Grain> out{};
+    assert(stream.Pop(out.data()));
+    for (int16_t sample : out)
+        assert(sample == 1500);
+    SetVolume(500);
+    assert(Volume() == VolumeMax);
+    SetVolume(VolumeDefault);
+    assert(Volume() == VolumeDefault);
+}
+
 int main()
 {
+    test_volume();
     test_stream();
     test_wire();
     test_worker();

@@ -35,6 +35,7 @@ struct Sink
 // Process lifetime storage: a stalled driver call can never leave a dangling queue.
 Sink sinks[Slots];
 std::atomic<uint64_t> next_owner{0};
+std::atomic<unsigned> volume{VolumeDefault};
 uint64_t Now()
 {
     timespec t{};
@@ -219,9 +220,18 @@ void Push(unsigned slot, uint64_t owner, uint32_t generation, uint32_t, uint64_t
     }
     // Short critical section: the worker only copies one grain under this lock.
     pthread_mutex_lock(&s.mutex);
+    s.stream.volume = volume.load(std::memory_order_relaxed);
     if (owner != s.owner || !s.stream.Push(generation, position, flags, pcm, frames))
         ++s.rejected;
     pthread_mutex_unlock(&s.mutex);
+}
+void SetVolume(unsigned percent)
+{
+    volume.store(percent > VolumeMax ? VolumeMax : percent, std::memory_order_relaxed);
+}
+unsigned Volume()
+{
+    return volume.load(std::memory_order_relaxed);
 }
 Statistics GetStatistics(unsigned slot)
 {

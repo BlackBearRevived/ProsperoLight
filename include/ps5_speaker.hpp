@@ -18,6 +18,19 @@ constexpr unsigned PrimeFrames = 1920, MaxFrames = 4800, Capacity = 9600;
 // Short gaps are filled with silence to keep the timeline; longer ones re-prime.
 constexpr unsigned MaxGapFrames = 960;
 constexpr uint16_t FlagDiscontinuity = 1;
+// Speaker volume in percent of the host's level: 0 mutes, above 100 amplifies with
+// saturation (the controller speaker is quiet next to a TV).
+constexpr unsigned VolumeMax = 200, VolumeDefault = 100;
+
+// The mono mix of one stereo frame at `volume` percent, saturated to 16 bits.
+inline int16_t Mix(int16_t left, int16_t right, unsigned volume)
+{
+    const int32_t mono = (int32_t(left) + int32_t(right)) / 2;
+    if (volume == 100)
+        return static_cast<int16_t>(mono);
+    const int32_t scaled = mono * int32_t(volume > VolumeMax ? VolumeMax : volume) / 100;
+    return static_cast<int16_t>(scaled > 32767 ? 32767 : scaled < -32768 ? -32768 : scaled);
+}
 
 // Pure jitter buffer shared by the native worker and the host tests. Positions
 // count stereo frames within one host generation.
@@ -27,6 +40,7 @@ struct Stream
     unsigned head = 0, count = 0;
     uint32_t generation = 0;
     uint64_t next_position = 0;
+    unsigned volume = VolumeDefault; // applied as blocks arrive
     bool started = false, primed = false;
     uint64_t received = 0, duplicate = 0, gaps = 0, filled = 0, trimmed = 0, underruns = 0,
              resets = 0;
@@ -93,7 +107,7 @@ struct Stream
             int16_t left, right;
             std::memcpy(&left, pcm + i * 4, 2);
             std::memcpy(&right, pcm + i * 4 + 2, 2);
-            Append(static_cast<int16_t>((int32_t(left) + int32_t(right)) / 2));
+            Append(Mix(left, right, volume));
         }
         next_position = position + frames;
         ++received;
@@ -155,4 +169,7 @@ uint64_t Bind(unsigned slot);
 void Push(unsigned slot, uint64_t owner, uint32_t generation, uint32_t sequence, uint64_t position,
           uint16_t flags, const uint8_t *pcm, unsigned frames);
 Statistics GetStatistics(unsigned slot);
+// Applies to every controller from the next block; clamped to VolumeMax.
+void SetVolume(unsigned percent);
+unsigned Volume();
 } // namespace prosperolight::speaker

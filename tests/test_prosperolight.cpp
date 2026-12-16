@@ -215,6 +215,46 @@ TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
     EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
 }
 
+TEST(Performance, CompactHudShowsBitrateHostEncodeAndTotalLatency)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.rendering_fps_x100 = 12000;
+    metrics.bitrate_kbps = 937000;
+    metrics.decode_average_us = 380;
+    metrics.queue_delay_average_us = 70;
+    metrics.present_wait_average_us = 2020;
+    metrics.render_average_us = 160;
+    metrics.host_average_tenths_ms = 16;
+    metrics.reassembly_average_us = 8010;
+    metrics.rtt_ms = 1;
+    char line[112];
+    // Before any host sample or RTT, those parts say so and stay out of the total.
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 2.6 ms: enc N/A dec 0.3 "
+                       "RTT N/A  loss 0.00%");
+
+    metrics.host_latency_samples = 60;
+    metrics.reassembly_samples = 60;
+    metrics.rtt_valid = 1;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 "
+                       "dec 0.3 RTT 1  loss 0.00%");
+
+    // A wide line still fits the medium size within the overlay's maximum width.
+    metrics.rendering_fps_x100 = 14400;
+    metrics.bitrate_kbps = 1250000;
+    metrics.host_average_tenths_ms = 123;
+    metrics.decode_average_us = 4500;
+    metrics.rtt_ms = 12;
+    metrics.network_drop_percent_x100 = 123;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    const uint32_t glyph = stream_overlay::kHudCompactGlyph[1];
+    EXPECT_LE(stream_overlay::overlay_text_columns(line) * glyph + glyph * 16u / 10u * 2u,
+              stream_overlay::kHudMaxWidth)
+        << line;
+}
+
 TEST(Performance, HudShowsVrrCadenceOnlyWhileVrrIsActive)
 {
     native_agc_metrics_t metrics{};

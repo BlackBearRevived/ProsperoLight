@@ -92,6 +92,8 @@ Implementation and measurement details: [Configuration](CONFIGURATION.md#source-
 
 Decode, Drops shares, Host, Arrive, Queue and Present cover the last second, so a spike leaves them a second later. Counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
 
+The compact style keeps one line for the couch: displayed frame rate, resolution and codec, the Net row's bitrate, the Latency row's total with the host's processing time (`enc`), the decode average (`dec`) and the RTT, then frame loss. For example `120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 dec 0.3 RTT 1  loss 0.00%`. `enc` and `RTT` read `N/A` until the host and the network have reported them, and the total leaves them out until then.
+
 ## Practical tuning sequence
 
 1. First get a stable **1080p60 or 1440p60 HEVC** stream with a moderate bitrate and a wired LAN.

@@ -4,7 +4,8 @@
 
 ### Streaming
 
-- **Scroll with the right stick in mouse mode.** The right stick now scrolls the PC like a mouse wheel, up and down or sideways, and the further it is pushed the faster the page moves. It scrolls in steps finer than a wheel notch, so pages move smoothly; a full push scrolls 10 notches a second. The left stick alone moves the pointer, and the D-pad still scrolls one notch per press.
+- **Scroll with the right stick in mouse mode.** The right stick now scrolls the PC like a mouse wheel, up and down or sideways, and the further it is pushed the faster the page moves. It scrolls in fifths of a wheel notch, so pages move smoothly; a full push scrolls 10 notches a second in any direction. A push close to an axis stays on it, so scrolling down does not drift the page sideways. The left stick alone moves the pointer, and the D-pad still scrolls one notch per press.
+- **Right stick setting.** The stream menu's Settings choose what the right stick does in mouse mode: Smooth scroll, Scroll by notch (whole notches, for programs that ignore smaller steps) or Pointer (either stick moves the pointer, as before). The choice is kept with the other stream settings.
 
 ## 1.000.320
 

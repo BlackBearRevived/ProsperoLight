@@ -12,10 +12,12 @@
 #include "host_preferences.hpp"
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
+#include "speaker_preferences.hpp"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
+#include "video_calibration.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -110,7 +112,91 @@ enum FormId
     kDecoderLevel,
     kDecoderPictures,
     kOutput,
+    kSpeakerVolume,
+    kBrightness,
+    kContrast,
+    kSaturation,
+    kTemperature,
+    kPictureReset,
 };
+
+bool is_calibration_row(int id)
+{
+    return id == kBrightness || id == kContrast || id == kSaturation || id == kTemperature ||
+           id == kPictureReset;
+}
+
+// "+10", "0", "-10": calibration steps are offsets from the standard picture.
+std::string signed_steps(float value)
+{
+    const long steps = std::lround(value);
+    char text[16];
+    std::snprintf(text, sizeof(text), steps > 0 ? "+%ld" : "%ld", steps);
+    return text;
+}
+
+// The settings the calibration sliders show right now, for the live preview.
+prosperolight::calibration::Settings calibration_from(const ui::Form &form)
+{
+    prosperolight::calibration::Settings s;
+    s.brightness = static_cast<int>(std::lround(form.slider_value(kBrightness)));
+    s.contrast = static_cast<int>(std::lround(form.slider_value(kContrast)));
+    s.saturation = static_cast<int>(std::lround(form.slider_value(kSaturation)));
+    s.temperature = static_cast<int>(std::lround(form.slider_value(kTemperature)));
+    return prosperolight::calibration::clamped(s);
+}
+
+// A test pattern drawn through the calibration, as the stream would show it: steps just
+// above black (brightness), just below white (contrast), a grey ramp and colour bars
+// (saturation, temperature).
+void draw_calibration_pattern(gfx::DrawList &list, ui::Painter &paint, const ui::Theme &t,
+                              const Rect &inside, const prosperolight::calibration::Settings &s)
+{
+    const auto transform = prosperolight::calibration::transform(s);
+    const auto shade = [&](float r, float g, float b)
+    {
+        float rgb[3] = {r, g, b};
+        prosperolight::calibration::apply(transform, rgb);
+        return gfx::Color{rgb[0], rgb[1], rgb[2], 1.0f};
+    };
+    paint.label(ui::upper(i18n::tr("Picture calibration")), inside.x, inside.y + 20.0f, 19.0f,
+                t.text_muted);
+    const float gap = 6.0f, label_size = 19.0f;
+    float y = inside.y + 44.0f;
+    const auto steps = [&](const char *caption, const float *levels, int count)
+    {
+        paint.label(caption, inside.x, y + 16.0f, label_size, t.text_muted);
+        y += 26.0f;
+        const float back = levels[0] < 0.5f ? 0.0f : 1.0f;
+        list.rounded_rect({inside.x, y, inside.w, 56.0f}, 6.0f, shade(back, back, back));
+        const float w = (inside.w - gap * float(count + 1)) / float(count);
+        for (int i = 0; i < count; ++i)
+            list.rounded_rect({inside.x + gap + float(i) * (w + gap), y + 8.0f, w, 40.0f}, 4.0f,
+                              shade(levels[i], levels[i], levels[i]));
+        y += 56.0f + 10.0f;
+    };
+    static const float kBlacks[] = {0.0f, 0.02f, 0.04f, 0.06f, 0.08f, 0.10f, 0.12f};
+    static const float kWhites[] = {0.88f, 0.90f, 0.92f, 0.94f, 0.96f, 0.98f, 1.0f};
+    steps(i18n::tr("Brightness: all but the first box just visible"), kBlacks, 7);
+    steps(i18n::tr("Contrast: all but the last box just visible"), kWhites, 7);
+    paint.label(i18n::tr("Gray ramp and colors"), inside.x, y + 16.0f, label_size, t.text_muted);
+    y += 26.0f;
+    const float ramp_w = inside.w / 11.0f;
+    for (int i = 0; i < 11; ++i)
+    {
+        const float level = float(i) / 10.0f;
+        list.rounded_rect({inside.x + float(i) * ramp_w, y, ramp_w + 0.5f, 40.0f}, 0.0f,
+                          shade(level, level, level));
+    }
+    y += 40.0f + gap;
+    static const float kBars[][3] = {
+        {0.75f, 0.0f, 0.0f},  {0.0f, 0.75f, 0.0f},  {0.0f, 0.0f, 0.75f},  {0.0f, 0.75f, 0.75f},
+        {0.75f, 0.0f, 0.75f}, {0.75f, 0.75f, 0.0f}, {0.87f, 0.67f, 0.55f}};
+    const float bar_w = inside.w / 7.0f;
+    for (int i = 0; i < 7; ++i)
+        list.rounded_rect({inside.x + float(i) * bar_w, y, bar_w + 0.5f, 40.0f}, 0.0f,
+                          shade(kBars[i][0], kBars[i][1], kBars[i][2]));
+}
 
 // The Output resolution rows, in menu order: Automatic, 1080p, 1440p, 4K.
 constexpr std::uint32_t kOutputChoices[] = {
@@ -539,6 +625,15 @@ void View::build()
         .description = i18n::tr("48 kHz Opus, decoded on the console.");
     form_.add_toggle(kUiSound, i18n::tr("Menu sounds"), true).description =
         i18n::tr("Menu navigation and confirmation sounds.");
+    {
+        ui::FormRow &speaker =
+            form_.add_slider(kSpeakerVolume, i18n::tr("Controller speaker volume"),
+                             float(prosperolight::speaker::VolumeDefault), 0.0f,
+                             float(prosperolight::speaker::VolumeMax), 10.0f);
+        speaker.unit = "%";
+        speaker.description = i18n::tr("Vibepollo sound on the DualSense speaker. 100 is the "
+                                       "PC's level, above it amplifies, 0 mutes.");
+    }
     form_.add_header(i18n::tr("Host session"));
     form_.add_value(kHostIdentity, i18n::tr("Selected PC"), "");
     form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
@@ -592,6 +687,34 @@ void View::build()
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
         i18n::tr("Experimental: request host VRR when this PC's Host VRR is left at default.");
+    form_.add_header(i18n::tr("Picture calibration"));
+    {
+        using namespace prosperolight::calibration;
+        ui::FormRow &brightness =
+            form_.add_slider(kBrightness, i18n::tr("Brightness"), 0.0f, float(-kBrightnessLimit),
+                             float(kBrightnessLimit), 1.0f);
+        brightness.format = signed_steps;
+        brightness.description =
+            i18n::tr("Black level. Raise it until the dark boxes of the pattern just show.");
+        ui::FormRow &contrast =
+            form_.add_slider(kContrast, i18n::tr("Contrast"), 0.0f, float(-kContrastLimit),
+                             float(kContrastLimit), 1.0f);
+        contrast.format = signed_steps;
+        contrast.description =
+            i18n::tr("White level. Lower it until the bright boxes of the pattern just show.");
+        ui::FormRow &saturation =
+            form_.add_slider(kSaturation, i18n::tr("Saturation"), 0.0f, float(-kSaturationLimit),
+                             float(kSaturationLimit), 5.0f);
+        saturation.format = signed_steps;
+        saturation.description = i18n::tr("Color intensity. -100 shows black and white.");
+        ui::FormRow &temperature =
+            form_.add_slider(kTemperature, i18n::tr("Color temperature"), 0.0f,
+                             float(-kTemperatureLimit), float(kTemperatureLimit), 1.0f);
+        temperature.format = signed_steps;
+        temperature.description = i18n::tr("Negative is cooler (bluer), positive warmer (redder).");
+        form_.add_action(kPictureReset, i18n::tr("Reset picture")).description =
+            i18n::tr("Applies to H.264, HEVC and PyroWave from the next stream.");
+    }
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     form_.add_header(i18n::tr("Decoder"));
     form_
@@ -1050,6 +1173,14 @@ void View::sync_settings_from_config()
                      prosperolight::client_preferences().show_statistics_at_start);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
+    form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
+    {
+        const auto calibration = prosperolight::calibration::load();
+        form_.set_slider(kBrightness, static_cast<float>(calibration.brightness));
+        form_.set_slider(kContrast, static_cast<float>(calibration.contrast));
+        form_.set_slider(kSaturation, static_cast<float>(calibration.saturation));
+        form_.set_slider(kTemperature, static_cast<float>(calibration.temperature));
+    }
 
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     const bool native = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
@@ -1228,6 +1359,26 @@ void View::apply_setting(int id)
     case kLogging:
         if (!prosperolight_logs_set_enabled(form_.toggle_value(kLogging)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save logging"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    case kSpeakerVolume:
+        if (!prosperolight::speaker_volume_save(static_cast<unsigned>(
+                std::lround(std::clamp(form_.slider_value(kSpeakerVolume), 0.0f,
+                                       float(prosperolight::speaker::VolumeMax))))))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    case kBrightness:
+    case kContrast:
+    case kSaturation:
+    case kTemperature:
+    case kPictureReset:
+        if (!prosperolight::calibration::save(id == kPictureReset
+                                                  ? prosperolight::calibration::Settings{}
+                                                  : calibration_from(form_)))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
@@ -2574,35 +2725,44 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     list.push_clip(kProfilePanel);
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
-    paint.label(ui::upper(i18n::tr("This stream")), inside.x, inside.y + 20.0f, 19.0f,
-                t.text_muted);
-    paint.heading(profile_.label, inside.x, inside.y + 72.0f, 36.0f);
-    headroom_.draw(canvas);
-    if (warning_.visible())
+    if (is_calibration_row(form_.focus_id()))
     {
-        warning_.draw(canvas);
+        // While a calibration row is focused, the panel previews it.
+        draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
+        list.pop_clip();
     }
     else
     {
-        char text[2048];
-        if (model_.config().video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
-            std::snprintf(text, sizeof(text), "%s",
-                          i18n::tr("Smooth up to 500 Mbps. Wired LAN recommended."));
-        else if (model_.config().video_codec == MOONLIGHT_VIDEO_CODEC_H264 && limits_apply_)
-            std::snprintf(text, sizeof(text), "%s",
-                          i18n::tr("Smooth up to 80 Mbps at this frame rate."));
-        else if (limits_apply_)
-            std::snprintf(text, sizeof(text),
-                          i18n::tr("Smooth up to %.0f Mbps at this frame rate."),
-                          static_cast<double>(limit_for(model_.config().stream_fps).smooth));
+        paint.label(ui::upper(i18n::tr("This stream")), inside.x, inside.y + 20.0f, 19.0f,
+                    t.text_muted);
+        paint.heading(profile_.label, inside.x, inside.y + 72.0f, 36.0f);
+        headroom_.draw(canvas);
+        if (warning_.visible())
+        {
+            warning_.draw(canvas);
+        }
         else
-            std::snprintf(text, sizeof(text), "%s",
-                          i18n::tr("No measured decoder limit for this profile."));
-        paint.bounded_body(text, inside.x, inside.y + 214.0f, 22.0f, t.text_muted, inside.w);
-        profile_details_.draw(canvas);
-    }
+        {
+            char text[2048];
+            if (model_.config().video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
+                std::snprintf(text, sizeof(text), "%s",
+                              i18n::tr("Smooth up to 500 Mbps. Wired LAN recommended."));
+            else if (model_.config().video_codec == MOONLIGHT_VIDEO_CODEC_H264 && limits_apply_)
+                std::snprintf(text, sizeof(text), "%s",
+                              i18n::tr("Smooth up to 80 Mbps at this frame rate."));
+            else if (limits_apply_)
+                std::snprintf(text, sizeof(text),
+                              i18n::tr("Smooth up to %.0f Mbps at this frame rate."),
+                              static_cast<double>(limit_for(model_.config().stream_fps).smooth));
+            else
+                std::snprintf(text, sizeof(text), "%s",
+                              i18n::tr("No measured decoder limit for this profile."));
+            paint.bounded_body(text, inside.x, inside.y + 214.0f, 22.0f, t.text_muted, inside.w);
+            profile_details_.draw(canvas);
+        }
 
-    list.pop_clip();
+        list.pop_clip();
+    }
 
     // What the controller does during a stream, in the buttons' own shapes.
     list.push_clip(kShortcutPanel);

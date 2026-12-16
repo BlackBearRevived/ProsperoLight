@@ -393,5 +393,21 @@
   "Not saved": "No guardado",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: no se pudo enviar la entrada del teclado.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: modo ratón activado. Touchpad + Cuadrado vuelve al mando.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modo mando activado. Touchpad + Cuadrado cambia al ratón."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modo mando activado. Touchpad + Cuadrado cambia al ratón.",
+  "Controller speaker volume": "Volumen del altavoz del mando",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Sonido de Vibepollo en el altavoz del DualSense. 100 es el nivel del PC, por encima amplifica, 0 silencia.",
+  "Picture calibration": "Calibración de imagen",
+  "Brightness": "Brillo",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Nivel de negro. Súbalo hasta que las casillas oscuras del patrón apenas se vean.",
+  "Contrast": "Contraste",
+  "White level. Lower it until the bright boxes of the pattern just show.": "Nivel de blanco. Bájelo hasta que las casillas claras del patrón apenas se vean.",
+  "Saturation": "Saturación",
+  "Color intensity. -100 shows black and white.": "Intensidad del color. -100 muestra blanco y negro.",
+  "Color temperature": "Temperatura de color",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negativo es más frío (azulado), positivo más cálido (rojizo).",
+  "Reset picture": "Restablecer imagen",
+  "Applies to H.264, HEVC and PyroWave from the next stream.": "Se aplica a H.264, HEVC y PyroWave desde la próxima transmisión.",
+  "Brightness: all but the first box just visible": "Brillo: todas salvo la primera casilla apenas visibles",
+  "Contrast: all but the last box just visible": "Contraste: todas salvo la última casilla apenas visibles",
+  "Gray ramp and colors": "Rampa de grises y colores"
 }

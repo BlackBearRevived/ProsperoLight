@@ -115,6 +115,11 @@ void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refre
 void native_agc_set_hud_enabled(int enabled);
 int native_agc_hud_enabled(void);
 void native_agc_set_tv_safe_area(int enabled);
+/* Picture calibration (see video_calibration.hpp) for the next presenter; set it before the
+   first frame of a stream. All zero is the standard conversion. */
+void native_agc_set_calibration(int brightness, int contrast, int saturation, int temperature);
+// The calibration last set: brightness, contrast, saturation, temperature (PyroWave reads it).
+void native_agc_calibration(int values[4]);
 /* 1920x1080, 2560x1440 or 3840x2160 for the next presenter; 0, 0 derives the size from the
    source. Set it before the first frame of a stream. */
 void native_agc_set_output_size(uint32_t width, uint32_t height);

@@ -393,5 +393,21 @@
   "Not saved": "پاشەکەوت نەکرا",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: نەتوانرا داخڵکردنی تەختەکلیل بنێردرێت.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: دۆخی ماوس چالاکە. Touchpad + چوارگۆشە دەگەڕێتەوە بۆ دەستگرە.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: دۆخی دەستگرە چالاکە. Touchpad + چوارگۆشە دەگۆڕێت بۆ ماوس."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: دۆخی دەستگرە چالاکە. Touchpad + چوارگۆشە دەگۆڕێت بۆ ماوس.",
+  "Controller speaker volume": "Controller speaker volume",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.",
+  "Picture calibration": "Picture calibration",
+  "Brightness": "Brightness",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Black level. Raise it until the dark boxes of the pattern just show.",
+  "Contrast": "Contrast",
+  "White level. Lower it until the bright boxes of the pattern just show.": "White level. Lower it until the bright boxes of the pattern just show.",
+  "Saturation": "Saturation",
+  "Color intensity. -100 shows black and white.": "Color intensity. -100 shows black and white.",
+  "Color temperature": "Color temperature",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negative is cooler (bluer), positive warmer (redder).",
+  "Reset picture": "Reset picture",
+  "Applies to H.264, HEVC and PyroWave from the next stream.": "Applies to H.264, HEVC and PyroWave from the next stream.",
+  "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
+  "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
+  "Gray ramp and colors": "Gray ramp and colors"
 }

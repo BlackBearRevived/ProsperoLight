@@ -7,7 +7,9 @@ struct PlaneConversion
     float red_green[4] = {1.5748f, -0.187324f, -0.468124f, 512.0f / 1023.0f};
     float blue_extent[4] = {1.8556f, 3840.0f, 2160.0f, 0};
     float range[4] = {16.0f / 255.0f, 255.0f / 219.0f, 255.0f / 224.0f, 1.0f};
+    float adjust[4] = {1.0f, 1.0f, 1.0f, 0.0f}; // calibration gains (R, G, B) and bias
 };
+static_assert(sizeof(PlaneConversion) == 64, "yuv.frag push constant layout");
 // Consumes decoded planes; has no compressed-frame, file or VideoOut logic.
 class PyroWaveRenderer
 {

@@ -393,5 +393,21 @@
   "Not saved": "Nicht gespeichert",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: Tastatureingabe konnte nicht gesendet werden.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: Mausmodus an. Touchpad + Quadrat wechselt zurück zum Controller.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: Controllermodus an. Touchpad + Quadrat wechselt zur Maus."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: Controllermodus an. Touchpad + Quadrat wechselt zur Maus.",
+  "Controller speaker volume": "Lautstärke des Controller-Lautsprechers",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Vibepollo-Ton über den DualSense-Lautsprecher. 100 ist der Pegel des PCs, darüber wird verstärkt, 0 stummt.",
+  "Picture calibration": "Bildkalibrierung",
+  "Brightness": "Helligkeit",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Schwarzwert. Erhöhen, bis die dunklen Felder des Musters gerade sichtbar sind.",
+  "Contrast": "Kontrast",
+  "White level. Lower it until the bright boxes of the pattern just show.": "Weißwert. Senken, bis die hellen Felder des Musters gerade sichtbar sind.",
+  "Saturation": "Sättigung",
+  "Color intensity. -100 shows black and white.": "Farbintensität. -100 zeigt Schwarzweiß.",
+  "Color temperature": "Farbtemperatur",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negativ ist kühler (bläulicher), positiv wärmer (rötlicher).",
+  "Reset picture": "Bild zurücksetzen",
+  "Applies to H.264, HEVC and PyroWave from the next stream.": "Gilt ab dem nächsten Stream für H.264, HEVC und PyroWave.",
+  "Brightness: all but the first box just visible": "Helligkeit: alle Felder außer dem ersten gerade sichtbar",
+  "Contrast: all but the last box just visible": "Kontrast: alle Felder außer dem letzten gerade sichtbar",
+  "Gray ramp and colors": "Graustufen und Farben"
 }

@@ -125,6 +125,8 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **V-Sync** | Saved independently and applies in every pacing mode, Paced+VRR included. Off shows each frame at once, with lower latency and possible tearing |
 | **Display area / audio** | Full image or TV-safe; stereo, 5.1 or 7.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
+| **Controller speaker volume** | 0–200% of the PC's level for Vibepollo sound on the DualSense speaker; 100% by default |
+| **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec, SDR and HDR. Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
 | **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |

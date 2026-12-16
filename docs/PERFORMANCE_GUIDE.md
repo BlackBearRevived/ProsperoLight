@@ -37,7 +37,27 @@ For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120*
 
 ## PyroWave network guidance
 
-PyroWave offers a higher bitrate control range (up to 1000 Mbps). In documented local 4K120 SDR/HDR tests, 500–600 Mbps worked on one wired setup, while 700–800 Mbps sometimes encountered network loss. These observations are **not general quality or latency guarantees**. Start conservatively and monitor received packets, stale pictures, GPU decode time and flip errors. Avoid treating high bandwidth as useful when the source quality does not benefit.
+PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
+
+**Above about 600 Mbps, the PC's network adapter is usually what loses packets, not the PS5.** The host sends each frame as a burst. When the adapter's transmit queue is full for more than 2 ms, Vibepollo drops the rest of the frame, and the PS5 sees it as lost packets. Two Windows adapter settings made the difference in testing ([#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)):
+
+| Adapter setting | Windows default | Recommended |
+|---|---|---|
+| Transmit Buffers | 512 | 2048 (or the largest offered) |
+| Energy Efficient Ethernet | On | Off |
+
+With an Intel I211 at 4K120 and 800 Mbps, the defaults lost 0.2% of packets and 155 frames in about three minutes; the recommended settings lost 0.008% and 9 frames, and a later run lost none. Both settings were changed together, so it isn't known which one matters more.
+
+To change them on the PC, run PowerShell as administrator (the network connection drops for a few seconds):
+
+```powershell
+Set-NetAdapterAdvancedProperty -Name Ethernet -RegistryKeyword "*TransmitBuffers" -RegistryValue 2048
+Set-NetAdapterAdvancedProperty -Name Ethernet -RegistryKeyword "EEELinkAdvertisement" -RegistryValue 0
+```
+
+Replace `Ethernet` with the adapter's name if it differs. Setting names vary by adapter and driver: `Get-NetAdapterAdvancedProperty -Name Ethernet` lists them, and the same settings appear in Device Manager under the adapter's **Advanced** tab (sometimes as *Green Ethernet* or *Power Saving Mode*).
+
+These results are from one PC and one network, **not general quality or latency guarantees**. Raise the bitrate in steps and watch the overlay's **Loss 60s** and **Drops** rows. Avoid treating high bandwidth as useful when the source quality does not benefit.
 
 ## Frame pacing modes
 

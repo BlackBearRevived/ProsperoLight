@@ -222,7 +222,8 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
 		include/moonlight_physical_input.hpp \
-		include/moonlight_stream_input.hpp src/moonlight_config.cpp \
+		include/moonlight_stream_input.hpp include/moonlight_touchpad_mouse.hpp \
+		src/moonlight_config.cpp \
 		include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \

@@ -44,6 +44,7 @@
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
@@ -404,6 +405,7 @@ typedef struct ps5_controller_state
     uint64_t next_mouse_motion_us;
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
+    prosperolight::touchpad_mouse::Gesture touchpad; // the touchpad as a PC touchpad (#141)
     float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
@@ -4648,10 +4650,13 @@ static void ps5_controller_mouse_buttons(ps5_controller_state_t *state, uint32_t
     }
 }
 
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state);
+
 static void ps5_controller_release_mouse_buttons(ps5_controller_state_t *state)
 {
     ps5_controller_mouse_buttons(state, state->mouse_buttons_down, 0);
     state->last_mouse_buttons = 0;
+    ps5_controller_touchpad_reset(state);
 }
 
 static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t previous,
@@ -4735,6 +4740,68 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
         ++state->mouse_motion_events;
 }
 
+static void ps5_controller_touchpad_send(ps5_controller_state_t *state,
+                                         const prosperolight::touchpad_mouse::Output &out)
+{
+    if (out.dx || out.dy)
+    {
+        if (LiSendMouseMoveEvent(out.dx, out.dy) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_motion_events;
+    }
+    if (out.scroll)
+    {
+        if (LiSendHighResScrollEvent(out.scroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (out.hscroll)
+    {
+        if (LiSendHighResHScrollEvent(out.hscroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    for (uint8_t index = 0; index < out.button_count; ++index)
+    {
+        const prosperolight::touchpad_mouse::ButtonEvent &event = out.buttons[index];
+        const int button = event.button == prosperolight::touchpad_mouse::Button::left
+                               ? BUTTON_LEFT
+                               : BUTTON_RIGHT;
+        if (LiSendMouseButtonEvent(event.down ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE,
+                                   button) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_button_events;
+    }
+}
+
+/* Lets go of the touchpad: a left button still held by a tap is released. */
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state)
+{
+    ps5_controller_touchpad_send(state, state->touchpad.Reset());
+}
+
+static void ps5_controller_touchpad_sample(ps5_controller_state_t *state,
+                                           const ps5_pad_sample_t *sample, uint32_t raw_buttons,
+                                           int neutral)
+{
+    prosperolight::touchpad_mouse::Contact contacts[2];
+    unsigned count = neutral ? 0u : sample->touch_count;
+    if (count > 2)
+        count = 2;
+    for (unsigned index = 0; index < count; ++index)
+        contacts[index] = {sample->touches[index].x, sample->touches[index].y,
+                           sample->touches[index].id};
+    const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
+    ps5_controller_touchpad_send(
+        state,
+        state->touchpad.Update(contacts, count, (raw_buttons & PS5_PAD_BUTTON_TOUCH_PAD) != 0,
+                               monotonic_us(), scale));
+}
+
 static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int enabled)
 {
     const controller_event_t neutral_event = {};
@@ -4754,6 +4821,7 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
         state->scroll_remainder_x = 0.0f;
         state->scroll_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
+        (void)state->touchpad.Reset();
     }
     else
     {
@@ -5410,6 +5478,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         else if (state->mouse_mode)
         {
             ps5_controller_mouse_motion(state);
+            ps5_controller_touchpad_send(state, state->touchpad.Tick(monotonic_us()));
             ps5_controller_send(state, &neutral_event);
         }
         else
@@ -5497,6 +5566,8 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
 
         if (state->keyboard_mode)
         {
+            // The panel has the controller: the touchpad lets go of the PC.
+            ps5_controller_touchpad_reset(state);
             if (!keyboard_toggle && !menu_toggle)
                 ps5_controller_panel_input(state, raw_buttons, state->last_raw_buttons);
             if (!state->keyboard_mode)
@@ -5530,6 +5601,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             {
                 ps5_controller_mouse_buttons(state, state->last_mouse_buttons, mouse_buttons);
                 ps5_controller_mouse_scroll(state, state->last_mouse_buttons, mouse_buttons);
+                ps5_controller_touchpad_sample(state, sample, raw_buttons, neutral);
                 state->last_mouse_buttons = mouse_buttons;
                 state->mouse_event = event;
                 ps5_controller_mouse_motion(state);

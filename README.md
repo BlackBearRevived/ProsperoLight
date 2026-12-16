@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.300 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.300) for smoother PyroWave pacing with Paced+VRR, VRR without the PS5's "Apply to Unsupported Games" setting, and the restored decoder settings.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.320 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.320) for the new stream menu with a full-size keyboard, Windows shortcuts and in-game settings, 7.1 surround audio, audio on the DualSense speaker, adding a PC by host name, and the fix for streaming on system software without VRR.
 
 ## Project foundation
 

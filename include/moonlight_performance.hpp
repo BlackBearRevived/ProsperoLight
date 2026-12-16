@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -153,6 +154,180 @@ struct RateWindow
         fps_x100 = static_cast<uint32_t>((count - previous_count) * 100000000u / elapsed);
         start_us = now_us;
         previous_count = count;
+        return true;
+    }
+};
+
+// part as a share of whole, times 100 percent, capped at 100%: a frame counted
+// in part can belong to the window before the one it was counted in.
+inline uint32_t share_percent_x100(uint64_t part, uint64_t whole)
+{
+    if (!whole)
+        return 0;
+    return part >= whole ? 10000u : static_cast<uint32_t>(part * 10000u / whole);
+}
+
+/**
+ * @brief Minimum, average and maximum of the samples in the last full second.
+ *
+ * Samples arrive at any rate; once a second has passed since the window opened,
+ * the next sample closes it and its figures replace the published ones.
+ */
+struct SampleWindow
+{
+    uint64_t start_us{}, total{};
+    uint32_t count{}, min{}, max{};
+    uint32_t last_count{}, last_min{}, last_max{}, last_average{};
+
+    void add(uint64_t now_us, uint32_t value)
+    {
+        if (!start_us || now_us < start_us)
+        {
+            start_us = now_us ? now_us : 1u;
+            total = count = min = max = 0;
+        }
+        if (!count || value < min)
+            min = value;
+        if (value > max)
+            max = value;
+        total += value;
+        ++count;
+        if (now_us - start_us < 1000000u)
+            return;
+        last_count = count;
+        last_min = min;
+        last_max = max;
+        last_average = static_cast<uint32_t>(total / count);
+        start_us = now_us;
+        total = count = min = max = 0;
+    }
+};
+
+// The share of one cumulative counter's growth in another's over the last full
+// one-second window, e.g. frames never shown out of frames decoded.
+struct ShareWindow
+{
+    uint64_t start_us{}, previous_part{}, previous_whole{};
+    uint32_t percent_x100{};
+    bool initialized{};
+
+    bool update(uint64_t now_us, uint64_t part, uint64_t whole)
+    {
+        if (!initialized || now_us < start_us || part < previous_part || whole < previous_whole)
+        {
+            start_us = now_us;
+            previous_part = part;
+            previous_whole = whole;
+            percent_x100 = 0;
+            initialized = true;
+            return false;
+        }
+        if (now_us - start_us < 1000000u)
+            return false;
+        percent_x100 = share_percent_x100(part - previous_part, whole - previous_whole);
+        start_us = now_us;
+        previous_part = part;
+        previous_whole = whole;
+        return true;
+    }
+};
+
+/**
+ * @brief Growth of a cumulative counter over the last minute, in one-second steps.
+ *
+ * Feed it the session total as often as convenient; total() is what the counter
+ * gained in the last 60 whole seconds, so a past burst leaves it once a minute
+ * passes. A counter that goes backwards (a new session) starts it over.
+ */
+struct RecentCount
+{
+    static constexpr std::size_t kSeconds = 60;
+    std::array<uint64_t, kSeconds> steps{};
+    std::size_t next{};
+    uint64_t start_us{}, previous{}, sum{};
+    bool initialized{};
+
+    void update(uint64_t now_us, uint64_t count)
+    {
+        if (!initialized || now_us < start_us || count < previous)
+        {
+            steps.fill(0);
+            next = 0;
+            sum = 0;
+            start_us = now_us;
+            previous = count;
+            initialized = true;
+            return;
+        }
+        const uint64_t seconds = (now_us - start_us) / 1000000u;
+        if (!seconds)
+            return;
+        // The growth goes in the first step; seconds without an update add nothing.
+        uint64_t step = count - previous;
+        for (uint64_t i = 0; i < std::min<uint64_t>(seconds, kSeconds); ++i)
+        {
+            sum = sum - steps[next] + step;
+            steps[next] = step;
+            next = (next + 1) % kSeconds;
+            step = 0;
+        }
+        start_us += seconds * 1000000u;
+        previous = count;
+    }
+    uint64_t total() const
+    {
+        return sum;
+    }
+};
+
+/**
+ * @brief One-second payload rates over a rolling ten-second window.
+ *
+ * Matches the average/peak bitrate figures Moonlight clients show. Callers
+ * supply cumulative byte counts, so the window is independent of frame or
+ * packet boundaries.
+ */
+struct BandwidthWindow
+{
+    static constexpr std::size_t kSeconds = 10;
+    std::array<uint32_t, kSeconds> history{};
+    std::size_t count{}, next{};
+    uint64_t start_us{}, previous_bytes{};
+    uint32_t current_kbps{}, average_kbps{}, peak_kbps{};
+    bool initialized{};
+
+    bool update(uint64_t now_us, uint64_t total_bytes)
+    {
+        if (!initialized || now_us < start_us || total_bytes < previous_bytes)
+        {
+            history = {};
+            count = next = 0;
+            current_kbps = average_kbps = peak_kbps = 0;
+            start_us = now_us;
+            previous_bytes = total_bytes;
+            initialized = true;
+            return false;
+        }
+        const uint64_t elapsed_us = now_us - start_us;
+        if (elapsed_us < 1000000u)
+            return false;
+        const uint64_t bytes = total_bytes - previous_bytes;
+        const uint64_t kbps = bytes * 8000u / elapsed_us;
+        current_kbps = static_cast<uint32_t>(std::min<uint64_t>(kbps, 0xffffffffu));
+        history[next] = current_kbps;
+        next = (next + 1u) % history.size();
+        if (count < history.size())
+            ++count;
+        uint64_t total = 0, peak = 0;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            total += history[i];
+            peak = std::max<uint64_t>(peak, history[i]);
+        }
+        average_kbps = static_cast<uint32_t>(total / count);
+        peak_kbps = static_cast<uint32_t>(peak);
+        start_us = now_us;
+        previous_bytes = total_bytes;
         return true;
     }
 };

@@ -44,7 +44,11 @@ original input path.
 - Adaptive trigger translation from HID feedback (`0x21`), weapon (`0x25`) and
   vibration (`0x26`) effects into native PS5 commands, including all ten zones.
   Legacy `0x01/0x02/0x06/0x11/0x12` effects use a conservative approximation.
-  Firmware debug/unofficial effects are reset to off and logged.
+  Bow (`0x22`) uses resistance through the draw range and releases at the end.
+  Galloping (`0x23`) uses a gentle vibration at the requested frequency. Machine
+  (`0x27`) uses that frequency with the mean of the two requested amplitudes.
+  These approximations omit bow snap-back, gallop rhythm and machine amplitude cycling.
+  Rejected effects, including firmware calibration commands, reset the affected trigger to off.
 - Vibepollo's validated `0x5601` version-1/format-1 PCM is copied into an
   owned bounded queue and rendered as native S16LE stereo on AudioOut vibration
   port **10**, index **0**, **48000 Hz**, **256-frame grains**. Left/right samples,
@@ -103,9 +107,29 @@ comparison. Balanced reduced software call-start age in the matched smoke; Low
 latency recorded resumed-stream starvation. Balanced/profile 1 is now the production default; baseline/profile 0 remains
 available as an explicit compile-time override.
 
-Only HD rumble is implemented in this change. Controller speaker and microphone
-work is deferred. Vibepollo 2.0.1's actuator-only extension is not repurposed for
-other audio; ordinary stereo/5.1 Opus output is unchanged.
+Microphone input is not implemented. Ordinary stereo/5.1/7.1 Opus output is unchanged.
+
+## Controller speaker
+
+Vibepollo 2.0.2 and later forward the composite DualSense endpoint's speaker
+channels 1/2 as encrypted control packet `0x5602` (48 kHz S16LE stereo, 240 frames).
+Games that talk through the controller, such as radio calls, use this output.
+ProsperoLight opens AudioOut's pad speaker port (type 4, index 0, 256-frame grains,
+48 kHz, S16 mono) per controller and mixes the two channels to mono.
+
+- The connection advertises session feature `0x08` only when a speaker port opened
+  during the 50ms startup preflight. Each controller then advertises
+  `LI_CCAP_PS_SPEAKER_PCM` (`0x4000`, PlayStation type only) and sends a 20-byte
+  owner binding (`0x55000009`) immediately before its arrival. Every allocation gets
+  a new nonzero owner; packets carrying another owner are rejected.
+- A per-controller jitter buffer primes 40ms, fills gaps up to 20ms with silence,
+  re-primes after longer gaps, restarts on a new generation or discontinuity flag
+  and trims back to 40ms whenever more than 100ms is queued. There is no resampling.
+- An output failure closes the port and retries every second, withdrawing readiness
+  meanwhile. Counters are logged as `DualSense speaker` rows at the diagnostic cadence.
+
+References: [Vibepollo controller speaker contract](https://github.com/Nonary/Vibepollo/blob/master/docs/controller_speaker_pcm.md),
+[Nonary/moonlight-common-c PR #2](https://github.com/Nonary/moonlight-common-c/pull/2).
 
 ## Native API provenance and licensing
 
@@ -128,6 +152,7 @@ it composes with; the pinned upstream commit is unchanged.
 
 - [Moonlight controller APIs](https://github.com/moonlight-stream/moonlight-common-c/blob/master/src/Limelight.h)
 - [Nonary haptics wire contract at 927eba9](https://github.com/Nonary/moonlight-common-c/blob/927eba9639f3c9b5037ab45fc0d6486e2a19b39f/src/ControllerHaptics.h)
+- [DualSense HID trigger packet encodings](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db/f73a299fdc52f43be84d39e62734192ad82bb393)
 - [Public duaLib pad and trigger ABI](https://github.com/WujekFoliarz/duaLib/blob/03bad1bea2a36561b520846776f2a07ced6773e0/src/include/duaLib.h)
 - [OpenOrbis public pad APIs](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/blob/master/include/orbis/Pad.h)
 
@@ -146,8 +171,13 @@ does not establish physical effect fidelity.
    the host. The Create and PS buttons still open the console's own menus.
 2. Enable the host's PlayStation/DualSense virtual controller support. In a game
    that outputs effects, check rumble, left/right adaptive resistance and LEDs.
-   Inspect `DualSense ...` session-log rows if an effect is missing: distinguish
-   absent host commands from native API errors.
+   Search `logs/debug-trace.txt` for `DualSense approximated` and `DualSense unsupported`.
+   Each line records the slot, side, raw mode and ten payload bytes in wire order,
+   plus the selected native mode or the rejection reason. Each type can produce one
+   line of each kind per side per connection. When reporting an effect, include both
+   the line and what the trigger felt like during the specific game action.
+   If there is no rejection line, check the periodic `triggers=` count and any native
+   `adaptive triggers failed` messages to see how far the request got.
 3. Use a host controller diagnostic or Steam Input that requests sensors. Check
    gyro direction and accelerometer data. Rates should become nonzero in logs;
    stopping sensor use should return them to zero.

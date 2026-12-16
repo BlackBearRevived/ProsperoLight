@@ -97,4 +97,6 @@ void Led(uint16_t controller, uint8_t red, uint8_t green, uint8_t blue);
 void AdaptiveTriggers(uint16_t controller, uint8_t flags, uint8_t left_type, uint8_t right_type,
                       uint8_t *left, uint8_t *right);
 void Haptics(uint16_t controller, uint32_t sequence, const uint8_t *pcm, uint16_t frames);
+void Speaker(uint16_t controller, uint64_t owner, uint32_t generation, uint32_t sequence,
+             uint64_t position, uint16_t flags, const uint8_t *pcm, uint16_t frames);
 } // namespace prosperolight::dualsense

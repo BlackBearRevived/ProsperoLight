@@ -15,6 +15,7 @@
 #endif
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "ps5_speaker.hpp"
 
 #include <limits.h>
 #include <math.h>
@@ -43,6 +44,7 @@
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
@@ -412,6 +414,8 @@ typedef struct ps5_controller_state
     uint64_t next_mouse_motion_us;
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
+    prosperolight::touchpad_mouse::Gesture touchpad; // the touchpad as a PC touchpad (#141)
+    float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
     int announced;
@@ -708,10 +712,8 @@ typedef struct native_renderer_state
     uint64_t callback_to_decode_min_us;
     uint64_t callback_to_decode_max_us;
     uint32_t ready_calls;
-    uint32_t host_latency_frames;
-    uint32_t host_latency_min_tenths_ms;
-    uint32_t host_latency_max_tenths_ms;
-    uint64_t host_latency_total_tenths_ms;
+    // Host processing latency over the last second, in tenths of a millisecond.
+    moonlight::SampleWindow host_latency;
     uint32_t rtt_ms;
     uint32_t rtt_variance_ms;
     int rtt_valid;
@@ -733,8 +735,20 @@ typedef struct native_renderer_state
     uint32_t submission_count;
     moonlight::DropAttribution drops;
     moonlight::ArrivalRate arrival;
+    moonlight::RateWindow received_rate;
     moonlight::RateWindow decoded_rate;
-    moonlight::WindowedTiming decode_window, queue_window;
+    // The Drops row: last-second shares of frames never shown and of frames the
+    // decoder backlog discarded.
+    moonlight::ShareWindow not_displayed_share, decoder_drop_share;
+    moonlight::BandwidthWindow bandwidth;
+    moonlight::RateWindow packet_rate;
+    uint64_t rtp_packet_count{}, rtp_fec_recovered{}, rtp_fec_failed{}, rtp_invalid{};
+    // The overlay's Loss row covers the last minute; the totals above go to the logs.
+    moonlight::RecentCount recent_fec_recovered, recent_fec_failed, recent_invalid;
+    moonlight::RecentCount recent_frames_lost, recent_frames_seen;
+    moonlight::WindowedTiming decode_window, queue_window, reassembly_window;
+    // Presentation worker: one-second submit and wait windows for the overlay.
+    moonlight::WindowedTiming present_window, present_wait_window;
     moonlight::CatchUpGuard catchup;
     moonlight::TimingHistogram copy_timing, decode_timing, queue_timing, reassembly_timing;
     moonlight::TimingHistogram ready_timing, flush_timing, host_timing;
@@ -753,6 +767,9 @@ typedef struct native_renderer_state
     uint32_t latency_calls;
     uint64_t present_total_us;
     uint64_t present_max_us;
+    uint64_t present_wait_total_us;
+    uint64_t present_wait_max_us;
+    uint32_t present_wait_calls;
     uint64_t callback_to_flip_total_us;
     uint64_t callback_to_flip_min_us;
     uint64_t callback_to_flip_max_us;
@@ -1867,33 +1884,51 @@ static void abandon_decoder_pictures(native_renderer_state_t *state)
 static void snapshot_hud_metrics(const native_renderer_state_t *state, int pending,
                                  native_agc_metrics_t *hud)
 {
-    const uint64_t observed =
-        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
-
     *hud = {};
     hud->video_codec = state->mode->codec_preference;
     hud->incoming_fps_x100 = state->arrival.fps_x100;
+    hud->received_fps_x100 = state->received_rate.fps_x100;
     hud->decoded_fps_x100 = state->decoded_rate.fps_x100;
-    hud->network_drop_percent_x100 =
-        observed ? (uint32_t)(state->drops.network * UINT64_C(10000) / observed) : 0;
-    hud->decoder_drop_percent_x100 =
-        observed ? (uint32_t)(state->drops.decoder * UINT64_C(10000) / observed) : 0;
+    // The parameter sets name the stream's real format once parsed; until then the
+    // format negotiated with the host.
+    const auto &stream = state->lifecycle.stream;
+    if (stream.verified)
+    {
+        hud->bit_depth = stream.bit_depth;
+        hud->chroma_444 = stream.chroma == 3u ? 1u : 0u;
+    }
+    else
+    {
+        hud->bit_depth = (state->mode->video_format & VIDEO_FORMAT_MASK_10BIT) ? 10u : 8u;
+        hud->chroma_444 = (state->mode->video_format & VIDEO_FORMAT_MASK_YUV444) ? 1u : 0u;
+    }
+    hud->network_drop_percent_x100 = moonlight::share_percent_x100(
+        state->recent_frames_lost.total(), state->recent_frames_seen.total());
+    hud->decoder_drop_percent_x100 = state->decoder_drop_share.percent_x100;
     hud->not_displayed = state->not_displayed;
+    hud->not_displayed_percent_x100 = state->not_displayed_share.percent_x100;
     hud->rtt_ms = state->rtt_ms;
     hud->rtt_variance_ms = state->rtt_variance_ms;
     hud->rtt_valid = state->rtt_valid ? 1u : 0u;
-    hud->host_min_tenths_ms = state->host_latency_min_tenths_ms;
-    hud->host_max_tenths_ms = state->host_latency_max_tenths_ms;
-    hud->host_average_tenths_ms =
-        state->host_latency_frames
-            ? (uint32_t)(state->host_latency_total_tenths_ms / state->host_latency_frames)
-            : 0;
+    hud->host_latency_samples = state->host_latency.last_count;
+    hud->host_min_tenths_ms = state->host_latency.last_min;
+    hud->host_max_tenths_ms = state->host_latency.last_max;
+    hud->host_average_tenths_ms = state->host_latency.last_average;
     hud->decoder_load_permille = state->decode_window.last_load_permille;
     hud->decode_average_us = state->decode_window.last_mean_us;
     hud->decode_p95_us = state->decode_window.last_p95_us;
     hud->queue_delay_average_us = state->queue_window.last_mean_us;
     hud->queue_delay_max_us = state->queue_window.last_max_us;
+    hud->reassembly_average_us = state->reassembly_window.last_mean_us;
+    hud->reassembly_max_us = state->reassembly_window.last_max_us;
+    hud->reassembly_samples = state->reassembly_window.last_count;
     hud->pending_frames = pending > 0 ? (uint32_t)pending : 0;
+    hud->bitrate_kbps = state->bandwidth.average_kbps;
+    hud->peak_bitrate_kbps = state->bandwidth.peak_kbps;
+    hud->packets_per_second_x100 = state->packet_rate.fps_x100;
+    hud->fec_recovered_packets = state->recent_fec_recovered.total();
+    hud->fec_failed_packets = state->recent_fec_failed.total();
+    hud->invalid_packets = state->recent_invalid.total();
     hud->slices_requested = state->slices_requested;
     hud->slices_observed = state->observed_slices_last;
     hud->pipeline_depth = state->pipeline_depth;
@@ -2007,6 +2042,8 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         state->lifecycle.output(state->recovery_pending);
         state->recovery_pending = false;
         state->decoded_rate.update(completed_us, state->decoded);
+        state->not_displayed_share.update(
+            completed_us, state->not_displayed.load(std::memory_order_relaxed), state->decoded);
         if (++state->clean_outputs >= PIPELINE_CLEAN_OUTPUTS)
             state->pipeline_faults = 0;
         ready.slot = output_slot;
@@ -2020,6 +2057,7 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         ready.ready_us = completed_us;
         ready.pts_us = submission.pts_us;
         ready.trace = submission.trace;
+        state->bandwidth.update(completed_us, state->stream_bytes);
         snapshot_hud_metrics(state, pending, &ready.hud);
         publish_ready_frame(state, ready);
     }
@@ -2764,6 +2802,9 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     if (!moonlight::record_reassembly(state->reassembly_timing, decode_unit->receiveTimeUs,
                                       decode_unit->enqueueTimeUs, callback_network_us))
         ++state->reassembly_invalid_samples;
+    else
+        state->reassembly_window.add(arrival_us,
+                                     decode_unit->enqueueTimeUs - decode_unit->receiveTimeUs);
     elapsed =
         callback_network_us > network_enqueue_us ? callback_network_us - network_enqueue_us : 0;
     state->queue_timing.add(elapsed);
@@ -2780,6 +2821,21 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         decode_unit->frameNumber,
         std::atomic_load_explicit(&video_recovery_epoch, std::memory_order_relaxed));
     const bool rate_updated = state->arrival.update(network_enqueue_us, decode_unit->frameNumber);
+    RTP_VIDEO_STATS rtp{};
+    LiGetRTPVideoStats(&rtp);
+    state->rtp_packet_count = (uint64_t)rtp.packetCountVideo + rtp.packetCountFec;
+    state->rtp_fec_recovered = rtp.packetCountFecRecovered;
+    state->rtp_fec_failed = rtp.packetCountFecFailed;
+    state->rtp_invalid = (uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid;
+    state->recent_fec_recovered.update(network_enqueue_us, state->rtp_fec_recovered);
+    state->recent_fec_failed.update(network_enqueue_us, state->rtp_fec_failed);
+    state->recent_invalid.update(network_enqueue_us, state->rtp_invalid);
+    state->recent_frames_lost.update(network_enqueue_us, state->drops.network);
+    const uint64_t frames_seen =
+        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
+    state->recent_frames_seen.update(network_enqueue_us, frames_seen);
+    state->decoder_drop_share.update(network_enqueue_us, state->drops.decoder, frames_seen);
+    state->packet_rate.update(network_enqueue_us, state->rtp_packet_count);
     if (!state->access_units || rate_updated)
         state->rtt_valid = LiGetEstimatedRttInfo(&state->rtt_ms, &state->rtt_variance_ms);
     if (decode_unit->frameHostProcessingLatency)
@@ -2788,13 +2844,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
 
         if (PROSPEROLIGHT_PERFORMANCE_DETAIL)
             state->host_timing.add(static_cast<uint64_t>(latency) * 100u);
-
-        if (!state->host_latency_frames || latency < state->host_latency_min_tenths_ms)
-            state->host_latency_min_tenths_ms = latency;
-        if (latency > state->host_latency_max_tenths_ms)
-            state->host_latency_max_tenths_ms = latency;
-        state->host_latency_total_tenths_ms += latency;
-        ++state->host_latency_frames;
+        state->host_latency.add(network_enqueue_us, latency);
     }
     if (state->catchup.update(arrival_us, pending_video, PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES,
                               CATCHUP_HOLD_US))
@@ -2883,6 +2933,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         state->decode_max_us = elapsed;
     ++state->decode_calls;
     ++state->access_units;
+    state->received_rate.update(network_enqueue_us, state->access_units);
     state->fragments += fragment_count;
     state->stream_bytes += copied;
     state->au_size.add(copied);
@@ -3268,6 +3319,17 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
     hud.pacing_mode = stream_presentation_mode;
     hud.vrr_api_active = native_agc_vrr_active();
     hud.pacing_reserve_us = stream_pacer.stats.reserve_us;
+    state->present_wait_total_us += waited;
+    ++state->present_wait_calls;
+    if (waited > state->present_wait_max_us)
+        state->present_wait_max_us = waited;
+    state->present_wait_window.add(started, waited);
+    // The last one-second window, like decode and queue, so the latency estimate
+    // and the Present row follow current conditions rather than the session.
+    hud.render_average_us = state->present_window.last_mean_us;
+    hud.render_max_us = state->present_window.last_max_us;
+    hud.present_wait_average_us = state->present_wait_window.last_mean_us;
+    hud.present_wait_max_us = state->present_wait_window.last_max_us;
     if (prosperolight_debug_enabled() == 1)
     {
         // The numbers of the statistics overlay, once a second, on this (presentation) thread.
@@ -3311,6 +3373,7 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
     const uint64_t finished = monotonic_us();
     const uint64_t elapsed = finished - started;
     state->present_total_us += elapsed;
+    state->present_window.add(finished, elapsed);
     if (PROSPEROLIGHT_PERFORMANCE_DETAIL)
         state->present_call_timing.add(elapsed);
     if (elapsed > state->present_max_us)
@@ -3603,6 +3666,12 @@ static void *video_present_thread(void *context)
             state->frames.release(current.slot);
             pthread_mutex_unlock(&state->lock);
             return nullptr;
+        }
+        current.hud.vrr_profile = stream_vrr_profile + 1u;
+        if (native_agc_vrr_active())
+        {
+            current.hud.vrr_repeat_factor = vrr_repeats.repeat_factor();
+            current.hud.vrr_target_x100 = vrr_repeats.target_refresh_x100();
         }
         if (submit_presentation(state, current) == 0)
         {
@@ -4079,6 +4148,7 @@ struct StreamPanelModel
     uint32_t keyboard_selected = 60; // "a" in every layout
     uint32_t menu_selected = stream_panel::MenuKeyboard;
     uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
+    uint8_t right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
     bool keyboard_from_menu = false;
     bool quit_armed = false;
     // Set by the in-game settings; the file is written once when they close.
@@ -4103,6 +4173,7 @@ std::string panel_extras_path()
 void panel_load_extras()
 {
     panel_model.mouse_speed = stream_panel::kMouseSpeedDefault;
+    panel_model.right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
     // Until the player picks one, the keyboard follows the launcher language.
     const char *code = i18n::languages[i18n::active.load() % std::size(i18n::languages)].code;
     panel_model.s.layout =
@@ -4111,9 +4182,10 @@ void panel_load_extras()
     uint8_t size = stream_panel::StatisticsSmall;
     if (FILE *file = fopen(panel_extras_path().c_str(), "rb"))
     {
-        // Mouse speed, keyboard layout, statistics style and size; older files stop
-        // after the layout.
-        unsigned char bytes[8]{};
+        // Mouse speed, keyboard layout, statistics style and size, and what the
+        // right stick does in mouse mode; older files stop after the layout or
+        // the statistics size.
+        unsigned char bytes[9]{};
         const size_t length = fread(bytes, 1, sizeof(bytes), file);
         if (length >= 6 && bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
         {
@@ -4127,6 +4199,8 @@ void panel_load_extras()
                 style = bytes[6];
                 size = bytes[7];
             }
+            if (length >= 9 && bytes[8] < MOONLIGHT_RIGHT_STICK_MODE_COUNT)
+                panel_model.right_stick = bytes[8];
         }
         fclose(file);
     }
@@ -4146,7 +4220,8 @@ void panel_save_extras()
                                    panel_model.mouse_speed,
                                    panel_model.s.layout,
                                    stream_panel::statistics_style(),
-                                   stream_panel::statistics_size()};
+                                   stream_panel::statistics_size(),
+                                   panel_model.right_stick};
     const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
     if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
         remove(temporary.c_str());
@@ -4584,10 +4659,13 @@ static void ps5_controller_mouse_buttons(ps5_controller_state_t *state, uint32_t
     }
 }
 
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state);
+
 static void ps5_controller_release_mouse_buttons(ps5_controller_state_t *state)
 {
     ps5_controller_mouse_buttons(state, state->mouse_buttons_down, 0);
     state->last_mouse_buttons = 0;
+    ps5_controller_touchpad_reset(state);
 }
 
 static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t previous,
@@ -4611,11 +4689,39 @@ static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t 
         ++state->mouse_scroll_events;
 }
 
+/* Unless the setting gives it to the pointer, the right stick scrolls: in
+ * fifths of a notch, so the page moves smoothly, or in whole notches for
+ * programs that ignore anything smaller. */
+static void ps5_controller_stick_scroll(ps5_controller_state_t *state, uint64_t elapsed)
+{
+    const controller_event_t *event = &state->mouse_event;
+    int16_t amount_x, amount_y;
+
+    moonlight_stream_mouse_scroll_step(panel_model.right_stick, event->right_x, event->right_y,
+                                       elapsed, &state->scroll_remainder_x,
+                                       &state->scroll_remainder_y, &amount_x, &amount_y);
+    if (amount_y != 0)
+    {
+        if (LiSendHighResScrollEvent(amount_y) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (amount_x != 0)
+    {
+        if (LiSendHighResHScrollEvent(amount_x) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+}
+
+/* The left stick moves the pointer; the right stick scrolls or, if the
+ * setting says so, moves the pointer too. */
 static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
 {
     const controller_event_t *event = &state->mouse_event;
-    int32_t left_strength, right_strength;
-    int16_t raw_x, raw_y, delta_x, delta_y;
+    int16_t delta_x, delta_y, stick_x, stick_y;
     uint64_t now = monotonic_us();
 
     if (now < state->next_mouse_motion_us)
@@ -4623,20 +4729,11 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
     const uint64_t elapsed = now - state->last_mouse_motion_us;
     state->last_mouse_motion_us = now;
     state->next_mouse_motion_us = now + MOONLIGHT_MOUSE_EMULATION_POLL_US;
-    left_strength = abs(event->left_x) + abs(event->left_y);
-    right_strength = abs(event->right_x) + abs(event->right_y);
-    if (left_strength > right_strength)
-    {
-        raw_x = event->left_x;
-        raw_y = (int16_t)-event->left_y;
-    }
-    else
-    {
-        raw_x = event->right_x;
-        raw_y = (int16_t)-event->right_y;
-    }
+    ps5_controller_stick_scroll(state, elapsed);
+    moonlight_stream_mouse_pointer_stick(panel_model.right_stick, event->left_x, event->left_y,
+                                         event->right_x, event->right_y, &stick_x, &stick_y);
     float speed_x, speed_y;
-    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    moonlight_stream_mouse_stick_speed(stick_x, stick_y, &speed_x, &speed_y);
     {
         const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
         speed_x *= scale;
@@ -4650,6 +4747,68 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
         ++state->mouse_errors;
     else
         ++state->mouse_motion_events;
+}
+
+static void ps5_controller_touchpad_send(ps5_controller_state_t *state,
+                                         const prosperolight::touchpad_mouse::Output &out)
+{
+    if (out.dx || out.dy)
+    {
+        if (LiSendMouseMoveEvent(out.dx, out.dy) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_motion_events;
+    }
+    if (out.scroll)
+    {
+        if (LiSendHighResScrollEvent(out.scroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (out.hscroll)
+    {
+        if (LiSendHighResHScrollEvent(out.hscroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    for (uint8_t index = 0; index < out.button_count; ++index)
+    {
+        const prosperolight::touchpad_mouse::ButtonEvent &event = out.buttons[index];
+        const int button = event.button == prosperolight::touchpad_mouse::Button::left
+                               ? BUTTON_LEFT
+                               : BUTTON_RIGHT;
+        if (LiSendMouseButtonEvent(event.down ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE,
+                                   button) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_button_events;
+    }
+}
+
+/* Lets go of the touchpad: a left button still held by a tap is released. */
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state)
+{
+    ps5_controller_touchpad_send(state, state->touchpad.Reset());
+}
+
+static void ps5_controller_touchpad_sample(ps5_controller_state_t *state,
+                                           const ps5_pad_sample_t *sample, uint32_t raw_buttons,
+                                           int neutral)
+{
+    prosperolight::touchpad_mouse::Contact contacts[2];
+    unsigned count = neutral ? 0u : sample->touch_count;
+    if (count > 2)
+        count = 2;
+    for (unsigned index = 0; index < count; ++index)
+        contacts[index] = {sample->touches[index].x, sample->touches[index].y,
+                           sample->touches[index].id};
+    const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
+    ps5_controller_touchpad_send(
+        state,
+        state->touchpad.Update(contacts, count, (raw_buttons & PS5_PAD_BUTTON_TOUCH_PAD) != 0,
+                               monotonic_us(), scale));
 }
 
 static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int enabled)
@@ -4668,7 +4827,10 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
             state->last_mouse_motion_us + MOONLIGHT_MOUSE_EMULATION_POLL_US;
         state->mouse_remainder_x = 0.0f;
         state->mouse_remainder_y = 0.0f;
+        state->scroll_remainder_x = 0.0f;
+        state->scroll_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
+        (void)state->touchpad.Reset();
     }
     else
     {
@@ -4716,6 +4878,7 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
     s.mouse_speed = panel_model.mouse_speed;
+    s.right_stick = panel_model.right_stick;
     s.statistics_style = stream_panel::statistics_style();
     s.statistics_size = stream_panel::statistics_size();
     s.custom_count = (uint8_t)panel_model.custom.count;
@@ -5047,6 +5210,15 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         panel_model.extras_dirty = true;
         break;
     }
+    case stream_panel::SettingRightStick:
+    {
+        const int count = (int)MOONLIGHT_RIGHT_STICK_MODE_COUNT;
+        const int step = direction ? direction : 1;
+        panel_model.right_stick =
+            (uint8_t)((((int)panel_model.right_stick + step) % count + count) % count);
+        panel_model.extras_dirty = true;
+        break;
+    }
     case stream_panel::SettingStatisticsStyle:
         stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
                                                     stream_panel::StatisticsCompact
@@ -5161,6 +5333,7 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
     {
         if (s.kind == stream_panel::Kind::settings &&
             (s.selected == stream_panel::SettingMouseSpeed ||
+             s.selected == stream_panel::SettingRightStick ||
              s.selected == stream_panel::SettingStatisticsStyle ||
              s.selected == stream_panel::SettingStatisticsSize ||
              s.selected == stream_panel::SettingKeyboardLayout) &&
@@ -5273,7 +5446,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                                   before.statistics != (native_agc_hud_enabled() != 0) ||
                                   before.statistics_style != stream_panel::statistics_style() ||
                                   before.statistics_size != stream_panel::statistics_size() ||
-                                  before.mouse_speed != panel_model.mouse_speed))
+                                  before.mouse_speed != panel_model.mouse_speed ||
+                                  before.right_stick != panel_model.right_stick))
         panel_publish(state);
 }
 
@@ -5313,6 +5487,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         else if (state->mouse_mode)
         {
             ps5_controller_mouse_motion(state);
+            ps5_controller_touchpad_send(state, state->touchpad.Tick(monotonic_us()));
             ps5_controller_send(state, &neutral_event);
         }
         else
@@ -5400,6 +5575,8 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
 
         if (state->keyboard_mode)
         {
+            // The panel has the controller: the touchpad lets go of the PC.
+            ps5_controller_touchpad_reset(state);
             if (!keyboard_toggle && !menu_toggle)
                 ps5_controller_panel_input(state, raw_buttons, state->last_raw_buttons);
             if (!state->keyboard_mode)
@@ -5433,6 +5610,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             {
                 ps5_controller_mouse_buttons(state, state->last_mouse_buttons, mouse_buttons);
                 ps5_controller_mouse_scroll(state, state->last_mouse_buttons, mouse_buttons);
+                ps5_controller_touchpad_sample(state, sample, raw_buttons, neutral);
                 state->last_mouse_buttons = mouse_buttons;
                 state->mouse_event = event;
                 ps5_controller_mouse_motion(state);
@@ -5595,6 +5773,7 @@ static void connection_set_hdr_mode(bool enabled)
     (void)lan_http_report_text(receipt);
 }
 
+static ConnListenerControllerSpeakerPcm moonlight_speaker_callback = nullptr;
 static CONNECTION_LISTENER_CALLBACKS moonlight_connection_callbacks = {
     .stageStarting = connection_stage_starting,
     .stageComplete = connection_stage_complete,
@@ -6167,6 +6346,9 @@ configure_stream:
     prosperolight::dualsense::Init(controller.user_id, controller.handle);
     moonlight_connection_callbacks.controllerHaptics =
         prosperolight::waveform::AnyReady() ? prosperolight::dualsense::Haptics : nullptr;
+    // Advertise controller speaker PCM only when a pad speaker port is open.
+    moonlight_speaker_callback =
+        prosperolight::speaker::AnyReady() ? prosperolight::dualsense::Speaker : nullptr;
     if (controller_ready && controller.user_id >= 0)
         physical_input_ready = ps5_physical_input_init(&physical_input, controller.user_id) == 0;
     // Discovery in Init() has already populated the connected controller mask.
@@ -6284,14 +6466,14 @@ configure_stream:
         main_mask_changed = renderer.main_placement_result == 0;
     }
     renderer.delivery_session_floor_us = PltGetMicroseconds();
-    connection_result = LiStartConnection(
+    connection_result = LiStartConnectionWithSpeakerPcm(
         &gs_server.server_info, &stream_config, &moonlight_connection_callbacks,
 #if PROSPEROLIGHT_PYROWAVE
         use_pyrowave ? prosperolight::pyrowave::callbacks() : &moonlight_video_callbacks,
 #else
         &moonlight_video_callbacks,
 #endif
-        &moonlight_audio_callbacks, &renderer, 0, NULL, 0);
+        &moonlight_audio_callbacks, &renderer, 0, NULL, 0, moonlight_speaker_callback);
     std::atomic_store_explicit(&loading.connection_pending, 0, std::memory_order_release);
     stop_connection_loading();
     if (connection_result != 0)
@@ -6480,7 +6662,8 @@ configure_stream:
             snprintf(notification.message, sizeof(notification.message),
                      "Moonlight live pipeline: depth=%u drain=%u drains=%u drain_faults=%u "
                      "recreations=%u refreshes=%u overflows=%u decoded=%u not_displayed=%u "
-                     "network_gaps=%llu decoder_gaps=%llu present_errors=%u placed=%u/%u "
+                     "network_gaps=%llu decoder_gaps=%llu fec_recovered=%llu fec_failed=%llu "
+                     "invalid_packets=%llu present_errors=%u placed=%u/%u "
                      "receive=%llx decode=%d present=%d main=%d vsync=%d flip_events=%d",
                      renderer.pipeline_depth, renderer.drain_enabled ? 1u : 0u,
                      renderer.drain_calls, renderer.drain_faults, renderer.decoder_recreations,
@@ -6488,7 +6671,10 @@ configure_stream:
                      std::atomic_load_explicit(&video_queue_overflows, std::memory_order_relaxed),
                      renderer.decoded, renderer.not_displayed.load(),
                      (unsigned long long)renderer.drops.network,
-                     (unsigned long long)renderer.drops.decoder, renderer.present_errors,
+                     (unsigned long long)renderer.drops.decoder,
+                     (unsigned long long)renderer.rtp_fec_recovered,
+                     (unsigned long long)renderer.rtp_fec_failed,
+                     (unsigned long long)renderer.rtp_invalid, renderer.present_errors,
                      placed.applied, placed.applied + placed.failed,
                      (unsigned long long)placed.receive_verified, renderer.decode_placement_result,
                      renderer.present_placement_result, renderer.main_placement_result,

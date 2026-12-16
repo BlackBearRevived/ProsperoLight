@@ -83,14 +83,14 @@ Implementation and measurement details: [Configuration](CONFIGURATION.md#source-
 | **Net** | Round-trip time, 10-second average and peak bitrate, packets per second. |
 | **Loss 60s** | Over the last 60 seconds: lost packets (PyroWave) or the share of frames lost (H.264/HEVC), packets FEC recovered (`fixed`) and could not recover, invalid packets. A burst leaves the row a minute later, so a number here means recent loss. Session totals are in the end-of-stream log lines. |
 | **Decode** | Decoder, average decode time (plus p95 for H.264/HEVC) and load. |
-| **Drops** | Share of the last second's frames never shown, like Moonlight's frames dropped due to network jitter (H.264/HEVC: decoded frames superseded before display; PyroWave: arrived frames dropped). PyroWave adds rejected and partial frames and failed flips; H.264/HEVC add the decoder backlog. The session's never-shown count stays in the logs. |
-| **Host** | Host processing time reported in each frame. |
+| **Drops** | Share of the last second's frames never shown, like Moonlight's frames dropped due to network jitter (H.264/HEVC: decoded frames superseded before display; PyroWave: arrived frames dropped). H.264/HEVC add the share of the same second's frames the decoder backlog discarded. PyroWave adds rejected and partial frames and failed flips (`bad flips`) counted over the last 60 seconds, like the Loss row. Session totals stay in the logs. |
+| **Host** | Host processing time reported in each frame: average, minimum and maximum over the last second. |
 | **Arrive** | Time from a frame's first packet to its last; at high bitrates this is often the largest delay. |
 | **Queue** | Decoded frames waiting and how long they waited. |
 | **Present** | Render or submit time and the wait before submission (average/maximum over the last second), and the pacing reserve. |
 | **Latency** | Sum of Host, half the RTT, Arrive, Decode, Queue, wait and render averages over the last second. It is an estimate that excludes controller input and the TV's own processing. |
 
-Session counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
+Decode, Drops shares, Host, Arrive, Queue and Present cover the last second, so a spike leaves them a second later. Counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
 
 ## Practical tuning sequence
 

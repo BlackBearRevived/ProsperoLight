@@ -398,6 +398,8 @@ void *worker(void *)
     moonlight::RateWindow packet_rate;
     // The overlay's Loss row covers the last minute; the session summary keeps the totals.
     moonlight::RecentCount recent_lost, recent_fec_recovered, recent_fec_failed, recent_invalid;
+    // The Drops row's PyroWave counts cover the same minute.
+    moonlight::RecentCount recent_partial, recent_rejected, recent_flip_errors;
     native_agc_metrics_t initial_hud{};
     initial_hud.video_codec = 2;
     initial_hud.output_refresh_x100 = selected_refresh_x100;
@@ -861,6 +863,10 @@ void *worker(void *)
                     host_min = s.host_latency_min_tenths_ms;
                     host_max = s.host_latency_max_tenths_ms;
                     host_total = s.host_latency_total_tenths_ms;
+                    // The Host row covers the last second, like decode and queue.
+                    s.host_latency_frames = s.host_latency_min_tenths_ms =
+                        s.host_latency_max_tenths_ms = 0;
+                    s.host_latency_total_tenths_ms = 0;
                 }
                 const double seconds = elapsed / 1e6;
                 const double observed_refresh_hz =
@@ -970,8 +976,12 @@ void *worker(void *)
                 hud.chroma_444 = s.chroma444 ? 1u : 0u;
                 recent_lost.update(now, s.losses.load());
                 hud.lost_packets = recent_lost.total();
-                hud.partial_frames = unsigned(s.partial.load());
-                hud.rejected_frames = unsigned(s.rejected.load());
+                // Like the Loss row, the last 60 seconds; the session summary keeps totals.
+                recent_partial.update(now, s.partial.load());
+                recent_rejected.update(now, s.rejected.load());
+                recent_flip_errors.update(now, counters.failed);
+                hud.partial_frames = unsigned(recent_partial.total());
+                hud.rejected_frames = unsigned(recent_rejected.total());
                 hud.network_drop_percent_x100 =
                     unsigned(s.rejected.load() * 10000 / std::max<uint64_t>(1, s.incoming.load()));
                 hud.rtt_valid = LiGetEstimatedRttInfo(&hud.rtt_ms, &hud.rtt_variance_ms);
@@ -988,7 +998,7 @@ void *worker(void *)
                 }
                 // Flips include VRR repeats, unlike the unique-picture rate above.
                 hud.scanout_fps_x100 = uint32_t((s.shown.load() - shown) * 100 / seconds);
-                hud.flip_errors = counters.failed;
+                hud.flip_errors = recent_flip_errors.total();
                 hud.decoder_drop_percent_x100 = 0;
                 s.backend->update_hud(&hud, native_agc_hud_enabled() != 0);
                 prior_unique_presented = unique_presented;

@@ -701,10 +701,8 @@ typedef struct native_renderer_state
     uint64_t callback_to_decode_min_us;
     uint64_t callback_to_decode_max_us;
     uint32_t ready_calls;
-    uint32_t host_latency_frames;
-    uint32_t host_latency_min_tenths_ms;
-    uint32_t host_latency_max_tenths_ms;
-    uint64_t host_latency_total_tenths_ms;
+    // Host processing latency over the last second, in tenths of a millisecond.
+    moonlight::SampleWindow host_latency;
     uint32_t rtt_ms;
     uint32_t rtt_variance_ms;
     int rtt_valid;
@@ -728,7 +726,9 @@ typedef struct native_renderer_state
     moonlight::ArrivalRate arrival;
     moonlight::RateWindow received_rate;
     moonlight::RateWindow decoded_rate;
-    moonlight::ShareWindow not_displayed_share;
+    // The Drops row: last-second shares of frames never shown and of frames the
+    // decoder backlog discarded.
+    moonlight::ShareWindow not_displayed_share, decoder_drop_share;
     moonlight::BandwidthWindow bandwidth;
     moonlight::RateWindow packet_rate;
     uint64_t rtp_packet_count{}, rtp_fec_recovered{}, rtp_fec_failed{}, rtp_invalid{};
@@ -1873,31 +1873,36 @@ static void abandon_decoder_pictures(native_renderer_state_t *state)
 static void snapshot_hud_metrics(const native_renderer_state_t *state, int pending,
                                  native_agc_metrics_t *hud)
 {
-    const uint64_t observed =
-        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
-
     *hud = {};
     hud->video_codec = state->mode->codec_preference;
     hud->incoming_fps_x100 = state->arrival.fps_x100;
     hud->received_fps_x100 = state->received_rate.fps_x100;
     hud->decoded_fps_x100 = state->decoded_rate.fps_x100;
-    hud->bit_depth = state->mode->hdr ? 10u : 8u;
+    // The parameter sets name the stream's real format once parsed; until then the
+    // format negotiated with the host.
+    const auto &stream = state->lifecycle.stream;
+    if (stream.verified)
+    {
+        hud->bit_depth = stream.bit_depth;
+        hud->chroma_444 = stream.chroma == 3u ? 1u : 0u;
+    }
+    else
+    {
+        hud->bit_depth = (state->mode->video_format & VIDEO_FORMAT_MASK_10BIT) ? 10u : 8u;
+        hud->chroma_444 = (state->mode->video_format & VIDEO_FORMAT_MASK_YUV444) ? 1u : 0u;
+    }
     hud->network_drop_percent_x100 = moonlight::share_percent_x100(
         state->recent_frames_lost.total(), state->recent_frames_seen.total());
-    hud->decoder_drop_percent_x100 =
-        observed ? (uint32_t)(state->drops.decoder * UINT64_C(10000) / observed) : 0;
+    hud->decoder_drop_percent_x100 = state->decoder_drop_share.percent_x100;
     hud->not_displayed = state->not_displayed;
     hud->not_displayed_percent_x100 = state->not_displayed_share.percent_x100;
     hud->rtt_ms = state->rtt_ms;
     hud->rtt_variance_ms = state->rtt_variance_ms;
     hud->rtt_valid = state->rtt_valid ? 1u : 0u;
-    hud->host_min_tenths_ms = state->host_latency_min_tenths_ms;
-    hud->host_max_tenths_ms = state->host_latency_max_tenths_ms;
-    hud->host_latency_samples = state->host_latency_frames;
-    hud->host_average_tenths_ms =
-        state->host_latency_frames
-            ? (uint32_t)(state->host_latency_total_tenths_ms / state->host_latency_frames)
-            : 0;
+    hud->host_latency_samples = state->host_latency.last_count;
+    hud->host_min_tenths_ms = state->host_latency.last_min;
+    hud->host_max_tenths_ms = state->host_latency.last_max;
+    hud->host_average_tenths_ms = state->host_latency.last_average;
     hud->decoder_load_permille = state->decode_window.last_load_permille;
     hud->decode_average_us = state->decode_window.last_mean_us;
     hud->decode_p95_us = state->decode_window.last_p95_us;
@@ -2815,9 +2820,10 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     state->recent_fec_failed.update(network_enqueue_us, state->rtp_fec_failed);
     state->recent_invalid.update(network_enqueue_us, state->rtp_invalid);
     state->recent_frames_lost.update(network_enqueue_us, state->drops.network);
-    state->recent_frames_seen.update(network_enqueue_us, (uint64_t)state->access_units +
-                                                             state->drops.network +
-                                                             state->drops.decoder);
+    const uint64_t frames_seen =
+        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
+    state->recent_frames_seen.update(network_enqueue_us, frames_seen);
+    state->decoder_drop_share.update(network_enqueue_us, state->drops.decoder, frames_seen);
     state->packet_rate.update(network_enqueue_us, state->rtp_packet_count);
     if (!state->access_units || rate_updated)
         state->rtt_valid = LiGetEstimatedRttInfo(&state->rtt_ms, &state->rtt_variance_ms);
@@ -2827,13 +2833,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
 
         if (PROSPEROLIGHT_PERFORMANCE_DETAIL)
             state->host_timing.add(static_cast<uint64_t>(latency) * 100u);
-
-        if (!state->host_latency_frames || latency < state->host_latency_min_tenths_ms)
-            state->host_latency_min_tenths_ms = latency;
-        if (latency > state->host_latency_max_tenths_ms)
-            state->host_latency_max_tenths_ms = latency;
-        state->host_latency_total_tenths_ms += latency;
-        ++state->host_latency_frames;
+        state->host_latency.add(network_enqueue_us, latency);
     }
     if (state->catchup.update(arrival_us, pending_video, PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES,
                               CATCHUP_HOLD_US))

@@ -167,6 +167,42 @@ inline uint32_t share_percent_x100(uint64_t part, uint64_t whole)
     return part >= whole ? 10000u : static_cast<uint32_t>(part * 10000u / whole);
 }
 
+/**
+ * @brief Minimum, average and maximum of the samples in the last full second.
+ *
+ * Samples arrive at any rate; once a second has passed since the window opened,
+ * the next sample closes it and its figures replace the published ones.
+ */
+struct SampleWindow
+{
+    uint64_t start_us{}, total{};
+    uint32_t count{}, min{}, max{};
+    uint32_t last_count{}, last_min{}, last_max{}, last_average{};
+
+    void add(uint64_t now_us, uint32_t value)
+    {
+        if (!start_us || now_us < start_us)
+        {
+            start_us = now_us ? now_us : 1u;
+            total = count = min = max = 0;
+        }
+        if (!count || value < min)
+            min = value;
+        if (value > max)
+            max = value;
+        total += value;
+        ++count;
+        if (now_us - start_us < 1000000u)
+            return;
+        last_count = count;
+        last_min = min;
+        last_max = max;
+        last_average = static_cast<uint32_t>(total / count);
+        start_us = now_us;
+        total = count = min = max = 0;
+    }
+};
+
 // The share of one cumulative counter's growth in another's over the last full
 // one-second window, e.g. frames never shown out of frames decoded.
 struct ShareWindow

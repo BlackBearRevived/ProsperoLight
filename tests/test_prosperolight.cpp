@@ -51,13 +51,36 @@ TEST(Performance, InputPollSubtractsWorkAndYieldsAfterAnOverrun)
     EXPECT_EQ(moonlight::input_poll_delay(100, 50, 2000), 2000u);
 }
 
+// The detailed overlay draws exactly the formatted rows, in order, as visible ink
+// inside a surface the size it reports.
+static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
+{
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, hdr);
+    std::vector<uint8_t> surface(KEYBOARD_SURFACE_BYTES, 0);
+    stream_overlay::refresh_hud_surface(surface.data(), &metrics, 1920, 1080, 1920, 1080, 6000,
+                                        hdr);
+    const auto &hud = stream_overlay::hud;
+    ASSERT_EQ(hud.lines, HUD_LINE_COUNT);
+    for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+        EXPECT_STREQ(hud.text[row], lines[row]) << "row " << row;
+    ASSERT_GT(hud.width, 0u);
+    ASSERT_GT(hud.height, 0u);
+    ASSERT_LE(size_t(hud.width) * hud.height * 3u / 2u, surface.size());
+    const uint8_t ink = hdr ? 143u : 255u;
+    const size_t luma = size_t(hud.width) * hud.height;
+    EXPECT_GT(std::count(surface.begin(), surface.begin() + luma, ink), 0);
+    // Every luma byte is background or ink, and the chroma plane is neutral.
+    EXPECT_TRUE(std::all_of(surface.begin(), surface.begin() + luma,
+                            [&](uint8_t y) { return y == 76u || y == ink; }));
+    EXPECT_TRUE(std::all_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
+                            [](uint8_t c) { return c == 128u; }));
+}
+
 TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
 {
     native_agc_metrics_t metrics{};
     metrics.video_codec = 1;
-    std::vector<uint8_t> baseline(KEYBOARD_SURFACE_BYTES), detailed(KEYBOARD_SURFACE_BYTES);
-    stream_overlay::refresh_hud_surface(baseline.data(), &metrics, 1920, 1080, 1920, 1080, 6000, 0);
-
     metrics.bitrate_kbps = 82400;
     metrics.peak_bitrate_kbps = 91300;
     metrics.packets_per_second_x100 = 1234500;
@@ -72,25 +95,83 @@ TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
     metrics.render_average_us = 2310;
     metrics.render_max_us = 8700;
     metrics.present_wait_average_us = 430;
-    stream_overlay::refresh_hud_surface(detailed.data(), &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    metrics.present_wait_max_us = 2020;
+    metrics.pacing_reserve_us = 1000;
 
-    EXPECT_NE(0, std::memcmp(baseline.data(), detailed.data(), HUD_Y_BYTES));
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[3], "Net     RTT N/A | 82.4 Mbps (peak 91.3) | 12.34K pkt/s");
+    EXPECT_STREQ(lines[4], "Loss 60s frames lost 0.00% | FEC fixed 42 failed 3 | invalid 1");
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.10 ms avg | 9.80 max");
+    EXPECT_STREQ(lines[9], "Queue   0 frames | 1.20 ms avg | 4.30 max");
+    EXPECT_STREQ(lines[10],
+                 "Present submit 2.31/8.70 ms | wait 0.43/2.02 ms (avg/max) | reserve 1.00 ms");
+    expect_hud_draws(metrics, 0);
+    expect_hud_draws(metrics, 1);
 }
 
 TEST(Performance, HudRendersReassemblyTimingWhenSamplesExist)
 {
     native_agc_metrics_t metrics{};
-    std::vector<uint8_t> unavailable(KEYBOARD_SURFACE_BYTES), measured(KEYBOARD_SURFACE_BYTES);
-    stream_overlay::refresh_hud_surface(unavailable.data(), &metrics, 1920, 1080, 1920, 1080, 6000,
-                                        0);
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    // Zero samples render N/A, not a 0.00 ms figure.
+    EXPECT_STREQ(lines[8], "Arrive  reassembly N/A");
+    EXPECT_STREQ(lines[7], "Host    processing N/A");
+    expect_hud_draws(metrics, 0);
 
     metrics.reassembly_samples = 3;
     metrics.reassembly_average_us = 4250;
     metrics.reassembly_max_us = 9100;
-    stream_overlay::refresh_hud_surface(measured.data(), &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    metrics.host_latency_samples = 60;
+    metrics.host_average_tenths_ms = 16;
+    metrics.host_min_tenths_ms = 9;
+    metrics.host_max_tenths_ms = 123;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.25 ms avg | 9.10 max");
+    EXPECT_STREQ(lines[7], "Host    processing 1.6 ms avg | 0.9 min | 12.3 max");
+    expect_hud_draws(metrics, 0);
+}
 
-    // Zero samples render N/A; valid samples replace that row with the timing.
-    EXPECT_NE(0, std::memcmp(unavailable.data(), measured.data(), HUD_Y_BYTES));
+TEST(Performance, HudPyroWaveDropsNameTheirMinute)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.not_displayed_percent_x100 = 250;
+    metrics.rejected_frames = 3;
+    metrics.partial_frames = 1;
+    metrics.flip_errors = 2;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | 60s rejected 3 partial 1 bad flips 2");
+    metrics.video_codec = 1;
+    metrics.decoder_drop_percent_x100 = 125;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | decoder backlog 1.25%");
+}
+
+TEST(Performance, SampleWindowReportsTheLastFullSecond)
+{
+    moonlight::SampleWindow window;
+    window.add(1000000, 20);
+    window.add(1400000, 10);
+    // The first second is still open.
+    EXPECT_EQ(window.last_count, 0u);
+    window.add(2000000, 30);
+    EXPECT_EQ(window.last_count, 3u);
+    EXPECT_EQ(window.last_min, 10u);
+    EXPECT_EQ(window.last_max, 30u);
+    EXPECT_EQ(window.last_average, 20u);
+    // A spike leaves the figures once the next second closes.
+    window.add(2500000, 5);
+    window.add(3000000, 7);
+    EXPECT_EQ(window.last_count, 2u);
+    EXPECT_EQ(window.last_min, 5u);
+    EXPECT_EQ(window.last_max, 7u);
+    EXPECT_EQ(window.last_average, 6u);
+    // A clock that goes backwards opens a new window without publishing.
+    window.add(100, 50);
+    EXPECT_EQ(window.last_max, 7u);
 }
 
 TEST(Performance, HudNamesNominalModeOnlyWhenItDiffersFromMeasuredRate)

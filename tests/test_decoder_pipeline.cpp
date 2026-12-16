@@ -655,22 +655,33 @@ static void presentation_hands_slots_back()
     unit.fullLength = sizeof(access_unit);
     unit.bufferList = &fragment;
     unit.frameHostProcessingLatency = 37;
+    unit.enqueueTimeUs = monotonic_us();
     auto *state = make_state(1, Model::SameCall, 1);
     frame_trace.count = frame_trace.omitted = 0;
     assert(decode(state, &unit, 1, FRAME_TYPE_IDR) == DR_OK);
     stream_ready_frame_t item{};
     assert(state->mailbox.take(&item) && item.frame == 1 && item.slot == 0);
     state->frames.state[static_cast<size_t>(item.slot)] = Pool::Presenting;
+    // Host latency covers whole seconds: nothing is published while the first is open.
+    assert(item.hud.host_latency_samples == 0);
+    // The negotiated format names the depth until the parameter sets are parsed.
+    assert(item.hud.bit_depth ==
+               ((state->mode->video_format & VIDEO_FORMAT_MASK_10BIT) ? 10u : 8u) &&
+           item.hud.chroma_444 == 0);
     // While frame 1 is on its way to the display its slot is never offered.
+    unit.frameHostProcessingLatency = 41;
+    unit.enqueueTimeUs += 1100000u;
     assert(decode(state, &unit, 2, FRAME_TYPE_PFRAME) == DR_OK);
     assert(state->mailbox.item.slot != item.slot);
+    // Frame 2 closes the second: both frames' latencies, in tenths of a millisecond.
+    const native_agc_metrics_t &second = state->mailbox.item.hud;
+    assert(second.host_latency_samples == 2 && second.host_min_tenths_ms == 37 &&
+           second.host_max_tenths_ms == 41 && second.host_average_tenths_ms == 39);
     assert(submit_presentation(state, item) == 0 && submits == 1);
     assert(complete_presentation(state, item) == 0 && state->presented == 1);
     assert(state->frames.state[static_cast<size_t>(item.slot)] == Pool::Free);
     assert(frame_trace.samples[0].outcome == 1 && frame_trace.samples[0].completion_us);
     assert(item.hud.pipeline_depth == 1 && item.hud.video_codec == state->mode->codec_preference);
-    assert(item.hud.host_latency_samples == 1 && item.hud.host_min_tenths_ms == 37 &&
-           item.hud.host_max_tenths_ms == 37 && item.hud.host_average_tenths_ms == 37);
     renderer_sync_destroy(state);
     delete state;
 }

@@ -465,11 +465,12 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
                  hud_ms(a, metrics->decode_average_us), hud_ms(b, metrics->decode_p95_us),
                  metrics->decoder_load_permille / 10u);
 
-    // Never shown is the last second's share, like Moonlight's network jitter drops.
+    // Shares cover the last second, like Moonlight's network jitter drops; PyroWave's
+    // counts cover the last minute, like the Loss row.
     const uint32_t unshown = std::min(metrics->not_displayed_percent_x100, 10000u);
     if (pyrowave)
         snprintf(lines[6], sizeof(lines[6]),
-                 "Drops   never shown %u.%02u%% | rejected %s | partial %s | flip errors %s",
+                 "Drops   never shown %u.%02u%% | 60s rejected %s partial %s bad flips %s",
                  unshown / 100u, unshown % 100u, hud_count(a, metrics->rejected_frames),
                  hud_count(b, metrics->partial_frames), hud_count(c, metrics->flip_errors));
     else

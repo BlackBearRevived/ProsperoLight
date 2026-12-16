@@ -213,7 +213,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn('"Queue %u frames | %s ms avg | %s max"', overlay)
         self.assertIn("hud_pipeline_estimate_us(metrics)", overlay)
         self.assertIn(
-            '"Drops never shown %u.%02u%% | rejected %s | partial %s | flip errors %s"', overlay
+            '"Drops never shown %u.%02u%% | 60s rejected %s partial %s bad flips %s"', overlay
         )
         self.assertIn('"Drops never shown %u.%02u%% | decoder backlog %u.%02u%%"', overlay)
         self.assertIn("metrics->received_fps_x100 / 100u", overlay)

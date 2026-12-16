@@ -118,8 +118,9 @@ The AGC presenter uses the same `sceAgcInit(8)` version ABI as RADV and the SDK.
 ## Network and quality guidance
 
 Use wired LAN for PyroWave and select a high bitrate appropriate to available
-bandwidth. On the reviewed PS5/network, 500–600 Mbps was stable; 700–800 Mbps
-produced occasional reported losses. This is not a universal bandwidth limit.
+bandwidth. Above about 600 Mbps, packet loss usually comes from the host PC's
+network adapter; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance)
+for the adapter settings that brought 800 Mbps at 4K120 to near zero loss.
 Bitrate entry permits 1–1000 Mbps but does not guarantee every setting is suitable
 for every codec/network. Host encoder and rate control are unchanged.
 

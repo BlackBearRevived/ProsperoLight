@@ -721,6 +721,33 @@ TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
     EXPECT_EQ(remainder, 0.0f);
 }
 
+static int moonlight_scroll_travel(int16_t x, int16_t y, int axis, uint64_t total_us)
+{
+    float speed_x, speed_y, remainder = 0.0f;
+    int travel = 0;
+    moonlight_stream_scroll_stick_speed(x, y, &speed_x, &speed_y);
+    for (uint64_t at = 0; at < total_us; at += MOONLIGHT_MOUSE_EMULATION_POLL_US)
+        travel += moonlight_stream_mouse_axis_step(axis ? speed_y : speed_x,
+                                                   MOONLIGHT_MOUSE_EMULATION_POLL_US, &remainder);
+    return travel;
+}
+
+TEST(StreamShortcuts, RightStickScrollsTenNotchesASecond)
+{
+    // A full push up scrolls 10 notches a second; down, right and left alike.
+    EXPECT_NEAR(moonlight_scroll_travel(0, 32766, 1, 1000000), 10 * 120, 2);
+    EXPECT_NEAR(moonlight_scroll_travel(0, -32766, 1, 1000000), -10 * 120, 2);
+    EXPECT_NEAR(moonlight_scroll_travel(32766, 0, 0, 1000000), 10 * 120, 2);
+    EXPECT_NEAR(moonlight_scroll_travel(-32766, 0, 0, 1000000), -10 * 120, 2);
+    // The pointer's dead zone keeps a resting stick from scrolling.
+    EXPECT_EQ(moonlight_scroll_travel(7000, 7000, 1, 1000000), 0);
+    EXPECT_EQ(moonlight_scroll_travel(0, 0, 1, 1000000), 0);
+    // A light push scrolls slowly, in units smaller than a notch.
+    const int slow = moonlight_scroll_travel(0, 18000, 1, 1000000);
+    EXPECT_GT(slow, 0);
+    EXPECT_LT(slow, 10 * 120 / 4);
+}
+
 TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)
 {
     using prosperolight::physical_input::MapKey;

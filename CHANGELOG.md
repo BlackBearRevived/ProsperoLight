@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Scroll with the right stick in mouse mode.** The right stick now scrolls the PC like a mouse wheel, up and down or sideways, and the further it is pushed the faster the page moves. It scrolls in steps finer than a wheel notch, so pages move smoothly; a full push scrolls 10 notches a second. The left stick alone moves the pointer, and the D-pad still scrolls one notch per press.
+
 ## 1.000.320
 
 ### Upgrading from 1.000.300

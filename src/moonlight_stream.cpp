@@ -404,6 +404,7 @@ typedef struct ps5_controller_state
     uint64_t next_mouse_motion_us;
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
+    float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
     int announced;
@@ -4603,11 +4604,39 @@ static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t 
         ++state->mouse_scroll_events;
 }
 
+/* The right stick scrolls, a little at a time, so the page moves smoothly
+ * instead of a notch at a time as with the D-pad. */
+static void ps5_controller_stick_scroll(ps5_controller_state_t *state, uint64_t elapsed)
+{
+    const controller_event_t *event = &state->mouse_event;
+    float speed_x, speed_y;
+
+    moonlight_stream_scroll_stick_speed(event->right_x, event->right_y, &speed_x, &speed_y);
+    const int16_t amount_y =
+        moonlight_stream_mouse_axis_step(speed_y, elapsed, &state->scroll_remainder_y);
+    const int16_t amount_x =
+        moonlight_stream_mouse_axis_step(speed_x, elapsed, &state->scroll_remainder_x);
+    if (amount_y != 0)
+    {
+        if (LiSendHighResScrollEvent(amount_y) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (amount_x != 0)
+    {
+        if (LiSendHighResHScrollEvent(amount_x) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+}
+
+/* The left stick moves the pointer and the right stick scrolls. */
 static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
 {
     const controller_event_t *event = &state->mouse_event;
-    int32_t left_strength, right_strength;
-    int16_t raw_x, raw_y, delta_x, delta_y;
+    int16_t delta_x, delta_y;
     uint64_t now = monotonic_us();
 
     if (now < state->next_mouse_motion_us)
@@ -4615,20 +4644,9 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
     const uint64_t elapsed = now - state->last_mouse_motion_us;
     state->last_mouse_motion_us = now;
     state->next_mouse_motion_us = now + MOONLIGHT_MOUSE_EMULATION_POLL_US;
-    left_strength = abs(event->left_x) + abs(event->left_y);
-    right_strength = abs(event->right_x) + abs(event->right_y);
-    if (left_strength > right_strength)
-    {
-        raw_x = event->left_x;
-        raw_y = (int16_t)-event->left_y;
-    }
-    else
-    {
-        raw_x = event->right_x;
-        raw_y = (int16_t)-event->right_y;
-    }
+    ps5_controller_stick_scroll(state, elapsed);
     float speed_x, speed_y;
-    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    moonlight_stream_mouse_stick_speed(event->left_x, (int16_t)-event->left_y, &speed_x, &speed_y);
     {
         const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
         speed_x *= scale;
@@ -4660,6 +4678,8 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
             state->last_mouse_motion_us + MOONLIGHT_MOUSE_EMULATION_POLL_US;
         state->mouse_remainder_x = 0.0f;
         state->mouse_remainder_y = 0.0f;
+        state->scroll_remainder_x = 0.0f;
+        state->scroll_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
     }
     else

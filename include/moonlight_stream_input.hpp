@@ -111,4 +111,21 @@ static inline int16_t moonlight_stream_mouse_axis_step(float speed, uint64_t ela
     return whole;
 }
 
+/* In mouse mode the right stick scrolls. A full push scrolls half a wheel
+ * notch (60 of a notch's 120 high-resolution units) per 50 ms, 10 notches a
+ * second; a full notch per 50 ms ran away from the reader on a TV. */
+#define MOONLIGHT_MOUSE_SCROLL_FULL_SPEED 60.0f
+
+/* Wheel units to scroll in 50 ms on each axis for a right stick at (x, y),
+ * with up and right positive, as the wheel counts them. It uses the
+ * pointer's curve and dead zone, so a light push scrolls slowly and
+ * smoothly; moonlight_stream_mouse_axis_step turns it into whole units. */
+static inline void moonlight_stream_scroll_stick_speed(int16_t x, int16_t y, float *speed_x,
+                                                       float *speed_y)
+{
+    moonlight_stream_mouse_stick_speed(x, y, speed_x, speed_y);
+    *speed_x *= MOONLIGHT_MOUSE_SCROLL_FULL_SPEED / 62.0f;
+    *speed_y *= MOONLIGHT_MOUSE_SCROLL_FULL_SPEED / 62.0f;
+}
+
 #endif

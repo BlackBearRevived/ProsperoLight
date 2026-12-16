@@ -26,6 +26,16 @@ extern "C"
         assert(false);
         return -1;
     }
+    int LiSendHighResScrollEvent(short)
+    {
+        assert(false);
+        return -1;
+    }
+    int LiSendHighResHScrollEvent(short)
+    {
+        assert(false);
+        return -1;
+    }
     int LiSendMouseMoveEvent(short, short)
     {
         assert(false);

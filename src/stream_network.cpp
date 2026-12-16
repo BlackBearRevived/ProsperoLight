@@ -5,6 +5,7 @@
  */
 #include "stream_network.hpp"
 #include "lan_http_report.hpp"
+#include "pyrowave_wire_budget.hpp"
 #include <Limelight.h>
 
 #include <arpa/inet.h>
@@ -93,6 +94,28 @@ static void set_network_mode(STREAM_CONFIGURATION &config, NetworkMode mode)
     config.packetSize = mode == NetworkMode::Remote ? 1024 : 1392;
 }
 
+PyroWaveLink apply_pyrowave_link(STREAM_CONFIGURATION &config)
+{
+    PyroWaveLink link{};
+    if (!(config.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE))
+        return link;
+    // No route from the console is faster than its own port, so the bound holds for a
+    // remote stream too; only a LAN stream tells the host about it.
+    if (config.streamingRemotely != STREAM_CFG_REMOTE)
+        config.pyrowaveLinkMbps = static_cast<int>(kConsoleLinkMbps);
+    link.link_mbps = static_cast<uint32_t>(config.pyrowaveLinkMbps);
+    link.budget_kbps = pyrowave_wire_budget_kbps(
+        kConsoleLinkMbps, static_cast<uint32_t>(config.packetSize > 0 ? config.packetSize : 0),
+        static_cast<uint32_t>(config.fps > 0 ? config.fps : 0));
+    link.requested_kbps = static_cast<uint32_t>(config.bitrate > 0 ? config.bitrate : 0);
+    if (link.budget_kbps && link.requested_kbps > link.budget_kbps)
+    {
+        config.bitrate = static_cast<int>(link.budget_kbps);
+        link.capped = true;
+    }
+    return link;
+}
+
 StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, NetworkMode requested,
                                                const char *host, uint16_t port)
 {
@@ -104,6 +127,11 @@ StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, Net
         probe = mode == NetworkMode::Auto ? "unknown" : network_mode_name(mode);
     }
     set_network_mode(config, mode);
+    const PyroWaveLink link = apply_pyrowave_link(config);
+    if (link.budget_kbps)
+        prosperolight_debug_line(
+            "network", "pyrowave link=%u Mbps wire_budget=%u kbps requested=%u kbps%s",
+            link.link_mbps, link.budget_kbps, link.requested_kbps, link.capped ? " capped" : "");
     StreamNetworkProposal proposal{network_mode_name(requested), probe, config.packetSize};
     prosperolight_debug_line(
         "network", "pre-handshake requested=%s route_probe=%s proposed_video_packet_size=%d bytes",

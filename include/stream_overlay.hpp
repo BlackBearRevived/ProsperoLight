@@ -21,6 +21,7 @@
 #define HUD_GLYPH_WIDTH 10u
 #define HUD_GLYPH_HEIGHT 10u
 #define HUD_LINE_HEIGHT 13u
+#define HUD_LINE_COUNT 12u
 #define HUD_Y_BYTES (HUD_WIDTH * HUD_HEIGHT)
 #define HUD_UV_BYTES (HUD_WIDTH * (HUD_HEIGHT / 2u))
 #define HUD_SURFACE_BYTES (HUD_Y_BYTES + HUD_UV_BYTES)
@@ -191,7 +192,7 @@ inline void overlay_draw_text(uint8_t *luma, uint32_t width, uint32_t height, co
 inline constexpr uint32_t kHudDetailedGlyph[stream_panel::StatisticsSizeCount] = {10u, 12u, 15u};
 inline constexpr uint32_t kHudCompactGlyph[stream_panel::StatisticsSizeCount] = {12u, 16u, 24u};
 inline constexpr uint32_t kHudMaxWidth = 1600u;
-inline constexpr unsigned kHudMaxLines = 10u;
+inline constexpr unsigned kHudMaxLines = HUD_LINE_COUNT;
 inline constexpr const char *kHudGraphLabel = "Unique-frame submit interval (CPU), 0-50 ms";
 
 struct HudLayout
@@ -315,104 +316,218 @@ inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *me
     hud_draw(surface, true, ink);
 }
 
+// Glyphs that fit between HUD_TEXT_X and the right edge of the overlay.
+#define HUD_TEXT_COLUMNS ((HUD_WIDTH - HUD_TEXT_X) / HUD_GLYPH_WIDTH)
+
+// Milliseconds from microseconds in at most five glyphs: two decimals below
+// 100 ms ("1.23"), whole milliseconds above ("116"), capped at 99999.
+inline const char *hud_ms(char (&text)[16], uint64_t us)
+{
+    if (us >= 100000u)
+        snprintf(text, sizeof(text), "%llu",
+                 (unsigned long long)std::min<uint64_t>(us / 1000u, 99999u));
+    else
+        snprintf(text, sizeof(text), "%llu.%02llu", (unsigned long long)(us / 1000u),
+                 (unsigned long long)((us % 1000u) / 10u));
+    return text;
+}
+
+// Session counters in at most six glyphs: "99999", then "100K".."99999K", then "M".
+inline const char *hud_count(char (&text)[16], uint64_t count)
+{
+    if (count < 100000u)
+        snprintf(text, sizeof(text), "%llu", (unsigned long long)count);
+    else if (count < 100000000u)
+        snprintf(text, sizeof(text), "%lluK", (unsigned long long)(count / 1000u));
+    else
+        snprintf(text, sizeof(text), "%lluM",
+                 (unsigned long long)std::min<uint64_t>(count / 1000000u, 99999u));
+    return text;
+}
+
+inline const char *vrr_profile_name(uint32_t profile)
+{
+    return profile == 1u   ? " Low Latency"
+           : profile == 2u ? " Balanced"
+           : profile == 3u ? " Smooth"
+                           : "";
+}
+
+// Sum of the measured stages from host capture to flip submission. It leaves out
+// controller input, the TV's processing and scanout, so it is a lower bound.
+// Every term is an average over the last one-second window.
+inline uint64_t hud_pipeline_estimate_us(const native_agc_metrics_t *metrics)
+{
+    uint64_t total = metrics->decode_average_us + metrics->queue_delay_average_us +
+                     metrics->present_wait_average_us + metrics->render_average_us;
+    if (metrics->host_latency_samples)
+        total += uint64_t(metrics->host_average_tenths_ms) * 100u;
+    if (metrics->reassembly_samples)
+        total += metrics->reassembly_average_us;
+    if (metrics->rtt_valid)
+        total += uint64_t(metrics->rtt_ms) * 500u;
+    return total;
+}
+
+typedef char HudLines[HUD_LINE_COUNT][112];
+
+// Twelve rows of at most HUD_TEXT_COLUMNS glyphs, grouped as stream and output,
+// network, decode, then the presentation path and its total.
+inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metrics,
+                             uint32_t video_width, uint32_t video_height, uint32_t output_width,
+                             uint32_t output_height, uint32_t output_refresh_x100, int hdr)
+{
+    char a[16], b[16], c[16], d[16], e[16];
+    const bool pyrowave = metrics->video_codec == 2;
+    const bool vrr = metrics->vrr_api_active && metrics->pacing_mode != 0u;
+
+    char slices[32] = "";
+    if (!pyrowave)
+        snprintf(slices, sizeof(slices), " | slices %u/%u", metrics->slices_observed,
+                 metrics->slices_requested);
+    char scaled[32] = "";
+    if (output_width != video_width || output_height != video_height)
+        snprintf(scaled, sizeof(scaled), " -> %ux%u", output_width, output_height);
+    // Codec as Moonlight names it: "HEVC 10-bit HDR", "PyroWave 4:4:4 10-bit SDR".
+    char depth[24] = "";
+    if (metrics->bit_depth > 8u)
+        snprintf(depth, sizeof(depth), " %u-bit%s", metrics->bit_depth, hdr ? "" : " SDR");
+    snprintf(lines[0], sizeof(lines[0]), "Stream  %ux%u%s %s%s%s%s | host %u.%02u fps%s",
+             video_width, video_height, scaled,
+             pyrowave               ? "PyroWave"
+             : metrics->video_codec ? "HEVC"
+                                    : "H.264",
+             metrics->chroma_444 ? " 4:4:4" : "", depth, hdr ? " HDR" : "",
+             metrics->incoming_fps_x100 / 100u, metrics->incoming_fps_x100 % 100u, slices);
+
+    // Under VRR the measured rate follows the frames; name the HDMI mode beside it
+    // when the two differ by more than 1 Hz.
+    char mode[24] = "";
+    const uint32_t mode_x100 = metrics->mode_refresh_x100;
+    if (mode_x100 && (mode_x100 > output_refresh_x100 ? mode_x100 - output_refresh_x100
+                                                      : output_refresh_x100 - mode_x100) > 100u)
+        snprintf(mode, sizeof(mode), " (mode %u.%02u)", mode_x100 / 100u, mode_x100 % 100u);
+    char cadence[32] = "";
+    if (vrr && metrics->vrr_repeat_factor && metrics->vrr_target_x100)
+        snprintf(cadence, sizeof(cadence), " | %ux %u.%02u Hz", metrics->vrr_repeat_factor,
+                 metrics->vrr_target_x100 / 100u, metrics->vrr_target_x100 % 100u);
+    snprintf(lines[1], sizeof(lines[1]), "Output  %u.%02u Hz%s | %s%s%s%s",
+             output_refresh_x100 / 100u, output_refresh_x100 % 100u, mode,
+             moonlight::effective_pacing_name(metrics->pacing_mode, metrics->vrr_api_active != 0),
+             metrics->pacing_mode == 2u && vrr ? vrr_profile_name(metrics->vrr_profile)
+             : metrics->pacing_mode == 2u      ? " (VRR refused)"
+                                               : "",
+             // Active VRR always flips with VSync, so the row leaves it out for room.
+             cadence,
+             vrr                      ? ""
+             : metrics->vsync_enabled ? " | VSync on"
+                                      : " | VSync off");
+
+    char flips[32] = "";
+    if (metrics->scanout_fps_x100)
+        snprintf(flips, sizeof(flips), " | flips %u.%02u", metrics->scanout_fps_x100 / 100u,
+                 metrics->scanout_fps_x100 % 100u);
+    snprintf(lines[2], sizeof(lines[2]),
+             "Frames  net %u.%02u | decoded %u.%02u | new %u.%02u%s fps",
+             metrics->received_fps_x100 / 100u, metrics->received_fps_x100 % 100u,
+             metrics->decoded_fps_x100 / 100u, metrics->decoded_fps_x100 % 100u,
+             metrics->rendering_fps_x100 / 100u, metrics->rendering_fps_x100 % 100u, flips);
+
+    char rtt[32] = "RTT N/A";
+    if (metrics->rtt_valid)
+        snprintf(rtt, sizeof(rtt), "RTT %u ms +-%u", metrics->rtt_ms, metrics->rtt_variance_ms);
+    snprintf(lines[3], sizeof(lines[3]), "Net     %s | %u.%u Mbps (peak %u.%u) | %u.%02uK pkt/s",
+             rtt, metrics->bitrate_kbps / 1000u, (metrics->bitrate_kbps % 1000u) / 100u,
+             metrics->peak_bitrate_kbps / 1000u, (metrics->peak_bitrate_kbps % 1000u) / 100u,
+             metrics->packets_per_second_x100 / 100000u,
+             (metrics->packets_per_second_x100 % 100000u) / 1000u);
+
+    char lost[40];
+    if (pyrowave)
+        snprintf(lost, sizeof(lost), "packets lost %s", hud_count(a, metrics->lost_packets));
+    else
+        snprintf(lost, sizeof(lost), "frames lost %u.%02u%%",
+                 metrics->network_drop_percent_x100 / 100u,
+                 metrics->network_drop_percent_x100 % 100u);
+    // Everything on this row covers the last 60 seconds; session totals are in the logs.
+    snprintf(lines[4], sizeof(lines[4]), "Loss 60s %s | FEC fixed %s failed %s | invalid %s", lost,
+             hud_count(b, metrics->fec_recovered_packets),
+             hud_count(c, metrics->fec_failed_packets), hud_count(d, metrics->invalid_packets));
+
+    if (pyrowave)
+        snprintf(lines[5], sizeof(lines[5]), "Decode  PyroWave RADV GPU | %s ms avg | load %u%%",
+                 hud_ms(a, metrics->decode_average_us), metrics->decoder_load_permille / 10u);
+    else
+        snprintf(lines[5], sizeof(lines[5]),
+                 "Decode  Videodec2 %s x%u/%u cores | %s avg %s p95 ms | load %u%%",
+                 metrics->pipeline_depth > 1u ? "adaptive" : "classic",
+                 metrics->pipeline_depth ? metrics->pipeline_depth : 1u, metrics->decoder_cores,
+                 hud_ms(a, metrics->decode_average_us), hud_ms(b, metrics->decode_p95_us),
+                 metrics->decoder_load_permille / 10u);
+
+    // Shares cover the last second, like Moonlight's network jitter drops; PyroWave's
+    // counts cover the last minute, like the Loss row.
+    const uint32_t unshown = std::min(metrics->not_displayed_percent_x100, 10000u);
+    if (pyrowave)
+        snprintf(lines[6], sizeof(lines[6]),
+                 "Drops   never shown %u.%02u%% | 60s rejected %s partial %s bad flips %s",
+                 unshown / 100u, unshown % 100u, hud_count(a, metrics->rejected_frames),
+                 hud_count(b, metrics->partial_frames), hud_count(c, metrics->flip_errors));
+    else
+        snprintf(lines[6], sizeof(lines[6]),
+                 "Drops   never shown %u.%02u%% | decoder backlog %u.%02u%%", unshown / 100u,
+                 unshown % 100u, metrics->decoder_drop_percent_x100 / 100u,
+                 metrics->decoder_drop_percent_x100 % 100u);
+
+    if (!metrics->host_latency_samples)
+        snprintf(lines[7], sizeof(lines[7]), "Host    processing N/A");
+    else
+        snprintf(lines[7], sizeof(lines[7]),
+                 "Host    processing %u.%u ms avg | %u.%u min | %u.%u max",
+                 metrics->host_average_tenths_ms / 10u, metrics->host_average_tenths_ms % 10u,
+                 metrics->host_min_tenths_ms / 10u, metrics->host_min_tenths_ms % 10u,
+                 metrics->host_max_tenths_ms / 10u, metrics->host_max_tenths_ms % 10u);
+
+    if (metrics->reassembly_samples)
+        snprintf(lines[8], sizeof(lines[8]), "Arrive  reassembly %s ms avg | %s max",
+                 hud_ms(a, metrics->reassembly_average_us), hud_ms(b, metrics->reassembly_max_us));
+    else
+        snprintf(lines[8], sizeof(lines[8]), "Arrive  reassembly N/A");
+
+    snprintf(lines[9], sizeof(lines[9]), "Queue   %u frames | %s ms avg | %s max",
+             metrics->pending_frames, hud_ms(a, metrics->queue_delay_average_us),
+             hud_ms(b, metrics->queue_delay_max_us));
+
+    snprintf(lines[10], sizeof(lines[10]),
+             "Present %s %s/%s ms | wait %s/%s ms (avg/max) | reserve %s ms",
+             pyrowave ? "render" : "submit", hud_ms(a, metrics->render_average_us),
+             hud_ms(b, metrics->render_max_us), hud_ms(c, metrics->present_wait_average_us),
+             hud_ms(d, metrics->present_wait_max_us), hud_ms(e, metrics->pacing_reserve_us));
+
+    snprintf(lines[11], sizeof(lines[11]),
+             "Latency ~%s ms estimated, host to flip (%s input and TV)",
+             hud_ms(a, hud_pipeline_estimate_us(metrics)),
+             metrics->rtt_valid ? "incl. RTT/2; excl." : "excl. network,");
+}
+
 inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *metrics,
                                 uint32_t video_width, uint32_t video_height, uint32_t output_width,
                                 uint32_t output_height, uint32_t output_refresh_x100, int hdr)
 {
     uint8_t *luma = surface;
-    char line[112];
     const uint8_t text_luma = hdr ? 143u : 255u;
-    const uint64_t decode_us = metrics->decode_average_us;
-    const uint64_t p95_us = metrics->decode_p95_us;
+    HudLines lines;
 
     if (stream_panel::statistics_style() == stream_panel::StatisticsCompact)
     {
         refresh_compact_hud(surface, metrics, video_height, hdr, text_luma);
         return;
     }
+    format_hud_lines(lines, metrics, video_width, video_height, output_width, output_height,
+                     output_refresh_x100, hdr);
     hud.lines = 0;
-
-    snprintf(line, sizeof(line), "Video stream: %ux%u %u.%02u FPS (Codec: %s%s) / slices %u of %u",
-             video_width, video_height, metrics->incoming_fps_x100 / 100u,
-             metrics->incoming_fps_x100 % 100u,
-             metrics->video_codec == 2 ? "PyroWave"
-             : metrics->video_codec    ? "HEVC"
-                                       : "H.264",
-             hdr ? " / HDR" : "", metrics->slices_observed, metrics->slices_requested);
-    hud_line(luma, 0, text_luma, line);
-    snprintf(line, sizeof(line), "Output %ux%u %u.%02u Hz / %s / VSync %s / reserve %llu us%s",
-             output_width, output_height, output_refresh_x100 / 100u, output_refresh_x100 % 100u,
-             moonlight::effective_pacing_name(metrics->pacing_mode, metrics->vrr_api_active != 0),
-             metrics->vsync_enabled ? "on" : "off", (unsigned long long)metrics->pacing_reserve_us,
-             metrics->pacing_mode == 2 && !metrics->vrr_api_active ? " / fixed fallback" : "");
-    hud_line(luma, 1, text_luma, line);
-    if (metrics->video_codec == 2)
-        snprintf(line, sizeof(line), "Decoder: PyroWave / RADV GPU");
-    else if (metrics->pipeline_depth > 1u)
-        snprintf(line, sizeof(line), "Decoder: Videodec2 adaptive x%u / %u cores (mask 0x%llx)",
-                 metrics->pipeline_depth, metrics->decoder_cores,
-                 (unsigned long long)metrics->decoder_cpu_mask);
-    else
-        snprintf(line, sizeof(line), "Decoder: Videodec2 classic / %u cores (mask 0x%llx)",
-                 metrics->decoder_cores, (unsigned long long)metrics->decoder_cpu_mask);
-    hud_line(luma, 2, text_luma, line);
-    if (metrics->video_codec == 2)
-        snprintf(
-            line, sizeof(line), "GPU decode avg: %llu.%02llu ms / GPU render avg: %llu.%02llu ms",
-            (unsigned long long)(decode_us / 1000), (unsigned long long)((decode_us % 1000) / 10),
-            (unsigned long long)(metrics->gpu_render_average_us / 1000),
-            (unsigned long long)((metrics->gpu_render_average_us % 1000) / 10));
-    else
-        snprintf(line, sizeof(line),
-                 "Decode (last second): %llu.%02llu ms avg / %llu.%02llu ms p95 / "
-                 "load %u%%",
-                 (unsigned long long)(decode_us / 1000u),
-                 (unsigned long long)((decode_us % 1000u) / 10u),
-                 (unsigned long long)(p95_us / 1000u), (unsigned long long)((p95_us % 1000u) / 10u),
-                 metrics->decoder_load_permille / 10u);
-    hud_line(luma, 3, text_luma, line);
-    snprintf(line, sizeof(line),
-             "Frame rate: network %u.%02u / decoded %u.%02u / displayed %u.%02u FPS",
-             metrics->incoming_fps_x100 / 100u, metrics->incoming_fps_x100 % 100u,
-             metrics->decoded_fps_x100 / 100u, metrics->decoded_fps_x100 % 100u,
-             metrics->rendering_fps_x100 / 100u, metrics->rendering_fps_x100 % 100u);
-    hud_line(luma, 4, text_luma, line);
-    if (metrics->video_codec == 2)
-        snprintf(line, sizeof(line), "Network: rejected %u / partial %u / lost packets %llu",
-                 metrics->rejected_frames, metrics->partial_frames,
-                 (unsigned long long)metrics->lost_packets);
-    else
-        snprintf(line, sizeof(line), "Frames dropped by your network connection: %u.%02u%%",
-                 metrics->network_drop_percent_x100 / 100u,
-                 metrics->network_drop_percent_x100 % 100u);
-    hud_line(luma, 5, text_luma, line);
-    snprintf(line, sizeof(line), "Frames dropped by decoder backlog: %u.%02u%% / not displayed: %u",
-             metrics->decoder_drop_percent_x100 / 100u, metrics->decoder_drop_percent_x100 % 100u,
-             metrics->not_displayed);
-    hud_line(luma, 6, text_luma, line);
-    if (metrics->rtt_valid)
-        snprintf(line, sizeof(line), "Average network latency: %u ms (variance: %u ms)",
-                 metrics->rtt_ms, metrics->rtt_variance_ms);
-    else
-        snprintf(line, sizeof(line), "Average network latency: N/A");
-    hud_line(luma, 7, text_luma, line);
-    snprintf(line, sizeof(line),
-             metrics->video_codec == 2
-                 ? "Host processing latency: N/A"
-                 : "Host processing latency min/max/average: %u.%u/%u.%u/%u.%u ms",
-             metrics->host_min_tenths_ms / 10u, metrics->host_min_tenths_ms % 10u,
-             metrics->host_max_tenths_ms / 10u, metrics->host_max_tenths_ms % 10u,
-             metrics->host_average_tenths_ms / 10u, metrics->host_average_tenths_ms % 10u);
-    hud_line(luma, 8, text_luma, line);
-    snprintf(line, sizeof(line),
-             metrics->video_codec == 2
-                 ? "Queue: %u frames now / delay: N/A"
-                 : "Queue: %u frames now / avg %llu.%02llu ms / max %llu.%02llu ms",
-             metrics->pending_frames, (unsigned long long)(metrics->queue_delay_average_us / 1000u),
-             (unsigned long long)((metrics->queue_delay_average_us % 1000u) / 10u),
-             (unsigned long long)(metrics->queue_delay_max_us / 1000u),
-             (unsigned long long)((metrics->queue_delay_max_us % 1000u) / 10u));
-    hud_line(luma, 9, text_luma, line);
+    for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+        hud_line(luma, row, text_luma, lines[row]);
     hud_draw(surface, false, text_luma);
 }
 

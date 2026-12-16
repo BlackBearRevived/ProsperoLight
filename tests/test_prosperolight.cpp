@@ -22,6 +22,7 @@
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
+#include "stream_overlay.hpp"
 
 #include <gtest/gtest.h>
 
@@ -48,6 +49,405 @@ TEST(Performance, InputPollSubtractsWorkAndYieldsAfterAnOverrun)
     EXPECT_EQ(moonlight::input_poll_delay(100, 600, 2000), 1500u);
     EXPECT_EQ(moonlight::input_poll_delay(100, 5000, 2000), 100u);
     EXPECT_EQ(moonlight::input_poll_delay(100, 50, 2000), 2000u);
+}
+
+// The detailed overlay draws exactly the formatted rows, in order, as visible ink
+// inside a surface the size it reports.
+static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
+{
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, hdr);
+    std::vector<uint8_t> surface(KEYBOARD_SURFACE_BYTES, 0);
+    stream_overlay::refresh_hud_surface(surface.data(), &metrics, 1920, 1080, 1920, 1080, 6000,
+                                        hdr);
+    const auto &hud = stream_overlay::hud;
+    ASSERT_EQ(hud.lines, HUD_LINE_COUNT);
+    for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+        EXPECT_STREQ(hud.text[row], lines[row]) << "row " << row;
+    ASSERT_GT(hud.width, 0u);
+    ASSERT_GT(hud.height, 0u);
+    ASSERT_LE(size_t(hud.width) * hud.height * 3u / 2u, surface.size());
+    const uint8_t ink = hdr ? 143u : 255u;
+    const size_t luma = size_t(hud.width) * hud.height;
+    EXPECT_GT(std::count(surface.begin(), surface.begin() + luma, ink), 0);
+    // Every luma byte is background or ink, and the chroma plane is neutral.
+    EXPECT_TRUE(std::all_of(surface.begin(), surface.begin() + luma,
+                            [&](uint8_t y) { return y == 76u || y == ink; }));
+    EXPECT_TRUE(std::all_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
+                            [](uint8_t c) { return c == 128u; }));
+}
+
+TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 1;
+    metrics.bitrate_kbps = 82400;
+    metrics.peak_bitrate_kbps = 91300;
+    metrics.packets_per_second_x100 = 1234500;
+    metrics.fec_recovered_packets = 42;
+    metrics.fec_failed_packets = 3;
+    metrics.invalid_packets = 1;
+    metrics.reassembly_samples = 7;
+    metrics.reassembly_average_us = 4100;
+    metrics.reassembly_max_us = 9800;
+    metrics.queue_delay_average_us = 1200;
+    metrics.queue_delay_max_us = 4300;
+    metrics.render_average_us = 2310;
+    metrics.render_max_us = 8700;
+    metrics.present_wait_average_us = 430;
+    metrics.present_wait_max_us = 2020;
+    metrics.pacing_reserve_us = 1000;
+
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[3], "Net     RTT N/A | 82.4 Mbps (peak 91.3) | 12.34K pkt/s");
+    EXPECT_STREQ(lines[4], "Loss 60s frames lost 0.00% | FEC fixed 42 failed 3 | invalid 1");
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.10 ms avg | 9.80 max");
+    EXPECT_STREQ(lines[9], "Queue   0 frames | 1.20 ms avg | 4.30 max");
+    EXPECT_STREQ(lines[10],
+                 "Present submit 2.31/8.70 ms | wait 0.43/2.02 ms (avg/max) | reserve 1.00 ms");
+    expect_hud_draws(metrics, 0);
+    expect_hud_draws(metrics, 1);
+}
+
+TEST(Performance, HudRendersReassemblyTimingWhenSamplesExist)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    // Zero samples render N/A, not a 0.00 ms figure.
+    EXPECT_STREQ(lines[8], "Arrive  reassembly N/A");
+    EXPECT_STREQ(lines[7], "Host    processing N/A");
+    expect_hud_draws(metrics, 0);
+
+    metrics.reassembly_samples = 3;
+    metrics.reassembly_average_us = 4250;
+    metrics.reassembly_max_us = 9100;
+    metrics.host_latency_samples = 60;
+    metrics.host_average_tenths_ms = 16;
+    metrics.host_min_tenths_ms = 9;
+    metrics.host_max_tenths_ms = 123;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.25 ms avg | 9.10 max");
+    EXPECT_STREQ(lines[7], "Host    processing 1.6 ms avg | 0.9 min | 12.3 max");
+    expect_hud_draws(metrics, 0);
+}
+
+TEST(Performance, HudPyroWaveDropsNameTheirMinute)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.not_displayed_percent_x100 = 250;
+    metrics.rejected_frames = 3;
+    metrics.partial_frames = 1;
+    metrics.flip_errors = 2;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | 60s rejected 3 partial 1 bad flips 2");
+    metrics.video_codec = 1;
+    metrics.decoder_drop_percent_x100 = 125;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | decoder backlog 1.25%");
+}
+
+TEST(Performance, SampleWindowReportsTheLastFullSecond)
+{
+    moonlight::SampleWindow window;
+    window.add(1000000, 20);
+    window.add(1400000, 10);
+    // The first second is still open.
+    EXPECT_EQ(window.last_count, 0u);
+    window.add(2000000, 30);
+    EXPECT_EQ(window.last_count, 3u);
+    EXPECT_EQ(window.last_min, 10u);
+    EXPECT_EQ(window.last_max, 30u);
+    EXPECT_EQ(window.last_average, 20u);
+    // A spike leaves the figures once the next second closes.
+    window.add(2500000, 5);
+    window.add(3000000, 7);
+    EXPECT_EQ(window.last_count, 2u);
+    EXPECT_EQ(window.last_min, 5u);
+    EXPECT_EQ(window.last_max, 7u);
+    EXPECT_EQ(window.last_average, 6u);
+    // A clock that goes backwards opens a new window without publishing.
+    window.add(100, 50);
+    EXPECT_EQ(window.last_max, 7u);
+}
+
+TEST(Performance, HudNamesNominalModeOnlyWhenItDiffersFromMeasuredRate)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    stream_overlay::HudLines lines;
+
+    // Within 1 Hz of the measured rate: no mode suffix.
+    metrics.mode_refresh_x100 = 6000;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6078, 0);
+    EXPECT_EQ(nullptr, std::strstr(lines[1], "(mode"));
+
+    // VRR at 60 FPS inside the 119.88 Hz mode: the suffix appears.
+    metrics.mode_refresh_x100 = 11988;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6078, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[1], "60.78 Hz (mode 119.88)"));
+}
+
+TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
+{
+    native_agc_metrics_t metrics{};
+    metrics.decode_average_us = 380;
+    metrics.queue_delay_average_us = 70;
+    metrics.present_wait_average_us = 2020;
+    metrics.render_average_us = 160;
+    // Missing samples contribute nothing.
+    metrics.host_average_tenths_ms = 16;
+    metrics.reassembly_average_us = 8010;
+    metrics.rtt_ms = 1;
+    EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u);
+
+    metrics.host_latency_samples = 60;
+    metrics.reassembly_samples = 60;
+    metrics.rtt_valid = 1;
+    EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
+}
+
+TEST(Performance, HudShowsVrrCadenceOnlyWhileVrrIsActive)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.pacing_mode = 2;
+    metrics.vrr_profile = 1;
+    metrics.vrr_repeat_factor = 3;
+    metrics.vrr_target_x100 = 9000;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 9000, 0);
+    EXPECT_EQ(nullptr, std::strstr(lines[1], "3x 90.00 Hz"));
+    EXPECT_NE(nullptr, std::strstr(lines[1], "(VRR refused)"));
+
+    metrics.vrr_api_active = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 9000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[1], "Paced+VRR Low Latency | 3x 90.00 Hz"));
+}
+
+TEST(Performance, HudRowsFitTheOverlayWithWorstCaseValues)
+{
+    native_agc_metrics_t metrics{};
+    metrics.vsync_enabled = 1;
+    metrics.rtt_valid = 1;
+    metrics.rtt_ms = metrics.rtt_variance_ms = 9999;
+    metrics.host_latency_samples = 1;
+    metrics.host_average_tenths_ms = metrics.host_min_tenths_ms = metrics.host_max_tenths_ms =
+        65535;
+    metrics.reassembly_samples = 1;
+    metrics.incoming_fps_x100 = metrics.received_fps_x100 = metrics.decoded_fps_x100 =
+        metrics.rendering_fps_x100 = metrics.scanout_fps_x100 = 99999;
+    metrics.not_displayed_percent_x100 = UINT32_MAX;
+    metrics.bit_depth = 10;
+    metrics.bitrate_kbps = metrics.peak_bitrate_kbps = 9999999;
+    metrics.packets_per_second_x100 = 99999999;
+    metrics.network_drop_percent_x100 = metrics.decoder_drop_percent_x100 = 10000;
+    metrics.slices_observed = metrics.slices_requested = 99;
+    metrics.pipeline_depth = 9;
+    metrics.decoder_cores = 16;
+    metrics.decoder_load_permille = 9999;
+    metrics.pending_frames = 99;
+    metrics.mode_refresh_x100 = 24000;
+    metrics.vrr_profile = 2;
+    metrics.vrr_repeat_factor = 99;
+    metrics.vrr_target_x100 = 24000;
+    // Session counters and stalls as large as any type allows.
+    metrics.lost_packets = metrics.fec_recovered_packets = metrics.fec_failed_packets =
+        metrics.invalid_packets = metrics.flip_errors = UINT64_MAX;
+    metrics.rejected_frames = metrics.partial_frames = metrics.not_displayed = UINT32_MAX;
+    metrics.decode_average_us = metrics.decode_p95_us = metrics.queue_delay_average_us =
+        metrics.queue_delay_max_us = metrics.reassembly_average_us = metrics.reassembly_max_us =
+            metrics.render_average_us = metrics.render_max_us = metrics.present_wait_average_us =
+                metrics.present_wait_max_us = metrics.pacing_reserve_us = UINT64_MAX / 8u;
+
+    stream_overlay::HudLines lines;
+    for (uint32_t codec = 0; codec < 3u; ++codec)
+        for (uint32_t pacing = 0; pacing < 3u; ++pacing)
+            for (uint32_t vrr = 0; vrr < 2u; ++vrr)
+            {
+                metrics.video_codec = codec;
+                // Only PyroWave negotiates 4:4:4 (resolve_stream_profile).
+                metrics.chroma_444 = codec == 2u;
+                metrics.pacing_mode = pacing;
+                metrics.vrr_api_active = vrr;
+                stream_overlay::format_hud_lines(lines, &metrics, 7680, 4320, 3840, 2160, 11988, 1);
+                for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+                    EXPECT_LE(std::strlen(lines[row]), size_t(HUD_TEXT_COLUMNS))
+                        << "codec " << codec << " pacing " << pacing << " vrr " << vrr << ": "
+                        << lines[row];
+            }
+}
+
+TEST(Performance, HudNamesCodecBitDepthAndChroma)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+
+    metrics.video_codec = 1;
+    metrics.bit_depth = 8;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "1920x1080 HEVC | host"));
+
+    metrics.bit_depth = 10;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 1);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "HEVC 10-bit HDR | host"));
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "HEVC 10-bit SDR | host"));
+
+    metrics.video_codec = 2;
+    metrics.chroma_444 = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6000, 1);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "PyroWave 4:4:4 10-bit HDR | host"));
+}
+
+TEST(Performance, HudSeparatesHostAndReceivedFrameRates)
+{
+    native_agc_metrics_t metrics{};
+    metrics.incoming_fps_x100 = 6000;
+    metrics.received_fps_x100 = 5712;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "host 60.00 fps"));
+    EXPECT_NE(nullptr, std::strstr(lines[2], "Frames  net 57.12 |"));
+}
+
+TEST(Performance, HudShowsNeverShownFramesAsAShare)
+{
+    native_agc_metrics_t metrics{};
+    metrics.not_displayed = 12345;
+    metrics.not_displayed_percent_x100 = 250;
+    stream_overlay::HudLines lines;
+    for (uint32_t codec = 0; codec < 3u; ++codec)
+    {
+        metrics.video_codec = codec;
+        stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+        EXPECT_NE(nullptr, std::strstr(lines[6], "Drops   never shown 2.50% |")) << lines[6];
+    }
+    metrics.not_displayed_percent_x100 = 20000;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[6], "never shown 100.00%"));
+}
+
+TEST(Performance, ShareWindowReportsTheLastFullSecond)
+{
+    moonlight::ShareWindow share;
+    EXPECT_FALSE(share.update(1000000, 10, 100));
+    EXPECT_FALSE(share.update(1500000, 12, 130));
+    // 5 of 100 new frames in the window.
+    EXPECT_TRUE(share.update(2000000, 15, 200));
+    EXPECT_EQ(share.percent_x100, 500u);
+    // A part that outgrows its whole (frames from the window before) caps at 100%.
+    EXPECT_TRUE(share.update(3000000, 25, 205));
+    EXPECT_EQ(share.percent_x100, 10000u);
+    // No new frames: 0%, not a division by zero.
+    EXPECT_TRUE(share.update(4000000, 25, 205));
+    EXPECT_EQ(share.percent_x100, 0u);
+    // A reset counter starts a new window.
+    EXPECT_FALSE(share.update(5000000, 0, 0));
+    EXPECT_EQ(share.percent_x100, 0u);
+
+    EXPECT_EQ(moonlight::share_percent_x100(1, 3), 3333u);
+    EXPECT_EQ(moonlight::share_percent_x100(4, 0), 0u);
+}
+
+TEST(Performance, RecentCountKeepsTheLastMinute)
+{
+    moonlight::RecentCount recent;
+    recent.update(0, 100);
+    EXPECT_EQ(recent.total(), 0u);
+    // Growth inside the first second waits for the second to end.
+    recent.update(500000, 103);
+    EXPECT_EQ(recent.total(), 0u);
+    recent.update(1000000, 105);
+    EXPECT_EQ(recent.total(), 5u);
+    recent.update(2000000, 107);
+    EXPECT_EQ(recent.total(), 7u);
+    // Each one-second step stays for 60 seconds, then leaves the total.
+    recent.update(60000000, 107);
+    EXPECT_EQ(recent.total(), 7u);
+    recent.update(61000000, 107);
+    EXPECT_EQ(recent.total(), 2u);
+    recent.update(62000000, 107);
+    EXPECT_EQ(recent.total(), 0u);
+    // A long gap ages everything out but keeps the growth seen at its end.
+    recent.update(63000000, 110);
+    recent.update(500000000, 112);
+    EXPECT_EQ(recent.total(), 2u);
+    // A counter that goes backwards is a new session.
+    recent.update(501000000, 4);
+    EXPECT_EQ(recent.total(), 0u);
+}
+
+TEST(Performance, HudLossRowNamesItsWindow)
+{
+    native_agc_metrics_t metrics{};
+    metrics.network_drop_percent_x100 = 125;
+    metrics.fec_recovered_packets = 40;
+    metrics.fec_failed_packets = 2;
+    metrics.invalid_packets = 1;
+    stream_overlay::HudLines lines;
+    metrics.video_codec = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[4], "Loss 60s frames lost 1.25% | FEC fixed 40 failed 2 | invalid 1");
+    metrics.video_codec = 2;
+    metrics.lost_packets = 9;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[4], "Loss 60s packets lost 9 | FEC fixed 40 failed 2 | invalid 1");
+}
+
+TEST(Performance, HudCompactsLargeCountsAndStalls)
+{
+    char text[16];
+    EXPECT_STREQ("99999", stream_overlay::hud_count(text, 99999));
+    EXPECT_STREQ("100K", stream_overlay::hud_count(text, 100000));
+    EXPECT_STREQ("99999K", stream_overlay::hud_count(text, 99999999));
+    EXPECT_STREQ("100M", stream_overlay::hud_count(text, 100000000));
+    EXPECT_STREQ("99.99", stream_overlay::hud_ms(text, 99999));
+    EXPECT_STREQ("116", stream_overlay::hud_ms(text, 116670));
+    EXPECT_STREQ("99999", stream_overlay::hud_ms(text, UINT64_MAX));
+}
+
+TEST(Performance, BandwidthWindowAveragesAndPeaksOverTenSeconds)
+{
+    moonlight::BandwidthWindow window;
+    EXPECT_FALSE(window.update(1000000, 0));
+    EXPECT_EQ(window.average_kbps, 0u);
+
+    // 1.25 MB over one second is 10 Mbps.
+    EXPECT_TRUE(window.update(2000000, 1250000));
+    EXPECT_EQ(window.current_kbps, 10000u);
+    EXPECT_EQ(window.average_kbps, 10000u);
+    EXPECT_EQ(window.peak_kbps, 10000u);
+
+    EXPECT_TRUE(window.update(3000000, 2500000));
+    EXPECT_EQ(window.average_kbps, 10000u);
+
+    // A short interval does not replace the one-second sample.
+    EXPECT_FALSE(window.update(3500000, 2500000));
+    EXPECT_EQ(window.average_kbps, 10000u);
+
+    // An idle second lowers the average but not the peak.
+    EXPECT_TRUE(window.update(4000000, 2500000));
+    EXPECT_EQ(window.current_kbps, 0u);
+    EXPECT_EQ(window.average_kbps, 6666u);
+    EXPECT_EQ(window.peak_kbps, 10000u);
+
+    // Ten quiet samples retire the earlier peak.
+    for (unsigned i = 0; i < 10; ++i)
+    {
+        ASSERT_TRUE(window.update(5000000 + i * 1000000u, 2500000));
+    }
+    EXPECT_EQ(window.current_kbps, 0u);
+    EXPECT_EQ(window.average_kbps, 0u);
+    EXPECT_EQ(window.peak_kbps, 0u);
+
+    // A counter reset starts a fresh window instead of producing a spike.
+    EXPECT_FALSE(window.update(16000000, 0));
+    EXPECT_EQ(window.average_kbps, 0u);
+    EXPECT_EQ(window.peak_kbps, 0u);
 }
 
 TEST(Pipeline, DecoderMaskTakesWholeCoresAndLeavesRoomForTheStream)

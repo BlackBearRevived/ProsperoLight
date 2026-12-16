@@ -226,6 +226,8 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
+		include/stream_overlay.hpp include/stream_panel.hpp include/stream_panel_font.hpp \
+		src/native_agc_present.hpp \
 		tools/setup-test-dependencies.sh | test-deps source-deps
 	@printf '%s\n' '==> [test-unit] Compiling the host-native GoogleTest binary'
 	@mkdir -p -- $(@D)
@@ -236,11 +238,11 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		$(HOST_CCACHE) $(HOST_CXX) -std=c++20 -O2 -pthread \
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
-		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude \
+		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
 			src/moonlight_wol.cpp src/lan_http_report.cpp src/connecting_plate.cpp \
-			$(@D)/gtest-all.o $(@D)/gtest-main.o \
+			$(PANEL_FONT_TEST) $(@D)/gtest-all.o $(@D)/gtest-main.o \
 			$(HOST_TEST_LDFLAGS) -o $@
 
 $(HOST_RUNTIME_TEST): tests/test_cpp_runtime.cpp tooling/native/app_cpp_runtime.cpp

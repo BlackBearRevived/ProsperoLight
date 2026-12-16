@@ -27,10 +27,10 @@ const NativeAgcPerformance &native_agc_performance();
 typedef struct native_agc_metrics
 {
     uint32_t video_codec;
-    uint32_t incoming_fps_x100;  // host send rate, including frames never decoded
-    uint32_t decoded_fps_x100;   // decoder outputs
-    uint32_t rendering_fps_x100; // completed flips, filled by the presentation owner
-    uint32_t network_drop_percent_x100;
+    uint32_t incoming_fps_x100;         // host send rate, including frames lost on the network
+    uint32_t decoded_fps_x100;          // decoder outputs
+    uint32_t rendering_fps_x100;        // completed flips, filled by the presentation owner
+    uint32_t network_drop_percent_x100; ///< Frames lost on the network in the last 60 seconds.
     uint32_t decoder_drop_percent_x100; // discarded by queue overflow or refresh
     uint32_t not_displayed;             // decoded but superseded before display
     uint32_t rtt_ms;
@@ -39,6 +39,7 @@ typedef struct native_agc_metrics
     uint32_t host_min_tenths_ms;
     uint32_t host_max_tenths_ms;
     uint32_t host_average_tenths_ms;
+    uint32_t host_latency_samples; ///< Frames carrying host processing latency.
     uint32_t decoder_load_permille;
     uint64_t decode_average_us; // last full one-second window
     uint64_t decode_p95_us;
@@ -56,8 +57,36 @@ typedef struct native_agc_metrics
     uint32_t output_refresh_x100;
     uint32_t stream_width, stream_height; // RADV overlay source dimensions
     uint64_t gpu_render_average_us;
-    uint64_t lost_packets;
+    uint64_t lost_packets; ///< PyroWave packets lost in the last 60 seconds.
     uint32_t partial_frames, rejected_frames;
+    uint32_t bitrate_kbps;            ///< Average video payload rate over ten seconds.
+    uint32_t peak_bitrate_kbps;       ///< Highest one-second payload rate in that window.
+    uint32_t packets_per_second_x100; ///< RTP data and FEC packets per second, times 100.
+    uint64_t fec_recovered_packets;   ///< RTP packets FEC reconstructed in the last 60 seconds.
+    uint64_t fec_failed_packets;      ///< RTP packets FEC could not recover in that minute.
+    uint64_t invalid_packets;         ///< Malformed video and FEC packets in that minute.
+    uint64_t render_average_us;       ///< Average present/render call duration.
+    uint64_t render_max_us;           ///< Longest present/render call observed.
+    uint64_t present_wait_average_us; ///< Average ready-to-submit wait.
+    uint64_t present_wait_max_us;     ///< Longest ready-to-submit wait observed.
+    uint64_t reassembly_average_us;   ///< Average first-packet-to-enqueue time in the last window.
+    uint64_t reassembly_max_us;       ///< Longest such time in that window.
+    uint32_t reassembly_samples;      ///< Frames that contributed a valid sample.
+    /// Nominal HDMI mode, times 100, when output_refresh_x100 is a measured rate
+    /// instead (PyroWave). Zero when output_refresh_x100 is already the mode.
+    uint32_t mode_refresh_x100;
+    /// VRR timing profile plus one (1 Low Latency, 2 Balanced, 3 Smooth); 0 unknown.
+    uint32_t vrr_profile;
+    uint32_t vrr_repeat_factor; ///< Scanouts per source picture under active VRR; 0 unknown.
+    uint32_t vrr_target_x100;   ///< VRR scheduler target refresh, times 100; 0 unknown.
+    uint32_t scanout_fps_x100;  ///< Completed flips per second including repeats; 0 unknown.
+    uint64_t flip_errors;       ///< Failed flips this session (PyroWave).
+    uint32_t received_fps_x100; ///< Frames that arrived from the network per second, times 100.
+    /// Share of the last window's frames that were never shown, times 100: decoded frames
+    /// superseded before display (H.264/HEVC) or arrived frames dropped (PyroWave).
+    uint32_t not_displayed_percent_x100;
+    uint32_t bit_depth;  ///< 8 or 10; 0 unknown.
+    uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
 } native_agc_metrics_t;
 
 int native_agc_present_nv12(const void *source, size_t source_bytes, uint32_t pitch,

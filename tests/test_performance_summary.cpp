@@ -36,6 +36,10 @@ extern "C"
         return false;
     }
 #endif
+    void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats)
+    {
+        *stats = RTP_VIDEO_STATS{};
+    }
     int prosperolight_logs_enabled(void)
     {
         return diagnostic_logs;

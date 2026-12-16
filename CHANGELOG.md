@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **A more detailed statistics overlay.** Its twelve rows follow a frame from the PC to the screen: stream, output, frames, network, loss, decode, drops, host, arrival, queue, presentation and a latency estimate. As in Moonlight, the codec names its bit depth and 4:4:4, the frame rate the host sent is shown apart from the rate that arrived, and frames never shown are a share of the last second. Loss figures cover the last 60 seconds, as in moonlight-xbox, so the row clears once the network recovers; the session totals move to the logs. New figures include the rolling bitrate, FEC recovery, frame reassembly time and presentation timing. PyroWave streams now fill host processing, queue delay, flips per second (VRR repeats included) and rejected or partial frames instead of showing N/A. With Paced+VRR the output row shows the VRR timing profile, repeat factor and target, or "(VRR refused)" when the PS5 refuses VRR. The latency estimate leaves out input and the TV. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md) explains each row.
+
 ## 1.000.320
 
 ### Upgrading from 1.000.300

@@ -71,10 +71,31 @@ Actual transitions involve hysteresis, source timestamp fitting, repeat admissio
 
 Implementation and measurement details: [Configuration](CONFIGURATION.md#source-clock-frame-pacing), [frame-pacing measurements](frame-pacing-measurements.md) and the [repeatable test matrix](PACING_TEST_MATRIX.md).
 
+## Reading the statistics overlay
+
+**Touchpad + R1** toggles the overlay. Rows are grouped from the host to the screen:
+
+| Row | Shows |
+| --- | --- |
+| **Stream** | Stream size (and output size if scaled), codec with 4:4:4 and bit depth as Moonlight names them (`HEVC 10-bit HDR`, `PyroWave 4:4:4 10-bit HDR`), host send rate including frames lost on the network; slices for H.264/HEVC. |
+| **Output** | Refresh rate; for PyroWave the measured rate plus the HDMI mode when they differ, e.g. `60.78 Hz (mode 119.88)`. Pacing, VRR timing profile, and under active VRR the repeat factor and scheduler target (`3x 90.00 Hz`). `(VRR refused)` marks a fixed-refresh fallback. |
+| **Frames** | Rates that arrived from the network, decoded and newly displayed; PyroWave adds flips per second including VRR repeats. A `net` rate below the Stream row's host rate means frames are being lost on the way. |
+| **Net** | Round-trip time, 10-second average and peak bitrate, packets per second. |
+| **Loss 60s** | Over the last 60 seconds: lost packets (PyroWave) or the share of frames lost (H.264/HEVC), packets FEC recovered (`fixed`) and could not recover, invalid packets. A burst leaves the row a minute later, so a number here means recent loss. Session totals are in the end-of-stream log lines. |
+| **Decode** | Decoder, average decode time (plus p95 for H.264/HEVC) and load. |
+| **Drops** | Share of the last second's frames never shown, like Moonlight's frames dropped due to network jitter (H.264/HEVC: decoded frames superseded before display; PyroWave: arrived frames dropped). PyroWave adds rejected and partial frames and failed flips; H.264/HEVC add the decoder backlog. The session's never-shown count stays in the logs. |
+| **Host** | Host processing time reported in each frame. |
+| **Arrive** | Time from a frame's first packet to its last; at high bitrates this is often the largest delay. |
+| **Queue** | Decoded frames waiting and how long they waited. |
+| **Present** | Render or submit time and the wait before submission (average/maximum over the last second), and the pacing reserve. |
+| **Latency** | Sum of Host, half the RTT, Arrive, Decode, Queue, wait and render averages over the last second. It is an estimate that excludes controller input and the TV's own processing. |
+
+Session counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
+
 ## Practical tuning sequence
 
 1. First get a stable **1080p60 or 1440p60 HEVC** stream with a moderate bitrate and a wired LAN.
-2. Use the performance overlay (**Touchpad + R1**) to watch received/displayed FPS, decode time/load, decoder backlog and network loss separately.
+2. Use the performance overlay (**Touchpad + R1**) to watch received/displayed FPS, stream bitrate, decode time/load, packet recovery/loss, decoder backlog and presentation wait separately.
 3. Increase resolution or FPS **one at a time**, and reduce bitrate if the decoder stops keeping up. Avoid H.264 4K120 as a baseline pacing test because decoder load can obscure presentation behavior.
 4. If you have a suitable TV, test **Paced+VRR** and compare low-motion, static and return-to-motion scenes. Use Balanced first; select Low Latency when responsiveness matters most, or Smooth if repeatable client-side readiness jitter is visible.
 5. When something stutters, record whether it was caused by network packet loss, decode pressure, dropped/late pictures, or TV refresh variation. Do not treat the VideoOut software counter as a physical HDMI timestamp.

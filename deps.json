@@ -27,10 +27,10 @@
       "name": "mbedtls",
       "kind": "git",
       "url": "https://github.com/Mbed-TLS/mbedtls.git",
-      "version": "v3.6.4",
-      "commit": "c765c831e5c2a0971410692f92f7a81d6ec65ec2",
+      "version": "v3.6.8",
+      "commit": "82e69999f91126589a28b70dd75b69fbcabe2711",
       "submodules": {
-        "framework": "2a3e2c5ea053c14b745dbdf41f609b1edc6a72fa"
+        "framework": "ced31491c5ec907a6be533512f19dc1779230ac1"
       },
       "path": "third_party/mbedtls",
       "track": {
@@ -47,8 +47,8 @@
       "name": "opus",
       "kind": "git",
       "url": "https://github.com/xiph/opus.git",
-      "version": "v1.5.2",
-      "commit": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
+      "version": "v1.6.1",
+      "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be",
       "path": "third_party/opus",
       "track": {
         "type": "tag",
@@ -120,7 +120,7 @@
       "name": "ps5-native-app-boilerplate",
       "kind": "git",
       "url": "https://github.com/BlackBearRevived/ps5-native-app-boilerplate.git",
-      "commit": "73ff15d32b7091a34d0a29af289ab5f850d51472",
+      "commit": "3aa44e2cdd71d84d5df475fd9c0271d7c8d4bd7e",
       "path": "third_party/ps5-native-app-boilerplate",
       "sparse": [
         "/LICENSE",
@@ -144,8 +144,8 @@
       "name": "miniz",
       "kind": "git",
       "url": "https://github.com/richgel999/miniz.git",
-      "version": "3.0.2",
-      "commit": "293d4db1b7d0ffee9756d035b9ac6f7431ef8492",
+      "version": "3.1.2",
+      "commit": "77d0dce8627735138c51770d1799a1ef48f2117d",
       "path": "third_party/miniz",
       "sparse": [
         "/LICENSE",
@@ -171,11 +171,6 @@
       "strip": 1,
       "path": ".deps/native/ps5-payload-sdk",
       "homepage": "https://github.com/ps5-payload-dev/sdk",
-      "track": {
-        "type": "tag",
-        "repo": "https://github.com/ps5-payload-dev/sdk.git",
-        "pattern": "v*"
-      },
       "license": "GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception",
       "purpose": "PS5 cross toolchain, headers and import stubs",
       "groups": [
@@ -185,12 +180,12 @@
     {
       "name": "zlib",
       "kind": "archive",
-      "version": "1.3.2",
+      "version": "1.4",
       "url": "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz",
       "mirrors": [
         "https://zlib.net/fossils/zlib-{version}.tar.gz"
       ],
-      "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+      "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
       "extract": false,
       "path": ".deps/native/zlib/zlib-{version}.tar.gz",
       "homepage": "https://zlib.net",
@@ -274,9 +269,9 @@
     {
       "name": "pacbrew",
       "kind": "archive",
-      "version": "v0.40.2",
+      "version": "v0.41.1",
       "url": "https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/{version}/ps5-payload-dev.tar.gz",
-      "sha256": "a85f65de418a8e6a898c6c3e3c870d50fff7618a200e4dd59ea9692af6ecec4d",
+      "sha256": "e811bc2e4676c5bb7f80a8fe928d2985dce599996a5ca6b54da3e72699287887",
       "strip": 3,
       "include": [
         "opt/ps5-payload-sdk/target/user/homebrew"
@@ -297,9 +292,9 @@
     {
       "name": "googletest",
       "kind": "archive",
-      "version": "1.17.0",
+      "version": "1.18.0",
       "url": "https://github.com/google/googletest/archive/refs/tags/v{version}.tar.gz",
-      "sha256": "65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c",
+      "sha256": "6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5",
       "strip": 1,
       "path": ".deps/test/googletest",
       "homepage": "https://github.com/google/googletest",
@@ -319,7 +314,7 @@
       "name": "pyrowave",
       "kind": "git",
       "url": "https://github.com/Themaister/pyrowave.git",
-      "commit": "186f0393b77f7755953b5ecde994bb1cec2e4155",
+      "commit": "a32b05e03d70826b19d4d11ff74fe166ed74371b",
       "path": ".deps/pyrowave/pyrowave",
       "track": {
         "type": "branch",
@@ -335,7 +330,7 @@
       "name": "Granite",
       "kind": "git",
       "url": "https://github.com/Themaister/Granite.git",
-      "commit": "b6cffd5ce81f540f0855e6778428483e14763d9b",
+      "commit": "3bd953fbc67a40198d5616b846f718d67a90c1a1",
       "submodules": {
         "third_party/volk": "47cddf7ed97b94118a08aacb548a411188e016cc",
         "third_party/khronos/vulkan-headers": "6802bb4733b63ed5efd3adb308a6c885ef180ea1"

@@ -190,8 +190,9 @@ self-update-helper: source-deps
 test-self-update: test-deps source-deps
 	@printf '%s\n' '==> [test-self-update] Running the self-update engine against its helper'
 	@mkdir -p build/tests/self-update
+	@# gnu11: miniz 3.1 calls fseeko/ftello, which glibc hides under strict ISO C.
 	@for name in miniz miniz_tinfl miniz_tdef miniz_zip; do \
-		$(HOST_CC) -std=c11 -O2 -w -g -fsanitize=address,undefined \
+		$(HOST_CC) -std=gnu11 -O2 -w -g -fsanitize=address,undefined \
 			-c third_party/miniz/$$name.c -o build/tests/self-update/$$name.o || exit 1; \
 	done
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -226,6 +227,8 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
+		include/stream_overlay.hpp include/stream_panel.hpp include/stream_panel_font.hpp \
+		src/native_agc_present.hpp \
 		tools/setup-test-dependencies.sh | test-deps source-deps
 	@printf '%s\n' '==> [test-unit] Compiling the host-native GoogleTest binary'
 	@mkdir -p -- $(@D)
@@ -236,11 +239,11 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		$(HOST_CCACHE) $(HOST_CXX) -std=c++20 -O2 -pthread \
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
-		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude \
+		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
 			src/moonlight_wol.cpp src/lan_http_report.cpp src/connecting_plate.cpp \
-			$(@D)/gtest-all.o $(@D)/gtest-main.o \
+			$(PANEL_FONT_TEST) $(@D)/gtest-all.o $(@D)/gtest-main.o \
 			$(HOST_TEST_LDFLAGS) -o $@
 
 $(HOST_RUNTIME_TEST): tests/test_cpp_runtime.cpp tooling/native/app_cpp_runtime.cpp
@@ -335,6 +338,9 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform
 	@build/tests/waveform
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
+		tests/test_speaker.cpp src/ps5_speaker.cpp $(HOST_TEST_LDFLAGS) -o build/tests/speaker
+	@build/tests/speaker
 	@for profile in 0 1 2; do \
 		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude \
 			-DPROSPEROLIGHT_HAPTICS_PROFILE=$$profile tests/test_waveform_policy.cpp \

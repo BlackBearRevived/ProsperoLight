@@ -677,6 +677,13 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
              (unsigned)stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
                                                       ? s.mouse_speed
                                                       : stream_panel::kMouseSpeedDefault]);
+    static const stream_text::Id right_sticks[] = {stream_text::RightStickSmoothScroll,
+                                                   stream_text::RightStickNotchScroll,
+                                                   stream_text::RightStickPointer};
+    char right_stick[128];
+    snprintf(right_stick, sizeof(right_stick), "<  %s  >",
+             stream_panel::text(
+                 right_sticks[s.right_stick < std::size(right_sticks) ? s.right_stick : 0]));
     char layout[24];
     snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
     char style[128];
@@ -695,7 +702,7 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
         stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
         stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
         stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
-        stream_text::SettingKeyboardLayout,
+        stream_text::SettingRightStick,     stream_text::SettingKeyboardLayout,
     };
     const char *details[stream_panel::SettingItemCount] = {
         stream_panel::text(s.statistics ? stream_text::On : stream_text::Off),
@@ -704,6 +711,7 @@ inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, 
         stream_panel::text(s.statistics_at_start ? stream_text::On : stream_text::Off),
         stream_panel::text(s.mouse ? stream_text::On : stream_text::Off),
         speed,
+        right_stick,
         layout,
     };
     for (uint32_t i = 0; i < stream_panel::SettingItemCount; ++i)

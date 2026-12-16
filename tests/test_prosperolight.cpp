@@ -721,6 +721,204 @@ TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
     EXPECT_EQ(remainder, 0.0f);
 }
 
+/* What the right stick sends while held at (x, y) for total_us, one step every
+ * 8 ms as the controller thread runs it. */
+struct ScrollRun
+{
+    int travel_x = 0, travel_y = 0;
+    int events_x = 0, events_y = 0;
+    int smallest = 0; // the smallest wheel amount sent, in absolute units
+    bool whole_steps = true;
+    float remainder_x = 0.0f, remainder_y = 0.0f;
+};
+
+static void moonlight_scroll_hold(ScrollRun &run, int mode, int16_t x, int16_t y, uint64_t total_us)
+{
+    const int step = mode == MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL
+                         ? MOONLIGHT_MOUSE_SCROLL_NOTCH
+                         : MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP;
+    for (uint64_t at = 0; at < total_us; at += MOONLIGHT_MOUSE_EMULATION_POLL_US)
+    {
+        int16_t amount_x, amount_y;
+        moonlight_stream_mouse_scroll_step(mode, x, y, MOONLIGHT_MOUSE_EMULATION_POLL_US,
+                                           &run.remainder_x, &run.remainder_y, &amount_x,
+                                           &amount_y);
+        for (const int amount : {(int)amount_x, (int)amount_y})
+        {
+            if (amount == 0)
+                continue;
+            run.whole_steps = run.whole_steps && amount % step == 0;
+            if (run.smallest == 0 || abs(amount) < run.smallest)
+                run.smallest = abs(amount);
+        }
+        run.travel_x += amount_x;
+        run.travel_y += amount_y;
+        run.events_x += amount_x != 0;
+        run.events_y += amount_y != 0;
+    }
+}
+
+static ScrollRun moonlight_scroll_run(int mode, int16_t x, int16_t y, uint64_t total_us)
+{
+    ScrollRun run;
+    moonlight_scroll_hold(run, mode, x, y, total_us);
+    return run;
+}
+
+TEST(StreamShortcuts, RightStickScrollsTenNotchesASecond)
+{
+    // A full push scrolls 10 notches a second, up, down, right and left, in
+    // both scroll modes; up and right are positive, as the wheel counts them.
+    for (const int mode : {MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL})
+    {
+        const int slack = mode == MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL
+                              ? MOONLIGHT_MOUSE_SCROLL_NOTCH
+                              : MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP;
+        EXPECT_NEAR(moonlight_scroll_run(mode, 0, 32766, 1000000).travel_y, 10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, 0, -32766, 1000000).travel_y, -10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, 32766, 0, 1000000).travel_x, 10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, -32766, 0, 1000000).travel_x, -10 * 120, slack);
+        // The pointer's dead zone keeps a resting stick from scrolling.
+        const ScrollRun rest = moonlight_scroll_run(mode, 7000, 7000, 1000000);
+        EXPECT_EQ(rest.travel_x, 0);
+        EXPECT_EQ(rest.travel_y, 0);
+        EXPECT_EQ(moonlight_scroll_run(mode, 0, 0, 1000000).events_y, 0);
+    }
+    // A light push scrolls slowly.
+    const int slow =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, 18000, 1000000).travel_y;
+    EXPECT_GT(slow, 0);
+    EXPECT_LT(slow, 10 * 120 / 4);
+}
+
+TEST(StreamShortcuts, RightStickScrollStaysOnTheAxisNearIt)
+{
+    // Up with the stick leaning a little sideways scrolls straight up, at full
+    // speed, instead of drifting the page sideways.
+    for (const int16_t lean : {(int16_t)4000, (int16_t)-9000, (int16_t)14000})
+    {
+        // A full push, on the stick's rim.
+        const int16_t push = (int16_t)lroundf(sqrtf(32766.0f * 32766.0f - (float)lean * lean));
+        const ScrollRun up =
+            moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, lean, push, 1000000);
+        EXPECT_EQ(up.travel_x, 0) << lean;
+        EXPECT_EQ(up.events_x, 0) << lean;
+        EXPECT_NEAR(up.travel_y, 10 * 120, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP) << lean;
+        const ScrollRun side = moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL,
+                                                    (int16_t)-push, lean, 1000000);
+        EXPECT_EQ(side.travel_y, 0) << lean;
+        EXPECT_NEAR(side.travel_x, -10 * 120, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP) << lean;
+    }
+    // A push well off both axes still scrolls diagonally.
+    const ScrollRun diagonal =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 23169, -23169, 1000000);
+    EXPECT_GT(diagonal.travel_x, 0);
+    EXPECT_LT(diagonal.travel_y, 0);
+    EXPECT_NEAR(diagonal.travel_x, -diagonal.travel_y, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP);
+}
+
+TEST(StreamShortcuts, RightStickDiagonalIsNoFaster)
+{
+    // However far the stick goes, into a corner of its range or around its
+    // rim, the scroll speed tops out at a full push straight up.
+    const int16_t corners[][2] = {
+        {32767, 32767}, {-32768, 32767}, {32767, -32768}, {-32768, -32768}};
+    for (const auto &corner : corners)
+    {
+        float sx, sy;
+        moonlight_stream_scroll_stick_speed(corner[0], corner[1], &sx, &sy);
+        EXPECT_NEAR(sqrtf(sx * sx + sy * sy), MOONLIGHT_MOUSE_SCROLL_FULL_SPEED, 0.01f);
+        EXPECT_NEAR(fabsf(sx), fabsf(sy), 0.01f);
+    }
+    for (int degrees = 0; degrees < 360; degrees += 5)
+    {
+        const float angle = (float)degrees * 3.14159265f / 180.0f;
+        float sx, sy;
+        moonlight_stream_scroll_stick_speed((int16_t)lroundf(32766.0f * cosf(angle)),
+                                            (int16_t)lroundf(32766.0f * sinf(angle)), &sx, &sy);
+        EXPECT_LE(sqrtf(sx * sx + sy * sy), MOONLIGHT_MOUSE_SCROLL_FULL_SPEED + 0.01f) << degrees;
+    }
+    const ScrollRun corner =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 32767, 32767, 1000000);
+    EXPECT_LT(corner.travel_y, 10 * 120);
+    EXPECT_LT(corner.travel_x, 10 * 120);
+}
+
+TEST(StreamShortcuts, RightStickSmoothScrollSendsFifthsOfANotch)
+{
+    // A full push sends at most 50 wheel events a second, not one every 8 ms,
+    // each a whole number of fifths of a notch.
+    const ScrollRun full =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, -32766, 1000000);
+    EXPECT_TRUE(full.whole_steps);
+    EXPECT_LE(full.events_y, 51);
+    EXPECT_GE(full.events_y, 49);
+    EXPECT_EQ(full.events_x, 0);
+    // A light push still moves the page in steps smaller than a notch.
+    const ScrollRun light =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, 18000, 1000000);
+    EXPECT_TRUE(light.whole_steps);
+    EXPECT_EQ(light.smallest, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP);
+    EXPECT_GT(light.events_y, 1);
+}
+
+TEST(StreamShortcuts, RightStickNotchScrollSendsWholeNotches)
+{
+    // For programs that ignore a step smaller than a notch, every wheel event
+    // is a whole notch, and a full push still scrolls 10 a second.
+    const ScrollRun full =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 32766, 0, 1000000);
+    EXPECT_TRUE(full.whole_steps);
+    EXPECT_EQ(full.smallest, MOONLIGHT_MOUSE_SCROLL_NOTCH);
+    EXPECT_NEAR(full.events_x, 10, 1);
+    // A light push builds up to a notch.
+    const ScrollRun light =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 2000000);
+    EXPECT_TRUE(light.whole_steps);
+    EXPECT_GE(light.travel_y, MOONLIGHT_MOUSE_SCROLL_NOTCH);
+    // Letting go before a notch builds up drops it: the next push starts
+    // from nothing instead of jumping a notch at once.
+    ScrollRun nudge;
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 200000);
+    EXPECT_EQ(nudge.travel_y, 0);
+    EXPECT_GT(nudge.remainder_y, 0.0f);
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 0, 8000);
+    EXPECT_EQ(nudge.remainder_y, 0.0f);
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 200000);
+    EXPECT_EQ(nudge.travel_y, 0);
+}
+
+TEST(StreamShortcuts, RightStickSettingPicksScrollOrPointer)
+{
+    int16_t x, y;
+    // Scrolling: the left stick alone moves the pointer, even when the right
+    // stick is pushed further, and up on the stick is up the screen.
+    for (const int mode : {MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL})
+    {
+        moonlight_stream_mouse_pointer_stick(mode, 1000, 2000, 30000, 30000, &x, &y);
+        EXPECT_EQ(x, 1000);
+        EXPECT_EQ(y, -2000);
+        moonlight_stream_mouse_pointer_stick(mode, 0, 0, 30000, -30000, &x, &y);
+        EXPECT_EQ(x, 0);
+        EXPECT_EQ(y, 0);
+    }
+    // Pointer: whichever stick is pushed further moves it, as in Moonlight Qt,
+    // and the right stick does not scroll.
+    moonlight_stream_mouse_pointer_stick(MOONLIGHT_RIGHT_STICK_POINTER, 1000, 2000, -30000, 20000,
+                                         &x, &y);
+    EXPECT_EQ(x, -30000);
+    EXPECT_EQ(y, -20000);
+    moonlight_stream_mouse_pointer_stick(MOONLIGHT_RIGHT_STICK_POINTER, 25000, -5000, 100, 100, &x,
+                                         &y);
+    EXPECT_EQ(x, 25000);
+    EXPECT_EQ(y, 5000);
+    const ScrollRun pointer =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_POINTER, 0, 32766, 1000000);
+    EXPECT_EQ(pointer.events_x + pointer.events_y, 0);
+    EXPECT_EQ(pointer.remainder_y, 0.0f);
+    EXPECT_LT((int)MOONLIGHT_RIGHT_STICK_POINTER, (int)MOONLIGHT_RIGHT_STICK_MODE_COUNT);
+}
+
 TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)
 {
     using prosperolight::physical_input::MapKey;

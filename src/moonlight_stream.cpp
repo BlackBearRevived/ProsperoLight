@@ -404,6 +404,7 @@ typedef struct ps5_controller_state
     uint64_t next_mouse_motion_us;
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
+    float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
     int announced;
@@ -4071,6 +4072,7 @@ struct StreamPanelModel
     uint32_t keyboard_selected = 60; // "a" in every layout
     uint32_t menu_selected = stream_panel::MenuKeyboard;
     uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
+    uint8_t right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
     bool keyboard_from_menu = false;
     bool quit_armed = false;
     // Set by the in-game settings; the file is written once when they close.
@@ -4095,6 +4097,7 @@ std::string panel_extras_path()
 void panel_load_extras()
 {
     panel_model.mouse_speed = stream_panel::kMouseSpeedDefault;
+    panel_model.right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
     // Until the player picks one, the keyboard follows the launcher language.
     const char *code = i18n::languages[i18n::active.load() % std::size(i18n::languages)].code;
     panel_model.s.layout =
@@ -4103,9 +4106,10 @@ void panel_load_extras()
     uint8_t size = stream_panel::StatisticsSmall;
     if (FILE *file = fopen(panel_extras_path().c_str(), "rb"))
     {
-        // Mouse speed, keyboard layout, statistics style and size; older files stop
-        // after the layout.
-        unsigned char bytes[8]{};
+        // Mouse speed, keyboard layout, statistics style and size, and what the
+        // right stick does in mouse mode; older files stop after the layout or
+        // the statistics size.
+        unsigned char bytes[9]{};
         const size_t length = fread(bytes, 1, sizeof(bytes), file);
         if (length >= 6 && bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
         {
@@ -4119,6 +4123,8 @@ void panel_load_extras()
                 style = bytes[6];
                 size = bytes[7];
             }
+            if (length >= 9 && bytes[8] < MOONLIGHT_RIGHT_STICK_MODE_COUNT)
+                panel_model.right_stick = bytes[8];
         }
         fclose(file);
     }
@@ -4138,7 +4144,8 @@ void panel_save_extras()
                                    panel_model.mouse_speed,
                                    panel_model.s.layout,
                                    stream_panel::statistics_style(),
-                                   stream_panel::statistics_size()};
+                                   stream_panel::statistics_size(),
+                                   panel_model.right_stick};
     const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
     if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
         remove(temporary.c_str());
@@ -4603,11 +4610,39 @@ static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t 
         ++state->mouse_scroll_events;
 }
 
+/* Unless the setting gives it to the pointer, the right stick scrolls: in
+ * fifths of a notch, so the page moves smoothly, or in whole notches for
+ * programs that ignore anything smaller. */
+static void ps5_controller_stick_scroll(ps5_controller_state_t *state, uint64_t elapsed)
+{
+    const controller_event_t *event = &state->mouse_event;
+    int16_t amount_x, amount_y;
+
+    moonlight_stream_mouse_scroll_step(panel_model.right_stick, event->right_x, event->right_y,
+                                       elapsed, &state->scroll_remainder_x,
+                                       &state->scroll_remainder_y, &amount_x, &amount_y);
+    if (amount_y != 0)
+    {
+        if (LiSendHighResScrollEvent(amount_y) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (amount_x != 0)
+    {
+        if (LiSendHighResHScrollEvent(amount_x) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+}
+
+/* The left stick moves the pointer; the right stick scrolls or, if the
+ * setting says so, moves the pointer too. */
 static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
 {
     const controller_event_t *event = &state->mouse_event;
-    int32_t left_strength, right_strength;
-    int16_t raw_x, raw_y, delta_x, delta_y;
+    int16_t delta_x, delta_y, stick_x, stick_y;
     uint64_t now = monotonic_us();
 
     if (now < state->next_mouse_motion_us)
@@ -4615,20 +4650,11 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
     const uint64_t elapsed = now - state->last_mouse_motion_us;
     state->last_mouse_motion_us = now;
     state->next_mouse_motion_us = now + MOONLIGHT_MOUSE_EMULATION_POLL_US;
-    left_strength = abs(event->left_x) + abs(event->left_y);
-    right_strength = abs(event->right_x) + abs(event->right_y);
-    if (left_strength > right_strength)
-    {
-        raw_x = event->left_x;
-        raw_y = (int16_t)-event->left_y;
-    }
-    else
-    {
-        raw_x = event->right_x;
-        raw_y = (int16_t)-event->right_y;
-    }
+    ps5_controller_stick_scroll(state, elapsed);
+    moonlight_stream_mouse_pointer_stick(panel_model.right_stick, event->left_x, event->left_y,
+                                         event->right_x, event->right_y, &stick_x, &stick_y);
     float speed_x, speed_y;
-    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    moonlight_stream_mouse_stick_speed(stick_x, stick_y, &speed_x, &speed_y);
     {
         const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
         speed_x *= scale;
@@ -4660,6 +4686,8 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
             state->last_mouse_motion_us + MOONLIGHT_MOUSE_EMULATION_POLL_US;
         state->mouse_remainder_x = 0.0f;
         state->mouse_remainder_y = 0.0f;
+        state->scroll_remainder_x = 0.0f;
+        state->scroll_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
     }
     else
@@ -4708,6 +4736,7 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
     s.mouse_speed = panel_model.mouse_speed;
+    s.right_stick = panel_model.right_stick;
     s.statistics_style = stream_panel::statistics_style();
     s.statistics_size = stream_panel::statistics_size();
     s.custom_count = (uint8_t)panel_model.custom.count;
@@ -5039,6 +5068,15 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         panel_model.extras_dirty = true;
         break;
     }
+    case stream_panel::SettingRightStick:
+    {
+        const int count = (int)MOONLIGHT_RIGHT_STICK_MODE_COUNT;
+        const int step = direction ? direction : 1;
+        panel_model.right_stick =
+            (uint8_t)((((int)panel_model.right_stick + step) % count + count) % count);
+        panel_model.extras_dirty = true;
+        break;
+    }
     case stream_panel::SettingStatisticsStyle:
         stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
                                                     stream_panel::StatisticsCompact
@@ -5153,6 +5191,7 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
     {
         if (s.kind == stream_panel::Kind::settings &&
             (s.selected == stream_panel::SettingMouseSpeed ||
+             s.selected == stream_panel::SettingRightStick ||
              s.selected == stream_panel::SettingStatisticsStyle ||
              s.selected == stream_panel::SettingStatisticsSize ||
              s.selected == stream_panel::SettingKeyboardLayout) &&
@@ -5265,7 +5304,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                                   before.statistics != (native_agc_hud_enabled() != 0) ||
                                   before.statistics_style != stream_panel::statistics_style() ||
                                   before.statistics_size != stream_panel::statistics_size() ||
-                                  before.mouse_speed != panel_model.mouse_speed))
+                                  before.mouse_speed != panel_model.mouse_speed ||
+                                  before.right_stick != panel_model.right_stick))
         panel_publish(state);
 }
 

@@ -2856,10 +2856,11 @@ void View::draw_about(ui::Canvas &canvas, ui::Painter &paint) const
     paint.label(ui::upper(i18n::tr("PS5 edition")), left.x, left.y + 462.0f, 19.0f, t.text_muted);
     ui::paragraph(list, regular, i18n::tr("Original creator: BlackBearReloaded"), left.x,
                   left.y + 496.0f, 22.0f, left.w, 30.0f, t.text, 2);
-    ui::paragraph(list, regular,
-                  i18n::tr("Thanks to ProsperoLight contributors: Nikita Dybov, KrisEnigma, "
-                           "Marcelo Cerqueira Jr., Brian Valente, anthonymelendez650."),
-                  left.x, left.y + 538.0f, 21.0f, left.w, 28.0f, t.text, 2);
+    ui::paragraph(
+        list, regular,
+        i18n::tr("Thanks to ProsperoLight contributors: Nikita Dybov, KrisEnigma, "
+                 "Marcelo Cerqueira Jr., Brian Valente, anthonymelendez650, GuiDev1994, solidv."),
+        left.x, left.y + 538.0f, 21.0f, left.w, 28.0f, t.text, 3);
     paint.body(i18n::tr("Menu sound effects made with ElevenLabs."), left.x, bottom, 20.0f,
                t.text_muted);
 

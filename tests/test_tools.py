@@ -1151,7 +1151,7 @@ class ToolTests(unittest.TestCase):
         for text in ("Powered by Moonlight", "moonlight-stream.org", "Sunshine developers",
                      "Original creator: BlackBearReloaded",
                      "Nikita Dybov, KrisEnigma, Marcelo Cerqueira Jr., Brian Valente, "
-                     "anthonymelendez650.", "made with ElevenLabs",
+                     "anthonymelendez650, GuiDev1994, solidv.", "made with ElevenLabs",
                      "files_.draw(canvas);"):
             self.assertCodeContains(text, about)
         header = view[view.index("void View::draw_header("):].split("\n}", 1)[0]

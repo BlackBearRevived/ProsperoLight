@@ -52,7 +52,7 @@ static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <=
 #define FRAMEBUFFER_ALIGNMENT 0x200000u
 #define SHADER_STATIC_BYTES 0x10000u
 #define HUD_SURFACE_OFFSET SHADER_STATIC_BYTES
-#define SHADER_MEMORY_BYTES 0x0d0000u
+#define SHADER_MEMORY_BYTES 0x170000u
 #define HDR_HUD_SHADER_CODE_OFFSET 0xd000u
 #define HDR_HUD_SHADER_HEADER_OFFSET 0xe000u
 #define HUD_RESOURCES_OFFSET 0xf000u
@@ -74,14 +74,12 @@ static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <=
 // Flip events only wake the waiter early; flip status stays authoritative.
 #define FLIP_EVENT_WAIT_US 2000u
 #define KERNEL_ERROR_ETIMEDOUT UINT32_C(0x8002003c)
-// Two 64-bit GPU clock stamps (99.79 MHz) after the HUD/keyboard surfaces.
-#define GPU_TIMESTAMP_OFFSET 0xcf000u
+// Two 64-bit GPU clock stamps (99.79 MHz) after the overlay surface.
+#define GPU_TIMESTAMP_OFFSET 0x16d000u
 #define GPU_TICK_PICOSECONDS UINT64_C(10021)
 
-static_assert(HUD_SURFACE_OFFSET + KEYBOARD_SURFACE_BYTES <= GPU_TIMESTAMP_OFFSET,
-              "overlay surfaces must not overlap the GPU timestamp words");
-static_assert(HUD_SURFACE_BYTES <= KEYBOARD_SURFACE_BYTES,
-              "the HUD shares the keyboard overlay allocation");
+static_assert(HUD_SURFACE_OFFSET + OVERLAY_SURFACE_BYTES <= GPU_TIMESTAMP_OFFSET,
+              "the overlay surface must not overlap the GPU timestamp words");
 static_assert(GPU_TIMESTAMP_OFFSET + 64u <= SHADER_MEMORY_BYTES,
               "GPU timestamp words must stay inside shader memory");
 
@@ -1524,14 +1522,12 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     int draw_overlay = draw_keyboard || draw_hud;
     uint32_t render_width;
     uint32_t render_height;
-    uint32_t overlay_scale;
-    uint32_t overlay_inset_x;
-    uint32_t overlay_inset_y;
-    uint32_t overlay_width = draw_keyboard ? KEYBOARD_WIDTH : HUD_WIDTH;
-    uint32_t overlay_height = draw_keyboard ? KEYBOARD_HEIGHT : HUD_HEIGHT;
-    uint32_t overlay_x;
-    uint32_t overlay_y;
-    float overlay_alpha = draw_keyboard ? .82f : .5f;
+    uint32_t overlay_scale = 1u;
+    uint32_t overlay_width = 0;
+    uint32_t overlay_height = 0;
+    uint32_t overlay_x = 0;
+    uint32_t overlay_y = 0;
+    float overlay_alpha = 0.0f;
     unsigned render_waits;
     int32_t result;
     char receipt[512];
@@ -1561,19 +1557,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
         update_presenter_output_status(NULL);
     render_width = output.width;
     render_height = output.height;
-    overlay_scale = render_width / BASE_OUTPUT_WIDTH;
-    if (!overlay_scale)
-        overlay_scale = 1u;
-    overlay_inset_x = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed)
-                          ? render_width * TV_SAFE_INSET_X / BASE_OUTPUT_WIDTH
-                          : 0u;
-    overlay_inset_y = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed)
-                          ? render_height * TV_SAFE_INSET_Y / BASE_OUTPUT_HEIGHT
-                          : 0u;
-    overlay_x = draw_keyboard ? (render_width - KEYBOARD_WIDTH * overlay_scale) / 2u
-                              : overlay_inset_x + HUD_X * overlay_scale;
-    overlay_y =
-        draw_keyboard ? KEYBOARD_Y * overlay_scale : overlay_inset_y + HUD_Y * overlay_scale;
+    const bool tv_safe = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed) != 0;
 
     target = (uint8_t *)presenter.framebuffer + buffer_index * presenter.framebuffer_bytes;
     if (draw_keyboard)
@@ -1588,11 +1572,20 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             const uint64_t overlay_started = moonlight::performance_now_us();
             stream_panel::read(drawn_panel, drawn_shortcuts);
             refresh_panel_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, drawn_panel,
-                                  drawn_shortcuts, hdr);
-            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET, KEYBOARD_SURFACE_BYTES);
+                                  drawn_shortcuts, hdr, tv_safe);
+            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET,
+                           (size_t)panel_surface.width * panel_surface.height * 3u / 2u);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
             presenter.keyboard_generation = generation;
         }
+        // The panel surface is sized and placed for the panel it shows.
+        const Placement placement = place(panel_surface, render_width, render_height, tv_safe);
+        overlay_width = panel_surface.width;
+        overlay_height = panel_surface.height;
+        overlay_x = placement.x;
+        overlay_y = placement.y;
+        overlay_scale = placement.scale;
+        overlay_alpha = panel_surface.alpha;
     }
     else if (draw_hud)
     {
@@ -1604,15 +1597,21 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             const uint64_t overlay_started = moonlight::performance_now_us();
             refresh_hud_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, metrics,
                                 visible_width, visible_height, render_width, render_height,
-                                presenter.scanout_refresh_x100, hdr);
+                                presenter.scanout_refresh_x100, hdr, tv_safe);
             flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET,
                            (size_t)stream_overlay::hud.width * stream_overlay::hud.height * 3u /
                                2u);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
         }
-        // The statistics surface is sized for their style and size.
-        overlay_width = stream_overlay::hud.width;
-        overlay_height = stream_overlay::hud.height;
+        // The statistics surface is sized and placed for their style and size.
+        const SurfaceLayout surface = stream_overlay::hud.surface();
+        const Placement placement = place(surface, render_width, render_height, tv_safe);
+        overlay_width = surface.width;
+        overlay_height = surface.height;
+        overlay_x = placement.x;
+        overlay_y = placement.y;
+        overlay_scale = placement.scale;
+        overlay_alpha = surface.alpha;
     }
     presenter.overlay_kind = draw_keyboard ? 2u : draw_hud ? 1u : 0u;
     // Loading frames always wait for vblank; only stream frames may tear.

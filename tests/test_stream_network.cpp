@@ -109,8 +109,8 @@ int main()
     probe_fails = true;
     check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392, "unknown");
 
-    // PyroWave on a LAN tells the host the console's gigabit link and keeps the bitrate
-    // within what that link carries; H.264/HEVC requests are left alone.
+    // PyroWave on a LAN tells the host the console's gigabit link. The bitrate is never
+    // changed: the host fits its overhead within it. H.264/HEVC are left alone.
     auto pyrowave = [](NetworkMode request, int bitrate)
     {
         STREAM_CONFIGURATION config{};
@@ -120,19 +120,17 @@ int main()
         prosperolight::configure_stream_network(config, request, "10.7.0.9", 48989);
         return config;
     };
-    const uint32_t budget = prosperolight::pyrowave_wire_budget_kbps(1000, 1392, 120);
     auto lan = pyrowave(NetworkMode::Lan, 1000000);
-    assert(lan.pyrowaveLinkMbps == 1000 && lan.bitrate == int(budget));
+    assert(lan.pyrowaveLinkMbps == 1000 && lan.bitrate == 1000000);
     lan = pyrowave(NetworkMode::Lan, 800000);
     assert(lan.pyrowaveLinkMbps == 1000 && lan.bitrate == 800000);
     const auto remote = pyrowave(NetworkMode::Remote, 1000000);
-    assert(remote.pyrowaveLinkMbps == 0 &&
-           remote.bitrate == int(prosperolight::pyrowave_wire_budget_kbps(1000, 1024, 120)));
+    assert(remote.pyrowaveLinkMbps == 0 && remote.bitrate == 1000000);
     STREAM_CONFIGURATION hevc{};
     hevc.supportedVideoFormats = VIDEO_FORMAT_H265;
     hevc.fps = 120;
     hevc.bitrate = 1000000;
-    const auto link = prosperolight::apply_pyrowave_link(hevc);
-    assert(!link.budget_kbps && !link.capped && hevc.bitrate == 1000000 && !hevc.pyrowaveLinkMbps);
+    assert(prosperolight::apply_pyrowave_link(hevc) == 0);
+    assert(hevc.bitrate == 1000000 && !hevc.pyrowaveLinkMbps);
     std::puts("stream network checks PASS");
 }

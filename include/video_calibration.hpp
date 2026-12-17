@@ -37,8 +37,8 @@ inline bool neutral(const Settings &s)
     return s == Settings{};
 }
 
-// The conversion the settings describe, on normalized RGB (0..1, either SDR gamma or
-// PQ code values):  out = gain * (contrast * (Y + saturation * (rgb - Y)) + bias).
+// The conversion the settings describe, on normalized SDR RGB (0..1, gamma-encoded;
+// HDR streams are not calibrated):  out = gain * (contrast * (Y + saturation * (rgb - Y)) + bias).
 struct Transform
 {
     float contrast = 1.0f, saturation = 1.0f, bias = 0.0f;

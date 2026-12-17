@@ -713,7 +713,7 @@ void View::build()
         temperature.format = signed_steps;
         temperature.description = i18n::tr("Negative is cooler (bluer), positive warmer (redder).");
         form_.add_action(kPictureReset, i18n::tr("Reset picture")).description =
-            i18n::tr("Applies to H.264, HEVC and PyroWave from the next stream.");
+            i18n::tr("SDR only, for H.264, HEVC and PyroWave, from the next stream.");
     }
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     form_.add_header(i18n::tr("Decoder"));

@@ -37,17 +37,15 @@ struct StreamNetworkProposal
     int packet_size;
 };
 
-struct PyroWaveLink
-{
-    uint32_t link_mbps;      // sent as x-ss-video[0].pyrowaveLinkMbps, 0 when not sent
-    uint32_t budget_kbps;    // the most video the console's link carries, 0 when not PyroWave
-    uint32_t requested_kbps; // the bitrate before the budget applied
-    bool capped;             // the bitrate was lowered to the budget
-};
+// The PS5's Ethernet port is gigabit, and its Wi-Fi carries less, so no route from the
+// console is faster than this.
+inline constexpr uint32_t kConsoleLinkMbps = 1000;
 
-// PyroWave only: advertises the console's link and keeps the bitrate within what that
-// link carries (pyrowave_wire_budget.hpp). Needs packetSize, fps and the network mode.
-PyroWaveLink apply_pyrowave_link(_STREAM_CONFIGURATION &config);
+// PyroWave on a LAN only: sets x-ss-video[0].pyrowaveLinkMbps to the console's link, so
+// Vibepollo paces to the slower of its own link and this one. The bitrate is left alone:
+// Vibepollo already fits headers, audio and parity within it. Returns the value sent, or 0.
+// Needs the network mode.
+uint32_t apply_pyrowave_link(_STREAM_CONFIGURATION &config);
 
 // Only Auto probes the route. An unknown route delegates detection to common-c.
 // For PyroWave it also applies apply_pyrowave_link().

@@ -124,21 +124,14 @@ for the adapter settings that brought 800 Mbps at 4K120 to near zero loss.
 Bitrate entry permits 1–1000 Mbps but does not guarantee every setting is suitable
 for every codec/network. Host encoder and rate control are unchanged.
 
-PyroWave spends `bitrate / fps` on every frame, so the bitrate has to fit the
-console's link with room to spare. The PS5's Ethernet port is gigabit, so
-`apply_pyrowave_link()` (`src/stream_network.cpp`) does two things for PyroWave:
-
-- On a LAN it sends Vibepollo's `x-ss-video[0].pyrowaveLinkMbps=1000`
-  (`patches/moonlight-common-c/0005-pyrowave-link-speed.patch`). Vibepollo paces
-  PyroWave to the slower of its own link and this one, so a 2.5 or 10 GbE PC does
-  not burst faster than the PS5's port and its switch can take.
-- It lowers a request above `pyrowave_wire_budget_kbps()`
-  (`include/pyrowave_wire_budget.hpp`): the link speed times the share of a datagram
-  that is frame data (`packetSize - 16` of `packetSize + 66` bytes on the wire),
-  less Vibepollo's 3572 kbps audio and control reserve and two critical-FEC parity
-  packets per frame. With 1392-byte packets that is about 937 Mbps at 120 FPS and
-  938 Mbps at 60 FPS. The `network` diagnostic line records the budget and whether
-  the request was capped.
+The PS5's Ethernet port is gigabit. On a LAN, `apply_pyrowave_link()`
+(`src/stream_network.cpp`) sends Vibepollo's `x-ss-video[0].pyrowaveLinkMbps=1000`
+(`patches/moonlight-common-c/0005-pyrowave-link-speed.patch`). Vibepollo paces
+PyroWave to the slower of its own link and this one, so a 2.5 or 10 GbE PC does not
+burst faster than the PS5's port and its switch can take. The `network` diagnostic
+line records it. The requested bitrate is left as it is: Vibepollo already fits packet
+headers, audio and parity within it (an 800 Mbps request sent about 610 Mbps of video
+at 4K120 in [#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)).
 
 ### Vibepollo items not adopted yet
 

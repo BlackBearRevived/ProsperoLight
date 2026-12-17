@@ -24,7 +24,6 @@
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
-#include "pyrowave_wire_budget.hpp"
 #include "speaker_preferences.hpp"
 #include "video_calibration.hpp"
 
@@ -3779,23 +3778,6 @@ TEST(HostSessionExit, OnlyExplicitDisconnectHonorsQuitPreference)
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::PlayerDisconnect, true, false));
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::Interrupted, false, true));
     EXPECT_FALSE(should_quit_host(false, HostSessionExit::Interrupted, true, true));
-}
-
-TEST(PyroWaveLink, GigabitBudgetLeavesRoomForHeadersAudioAndParity)
-{
-    // 1392-byte packets carry 1376 bytes in 1458 bytes of wire, less audio and parity.
-    const uint32_t budget120 = prosperolight::pyrowave_wire_budget_kbps(1000, 1392, 120);
-    const uint32_t budget60 = prosperolight::pyrowave_wire_budget_kbps(1000, 1392, 60);
-    EXPECT_GT(budget120, 930000u);
-    EXPECT_LT(budget120, 940000u);
-    EXPECT_GT(budget60, budget120);
-    EXPECT_LT(budget60, 1000000u * 1376u / 1458u);
-    // Remote-sized packets carry less of the wire.
-    EXPECT_LT(prosperolight::pyrowave_wire_budget_kbps(1000, 1024, 120), budget120);
-    EXPECT_EQ(prosperolight::pyrowave_wire_budget_kbps(0, 1392, 120), 0u);
-    EXPECT_EQ(prosperolight::pyrowave_wire_budget_kbps(1000, 16, 120), 0u);
-    EXPECT_EQ(prosperolight::pyrowave_wire_budget_kbps(1000, 1392, 0), 0u);
-    EXPECT_EQ(prosperolight::pyrowave_wire_budget_kbps(1, 1392, 120), 0u);
 }
 
 TEST(SpeakerVolume, PreferenceAcceptsOnlyItsOwnValidRecord)

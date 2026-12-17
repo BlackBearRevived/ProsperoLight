@@ -161,9 +161,10 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     conversion.range[1] = hdr ? 1023.0f / 876.0f : 255.0f / 219.0f;
     conversion.range[2] = hdr ? 1023.0f / 896.0f : 255.0f / 224.0f;
     conversion.range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
+    if (!hdr)
     {
-        // Picture calibration: contrast scales luma, contrast and saturation the colour
-        // difference; the shader adds the bias and applies the gains.
+        // Picture calibration (SDR only): contrast scales luma, contrast and saturation
+        // the colour difference; the shader adds the bias and applies the gains.
         int values[4] = {};
         native_agc_calibration(values);
         const auto t =

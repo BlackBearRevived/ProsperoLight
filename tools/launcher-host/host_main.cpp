@@ -1563,6 +1563,7 @@ int main(int argc, char **argv)
                 {40, 0, Direction::none, "bitrate-slider"},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
+                {10, 0, Direction::down}, // Controller speaker volume
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
@@ -1595,6 +1596,12 @@ int main(int argc, char **argv)
                 {10, confirm},
                 {40, 0, Direction::none, "vrr-near-floor"},
                 {10, 0, Direction::down}, // Ask PC for VRR
+                {10, 0, Direction::down}, // Brightness: the panel shows the test pattern
+                {40, 0, Direction::none, "calibration-pattern"},
+                {10, 0, Direction::down}, // Contrast
+                {10, 0, Direction::down}, // Saturation
+                {10, 0, Direction::down}, // Color temperature
+                {10, 0, Direction::down}, // Reset picture
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
                 {10, 0, Direction::down}, // Pipeline
 #endif

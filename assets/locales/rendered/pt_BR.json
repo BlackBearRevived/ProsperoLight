@@ -406,7 +406,7 @@
   "Color temperature": "Temperatura de cor",
   "Negative is cooler (bluer), positive warmer (redder).": "Negativo é mais frio (azulado), positivo mais quente (avermelhado).",
   "Reset picture": "Redefinir imagem",
-  "Applies to H.264, HEVC and PyroWave from the next stream.": "Vale para H.264, HEVC e PyroWave a partir do próximo stream.",
+  "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Somente SDR, para H.264, HEVC e PyroWave, a partir do próximo stream.",
   "Brightness: all but the first box just visible": "Brilho: todas menos a primeira caixa visíveis de leve",
   "Contrast: all but the last box just visible": "Contraste: todas menos a última caixa visíveis de leve",
   "Gray ramp and colors": "Rampa de cinza e cores",

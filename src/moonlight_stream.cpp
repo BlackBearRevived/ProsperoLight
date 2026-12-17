@@ -313,6 +313,7 @@ typedef struct native_video_mode
     const char *name;
 } native_video_mode_t;
 
+// H.264 1080p stays first: host tests use video_modes[0] as the default mode.
 static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H264, 1, 100, 51,
      1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "H.264 1080p"},
@@ -333,9 +334,18 @@ static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10,
      0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 1,
      "HEVC Main10 HDR 2160p"},
+    // 720p (PS4 hosts). 1280 is a multiple of the 256-byte NV12 pitch. 720 is not a
+    // multiple of 32, so an encoder that codes HEVC in 32-line units (NVENC) sends
+    // 736 lines and crops 16, as 2160p arrives as 2176: allow either height.
+    {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H264, 1, 100, 51,
+     1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "H.264 720p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265, 0x000ee049, 1,
+     123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "HEVC Main 720p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
 };
 
-static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 9,
+static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 12,
               "every supported SDR and Main10 HDR mode needs one entry");
 
 static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resolution, uint32_t hdr)
@@ -2492,6 +2502,14 @@ static bool prepare_stream_decoder(native_renderer_state_t *state, PDECODE_UNIT 
     if (!configuration.supported || selected->visible_width != state->mode->visible_width ||
         selected->visible_height != state->mode->visible_height)
     {
+        char line[192];
+        snprintf(line, sizeof(line),
+                 "Native decoder rejected stream: coded=%ux%u visible=%ux%u mode=%ux%u max=%ux%u "
+                 "reason=%s",
+                 selected->width, selected->height, selected->visible_width,
+                 selected->visible_height, state->mode->visible_width, state->mode->visible_height,
+                 state->mode->max_width, state->mode->max_height, configuration.reason);
+        (void)lan_http_report_text(line);
         lifecycle_failure(state, Error::Unsupported, -31);
         return false;
     }
@@ -6080,9 +6098,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         options ? options->stream_resolution : MOONLIGHT_STREAM_RESOLUTION_1080P;
     const unsigned stream_width = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 3840
                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 2560
+                                  : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 1280
                                                                                     : 1920;
     const unsigned stream_height = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 2160
                                    : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 1440
+                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 720
                                                                                      : 1080;
     const native_video_mode_t *mode =
         use_pyrowave ? nullptr : find_video_mode(profile.codec, resolution, profile.hdr);

@@ -32,6 +32,9 @@ extern "C"
 #define MOONLIGHT_STREAM_RESOLUTION_1080P 0U
 #define MOONLIGHT_STREAM_RESOLUTION_1440P 1U
 #define MOONLIGHT_STREAM_RESOLUTION_2160P 2U
+/* Saved values are stored as-is, so 720p takes the next free number rather
+   than renumbering the others. PS4 hosts stream 720p only. */
+#define MOONLIGHT_STREAM_RESOLUTION_720P 3U
 /* Size of the picture the console sends to the TV. 4K stays the default so
    nothing changes for existing profiles. AUTO follows the stream resolution. */
 #define MOONLIGHT_OUTPUT_RESOLUTION_2160P 0U

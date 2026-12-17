@@ -1854,6 +1854,15 @@ TEST(Configuration, MigratesVersionFiveAndDefaultsTheNewStreamSettings)
         ASSERT_TRUE(moonlight_config_load(&config));
         EXPECT_EQ(config.stream_fps, MOONLIGHT_STREAM_FPS_60);
     }
+    file.config.stream_fps = MOONLIGHT_STREAM_FPS_60;
+    file.config.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_720P;
+    file.checksum = checksum(&file.config, sizeof(file.config));
+    ASSERT_TRUE(moonlight_config_load(&config));
+    EXPECT_EQ(config.stream_resolution, MOONLIGHT_STREAM_RESOLUTION_720P);
+    file.config.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_720P + 1u;
+    file.checksum = checksum(&file.config, sizeof(file.config));
+    ASSERT_TRUE(moonlight_config_load(&config));
+    EXPECT_EQ(config.stream_resolution, MOONLIGHT_STREAM_RESOLUTION_1080P);
     kernel_read_data = nullptr;
     kernel_read_size = 0;
     EXPECT_EQ(config.hosts[0].http_port, MOONLIGHT_CONFIG_DEFAULT_HTTP_PORT);
@@ -2100,6 +2109,11 @@ TEST(Configuration, OutputSizeFollowsTheSettingOrTheStream)
         EXPECT_EQ(width, stream == 0 ? 1920u : stream == 1 ? 2560u : 3840u);
         EXPECT_EQ(height, stream == 0 ? 1080u : stream == 1 ? 1440u : 2160u);
     }
+    // There is no 720p output mode: a matched 720p stream is shown at 1080p.
+    moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_AUTO, MOONLIGHT_STREAM_RESOLUTION_720P,
+                          &width, &height);
+    EXPECT_EQ(width, 1920u);
+    EXPECT_EQ(height, 1080u);
     moonlight_output_size(99, MOONLIGHT_STREAM_RESOLUTION_1080P, &width, &height);
     EXPECT_EQ(width, 3840u);
     moonlight_config_t defaults{};

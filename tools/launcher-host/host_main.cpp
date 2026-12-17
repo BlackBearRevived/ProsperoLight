@@ -1564,6 +1564,8 @@ int main(int argc, char **argv)
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down}, // Controller speaker volume
+                {10, 0, Direction::down}, // Send battery to PC, under its Controller header
+                {30, 0, Direction::none, "battery-to-pc"},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},
                 {10, 0, Direction::down},

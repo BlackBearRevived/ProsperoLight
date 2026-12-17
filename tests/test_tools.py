@@ -183,6 +183,8 @@ class ToolTests(unittest.TestCase):
         modes = modes[: modes.index("static_assert")]
         self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 4)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10", modes)
+        # NVENC codes HEVC 720p as 736 lines and crops 16: every 720p mode accepts both.
+        self.assertEqual(modes.count("1280, 736, 1280, 720, 736, 1280, 1280, 720"), 3)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10", modes)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10", modes)
 

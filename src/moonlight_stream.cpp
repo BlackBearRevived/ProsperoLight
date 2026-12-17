@@ -334,14 +334,15 @@ static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10,
      0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 1,
      "HEVC Main10 HDR 2160p"},
-    // 720p (PS4 hosts). 1280 is a multiple of the 256-pixel NV12 pitch and 720
-    // of the 16-line macroblock, so the decoded picture needs no padding.
+    // 720p (PS4 hosts). 1280 is a multiple of the 256-byte NV12 pitch. 720 is not a
+    // multiple of 32, so an encoder that codes HEVC in 32-line units (NVENC) sends
+    // 736 lines and crops 16, as 2160p arrives as 2176: allow either height.
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H264, 1, 100, 51,
-     1280, 720, 1280, 720, 0, 1280, 1280, 720, 0, "H.264 720p"},
+     1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "H.264 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265, 0x000ee049, 1,
-     123, 1280, 720, 1280, 720, 0, 1280, 1280, 720, 0, "HEVC Main 720p"},
+     123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "HEVC Main 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
-     0x000ee049, 2, 123, 1280, 720, 1280, 720, 0, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
+     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
 };
 
 static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 12,
@@ -2501,6 +2502,14 @@ static bool prepare_stream_decoder(native_renderer_state_t *state, PDECODE_UNIT 
     if (!configuration.supported || selected->visible_width != state->mode->visible_width ||
         selected->visible_height != state->mode->visible_height)
     {
+        char line[192];
+        snprintf(line, sizeof(line),
+                 "Native decoder rejected stream: coded=%ux%u visible=%ux%u mode=%ux%u max=%ux%u "
+                 "reason=%s",
+                 selected->width, selected->height, selected->visible_width,
+                 selected->visible_height, state->mode->visible_width, state->mode->visible_height,
+                 state->mode->max_width, state->mode->max_height, configuration.reason);
+        (void)lan_http_report_text(line);
         lifecycle_failure(state, Error::Unsupported, -31);
         return false;
     }

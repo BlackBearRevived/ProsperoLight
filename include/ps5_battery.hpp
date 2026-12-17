@@ -6,8 +6,9 @@
  * While a stream runs, a worker thread asks the battery helper (ps5-hid-service,
  * sent to the payload loader) for each pad's battery every 30 seconds. The
  * DualSense code tells it which HID device each slot holds and sends what it
- * reads to the PC. Without the helper the cable state stands in: charging while
- * a USB cable is attached, unknown otherwise.
+ * reads to the PC. If the helper cannot be sent, stops answering or answers
+ * nonsense, every pad goes back to an unknown battery and Settings shows the
+ * helper as not working (battery_helper_state).
  */
 #pragma once
 #include "ps5_battery_report.hpp"

@@ -5,10 +5,23 @@
  */
 #pragma once
 #include "app_storage.hpp"
+#include <atomic>
 #include <cstddef>
 #include <cstdio>
 namespace prosperolight
 {
+// What the last stream learned about the battery helper, for Settings: a
+// failed helper grays the setting out with an explanation. Each stream with
+// the setting on starts again from NotTried, so a helper that works again
+// re-enables it.
+enum class BatteryHelperState : int
+{
+    NotTried,
+    Working,
+    Failed,
+};
+inline std::atomic<BatteryHelperState> battery_helper_state{BatteryHelperState::NotTried};
+
 // On unless the player turned it off, in its own file so the configuration
 // layout is unchanged. Missing or invalid data gives the default.
 inline bool battery_to_pc_decode(const unsigned char *bytes, size_t size)

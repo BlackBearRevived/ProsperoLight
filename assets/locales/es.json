@@ -399,6 +399,7 @@
   "Controller": "Mando",
   "Send battery to PC": "Enviar batería al PC",
   "DualSense battery level and charging, shown on the PC. Starts a small helper on the console.": "Nivel de batería y carga del DualSense, mostrados en el PC. Inicia un pequeño programa auxiliar en la consola.",
+  "Battery helper not working: the PC sees an unknown battery. Retried at the next stream.": "El auxiliar de batería no funciona: el PC ve una batería desconocida. Se reintenta en la próxima transmisión.",
   "Picture calibration": "Calibración de imagen",
   "Brightness": "Brillo",
   "Black level. Raise it until the dark boxes of the pattern just show.": "Nivel de negro. Súbalo hasta que las casillas oscuras del patrón apenas se vean.",

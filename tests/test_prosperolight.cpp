@@ -3925,8 +3925,6 @@ TEST(BatteryReport, MapsTheHelperStatesToMoonlight)
     EXPECT_EQ(FromService(1, 140), (Report{StateCharging, 100}));
     EXPECT_EQ(FromService(3, 50), Report{});
     EXPECT_EQ(FromService(255, 50), (Report{StateUnknown, PercentageUnknown}));
-    EXPECT_EQ(FromCable(true), (Report{StateCharging, PercentageUnknown}));
-    EXPECT_EQ(FromCable(false), Report{});
     EXPECT_EQ(DevicePath(0x001b0300), "/api/v1/devices/001b0300");
 }
 

@@ -152,9 +152,13 @@ it and answers `GET /api/v1/devices/<id>` on `127.0.0.1:9330`.
   `no_such_device` makes the pad read its id again; an unreachable helper is sent
   again at most once a minute.
 - Helper state 0 is `LI_BATTERY_STATE_DISCHARGING`, 1 `CHARGING`, 2 `FULL`; the level
-  is capped at 100. A pad without a battery reading reports `UNKNOWN`. Without the
-  helper, the cable flag (byte `0x8B` of the `scePadGetDeviceInfo` record) gives
-  `CHARGING` with an unknown percentage.
+  is capped at 100. A pad without a battery reading reports `UNKNOWN`.
+- Fail-safe: if the helper cannot be sent, is still unreachable after the 10-second
+  start, or gives three invalid replies in a row, every pad goes back to `UNKNOWN`
+  (sent as a change) and `battery_helper_state` becomes `Failed`. Settings then grays
+  **Send battery to PC** out with "Battery helper not working". The worker keeps
+  sending the helper at most once a minute; a valid answer sets `Working` again. Each
+  stream with the setting on starts from `NotTried`.
 - `LiSendControllerBatteryEvent` is sent once after each arrival and then only when
   the report changes. `LI_CCAP_BATTERY_STATE` is advertised in the arrival only when
   a helper reading already exists; the arrival is never delayed for one.

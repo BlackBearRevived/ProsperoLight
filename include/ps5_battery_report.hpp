@@ -55,13 +55,6 @@ inline Report FromService(unsigned state_code, unsigned level)
     return report;
 }
 
-// Without the helper, the app can still read whether a USB cable is attached
-// (byte 0x8B of the scePadGetDeviceInfo record): charging, level unknown.
-inline Report FromCable(bool cable_attached)
-{
-    return cable_attached ? Report{StateCharging, PercentageUnknown} : Report{};
-}
-
 inline std::string DevicePath(uint32_t device_id)
 {
     char path[48];

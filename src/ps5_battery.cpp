@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "ps5_battery.hpp"
+#include "battery_preferences.hpp"
 #include "ps5_dualsense.hpp"
 #include "lan_http_report.hpp"
 #include <Limelight.h>
@@ -32,7 +33,6 @@ extern "C"
     int sceNetSetsockopt(int socket, int level, int option, const void *value, std::uint32_t size);
     int sceNetSocket(const char *name, int domain, int type, int protocol);
     int sceNetSocketClose(int socket);
-    int32_t scePadGetDeviceInfo(int32_t device_id, void *record);
 }
 
 namespace prosperolight::battery
@@ -50,8 +50,8 @@ constexpr auto StartupRetry = std::chrono::seconds(1);
 constexpr auto RelaunchInterval = std::chrono::seconds(60);
 constexpr int SocketTimeoutUs = 1000000;
 constexpr std::size_t MaxReply = 16384;
-// scePadGetDeviceInfo: 168-byte record; this byte is 1 while a USB cable is attached.
-constexpr std::size_t CableOffset = 0x8b;
+// Replies the helper cannot have sent, in a row, before it is treated as not working.
+constexpr unsigned MaxInvalidReplies = 3;
 
 struct Pad
 {
@@ -186,12 +186,18 @@ Outcome Ask(uint32_t device_id, Parsed &parsed)
     return Outcome::Answered;
 }
 
-Report CableReport(uint32_t device_id)
+// The helper could not be sent, does not answer or answers nonsense: every pad
+// goes back to an unknown battery, as without the feature, and Settings learns
+// that the helper is not working. Called with the mutex held.
+void Fail(const char *reason)
 {
-    alignas(8) std::array<uint8_t, 256> record{};
-    if (scePadGetDeviceInfo(static_cast<int32_t>(device_id), record.data()) < 0)
-        return {};
-    return FromCable(record[CableOffset] != 0);
+    for (Pad &pad : pads)
+    {
+        pad.latest = {};
+        pad.real = false;
+    }
+    if (battery_helper_state.exchange(BatteryHelperState::Failed) != BatteryHelperState::Failed)
+        prosperolight_debug_line("battery", "helper not working (%s): battery unknown", reason);
 }
 
 void Worker()
@@ -202,6 +208,9 @@ void Worker()
     auto launched = Clock::now();
     bool helper_sent = LaunchHelper(path);
     lock.lock();
+    if (!helper_sent)
+        Fail("not sent");
+    unsigned invalid_replies = 0;
     while (running)
     {
         auto next = std::chrono::seconds(PollSeconds);
@@ -215,31 +224,35 @@ void Worker()
             const Outcome outcome = Ask(device_id, parsed);
             const auto now = Clock::now();
             const bool starting = helper_sent && now - launched < StartupGrace;
-            Report fallback;
-            if (outcome == Outcome::Unreachable && !starting)
+            bool relaunched = false;
+            if (outcome == Outcome::Unreachable && !starting && now - launched >= RelaunchInterval)
             {
-                fallback = CableReport(device_id);
-                if (now - launched >= RelaunchInterval)
-                {
-                    launched = now;
-                    helper_sent = LaunchHelper(path);
-                }
+                launched = now;
+                helper_sent = LaunchHelper(path);
+                relaunched = helper_sent;
             }
             lock.lock();
+            if (outcome == Outcome::Unreachable)
+            {
+                if (starting || relaunched)
+                    next = std::min<std::chrono::seconds>(next, StartupRetry);
+                else
+                    Fail(helper_sent ? "no answer" : "not sent");
+                continue;
+            }
+            if (parsed.answer == Answer::Invalid)
+            {
+                if (++invalid_replies >= MaxInvalidReplies)
+                    Fail("invalid replies");
+                continue;
+            }
+            invalid_replies = 0;
+            if (battery_helper_state.exchange(BatteryHelperState::Working) !=
+                BatteryHelperState::Working)
+                prosperolight_debug_line("battery", "helper answering");
             Pad &pad = pads[slot];
             if (!pad.tracked || pad.device_id != device_id)
                 continue; // the slot changed while the helper was asked
-            if (outcome == Outcome::Unreachable)
-            {
-                if (starting)
-                {
-                    next = std::min<std::chrono::seconds>(next, StartupRetry);
-                    continue;
-                }
-                pad.latest = fallback;
-                pad.real = false;
-                continue;
-            }
             switch (parsed.answer)
             {
             case Answer::Reading:
@@ -274,6 +287,7 @@ void Start(bool enable, const char *helper_path)
     prosperolight_debug_line("battery", "send battery to PC: %s", enable ? "on" : "off");
     if (!enable || !helper_path)
         return;
+    battery_helper_state = BatteryHelperState::NotTried;
     helper = helper_path;
     running = true;
     poke = false;

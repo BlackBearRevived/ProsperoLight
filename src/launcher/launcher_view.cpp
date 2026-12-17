@@ -1197,7 +1197,20 @@ void View::sync_settings_from_config()
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
     form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
-    form_.set_toggle(kBatteryToPc, prosperolight::battery_to_pc_enabled());
+    {
+        // A helper that failed in the last stream grays the setting out and says
+        // so; the next stream tries it again.
+        const bool enabled = prosperolight::battery_to_pc_enabled();
+        const bool failed = enabled && prosperolight::battery_helper_state ==
+                                           prosperolight::BatteryHelperState::Failed;
+        form_.set_toggle(kBatteryToPc, enabled);
+        form_.row(kBatteryToPc)->disabled = failed;
+        form_.row(kBatteryToPc)->description =
+            failed ? i18n::tr("Battery helper not working: the PC sees an unknown battery. "
+                              "Retried at the next stream.")
+                   : i18n::tr("DualSense battery level and charging, shown on the PC. Starts a "
+                              "small helper on the console.");
+    }
     {
         const auto calibration = prosperolight::calibration::load();
         form_.set_slider(kBrightness, static_cast<float>(calibration.brightness));

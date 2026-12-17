@@ -24,9 +24,12 @@
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
+#include "speaker_preferences.hpp"
+#include "video_calibration.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -209,6 +212,46 @@ TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
     metrics.reassembly_samples = 60;
     metrics.rtt_valid = 1;
     EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
+}
+
+TEST(Performance, CompactHudShowsBitrateHostEncodeAndTotalLatency)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.rendering_fps_x100 = 12000;
+    metrics.bitrate_kbps = 937000;
+    metrics.decode_average_us = 380;
+    metrics.queue_delay_average_us = 70;
+    metrics.present_wait_average_us = 2020;
+    metrics.render_average_us = 160;
+    metrics.host_average_tenths_ms = 16;
+    metrics.reassembly_average_us = 8010;
+    metrics.rtt_ms = 1;
+    char line[112];
+    // Before any host sample or RTT, those parts say so and stay out of the total.
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 2.6 ms: enc N/A dec 0.3 "
+                       "RTT N/A  loss 0.00%");
+
+    metrics.host_latency_samples = 60;
+    metrics.reassembly_samples = 60;
+    metrics.rtt_valid = 1;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 "
+                       "dec 0.3 RTT 1  loss 0.00%");
+
+    // A wide line still fits the medium size within the overlay's maximum width.
+    metrics.rendering_fps_x100 = 14400;
+    metrics.bitrate_kbps = 1250000;
+    metrics.host_average_tenths_ms = 123;
+    metrics.decode_average_us = 4500;
+    metrics.rtt_ms = 12;
+    metrics.network_drop_percent_x100 = 123;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    const uint32_t glyph = stream_overlay::kHudCompactGlyph[1];
+    EXPECT_LE(stream_overlay::overlay_text_columns(line) * glyph + glyph * 16u / 10u * 2u,
+              stream_overlay::kHudMaxWidth)
+        << line;
 }
 
 TEST(Performance, HudShowsVrrCadenceOnlyWhileVrrIsActive)
@@ -3749,4 +3792,119 @@ TEST(HostSessionExit, OnlyExplicitDisconnectHonorsQuitPreference)
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::PlayerDisconnect, true, false));
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::Interrupted, false, true));
     EXPECT_FALSE(should_quit_host(false, HostSessionExit::Interrupted, true, true));
+}
+
+TEST(SpeakerVolume, PreferenceAcceptsOnlyItsOwnValidRecord)
+{
+    const unsigned char half[] = {'P', 'L', 'D', 1, 50};
+    const unsigned char loud[] = {'P', 'L', 'D', 1, 200};
+    const unsigned char too_loud[] = {'P', 'L', 'D', 1, 201};
+    const unsigned char other[] = {'P', 'L', 'S', 1, 50};
+    EXPECT_EQ(prosperolight::speaker_volume_decode(half, sizeof(half)), 50u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(loud, sizeof(loud)), 200u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(too_loud, sizeof(too_loud)), 100u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(other, sizeof(other)), 100u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(half, 4), 100u);
+}
+
+namespace
+{
+void expect_rgb(const float *rgb, float r, float g, float b)
+{
+    EXPECT_NEAR(rgb[0], r, 1e-4f);
+    EXPECT_NEAR(rgb[1], g, 1e-4f);
+    EXPECT_NEAR(rgb[2], b, 1e-4f);
+}
+} // namespace
+
+TEST(Calibration, NeutralSettingsLeaveEveryColourAlone)
+{
+    namespace calibration = prosperolight::calibration;
+    const auto t = calibration::transform({});
+    EXPECT_TRUE(calibration::neutral({}));
+    for (const float level : {0.0f, 0.0625f, 0.5f, 1.0f})
+    {
+        float rgb[3] = {level, level * 0.5f, 1.0f - level};
+        calibration::apply(t, rgb);
+        expect_rgb(rgb, level, level * 0.5f, 1.0f - level);
+    }
+    float columns[12] = {1, 1, 1, 0, 1.8556f, -0.1873f, 0, 0, 0, -0.4681f, 1.5748f, 0};
+    const float original[12] = {1, 1, 1, 0, 1.8556f, -0.1873f, 0, 0, 0, -0.4681f, 1.5748f, 0};
+    static const int kBgr[3] = {2, 1, 0};
+    calibration::apply_matrix(t, columns, kBgr);
+    for (int i = 0; i < 12; ++i)
+        EXPECT_FLOAT_EQ(columns[i], original[i]);
+    EXPECT_FLOAT_EQ(calibration::luma_offset(t, 16.0f / 255.0f, 255.0f / 219.0f), 16.0f / 255.0f);
+}
+
+TEST(Calibration, BrightnessContrastSaturationAndTemperature)
+{
+    namespace calibration = prosperolight::calibration;
+    // Brightness lifts black and white alike; contrast pivots on mid grey.
+    float black[3] = {0, 0, 0}, grey[3] = {0.5f, 0.5f, 0.5f};
+    calibration::apply(calibration::transform({25, 0, 0, 0}), black);
+    expect_rgb(black, 0.1f, 0.1f, 0.1f);
+    calibration::apply(calibration::transform({0, 40, 0, 0}), grey);
+    expect_rgb(grey, 0.5f, 0.5f, 0.5f);
+    float dark[3] = {0.25f, 0.25f, 0.25f};
+    calibration::apply(calibration::transform({0, 40, 0, 0}), dark);
+    expect_rgb(dark, 0.15f, 0.15f, 0.15f);
+    // -100 saturation is the colour's Rec.709 luma.
+    float red[3] = {1, 0, 0};
+    calibration::apply(calibration::transform({0, 0, -100, 0}), red);
+    expect_rgb(red, 0.2126f, 0.2126f, 0.2126f);
+    // Warmer lowers blue most; cooler lowers red most; white never exceeds 1.
+    float warm[3] = {1, 1, 1}, cool[3] = {1, 1, 1};
+    calibration::apply(calibration::transform({0, 0, 0, 50}), warm);
+    expect_rgb(warm, 1.0f, 0.95f, 0.85f);
+    calibration::apply(calibration::transform({0, 0, 0, -50}), cool);
+    expect_rgb(cool, 0.85f, 0.95f, 1.0f);
+}
+
+TEST(Calibration, MatrixAndLumaOffsetMatchThePreview)
+{
+    namespace calibration = prosperolight::calibration;
+    const calibration::Settings settings{-10, 20, 30, 15};
+    const auto t = calibration::transform(settings);
+    // A limited-range Rec.709 conversion with the calibration folded in, as the native
+    // presenter does it: Y' = (Y - offset) * scale, then the R, G, B matrix.
+    const float offset = 16.0f / 255.0f, scale = 255.0f / 219.0f, chroma = 255.0f / 224.0f;
+    float columns[12] = {1, 1, 1, 0, 0, -0.187324f, 1.8556f, 0, 1.5748f, -0.468124f, 0, 0};
+    static const int kRgb[3] = {0, 1, 2};
+    calibration::apply_matrix(t, columns, kRgb);
+    const float shifted = calibration::luma_offset(t, offset, scale);
+    for (const float code : {16.0f, 60.0f, 128.0f, 200.0f, 235.0f})
+    {
+        const float y = code / 255.0f, cb = 100.0f / 255.0f, cr = 170.0f / 255.0f;
+        const float yp = (y - shifted) * scale;
+        const float cbp = (cb - 128.0f / 255.0f) * chroma, crp = (cr - 128.0f / 255.0f) * chroma;
+        float shader[3];
+        for (int lane = 0; lane < 3; ++lane)
+            shader[lane] = std::clamp(
+                columns[lane] * yp + columns[4 + lane] * cbp + columns[8 + lane] * crp, 0.0f, 1.0f);
+        // The same colour through the uncalibrated conversion, then the preview transform.
+        const float y0 = (y - offset) * scale;
+        float rgb[3] = {y0 + 1.5748f * crp, y0 - 0.187324f * cbp - 0.468124f * crp,
+                        y0 + 1.8556f * cbp};
+        calibration::apply(t, rgb);
+        expect_rgb(shader, rgb[0], rgb[1], rgb[2]);
+    }
+}
+
+TEST(Calibration, PreferenceRoundTripsAndRejectsOutOfRangeRecords)
+{
+    namespace calibration = prosperolight::calibration;
+    unsigned char bytes[8];
+    const calibration::Settings settings{-50, 50, -100, 7};
+    calibration::encode(settings, bytes);
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), settings);
+    // Encoding clamps; decoding refuses what encoding never writes.
+    calibration::encode({99, -99, 120, -60}, bytes);
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)),
+              (calibration::Settings{50, -50, 100, -50}));
+    bytes[4] = 60;
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
+    EXPECT_EQ(calibration::decode(bytes, 7), calibration::Settings{});
+    bytes[2] = 'X';
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
 }

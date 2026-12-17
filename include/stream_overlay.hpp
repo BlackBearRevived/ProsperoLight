@@ -291,31 +291,6 @@ inline void hud_draw(uint8_t *surface, bool compact, uint8_t ink)
         draw_graph(surface, ink);
 }
 
-/* One line: what a player glances at from the couch. */
-inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
-                                uint32_t video_height, int hdr, uint8_t ink)
-{
-    char line[112];
-    char latency[16];
-    const uint64_t decode_us = metrics->decode_average_us;
-    if (metrics->rtt_valid)
-        snprintf(latency, sizeof(latency), "%u ms", metrics->rtt_ms);
-    else
-        snprintf(latency, sizeof(latency), "N/A");
-    snprintf(line, sizeof(line), "%u.%u FPS  %up %s%s  decode %llu.%llu ms  RTT %s  loss %u.%02u%%",
-             metrics->rendering_fps_x100 / 100u, (metrics->rendering_fps_x100 % 100u) / 10u,
-             video_height,
-             metrics->video_codec == 2 ? "PyroWave"
-             : metrics->video_codec    ? "HEVC"
-                                       : "H.264",
-             hdr ? " HDR" : "", (unsigned long long)(decode_us / 1000u),
-             (unsigned long long)((decode_us % 1000u) / 100u), latency,
-             metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
-    hud.lines = 0;
-    hud_line(surface, 0, ink, line);
-    hud_draw(surface, true, ink);
-}
-
 // Glyphs that fit between HUD_TEXT_X and the right edge of the overlay.
 #define HUD_TEXT_COLUMNS ((HUD_WIDTH - HUD_TEXT_X) / HUD_GLYPH_WIDTH)
 
@@ -367,6 +342,51 @@ inline uint64_t hud_pipeline_estimate_us(const native_agc_metrics_t *metrics)
     if (metrics->rtt_valid)
         total += uint64_t(metrics->rtt_ms) * 500u;
     return total;
+}
+
+// Milliseconds with one decimal from microseconds ("7.3"), for the compact line.
+inline const char *hud_ms_short(char (&text)[16], uint64_t us)
+{
+    snprintf(text, sizeof(text), "%llu.%llu",
+             (unsigned long long)std::min<uint64_t>(us / 1000u, 99999u),
+             (unsigned long long)((us % 1000u) / 100u));
+    return text;
+}
+
+/* One line: what a player glances at from the couch. The total is the detailed
+ * view's latency estimate; enc is the host's processing time and dec the decode
+ * average, so the line names the stages that usually dominate. Kept within about
+ * 95 columns so the medium size still fits kHudMaxWidth. */
+inline void format_compact_line(char *line, size_t capacity, const native_agc_metrics_t *metrics,
+                                uint32_t video_height, int hdr)
+{
+    char total[16], host[16] = "N/A", decode[16], rtt[16] = "N/A";
+    hud_ms_short(total, hud_pipeline_estimate_us(metrics));
+    if (metrics->host_latency_samples)
+        hud_ms_short(host, uint64_t(metrics->host_average_tenths_ms) * 100u);
+    hud_ms_short(decode, metrics->decode_average_us);
+    if (metrics->rtt_valid)
+        snprintf(rtt, sizeof(rtt), "%u", metrics->rtt_ms);
+    snprintf(line, capacity,
+             "%u.%u FPS  %up %s%s  %u.%u Mbps  total %s ms: enc %s dec %s RTT %s  loss %u.%02u%%",
+             metrics->rendering_fps_x100 / 100u, (metrics->rendering_fps_x100 % 100u) / 10u,
+             video_height,
+             metrics->video_codec == 2 ? "PyroWave"
+             : metrics->video_codec    ? "HEVC"
+                                       : "H.264",
+             hdr ? " HDR" : "", metrics->bitrate_kbps / 1000u,
+             (metrics->bitrate_kbps % 1000u) / 100u, total, host, decode, rtt,
+             metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
+}
+
+inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
+                                uint32_t video_height, int hdr, uint8_t ink)
+{
+    char line[112];
+    format_compact_line(line, sizeof(line), metrics, video_height, hdr);
+    hud.lines = 0;
+    hud_line(surface, 0, ink, line);
+    hud_draw(surface, true, ink);
 }
 
 typedef char HudLines[HUD_LINE_COUNT][112];

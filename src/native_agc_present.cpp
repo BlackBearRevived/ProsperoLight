@@ -15,6 +15,7 @@
 #include "native_agc_output.hpp"
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
+#include "video_calibration.hpp"
 using namespace stream_overlay;
 
 #include <atomic>
@@ -54,7 +55,7 @@ static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <=
 #define SHADER_MEMORY_BYTES 0x0d0000u
 #define HDR_HUD_SHADER_CODE_OFFSET 0xd000u
 #define HDR_HUD_SHADER_HEADER_OFFSET 0xe000u
-#define HDR_HUD_RESOURCES_OFFSET 0xf000u
+#define HUD_RESOURCES_OFFSET 0xf000u
 #define HUD_REFRESH_FRAMES 60u
 #define DIRECT_MEMORY_TYPE 12
 #define MAP_PROTECTION 0x33
@@ -351,7 +352,77 @@ static int copy_asset(void *destination, size_t capacity, const uint8_t *start, 
     return 0;
 }
 
-static int prepare_resources(uint8_t *resources, int hdr)
+// Picture calibration for the next presenter, packed as four signed bytes
+// (brightness, contrast, saturation, temperature). Read once at setup.
+static std::atomic<uint32_t> requested_calibration = 0;
+
+// The YCbCr to RGB matrices the pixel shaders read: three vec4 columns (Y, Cb, Cr).
+// The SDR shader writes B, G, R; the P010 one R, G, B. The SDR constants end with the
+// source size and pitch, filled per draw.
+static const uint32_t kSdrPixelConstants[16] = {
+    0x3f800000, 0x3f800000, 0x3f800000, 0, 0x3fed844d, 0xbe3fd0d0, 0, 0,
+    0,          0xbeefad6d, 0x3fc9930c, 0, 0,          0,          0, 0};
+static const uint32_t kHdrPixelConstants[12] = {0x3f800000, 0x3f800000, 0x3f800000, 0,
+                                                0,          0xbe28809d, 0x3ff0d1b7, 0,
+                                                0x3fbcbfb1, 0xbf124433, 0,          0};
+// The video's constants with the calibration applied. The HUD always uses
+// kSdrPixelConstants and its own resources, so calibration never tints it.
+static uint32_t video_pixel_constants[16];
+
+static prosperolight::calibration::Settings unpack_calibration(uint32_t packed)
+{
+    prosperolight::calibration::Settings s;
+    s.brightness = static_cast<int8_t>(packed & 0xffu);
+    s.contrast = static_cast<int8_t>((packed >> 8) & 0xffu);
+    s.saturation = static_cast<int8_t>((packed >> 16) & 0xffu);
+    s.temperature = static_cast<int8_t>((packed >> 24) & 0xffu);
+    return prosperolight::calibration::clamped(s);
+}
+
+void native_agc_set_calibration(int brightness, int contrast, int saturation, int temperature)
+{
+    const auto s =
+        prosperolight::calibration::clamped({brightness, contrast, saturation, temperature});
+    const uint32_t packed = uint32_t(uint8_t(int8_t(s.brightness))) |
+                            uint32_t(uint8_t(int8_t(s.contrast))) << 8 |
+                            uint32_t(uint8_t(int8_t(s.saturation))) << 16 |
+                            uint32_t(uint8_t(int8_t(s.temperature))) << 24;
+    requested_calibration.store(packed, std::memory_order_relaxed);
+}
+
+void native_agc_calibration(int values[4])
+{
+    const auto s = unpack_calibration(requested_calibration.load(std::memory_order_relaxed));
+    values[0] = s.brightness;
+    values[1] = s.contrast;
+    values[2] = s.saturation;
+    values[3] = s.temperature;
+}
+
+static float bits_float(uint32_t bits)
+{
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+// Fills video_pixel_constants for `hdr` with the requested calibration.
+static void prepare_video_constants(int hdr, const prosperolight::calibration::Transform &t)
+{
+    static const int kBgr[3] = {2, 1, 0}, kRgb[3] = {0, 1, 2};
+    float columns[12];
+    const uint32_t *source = hdr ? kHdrPixelConstants : kSdrPixelConstants;
+    for (int i = 0; i < 12; ++i)
+        columns[i] = bits_float(source[i]);
+    prosperolight::calibration::apply_matrix(t, columns, hdr ? kRgb : kBgr);
+    memset(video_pixel_constants, 0, sizeof(video_pixel_constants));
+    for (int i = 0; i < 12; ++i)
+        video_pixel_constants[i] = float_bits(columns[i]);
+}
+
+// `calibration` moves the luma offset by the brightness and contrast bias.
+static int prepare_resources(uint8_t *resources, int hdr,
+                             const prosperolight::calibration::Transform *calibration = nullptr)
 {
     uint32_t *header = (uint32_t *)resources;
     uint32_t table_offsets[2] = {header[1], header[3]};
@@ -373,6 +444,9 @@ static int prepare_resources(uint8_t *resources, int hdr)
         limited_scale[1] = limited_scale[2] = 0x3f91b6dbu;
         sample_scale[0] = 0x3f800000u;
     }
+    if (calibration)
+        limited_offset[0] = float_bits(prosperolight::calibration::luma_offset(
+            *calibration, bits_float(limited_offset[0]), bits_float(limited_scale[0])));
 
     for (uint32_t table = 0; table < 2; ++table)
     {
@@ -487,19 +561,15 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
          * the complete decoded frame to the selected AGC viewport. */
         0x3fa24ce6, 0, 0,          0x3e2f0fdd, 0, 0x3fa21449, 0, 0x3e111049,
         0,          0, 0xbf800000, 0x80000000, 0, 0,          0, 0x3f800000};
-    static const uint32_t pixel_constants[16] = {
-        0x3f800000, 0x3f800000, 0x3f800000, 0, 0x3fed844d, 0xbe3fd0d0, 0, 0,
-        0,          0xbeefad6d, 0x3fc9930c, 0, 0,          0,          0, 0};
-    static const uint32_t hdr_pixel_constants[12] = {0x3f800000, 0x3f800000, 0x3f800000, 0,
-                                                     0,          0xbe28809d, 0x3ff0d1b7, 0,
-                                                     0x3fbcbfb1, 0xbf124433, 0,          0};
+    // The HUD keeps the standard conversion whatever the video's calibration.
+    const uint32_t *pixel_constants = kSdrPixelConstants;
     agc_register_t *cx = (agc_register_t *)(memory + 0x7000);
     uint8_t *geometry_cb = memory + 0x7800;
     uint8_t *pixel_cb = memory + 0x7900;
     uint8_t *hud_pixel_cb = memory + 0x7a00;
     agc_register_t *hud_state = (agc_register_t *)(memory + 0x7b00);
     uint8_t *resources = memory + 0xc000;
-    uint8_t *hud_resources = hdr ? memory + HDR_HUD_RESOURCES_OFFSET : resources;
+    uint8_t *hud_resources = memory + HUD_RESOURCES_OFFSET;
     uint32_t *words = (uint32_t *)(memory + 0x8000);
     agc_command_buffer_t command = {};
     agc_submit_description_t submit = {};
@@ -581,11 +651,11 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
     memcpy(geometry_cb, geometry_constants, sizeof(geometry_constants));
     if (hdr)
     {
-        memcpy(pixel_cb, hdr_pixel_constants, sizeof(hdr_pixel_constants));
+        memcpy(pixel_cb, video_pixel_constants, sizeof(kHdrPixelConstants));
     }
     else
     {
-        memcpy(pixel_cb, pixel_constants, sizeof(pixel_constants));
+        memcpy(pixel_cb, video_pixel_constants, sizeof(kSdrPixelConstants));
         ((uint32_t *)pixel_cb)[12] = float_bits((float)visible_width);
         ((uint32_t *)pixel_cb)[13] = float_bits((float)visible_height);
         ((uint32_t *)pixel_cb)[14] = pitch;
@@ -679,7 +749,7 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
             {0x1e0, 0, 0x40001413u},
         };
 
-        memcpy(hud_pixel_cb, pixel_constants, sizeof(pixel_constants));
+        memcpy(hud_pixel_cb, pixel_constants, sizeof(kSdrPixelConstants));
         ((uint32_t *)hud_pixel_cb)[12] = float_bits((float)overlay_width);
         ((uint32_t *)hud_pixel_cb)[13] = float_bits((float)overlay_height);
         ((uint32_t *)hud_pixel_cb)[14] = overlay_width;
@@ -1305,6 +1375,13 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
         return result ? result : -2;
 
     memset(presenter.shader_memory, 0, SHADER_MEMORY_BYTES);
+    // Calibration is SDR-only: in HDR the same steps would act on PQ code values,
+    // with an effect the SDR preview cannot show.
+    const prosperolight::calibration::Transform calibration =
+        hdr ? prosperolight::calibration::Transform{}
+            : prosperolight::calibration::transform(
+                  unpack_calibration(requested_calibration.load(std::memory_order_relaxed)));
+    prepare_video_constants(hdr, calibration);
     if (copy_asset(presenter.shader_memory, 0x1000, native_agc_geometry_header_start,
                    native_agc_geometry_header_end) != 0 ||
         copy_asset(presenter.shader_memory + 0x3700, 0x1000, native_agc_geometry_code_start,
@@ -1320,10 +1397,10 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
                            native_agc_pixel_code_start, native_agc_pixel_code_end) != 0) ||
         (hdr && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_HEADER_OFFSET, 0x1000,
                            native_agc_pixel_header_start, native_agc_pixel_header_end) != 0) ||
-        (hdr && copy_asset(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0x1000,
-                           native_agc_resources_start, native_agc_resources_end) != 0) ||
-        prepare_resources(presenter.shader_memory + 0xc000, hdr) != 0 ||
-        (hdr && prepare_resources(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0) != 0))
+        copy_asset(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0x1000,
+                   native_agc_resources_start, native_agc_resources_end) != 0 ||
+        prepare_resources(presenter.shader_memory + 0xc000, hdr, &calibration) != 0 ||
+        prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0) != 0)
         return -3;
 
     result = sceAgcCreateShader(&presenter.vertex_shader, presenter.shader_memory,

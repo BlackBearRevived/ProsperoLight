@@ -393,5 +393,21 @@
   "Not saved": "Chưa lưu",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: không gửi được dữ liệu bàn phím.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: đã bật chế độ chuột. Touchpad + Vuông quay lại tay cầm.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: đã bật chế độ tay cầm. Touchpad + Vuông chuyển sang chuột."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: đã bật chế độ tay cầm. Touchpad + Vuông chuyển sang chuột.",
+  "Controller speaker volume": "Controller speaker volume",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.",
+  "Picture calibration": "Picture calibration",
+  "Brightness": "Brightness",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Black level. Raise it until the dark boxes of the pattern just show.",
+  "Contrast": "Contrast",
+  "White level. Lower it until the bright boxes of the pattern just show.": "White level. Lower it until the bright boxes of the pattern just show.",
+  "Saturation": "Saturation",
+  "Color intensity. -100 shows black and white.": "Color intensity. -100 shows black and white.",
+  "Color temperature": "Color temperature",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negative is cooler (bluer), positive warmer (redder).",
+  "Reset picture": "Reset picture",
+  "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
+  "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
+  "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
+  "Gray ramp and colors": "Gray ramp and colors"
 }

@@ -393,5 +393,21 @@
   "Not saved": "Não guardado",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: não foi possível enviar o teclado.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: modo rato ativo. Touchpad + Quadrado volta ao comando.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modo comando ativo. Touchpad + Quadrado muda para o rato."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modo comando ativo. Touchpad + Quadrado muda para o rato.",
+  "Controller speaker volume": "Volume do altifalante do comando",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Som do Vibepollo no altifalante do DualSense. 100 é o nível do PC, acima amplifica, 0 silencia.",
+  "Picture calibration": "Calibração de imagem",
+  "Brightness": "Brilho",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Nível de preto. Aumente até as caixas escuras do padrão ficarem quase visíveis.",
+  "Contrast": "Contraste",
+  "White level. Lower it until the bright boxes of the pattern just show.": "Nível de branco. Diminua até as caixas claras do padrão ficarem quase visíveis.",
+  "Saturation": "Saturação",
+  "Color intensity. -100 shows black and white.": "Intensidade da cor. -100 mostra preto e branco.",
+  "Color temperature": "Temperatura de cor",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negativo é mais frio (azulado), positivo mais quente (avermelhado).",
+  "Reset picture": "Repor imagem",
+  "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Apenas SDR, para H.264, HEVC e PyroWave, a partir da próxima transmissão.",
+  "Brightness: all but the first box just visible": "Brilho: todas menos a primeira caixa quase visíveis",
+  "Contrast: all but the last box just visible": "Contraste: todas menos a última caixa quase visíveis",
+  "Gray ramp and colors": "Rampa de cinzento e cores"
 }

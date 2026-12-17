@@ -73,7 +73,7 @@ Up to four PS5 controllers can join the same streaming session. Turn on another 
 
 ### Controller battery
 
-With **Settings → Controller → Send battery to PC** on (the default), the PC sees each DualSense's battery level and whether it is charging. On Windows with Sunshine or Vibepollo it appears wherever Windows shows a controller battery.
+With **Settings → Controller → Send battery to PC** on (the default), the PC sees each DualSense's battery level and whether it is charging. On Windows with Sunshine or Vibepollo, programs that read PlayStation controllers, such as Steam, show it; Windows' own Bluetooth settings do not, because the host's virtual controller is a USB device, which Steam also shows as connected by USB.
 
 An app on the PS5 cannot read the controller battery, so when a stream starts ProsperoLight sends a small helper, [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service), to the payload loader on port 9021. The helper answers only the console itself and exits a minute after the stream stops asking. ProsperoLight asks it every 30 seconds, so a new level or a plugged-in cable can take up to half a minute to show. If the helper cannot be sent (no payload loader on port 9021), stops answering, or answers with invalid data, every controller goes back to an unknown battery and the stream carries on unaffected. Settings then shows **Send battery to PC** grayed out with "Battery helper not working"; the next stream tries the helper again, and the setting returns once it works. With **Diagnostic logs** on, `[battery]` lines in `logs/debug-trace.txt` record the helper being sent and each battery update.
 

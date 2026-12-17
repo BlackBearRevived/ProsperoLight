@@ -7,6 +7,7 @@
 /* Native game Moonlight/Sunshine Videodec2 zero-copy stream. */
 
 #include "client_preferences.hpp"
+#include "video_calibration.hpp"
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
@@ -16,6 +17,7 @@
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
 #include "ps5_speaker.hpp"
+#include "speaker_preferences.hpp"
 
 #include <limits.h>
 #include <math.h>
@@ -6115,6 +6117,17 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     physical_input.mouse_close_result = -1;
     native_agc_set_tv_safe_area(!options ||
                                 options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE);
+    {
+        // Both presenters read the picture calibration when they set up.
+        const auto calibration = prosperolight::calibration::load();
+        native_agc_set_calibration(calibration.brightness, calibration.contrast,
+                                   calibration.saturation, calibration.temperature);
+        prosperolight_debug_line("stream",
+                                 "calibration brightness=%d contrast=%d saturation=%d "
+                                 "temperature=%d",
+                                 calibration.brightness, calibration.contrast,
+                                 calibration.saturation, calibration.temperature);
+    }
     // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
     // unless the player chose 1080p or 1440p, or asked to match the stream.
     {
@@ -6327,6 +6340,7 @@ configure_stream:
     stream_config.colorRange = COLOR_RANGE_LIMITED;
     stream_config.pyrowaveCompression = 0;
     stream_config.encryptionFlags = ENCFLG_NONE;
+    prosperolight::speaker::SetVolume(prosperolight::speaker_volume());
     controller_result = ps5_controller_init(&controller);
 #if PROSPEROLIGHT_TEST_LAB
     test_probe.controller_initialized.store(true, std::memory_order_release);

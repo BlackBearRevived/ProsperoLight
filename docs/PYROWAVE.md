@@ -124,6 +124,24 @@ for the adapter settings that brought 800 Mbps at 4K120 to near zero loss.
 Bitrate entry permits 1–1000 Mbps but does not guarantee every setting is suitable
 for every codec/network. Host encoder and rate control are unchanged.
 
+The PS5's Ethernet port is gigabit. On a LAN, `apply_pyrowave_link()`
+(`src/stream_network.cpp`) sends Vibepollo's `x-ss-video[0].pyrowaveLinkMbps=1000`
+(`patches/moonlight-common-c/0005-pyrowave-link-speed.patch`). Vibepollo paces
+PyroWave to the slower of its own link and this one, so a 2.5 or 10 GbE PC does not
+burst faster than the PS5's port and its switch can take. The `network` diagnostic
+line records it. The requested bitrate is left as it is: Vibepollo already fits packet
+headers, audio and parity within it (an 800 Mbps request sent about 610 Mbps of video
+at 4K120 in [#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)).
+
+### Vibepollo items not adopted yet
+
+Vibepollo's `docs/pyrowave-protocol.md` also describes a UDP bandwidth probe
+(`/pyrowave-udp-probe`, 2 s probes judged on loss and transit variation) that a
+client can use to find the highest bitrate its network sustains, and partial-frame
+delivery callbacks. The probe needs a client-side UDP receiver and an HTTPS request
+during pairing and is left for later; the record framing, critical-FEC metadata and
+reassembly-deadline callback it builds on are already implemented.
+
 ## Linux build prerequisites
 
 In addition to ProsperoLight's existing Clang/LLVM 18 toolchain, a clean RADV build

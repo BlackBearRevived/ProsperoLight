@@ -17,6 +17,10 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   (`ControllerSpeakerPcm.h`, control packet `0x5602`, an owner binding before the
   controller arrival and `LiStartConnectionWithSpeakerPcm`), following
   Nonary/moonlight-common-c PR #2. See docs/DUALSENSE.md.
+- `0005-pyrowave-link-speed.patch`: `STREAM_CONFIGURATION.pyrowaveLinkMbps`, sent as
+  Vibepollo's `x-ss-video[0].pyrowaveLinkMbps` ANNOUNCE attribute when nonzero, so the
+  host paces PyroWave to the slower of its own link and the client's (Vibepollo
+  `docs/pyrowave-protocol.md`). See docs/PYROWAVE.md.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

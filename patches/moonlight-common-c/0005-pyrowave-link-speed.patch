@@ -1,0 +1,32 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 7cdb2bd..2de93f4 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -104,6 +104,11 @@ typedef struct _STREAM_CONFIGURATION {
+     // Request independent PyroWave compression only after checking host support.
+     // Zero preserves the normal intra-only PyroWave stream.
+     int pyrowaveCompression;
++
++    // Speed of this client's wired link to the host in Mbps, or 0 when unknown. PyroWave
++    // hosts pace the stream to the slower of their own link and this one, so a faster
++    // host never bursts more than the client's port can take.
++    int pyrowaveLinkMbps;
+ } STREAM_CONFIGURATION, *PSTREAM_CONFIGURATION;
+ 
+ // Use this function to zero the stream configuration when allocated on the stack or heap
+diff --git a/src/SdpGenerator.c b/src/SdpGenerator.c
+index 9eb3870..cd620b4 100644
+--- a/src/SdpGenerator.c
++++ b/src/SdpGenerator.c
+@@ -460,6 +460,11 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
+             if (StreamConfig.pyrowaveCompression) {
+                 err |= addAttributeString(&optionHead, "x-ss-video[0].pyrowaveCompression", "1");
+             }
++            if (StreamConfig.pyrowaveLinkMbps > 0) {
++                Limelog("PyroWave ANNOUNCE: pyrowaveLinkMbps=%d\n", StreamConfig.pyrowaveLinkMbps);
++                snprintf(payloadStr, sizeof(payloadStr), "%d", StreamConfig.pyrowaveLinkMbps);
++                err |= addAttributeString(&optionHead, "x-ss-video[0].pyrowaveLinkMbps", payloadStr);
++            }
+         }
+         else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) {
+             err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", "2");

@@ -533,18 +533,18 @@ class ToolTests(unittest.TestCase):
             "&presenter.hud_pixel_shader, presenter.shader_memory + 0x1000,", source
         )
 
-    def test_hdr_overlay_uses_distinct_sdr_conversion_resources(self):
+    def test_overlay_uses_its_own_uncalibrated_sdr_conversion(self):
         source = (ROOT / "src/native_agc_present.cpp").read_text(encoding="utf-8")
 
-        self.assertIn("#define HDR_HUD_RESOURCES_OFFSET 0xf000u", source)
+        # In SDR and HDR alike the overlay has its own resources, prepared without the
+        # picture calibration, and the standard SDR matrix.
+        self.assertIn("#define HUD_RESOURCES_OFFSET 0xf000u", source)
         self.assertIn(
-            "prepare_resources(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0)",
+            "prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0)",
             source,
         )
-        self.assertIn(
-            "uint8_t *hud_resources = hdr ? memory + HDR_HUD_RESOURCES_OFFSET : resources;",
-            source,
-        )
+        self.assertIn("uint8_t *hud_resources = memory + HUD_RESOURCES_OFFSET;", source)
+        self.assertIn("const uint32_t *pixel_constants = kSdrPixelConstants;", source)
         self.assertIn("bind_pixel_source(&command, hud_resources,", source)
 
     def test_4k_videoout_follows_the_hardware_accepted_registration_path(self):

@@ -393,5 +393,21 @@
   "Not saved": "Non salvato",
   "ProsperoLight: Could not send keyboard input.": "ProsperoLight: impossibile inviare l'input della tastiera.",
   "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.": "ProsperoLight: modalità mouse attiva. Touchpad + Quadrato torna al controller.",
-  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modalità controller attiva. Touchpad + Quadrato passa al mouse."
+  "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.": "ProsperoLight: modalità controller attiva. Touchpad + Quadrato passa al mouse.",
+  "Controller speaker volume": "Volume dell'altoparlante del controller",
+  "Vibepollo sound on the DualSense speaker. 100 is the PC's level, above it amplifies, 0 mutes.": "Audio Vibepollo sull'altoparlante del DualSense. 100 è il livello del PC, oltre amplifica, 0 silenzia.",
+  "Picture calibration": "Calibrazione immagine",
+  "Brightness": "Luminosità",
+  "Black level. Raise it until the dark boxes of the pattern just show.": "Livello del nero. Alzalo finché i riquadri scuri dello schema si vedono appena.",
+  "Contrast": "Contrasto",
+  "White level. Lower it until the bright boxes of the pattern just show.": "Livello del bianco. Abbassalo finché i riquadri chiari dello schema si vedono appena.",
+  "Saturation": "Saturazione",
+  "Color intensity. -100 shows black and white.": "Intensità del colore. -100 mostra in bianco e nero.",
+  "Color temperature": "Temperatura colore",
+  "Negative is cooler (bluer), positive warmer (redder).": "Negativo è più freddo (bluastro), positivo più caldo (rossastro).",
+  "Reset picture": "Ripristina immagine",
+  "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Solo SDR, per H.264, HEVC e PyroWave, dal prossimo stream.",
+  "Brightness: all but the first box just visible": "Luminosità: tutti i riquadri tranne il primo appena visibili",
+  "Contrast: all but the last box just visible": "Contrasto: tutti i riquadri tranne l'ultimo appena visibili",
+  "Gray ramp and colors": "Scala di grigi e colori"
 }

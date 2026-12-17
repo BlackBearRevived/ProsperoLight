@@ -18,6 +18,8 @@
 #include "ps5_waveform.hpp"
 #include "ps5_speaker.hpp"
 #include "speaker_preferences.hpp"
+#include "ps5_battery.hpp"
+#include "battery_preferences.hpp"
 
 #include <limits.h>
 #include <math.h>
@@ -5647,6 +5649,7 @@ static void ps5_controller_stop(ps5_controller_state_t *state)
 
 static void ps5_controller_shutdown(ps5_controller_state_t *state)
 {
+    prosperolight::battery::Stop();
     prosperolight::dualsense::Shutdown();
     stream_panel::hide();
     if (state->handle >= 0)
@@ -6361,6 +6364,14 @@ configure_stream:
     test_probe.controller_initialized.store(true, std::memory_order_release);
 #endif
     controller_ready = controller_result == 0;
+    {
+        // The battery helper is sent to the payload loader now, so its first
+        // reading is usually there before the controllers are announced.
+        static const std::string battery_helper =
+            std::string(storage::paths().app) + "/ps5-hid-service.elf";
+        prosperolight::battery::Start(prosperolight::battery_to_pc_enabled(),
+                                      battery_helper.c_str());
+    }
     prosperolight::dualsense::Init(controller.user_id, controller.handle);
     moonlight_connection_callbacks.controllerHaptics =
         prosperolight::waveform::AnyReady() ? prosperolight::dualsense::Haptics : nullptr;

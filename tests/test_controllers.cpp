@@ -98,6 +98,43 @@ Statistics GetStatistics(unsigned)
     return s;
 }
 } // namespace prosperolight::speaker
+// The battery worker talks to the helper over the network; here a slot's report is set directly.
+namespace prosperolight::battery
+{
+uint32_t tracked[dualsense::MaxControllers];
+bool stale[dualsense::MaxControllers], known[dualsense::MaxControllers],
+    taken_valid[dualsense::MaxControllers];
+Report latest[dualsense::MaxControllers], taken[dualsense::MaxControllers];
+void Track(unsigned slot, uint32_t device_id)
+{
+    tracked[slot] = device_id;
+    stale[slot] = false;
+}
+void Forget(unsigned slot)
+{
+    tracked[slot] = 0;
+    stale[slot] = known[slot] = taken_valid[slot] = false;
+    latest[slot] = {};
+}
+bool Stale(unsigned slot)
+{
+    return stale[slot];
+}
+bool Take(unsigned slot, Report &report, bool force)
+{
+    report = latest[slot];
+    if (!force && taken_valid[slot] && taken[slot] == report)
+        return false;
+    taken[slot] = report;
+    taken_valid[slot] = true;
+    return true;
+}
+bool Known(unsigned slot)
+{
+    return known[slot];
+}
+} // namespace prosperolight::battery
+namespace battery = prosperolight::battery;
 namespace waveform = prosperolight::waveform;
 using namespace prosperolight::dualsense;
 struct MockPad
@@ -122,6 +159,11 @@ struct Sent
     int number, mask, buttons;
 };
 static std::vector<Sent> sent;
+struct BatteryEvent
+{
+    int number, state, percentage;
+};
+static std::vector<BatteryEvent> battery_events;
 static std::vector<std::string> log_lines;
 static TriggerParam last_trigger_write{};
 extern "C"
@@ -234,6 +276,11 @@ extern "C"
     {
         return -1;
     }
+    int32_t scePadGetDeviceId(int32_t handle, int32_t *device_id)
+    {
+        *device_id = 0x1b0300 + handle; // a distinct id per pad handle
+        return 0;
+    }
     int32_t scePadSetTriggerEffect(int32_t, const void *param)
     {
         last_trigger_write = *static_cast<const TriggerParam *>(param);
@@ -248,6 +295,7 @@ extern "C"
                                      uint16_t caps)
     {
         assert(bool(caps & LI_CCAP_HAPTICS_PCM) == waveform::mock_ready);
+        assert(bool(caps & LI_CCAP_BATTERY_STATE) == battery::known[number]);
         if (fail_arrival)
             return -1;
         assert(type == LI_CTYPE_PS);
@@ -267,8 +315,9 @@ extern "C"
         sent.push_back({false, number, mask, buttons});
         return 0;
     }
-    int LiSendControllerBatteryEvent(uint8_t, uint8_t, uint8_t)
+    int LiSendControllerBatteryEvent(uint8_t number, uint8_t state, uint8_t percentage)
     {
+        battery_events.push_back({number, state, percentage});
         return 0;
     }
     int LiSendControllerTouchEvent(uint8_t, uint8_t, uint32_t, float, float, float)
@@ -337,6 +386,46 @@ static void finish()
     assert(pads[1].opened); // No double-close of the caller's primary handle.
     for (unsigned i = 2; i < 10; ++i)
         assert(!pads[i].opened);
+}
+// The pad's device id goes to the battery worker; what it reads reaches the PC
+// once after each arrival and then only on change.
+static void test_battery()
+{
+    battery_events.clear();
+    begin({1});
+    assert(battery::tracked[0] == 0x1b0300 + 101);
+    poll();
+    assert(event(true, 0, 1));
+    assert(battery_events.size() == 1 && battery_events[0].state == LI_BATTERY_STATE_UNKNOWN &&
+           battery_events[0].percentage == LI_BATTERY_PERCENTAGE_UNKNOWN);
+    poll();
+    assert(battery_events.size() == 1); // unchanged: not resent
+    battery::latest[0] = {battery::StateDischarging, 65};
+    poll();
+    assert(battery_events.size() == 2 && battery_events[1].state == LI_BATTERY_STATE_DISCHARGING &&
+           battery_events[1].percentage == 65);
+    battery::latest[0] = {battery::StateCharging, 66};
+    poll();
+    assert(battery_events.size() == 3 && battery_events[2].state == LI_BATTERY_STATE_CHARGING);
+    // A stale id is read again.
+    battery::tracked[0] = 0;
+    battery::stale[0] = true;
+    poll();
+    assert(!battery::stale[0] && battery::tracked[0] == 0x1b0300 + 101);
+    finish();
+    assert(battery::tracked[0] == 0); // forgotten with the pad
+
+    // With a reading already there, the arrival advertises battery reporting and
+    // sends the reading straight away.
+    battery_events.clear();
+    begin({1});
+    battery::known[0] = true;
+    battery::latest[0] = {battery::StateFull, 100};
+    poll();
+    assert(event(true, 0, 1));
+    assert(battery_events.size() == 1 && battery_events[0].state == LI_BATTERY_STATE_FULL &&
+           battery_events[0].percentage == 100);
+    finish();
 }
 static void test_trigger_rejection_diagnostics()
 {
@@ -636,5 +725,6 @@ int main()
     assert(event(true, 0, 1) && prosperolight::speaker::binds == binds_before + 1);
     finish();
     prosperolight::speaker::mock_ready = false;
+    test_battery();
     printf("DualSense / multiple controller lifecycle checks PASS\n");
 }

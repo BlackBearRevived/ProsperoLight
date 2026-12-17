@@ -76,10 +76,12 @@ inline float sample(const hui::gfx::Font &font, float u, float v)
     return (top + (bottom - top) * fy) / 255.0f;
 }
 
-/* Draws one line into an 8-bit surface: `y` is the baseline, `size` the font's pixel
- * size, `ink` the value text blends toward. Glyphs past `clip_right` are not drawn. */
-inline void draw(const hui::gfx::Font &font, uint8_t *luma, uint32_t width, uint32_t height,
-                 const char *text, float x, float y, float size, uint8_t ink, float clip_right)
+/* Rasterizes one line: `y` is the baseline and `size` the font's pixel size. Calls
+ * plot(x, y, coverage) for every pixel the text covers, coverage in (0, 1], inside
+ * `width` x `height`; glyphs past `clip_right` are not drawn. */
+template <typename Plot>
+inline void rasterize(const hui::gfx::Font &font, uint32_t width, uint32_t height, const char *text,
+                      float x, float y, float size, float clip_right, Plot &&plot)
 {
     std::vector<hui::gfx::GlyphQuad> quads;
     quads.reserve(64);
@@ -99,19 +101,30 @@ inline void draw(const hui::gfx::Font &font, uint8_t *luma, uint32_t width, uint
         for (int py = top; py < bottom; ++py)
         {
             const float v = quad.v0 * atlas_h + ((float)py + 0.5f - quad.y0) * dv;
-            uint8_t *row = luma + (size_t)py * width;
             for (int px = left; px < right; ++px)
             {
                 const float u = quad.u0 * atlas_w + ((float)px + 0.5f - quad.x0) * du;
                 // The same edge test as the launcher's text shader.
                 const float distance = (sample(font, u, v) - 0.5f) * 2.0f * quad.range;
                 const float coverage = std::clamp(distance + 0.5f, 0.0f, 1.0f);
-                if (coverage <= 0.0f)
-                    continue;
-                const float base = (float)row[px];
-                row[px] = (uint8_t)std::lround(base + ((float)ink - base) * coverage);
+                if (coverage > 0.0f)
+                    plot(px, py, coverage);
             }
         }
     }
+}
+
+/* Draws one line into an 8-bit surface: `y` is the baseline, `size` the font's pixel
+ * size, `ink` the value text blends toward. Glyphs past `clip_right` are not drawn. */
+inline void draw(const hui::gfx::Font &font, uint8_t *luma, uint32_t width, uint32_t height,
+                 const char *text, float x, float y, float size, uint8_t ink, float clip_right)
+{
+    rasterize(font, width, height, text, x, y, size, clip_right,
+              [&](int px, int py, float coverage)
+              {
+                  uint8_t &pixel = luma[(size_t)py * width + px];
+                  const float base = (float)pixel;
+                  pixel = (uint8_t)std::lround(base + ((float)ink - base) * coverage);
+              });
 }
 } // namespace stream_panel_font

@@ -227,7 +227,8 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
-		include/stream_overlay.hpp include/stream_panel.hpp include/stream_panel_font.hpp \
+		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
+		include/stream_panel_font.hpp \
 		src/native_agc_present.hpp \
 		include/video_calibration.hpp \
 		include/speaker_preferences.hpp include/ps5_speaker.hpp \

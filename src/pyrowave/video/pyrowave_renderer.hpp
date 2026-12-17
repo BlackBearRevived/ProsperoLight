@@ -10,6 +10,9 @@ struct PlaneConversion
     float adjust[4] = {1.0f, 1.0f, 1.0f, 0.0f}; // calibration gains (R, G, B) and bias
 };
 static_assert(sizeof(PlaneConversion) == 64, "yuv.frag push constant layout");
+// The overlay buffer starts with width, height, kind, alpha (thousandths), x, y, scale and
+// a spare word (yuv.frag), then the NV12 surface.
+inline constexpr unsigned kHudHeaderWords = 8;
 // Consumes decoded planes; has no compressed-frame, file or VideoOut logic.
 class PyroWaveRenderer
 {

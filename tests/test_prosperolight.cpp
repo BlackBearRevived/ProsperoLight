@@ -63,7 +63,7 @@ static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
 {
     stream_overlay::HudLines lines;
     stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, hdr);
-    std::vector<uint8_t> surface(KEYBOARD_SURFACE_BYTES, 0);
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
     stream_overlay::refresh_hud_surface(surface.data(), &metrics, 1920, 1080, 1920, 1080, 6000,
                                         hdr);
     const auto &hud = stream_overlay::hud;
@@ -72,15 +72,18 @@ static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
         EXPECT_STREQ(hud.text[row], lines[row]) << "row " << row;
     ASSERT_GT(hud.width, 0u);
     ASSERT_GT(hud.height, 0u);
+    EXPECT_EQ(hud.width % 16u, 0u);
+    EXPECT_EQ(hud.height % 2u, 0u);
+    EXPECT_LE(hud.height, stream_overlay::kHudMaxHeight);
     ASSERT_LE(size_t(hud.width) * hud.height * 3u / 2u, surface.size());
-    const uint8_t ink = hdr ? 143u : 255u;
+    EXPECT_EQ(hud.anchor, stream_overlay::Anchor::top_left);
+    // The card's background with text brighter than it.
+    const uint8_t background = stream_overlay::overlay_yuv(stream_overlay::palette::hud, hdr).y;
     const size_t luma = size_t(hud.width) * hud.height;
-    EXPECT_GT(std::count(surface.begin(), surface.begin() + luma, ink), 0);
-    // Every luma byte is background or ink, and the chroma plane is neutral.
-    EXPECT_TRUE(std::all_of(surface.begin(), surface.begin() + luma,
-                            [&](uint8_t y) { return y == 76u || y == ink; }));
-    EXPECT_TRUE(std::all_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
-                            [](uint8_t c) { return c == 128u; }));
+    EXPECT_EQ(surface[luma - 1u], background);
+    EXPECT_GT(std::count_if(surface.begin(), surface.begin() + luma,
+                            [&](uint8_t y) { return y > background + 60u; }),
+              1000);
 }
 
 TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
@@ -1713,6 +1716,87 @@ TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
     EXPECT_EQ(stream_panel::scroll_to(0, 12, 30), 12u - stream_panel::kListVisible + 1u);
     EXPECT_EQ(stream_panel::scroll_to(5, 2, 30), 2u);
     EXPECT_EQ(stream_panel::scroll_to(4, 2, 5), 0u);
+}
+
+TEST(StreamPanel, MenuDockMovesByRows)
+{
+    using namespace stream_panel;
+    EXPECT_EQ(menu_move(MenuKeyboard, 1, 0), MenuMouse);
+    EXPECT_EQ(menu_move(MenuMouse, 1, 0), MenuKeyboard);
+    EXPECT_EQ(menu_move(MenuMouse, 0, 1), MenuStatistics);
+    EXPECT_EQ(menu_move(MenuStatistics, 0, 1), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, -1, 0), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, 0, 1), MenuResume);
+    EXPECT_EQ(menu_move(MenuResume, 0, 1), MenuDisconnect);
+    EXPECT_EQ(menu_move(MenuDisconnect, 1, 0), MenuQuitGame);
+    EXPECT_EQ(menu_move(MenuQuitGame, 0, 1), MenuMouse);
+    EXPECT_EQ(menu_move(MenuKeyboard, 0, -1), MenuDisconnect);
+    // Every entry is reachable.
+    bool seen[MenuItemCount] = {};
+    for (uint32_t r = 0; r < kMenuRowCount; ++r)
+        seen[kMenuRows[r][0]] = seen[kMenuRows[r][1]] = true;
+    for (bool entry : seen)
+        EXPECT_TRUE(entry);
+}
+
+TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
+{
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    const stream_panel::Kind kinds[] = {stream_panel::Kind::menu, stream_panel::Kind::keyboard,
+                                        stream_panel::Kind::shortcuts, stream_panel::Kind::settings,
+                                        stream_panel::Kind::editor};
+    for (stream_panel::Kind kind : kinds)
+        for (int safe = 0; safe < 2; ++safe)
+        {
+            s.kind = kind;
+            stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, safe != 0);
+            const auto &layout = stream_overlay::panel_surface;
+            const bool keyboard =
+                kind == stream_panel::Kind::keyboard || kind == stream_panel::Kind::editor;
+            EXPECT_EQ(layout.width, keyboard ? KEYBOARD_WIDTH : DOCK_WIDTH);
+            EXPECT_EQ(layout.height, keyboard ? KEYBOARD_HEIGHT : DOCK_HEIGHT);
+            EXPECT_EQ(layout.anchor,
+                      keyboard ? stream_overlay::Anchor::bottom : stream_overlay::Anchor::right);
+            // Colour reaches the chroma plane (the button symbols, the focus border).
+            const size_t luma = size_t(layout.width) * layout.height;
+            EXPECT_TRUE(std::any_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
+                                    [](uint8_t c) { return c < 110u || c > 146u; }));
+        }
+    // At 4K the dock sits at the right edge and the keyboard at the bottom, scaled 2x.
+    const auto dock = stream_overlay::place(
+        {DOCK_WIDTH, DOCK_HEIGHT, stream_overlay::Anchor::right}, 3840, 2160, false);
+    EXPECT_EQ(dock.scale, 2u);
+    EXPECT_EQ(dock.x, 3840u - DOCK_WIDTH * 2u);
+    EXPECT_EQ(dock.y, 0u);
+    const auto board = stream_overlay::place(
+        {KEYBOARD_WIDTH, KEYBOARD_HEIGHT, stream_overlay::Anchor::bottom}, 1920, 1080, true);
+    EXPECT_EQ(board.x, 0u);
+    EXPECT_EQ(board.y, 1080u - KEYBOARD_HEIGHT);
+    const auto card =
+        stream_overlay::place({400, 600, stream_overlay::Anchor::top_left}, 3840, 2160, true);
+    EXPECT_EQ(card.x, 160u);
+    EXPECT_EQ(card.y, 104u);
+}
+
+TEST(StreamPanel, HintsReadAsButtonsAndActions)
+{
+    stream_overlay::Hints hints{};
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::KeyboardHint, hints));
+    ASSERT_EQ(hints.count, 6u);
+    EXPECT_EQ(hints.items[0].buttons[0], stream_panel::Button::cross);
+    EXPECT_STREQ(hints.items[0].label, "type");
+    EXPECT_EQ(hints.items[3].buttons[0], stream_panel::Button::l1);
+    EXPECT_STREQ(hints.items[5].label, "close");
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::MenuHint, hints));
+    ASSERT_EQ(hints.count, 3u);
+    EXPECT_EQ(hints.items[2].count, 2u);
+    EXPECT_EQ(hints.items[2].buttons[0], stream_panel::Button::touchpad);
+    EXPECT_EQ(hints.items[2].buttons[1], stream_panel::Button::options);
+    EXPECT_STREQ(hints.items[2].label, "open and close this menu");
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::SettingsHint, hints));
+    EXPECT_EQ(hints.items[1].buttons[0], stream_panel::Button::left_right);
 }
 
 TEST(StreamPanel, TextIsTheEnglishSourceUntilACatalogTranslatesIt)

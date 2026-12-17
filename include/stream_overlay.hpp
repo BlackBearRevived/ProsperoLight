@@ -2,10 +2,19 @@
  * ps5-native-app-boilerplate - ProsperoLight shared native/RADV stream overlays.
  * Copyright (C) 2026 BlackBearReloaded and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Everything drawn over a stream: the statistics (a card at the top left, or a bar
+ * across the top), and the panel (the stream menu, shortcuts and settings in a dock
+ * at the right edge, the keyboard across the bottom). Each is drawn on the CPU into
+ * one NV12 surface (stream_canvas.hpp) that the native AGC presenter or the PyroWave
+ * renderer blends over the video with a constant alpha, at the place place() gives.
+ * Sizes are in pixels of a 1920x1080 output; larger outputs scale them by a whole
+ * number.
  */
 #pragma once
 #include "native_agc_present.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_canvas.hpp"
 #include "stream_panel.hpp"
 #include "stream_panel_font.hpp"
 #include "frame_pacing.hpp"
@@ -13,26 +22,18 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#define HUD_WIDTH 832u
-#define HUD_HEIGHT 220u
-#define HUD_X 16u
-#define HUD_Y 16u
-#define HUD_TEXT_X 16u
-#define HUD_GLYPH_WIDTH 10u
-#define HUD_GLYPH_HEIGHT 10u
-#define HUD_LINE_HEIGHT 13u
 #define HUD_LINE_COUNT 12u
-#define HUD_Y_BYTES (HUD_WIDTH * HUD_HEIGHT)
-#define HUD_UV_BYTES (HUD_WIDTH * (HUD_HEIGHT / 2u))
-#define HUD_SURFACE_BYTES (HUD_Y_BYTES + HUD_UV_BYTES)
-#define KEYBOARD_WIDTH 1120u
-#define KEYBOARD_HEIGHT 400u
-#define KEYBOARD_Y 180u
-#define KEYBOARD_GLYPH_WIDTH 18u
-#define KEYBOARD_GLYPH_HEIGHT 18u
-#define KEYBOARD_Y_BYTES (KEYBOARD_WIDTH * KEYBOARD_HEIGHT)
-#define KEYBOARD_UV_BYTES (KEYBOARD_WIDTH * (KEYBOARD_HEIGHT / 2u))
-#define KEYBOARD_SURFACE_BYTES (KEYBOARD_Y_BYTES + KEYBOARD_UV_BYTES)
+// The longest a detailed statistics row may be, in characters.
+#define HUD_TEXT_COLUMNS 81u
+// The keyboard spans the bottom of the screen; the other panels are a dock at the right.
+#define KEYBOARD_WIDTH 1920u
+#define KEYBOARD_HEIGHT 496u
+#define DOCK_WIDTH 576u
+#define DOCK_HEIGHT 1080u
+// One allocation holds whichever overlay is shown, the largest being the keyboard.
+#define OVERLAY_SURFACE_BYTES (KEYBOARD_WIDTH * KEYBOARD_HEIGHT * 3u / 2u)
+static_assert(DOCK_WIDTH * DOCK_HEIGHT <= KEYBOARD_WIDTH * KEYBOARD_HEIGHT,
+              "the dock must fit the overlay allocation");
 namespace stream_overlay
 {
 struct FrameGraph
@@ -65,130 +66,91 @@ struct FrameGraph
 };
 // Owned solely by the active presentation worker; launcher never accesses it.
 inline FrameGraph graph;
-static const uint8_t hud_font[96 * 8] = {
-#include "../src/native_hud_font.inc"
+
+/* ---- Where an overlay goes ---- */
+
+inline constexpr uint32_t kBaseWidth = 1920u, kBaseHeight = 1080u;
+// The TV-safe area leaves these margins on each side of a 1920x1080 output.
+inline constexpr uint32_t kSafeInsetX = 64u, kSafeInsetY = 36u;
+// The statistics card's distance from the corner.
+inline constexpr uint32_t kHudMargin = 16u;
+
+enum class Anchor : uint8_t
+{
+    top_left, // the statistics card, inside the TV-safe area
+    top,      // the compact statistics bar
+    right,    // the dock
+    bottom,   // the keyboard
 };
 
-/* Latin-1 letters the Portuguese panels and the ABNT2 caps need, and arrows. */
-struct ExtendedGlyph
+/* A drawn overlay surface: its size, where it goes and how opaque it is. */
+struct SurfaceLayout
 {
-    uint16_t codepoint;
-    uint8_t rows[8];
-};
-static const ExtendedGlyph hud_font_extended[] = {
-    {0x00a8, {0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
-    {0x00aa, {0x1c, 0x30, 0x3e, 0x3c, 0x00, 0x3e, 0x00, 0x00}},
-    {0x00b0, {0x1c, 0x36, 0x1c, 0x00, 0x00, 0x00, 0x00, 0x00}},
-    {0x00b4, {0x30, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
-    {0x00ba, {0x1c, 0x36, 0x1c, 0x00, 0x3e, 0x00, 0x00, 0x00}},
-    {0x00c0, {0x0c, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
-    {0x00c1, {0x30, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
-    {0x00c2, {0x1c, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
-    {0x00c3, {0x6e, 0x00, 0x0c, 0x1e, 0x33, 0x3f, 0x33, 0x33}},
-    {0x00c7, {0x3c, 0x66, 0x03, 0x03, 0x03, 0x66, 0x3c, 0x18}},
-    {0x00c9, {0x30, 0x00, 0x7f, 0x46, 0x16, 0x16, 0x46, 0x7f}},
-    {0x00ca, {0x1c, 0x00, 0x7f, 0x46, 0x16, 0x16, 0x46, 0x7f}},
-    {0x00cd, {0x30, 0x00, 0x1e, 0x0c, 0x0c, 0x0c, 0x0c, 0x1e}},
-    {0x00d3, {0x30, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
-    {0x00d4, {0x1c, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
-    {0x00d5, {0x6e, 0x00, 0x1c, 0x36, 0x63, 0x63, 0x36, 0x1c}},
-    {0x00da, {0x30, 0x00, 0x33, 0x33, 0x33, 0x33, 0x33, 0x3f}},
-    {0x00dc, {0x36, 0x00, 0x33, 0x33, 0x33, 0x33, 0x33, 0x3f}},
-    {0x00e0, {0x0c, 0x18, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
-    {0x00e1, {0x30, 0x18, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
-    {0x00e2, {0x1c, 0x36, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
-    {0x00e3, {0x6e, 0x3b, 0x00, 0x1e, 0x30, 0x3e, 0x33, 0x6e}},
-    {0x00e7, {0x00, 0x00, 0x1e, 0x33, 0x03, 0x33, 0x1e, 0x18}},
-    {0x00e9, {0x30, 0x18, 0x00, 0x1e, 0x33, 0x3f, 0x03, 0x1e}},
-    {0x00ea, {0x1c, 0x36, 0x00, 0x1e, 0x33, 0x3f, 0x03, 0x1e}},
-    {0x00ed, {0x30, 0x18, 0x00, 0x0e, 0x0c, 0x0c, 0x0c, 0x1e}},
-    {0x00f3, {0x30, 0x18, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
-    {0x00f4, {0x1c, 0x36, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
-    {0x00f5, {0x6e, 0x3b, 0x00, 0x1e, 0x33, 0x33, 0x33, 0x1e}},
-    {0x00fa, {0x30, 0x18, 0x00, 0x33, 0x33, 0x33, 0x33, 0x6e}},
-    {0x00fc, {0x00, 0x33, 0x00, 0x33, 0x33, 0x33, 0x33, 0x6e}},
-    {0x2190, {0x00, 0x04, 0x06, 0x7f, 0x06, 0x04, 0x00, 0x00}},
-    {0x2191, {0x18, 0x3c, 0x7e, 0x18, 0x18, 0x18, 0x18, 0x00}},
-    {0x2192, {0x00, 0x10, 0x30, 0x7f, 0x30, 0x10, 0x00, 0x00}},
-    {0x2193, {0x18, 0x18, 0x18, 0x18, 0x7e, 0x3c, 0x18, 0x00}},
+    uint32_t width = 0, height = 0;
+    Anchor anchor = Anchor::top_left;
+    float alpha = 0.85f;
 };
 
-/* Decodes one UTF-8 character and advances text; malformed input reads as '?'. */
-inline uint32_t overlay_next_codepoint(const char *&text)
+struct Placement
 {
-    const uint8_t first = (uint8_t)*text++;
-    if (first < 0x80u)
-        return first;
-    int extra = first >= 0xf0u ? 3 : first >= 0xe0u ? 2 : first >= 0xc0u ? 1 : -1;
-    if (extra < 0)
-        return '?';
-    uint32_t codepoint = first & (0x3fu >> extra);
-    while (extra--)
+    uint32_t x, y, scale;
+};
+
+/* Where `surface` goes on an output of out_width x out_height. The dock and the keyboard
+ * reach the screen's edges; their content keeps out of the TV-safe margins itself. */
+inline Placement place(const SurfaceLayout &surface, uint32_t out_width, uint32_t out_height,
+                       bool tv_safe)
+{
+    const uint32_t scale = std::max(1u, out_width / kBaseWidth);
+    const uint32_t width = surface.width * scale, height = surface.height * scale;
+    const uint32_t inset_x = tv_safe ? out_width * kSafeInsetX / kBaseWidth : 0u;
+    const uint32_t inset_y = tv_safe ? out_height * kSafeInsetY / kBaseHeight : 0u;
+    const auto centre = [](uint32_t room, uint32_t size)
+    { return room > size ? (room - size) / 2u : 0u; };
+    const auto end = [](uint32_t room, uint32_t size) { return room > size ? room - size : 0u; };
+    switch (surface.anchor)
     {
-        const uint8_t next = (uint8_t)*text;
-        if ((next & 0xc0u) != 0x80u)
-            return '?';
-        ++text;
-        codepoint = (codepoint << 6) | (next & 0x3fu);
+    case Anchor::top:
+        return {centre(out_width, width), inset_y, scale};
+    case Anchor::right:
+        return {end(out_width, width), centre(out_height, height), scale};
+    case Anchor::bottom:
+        return {centre(out_width, width), end(out_height, height), scale};
+    case Anchor::top_left:
+        break;
     }
-    return codepoint;
+    return {inset_x + kHudMargin * scale, inset_y + kHudMargin * scale, scale};
 }
 
-inline const uint8_t *overlay_glyph(uint32_t codepoint)
+/* ---- Colours (Aurora's in-stream palette, PlayStation's button colours) ---- */
+
+namespace palette
 {
-    if (codepoint >= 0x20u && codepoint <= 0x7fu)
-        return hud_font + (codepoint - 0x20u) * 8u;
-    for (const ExtendedGlyph &glyph : hud_font_extended)
-        if (glyph.codepoint == codepoint)
-            return glyph.rows;
-    return hud_font + ('?' - 0x20u) * 8u;
-}
+inline constexpr uint32_t dock = 0x0E1116, keyboard = 0x14171C;
+inline constexpr uint32_t card = 0x1C2028, card_focus = 0x2A303B, focus = 0x3B82F6;
+inline constexpr uint32_t checked = 0x2563EB, checked_focus = 0xBFDBFE;
+inline constexpr uint32_t divider = 0x2A2E37, quit = 0xB3261E;
+inline constexpr uint32_t text = 0xF3F4F6, dim = 0x9CA3AF, hint = 0xC8CCD4, note = 0xD1D5DB;
+inline constexpr uint32_t accent = 0x60A5FA, warn = 0xF2C318;
+inline constexpr uint32_t key = 0x2C2F36, key_close = 0x4B5563, key_marked = 0x1D4ED8;
+inline constexpr uint32_t key_selected = 0xE5E7EB, text_selected = 0x111318;
+inline constexpr uint32_t switch_off = 0x3A3F4A, scroll_thumb = 0x6B7280;
+inline constexpr uint32_t hud = 0x101216, hud_header = 0x08090B, hud_box = 0x23262C;
+inline constexpr uint32_t bar = 0x0B0D10;
+inline constexpr uint32_t good = 0x4CAF50, fair = 0xFFEB3B, bad = 0xF44336;
+inline constexpr uint32_t plate = 0x101C36, plate_edge = 0x2F4470, plate_ink = 0xF2F7F8;
+inline constexpr uint32_t cross = 0x70E1DC, circle = 0xFF8793, square = 0xD18BE5;
+inline constexpr uint32_t triangle = 0x69D997;
+} // namespace palette
 
-/* Characters (not bytes) in a UTF-8 string. */
-inline uint32_t overlay_text_columns(const char *text)
-{
-    uint32_t columns = 0;
-    while (*text)
-    {
-        (void)overlay_next_codepoint(text);
-        ++columns;
-    }
-    return columns;
-}
+/* Panels hide most of the picture behind them; statistics leave more of it. */
+inline constexpr float kPanelAlpha = 0.9f, kHudAlpha = 0.85f, kHudBarAlpha = 0.72f;
 
-inline void overlay_draw_text_scaled(uint8_t *luma, uint32_t width, uint32_t height,
-                                     const char *text, uint32_t x, uint32_t y, uint8_t value,
-                                     uint32_t glyph_width, uint32_t glyph_height)
-{
-    while (*text && x + glyph_width <= width && y + glyph_height <= height)
-    {
-        const uint8_t *glyph = overlay_glyph(overlay_next_codepoint(text));
-        for (uint32_t row = 0; row < glyph_height; ++row)
-        {
-            uint32_t source_row = row * 8u / glyph_height;
+/* ---- Statistics ---- */
 
-            for (uint32_t bit = 0; bit < glyph_width; ++bit)
-            {
-                uint32_t source_bit = bit * 8u / glyph_width;
-
-                if (glyph[source_row] & (uint8_t)(1u << source_bit))
-                    luma[(y + row) * width + x + bit] = value;
-            }
-        }
-        x += glyph_width;
-    }
-}
-
-inline void overlay_draw_text(uint8_t *luma, uint32_t width, uint32_t height, const char *text,
-                              uint32_t x, uint32_t y, uint8_t value)
-{
-    overlay_draw_text_scaled(luma, width, height, text, x, y, value, HUD_GLYPH_WIDTH,
-                             HUD_GLYPH_HEIGHT);
-}
-
-/* The statistics overlay comes in two styles, detailed and compact, at three sizes.
- * The text is drawn at the chosen size into a surface sized to fit it, so it stays
- * sharp; both presenters read the surface's width and height with every frame. */
+/* The statistics come in two styles, detailed and compact, at three sizes. They are
+ * drawn at the chosen size into a surface sized to fit them, so they stay sharp; both
+ * presenters read the surface's layout with every frame. */
 inline constexpr uint32_t kHudDetailedGlyph[stream_panel::StatisticsSizeCount] = {10u, 12u, 15u};
 inline constexpr uint32_t kHudCompactGlyph[stream_panel::StatisticsSizeCount] = {12u, 16u, 24u};
 inline constexpr uint32_t kHudMaxWidth = 1600u;
@@ -197,16 +159,23 @@ inline constexpr const char *kHudGraphLabel = "Unique-frame submit interval (CPU
 
 struct HudLayout
 {
-    uint32_t width = HUD_WIDTH, height = HUD_HEIGHT;
-    uint32_t glyph = HUD_GLYPH_WIDTH;
+    uint32_t width = 0, height = 0;
+    uint32_t glyph = 0;
     unsigned lines = 0;
     bool graph = true;
+    Anchor anchor = Anchor::top_left;
+    float alpha = kHudAlpha;
     char text[kHudMaxLines][112]{};
+
+    SurfaceLayout surface() const
+    {
+        return {width, height, anchor, alpha};
+    }
 };
 // Owned solely by the active presentation worker, like the frame graph.
 inline HudLayout hud;
 
-/* Queues a line of the statistics; refresh_hud_surface draws them once measured. */
+/* Queues a row of the detailed statistics; the card lays them out once all are in. */
 inline void hud_line(uint8_t *luma, unsigned index, uint8_t value, const char *text)
 {
     (void)luma;
@@ -216,83 +185,6 @@ inline void hud_line(uint8_t *luma, unsigned index, uint8_t value, const char *t
     snprintf(hud.text[index], sizeof(hud.text[index]), "%s", text);
     hud.lines = std::max(hud.lines, index + 1u);
 }
-
-struct HudMetrics
-{
-    uint32_t pad, top, line_height, graph_step, graph_height, label_y, graph_base;
-};
-
-inline HudMetrics hud_metrics(uint32_t glyph, unsigned lines)
-{
-    HudMetrics m{};
-    m.pad = glyph * 16u / 10u;
-    m.top = glyph * 4u / 10u;
-    m.line_height = glyph + glyph * 3u / 10u;
-    m.graph_step = glyph * 4u / 10u;
-    m.graph_height = glyph * 5u;
-    m.label_y = m.top + m.line_height * lines + glyph * 8u / 10u;
-    m.graph_base = m.label_y + m.line_height + m.graph_height;
-    return m;
-}
-
-/* The surface size for the queued lines at `glyph`; 0 when it does not fit. */
-inline bool hud_measure(uint32_t glyph, bool with_graph, uint32_t &width, uint32_t &height)
-{
-    const HudMetrics m = hud_metrics(glyph, hud.lines);
-    uint32_t columns = with_graph ? overlay_text_columns(kHudGraphLabel) : 0u;
-    for (unsigned i = 0; i < hud.lines; ++i)
-        columns = std::max(columns, overlay_text_columns(hud.text[i]));
-    width = columns * glyph + m.pad * 2u;
-    if (with_graph)
-        width = std::max(width, (uint32_t)graph.samples.size() * m.graph_step + m.pad * 2u);
-    width = (width + 7u) & ~7u;
-    height = with_graph ? m.graph_base + glyph : m.top * 2u + m.line_height * hud.lines;
-    height = (height + 1u) & ~1u;
-    return width <= kHudMaxWidth && (size_t)width * height * 3u / 2u <= KEYBOARD_SURFACE_BYTES;
-}
-
-inline void draw_graph(uint8_t *luma, uint8_t ink)
-{
-    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
-    overlay_draw_text_scaled(luma, hud.width, hud.height, kHudGraphLabel, m.pad, m.label_y, ink,
-                             hud.glyph, hud.glyph);
-    const uint32_t bar = m.graph_step > 1u ? m.graph_step - 1u : 1u;
-    for (unsigned i = 0; i < graph.count; ++i)
-    {
-        const unsigned us = graph.samples[(graph.next + graph.samples.size() - graph.count + i) %
-                                          graph.samples.size()];
-        const uint32_t y = m.graph_base - std::min(50u, us / 1000u) * m.graph_height / 50u;
-        for (uint32_t x = 0; x < bar; ++x)
-            for (uint32_t row = y; row <= m.graph_base && row < hud.height; ++row)
-                luma[row * hud.width + m.pad + i * m.graph_step + x] = ink;
-    }
-}
-
-/* Lays out the queued lines at the chosen size (or the largest smaller one that fits),
- * clears the surface and draws them. */
-inline void hud_draw(uint8_t *surface, bool compact, uint8_t ink)
-{
-    const uint8_t size = stream_panel::statistics_size();
-    const uint32_t *glyphs = compact ? kHudCompactGlyph : kHudDetailedGlyph;
-    hud.graph = !compact;
-    for (int level = size < stream_panel::StatisticsSizeCount ? size : 0; level >= 0; --level)
-    {
-        hud.glyph = glyphs[level];
-        if (hud_measure(hud.glyph, hud.graph, hud.width, hud.height))
-            break;
-    }
-    const HudMetrics m = hud_metrics(hud.glyph, hud.lines);
-    memset(surface, 76, (size_t)hud.width * hud.height);
-    memset(surface + (size_t)hud.width * hud.height, 128, (size_t)hud.width * (hud.height / 2u));
-    for (unsigned i = 0; i < hud.lines; ++i)
-        overlay_draw_text_scaled(surface, hud.width, hud.height, hud.text[i], m.pad,
-                                 m.top + m.line_height * i, ink, hud.glyph, hud.glyph);
-    if (hud.graph)
-        draw_graph(surface, ink);
-}
-
-// Glyphs that fit between HUD_TEXT_X and the right edge of the overlay.
-#define HUD_TEXT_COLUMNS ((HUD_WIDTH - HUD_TEXT_X) / HUD_GLYPH_WIDTH)
 
 // Milliseconds from microseconds in at most five glyphs: two decimals below
 // 100 ms ("1.23"), whole milliseconds above ("116"), capped at 99999.
@@ -377,16 +269,6 @@ inline void format_compact_line(char *line, size_t capacity, const native_agc_me
              hdr ? " HDR" : "", metrics->bitrate_kbps / 1000u,
              (metrics->bitrate_kbps % 1000u) / 100u, total, host, decode, rtt,
              metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
-}
-
-inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
-                                uint32_t video_height, int hdr, uint8_t ink)
-{
-    char line[112];
-    format_compact_line(line, sizeof(line), metrics, video_height, hdr);
-    hud.lines = 0;
-    hud_line(surface, 0, ink, line);
-    hud_draw(surface, true, ink);
 }
 
 typedef char HudLines[HUD_LINE_COUNT][112];
@@ -530,9 +412,282 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
              metrics->rtt_valid ? "incl. RTT/2; excl." : "excl. network,");
 }
 
+/* Lines of `text` no wider than `room` at `glyph`, broken between words (the launcher
+ * font's own wrapping). Returns how many it wrote, at most max_lines. */
+inline int overlay_wrap(const char *text, float room, float glyph, char (*out)[256], int max_lines)
+{
+    if (!text[0] || max_lines <= 0)
+        return 0;
+    if (const hui::gfx::Font *font = stream_panel_font::get())
+    {
+        int count = 0;
+        for (const std::string &line : font->wrap(text, overlay_font_size(glyph), room))
+        {
+            if (count == max_lines)
+                break;
+            snprintf(out[count++], sizeof(out[0]), "%s", line.c_str());
+        }
+        return count;
+    }
+    snprintf(out[0], sizeof(out[0]), "%s", text);
+    return 1;
+}
+
+inline uint32_t round_up(uint32_t value, uint32_t step)
+{
+    return (value + step - 1u) / step * step;
+}
+
+/* The estimate's colour, as Aurora's quality dot: green to 25 ms, yellow to 30 ms,
+ * red beyond. */
+inline uint32_t hud_quality_color(uint64_t estimate_us)
+{
+    return estimate_us <= 25000u   ? palette::good
+           : estimate_us <= 30000u ? palette::fair
+                                   : palette::bad;
+}
+
+/* One line: what a player glances at from the couch, after a dot in the estimate's
+ * colour, across the top of the screen as Aurora's compact bar. */
+inline void refresh_compact_hud(uint8_t *surface, const native_agc_metrics_t *metrics,
+                                uint32_t video_height, int hdr, uint8_t ink, bool tv_safe)
+{
+    char line[112];
+    format_compact_line(line, sizeof(line), metrics, video_height, hdr);
+    hud.lines = 0;
+    hud_line(surface, 0, ink, line);
+    const uint8_t size = stream_panel::statistics_size();
+    const uint32_t glyph = kHudCompactGlyph[size < stream_panel::StatisticsSizeCount ? size : 0];
+    const float g = (float)glyph;
+    hud.width = kBaseWidth;
+    hud.height = round_up((uint32_t)std::lround(g * 2.1f), 2u);
+    hud.glyph = glyph;
+    hud.graph = false;
+    hud.anchor = Anchor::top;
+    hud.alpha = kHudBarAlpha;
+    Canvas canvas(surface, hud.width, hud.height, hdr != 0);
+    canvas.clear(palette::bar);
+    const float left = (tv_safe ? (float)kSafeInsetX : 0.0f) + g;
+    canvas.circle(left + g * 0.35f, (float)hud.height * 0.5f, g * 0.32f,
+                  hud_quality_color(hud_pipeline_estimate_us(metrics)));
+    const float x = left + g * 1.15f;
+    canvas.text(line, x, ((float)hud.height - g) * 0.5f, g, palette::text,
+                (float)hud.width - left - x);
+}
+
+/* The detailed card's rows: the queued statistics under friendlier names. */
+struct HudRow
+{
+    const char *key;   // how the queued row starts
+    const char *label; // what the card calls it
+};
+inline constexpr HudRow kHudRows[HUD_LINE_COUNT] = {
+    {"Stream", "Video"}, {"Output", "Display"},     {"Frames", "Frames"},
+    {"Net", "Link"},     {"Loss 60s", "Loss 60 s"}, {"Decode", "Decoder"},
+    {"Drops", "Drops"},  {"Host", "Host"},          {"Arrive", "Arrival"},
+    {"Queue", "Queue"},  {"Present", "Present"},    {"Latency", "Estimate"},
+};
+inline constexpr unsigned kHudNetworkRows[] = {3u, 4u, 8u};
+inline constexpr unsigned kHudStreamRows[] = {0u, 1u, 2u, 5u, 6u, 7u, 9u, 10u};
+inline constexpr unsigned kHudEstimateRow = 11u;
+inline constexpr float kHudScale[stream_panel::StatisticsSizeCount] = {1.0f, 1.25f, 1.6f};
+inline constexpr float kHudCardWidth = 440.0f;
+inline constexpr uint32_t kHudMaxHeight = kBaseHeight - 2u * (kHudMargin + kSafeInsetY);
+
+/* A queued row without its leading name ("Net     RTT 3 ms" -> "RTT 3 ms"). */
+inline const char *hud_row_value(unsigned row)
+{
+    const char *text = hud.text[row];
+    const size_t length = strlen(kHudRows[row].key);
+    if (strncmp(text, kHudRows[row].key, length) == 0)
+        text += length;
+    while (*text == ' ')
+        ++text;
+    return text;
+}
+
+/* Splits a row's value at its " | " separators into lines no wider than `room`. */
+inline int hud_wrap(const char *value, float room, float glyph, char (*out)[112], int max_lines)
+{
+    int count = 0;
+    while (*value)
+    {
+        const char *separator = strstr(value, " | ");
+        const int length = separator ? (int)(separator - value) : (int)strlen(value);
+        char joined[232] = "";
+        if (count > 0)
+            snprintf(joined, sizeof(joined), "%s | %.*s", out[count - 1], length, value);
+        if (count > 0 && strlen(joined) < sizeof(out[0]) && overlay_measure(joined, glyph) <= room)
+            snprintf(out[count - 1], sizeof(out[0]), "%s", joined);
+        else if (count < max_lines)
+            snprintf(out[count++], sizeof(out[0]), "%.*s", length, value);
+        else
+            break;
+        value = separator ? separator + 3 : value + length;
+    }
+    return count;
+}
+
+/* Aurora's performance card: a title bar, the three numbers a player watches in boxes
+ * (frame rate, the latency estimate in its quality colour, ping), the network and
+ * stream rows, the estimate's note and the frame graph. With no canvas it only
+ * measures. Returns the height. */
+inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int hdr, float k,
+                      float width)
+{
+    const float pad = 14.0f * k, inner = width - pad * 2.0f;
+    const float row_glyph = 11.0f * k, line_height = row_glyph * 1.45f;
+    const float header = 36.0f * k;
+    if (canvas)
+    {
+        canvas->fill_rect(0.0f, 0.0f, width, header, palette::hud_header);
+        canvas->text("Performance", pad, (header - 14.0f * k) * 0.5f, 14.0f * k, palette::text,
+                     inner * 0.6f);
+        char badge[48];
+        snprintf(badge, sizeof(badge), "%s%s",
+                 metrics->video_codec == 2 ? "PyroWave"
+                 : metrics->video_codec    ? "HEVC"
+                                           : "H.264",
+                 hdr ? "  HDR" : "");
+        canvas->text_right(badge, width - pad, (header - 11.0f * k) * 0.5f, 11.0f * k, palette::dim,
+                           inner * 0.38f);
+    }
+    float y = header + 10.0f * k;
+
+    const uint64_t estimate = hud_pipeline_estimate_us(metrics);
+    char fps[16], latency[16], ping[16] = "N/A";
+    snprintf(fps, sizeof(fps), "%u.%u", metrics->rendering_fps_x100 / 100u,
+             (metrics->rendering_fps_x100 % 100u) / 10u);
+    hud_ms_short(latency, estimate);
+    if (metrics->rtt_valid)
+        snprintf(ping, sizeof(ping), "%u", metrics->rtt_ms);
+    const struct
+    {
+        const char *value, *unit, *caption;
+        uint32_t color;
+    } boxes[3] = {
+        {fps, "(FPS)", "Game", palette::text},
+        {latency, "(ms)", "Latency", hud_quality_color(estimate)},
+        {ping, "(ms)", "Ping", palette::text},
+    };
+    const float gap = 8.0f * k, box_width = (inner - gap * 2.0f) / 3.0f, box_height = 80.0f * k;
+    for (unsigned i = 0; canvas && i < 3u; ++i)
+    {
+        const float x = pad + (float)i * (box_width + gap);
+        canvas->round_rect(x, y, box_width, box_height, 8.0f * k, palette::hud_box);
+        canvas->text_centered(boxes[i].value, x, box_width, y + 8.0f * k, 22.0f * k,
+                              boxes[i].color);
+        canvas->text_centered(boxes[i].unit, x, box_width, y + 37.0f * k, 10.0f * k, palette::dim);
+        canvas->text_centered(boxes[i].caption, x, box_width, y + 55.0f * k, 11.0f * k,
+                              palette::note);
+    }
+    y += box_height + 14.0f * k;
+
+    const auto section = [&](const char *title, const unsigned *rows, size_t count)
+    {
+        if (canvas)
+            canvas->text(title, pad, y, 12.0f * k, palette::text, inner);
+        y += 12.0f * k * 1.7f;
+        for (size_t i = 0; i < count; ++i)
+        {
+            const unsigned row = rows[i];
+            if (row >= hud.lines)
+                continue;
+            const char *label = kHudRows[row].label;
+            const float room =
+                std::max(inner - overlay_measure(label, row_glyph) - 16.0f * k, inner * 0.45f);
+            char lines[4][112];
+            int n = hud_wrap(hud_row_value(row), room, row_glyph, lines, 4);
+            if (n == 0)
+            {
+                lines[0][0] = '\0';
+                n = 1;
+            }
+            if (canvas)
+            {
+                canvas->text(label, pad, y, row_glyph, palette::dim, inner - room);
+                for (int j = 0; j < n; ++j)
+                    canvas->text_right(lines[j], width - pad, y + (float)j * line_height, row_glyph,
+                                       palette::text, room);
+            }
+            y += (float)n * line_height + 3.0f * k;
+        }
+    };
+    section("Network", kHudNetworkRows, std::size(kHudNetworkRows));
+    y += 4.0f * k;
+    if (canvas)
+        canvas->fill_rect(pad, y, inner, std::max(1.0f, k), palette::divider);
+    y += 10.0f * k;
+    section("Stream", kHudStreamRows, std::size(kHudStreamRows));
+
+    if (kHudEstimateRow < hud.lines)
+    {
+        const float glyph = 10.0f * k;
+        char lines[3][256];
+        const int n = overlay_wrap(hud_row_value(kHudEstimateRow), inner, glyph, lines, 3);
+        y += 4.0f * k;
+        for (int i = 0; canvas && i < n; ++i)
+            canvas->text(lines[i], pad, y + (float)i * glyph * 1.4f, glyph, palette::dim, inner);
+        y += (float)n * glyph * 1.4f;
+    }
+
+    // The frame graph: one bar per unique frame, 0-50 ms tall.
+    y += 8.0f * k;
+    if (canvas)
+        canvas->text(kHudGraphLabel, pad, y, 10.0f * k, palette::dim, inner);
+    y += 10.0f * k * 1.6f;
+    const float graph_height = 44.0f * k;
+    if (canvas)
+    {
+        const float base = y + graph_height;
+        canvas->fill_rect(pad, base, inner, std::max(1.0f, k), palette::divider);
+        const float step = inner / (float)graph.samples.size();
+        const float bar = std::max(1.0f, step - std::max(1.0f, step * 0.3f));
+        for (unsigned i = 0; i < graph.count; ++i)
+        {
+            const unsigned us =
+                graph.samples[(graph.next + graph.samples.size() - graph.count + i) %
+                              graph.samples.size()];
+            const float height = std::min(50.0f, (float)us / 1000.0f) * graph_height / 50.0f;
+            canvas->fill_rect(pad + (float)i * step, base - height, bar, height, palette::accent);
+        }
+    }
+    return y + graph_height + pad;
+}
+
+/* Lays out the queued rows at the chosen size (or the largest smaller one that fits
+ * the screen), then draws the card. */
+inline void hud_draw_detailed(uint8_t *surface, const native_agc_metrics_t *metrics, int hdr)
+{
+    const uint8_t size = stream_panel::statistics_size();
+    int level = size < stream_panel::StatisticsSizeCount ? size : 0;
+    uint32_t width = 0, height = 0;
+    for (; level >= 0; --level)
+    {
+        const float k = kHudScale[level];
+        width = round_up((uint32_t)std::lround(kHudCardWidth * k), 16u);
+        height =
+            round_up((uint32_t)std::ceil(hud_card(nullptr, metrics, hdr, k, (float)width)), 2u);
+        if (level == 0 ||
+            (height <= kHudMaxHeight && (size_t)width * height * 3u / 2u <= OVERLAY_SURFACE_BYTES))
+            break;
+    }
+    level = std::max(level, 0);
+    hud.width = width;
+    hud.height = std::min(height, kHudMaxHeight);
+    hud.glyph = kHudDetailedGlyph[level];
+    hud.graph = true;
+    hud.anchor = Anchor::top_left;
+    hud.alpha = kHudAlpha;
+    Canvas canvas(surface, hud.width, hud.height, hdr != 0);
+    canvas.clear(palette::hud);
+    hud_card(&canvas, metrics, hdr, kHudScale[level], (float)width);
+}
+
 inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *metrics,
                                 uint32_t video_width, uint32_t video_height, uint32_t output_width,
-                                uint32_t output_height, uint32_t output_refresh_x100, int hdr)
+                                uint32_t output_height, uint32_t output_refresh_x100, int hdr,
+                                bool tv_safe = false)
 {
     uint8_t *luma = surface;
     const uint8_t text_luma = hdr ? 143u : 255u;
@@ -540,7 +695,7 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
 
     if (stream_panel::statistics_style() == stream_panel::StatisticsCompact)
     {
-        refresh_compact_hud(surface, metrics, video_height, hdr, text_luma);
+        refresh_compact_hud(surface, metrics, video_height, hdr, text_luma, tv_safe);
         return;
     }
     format_hud_lines(lines, metrics, video_width, video_height, output_width, output_height,
@@ -548,124 +703,648 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
     hud.lines = 0;
     for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
         hud_line(luma, row, text_luma, lines[row]);
-    hud_draw(surface, false, text_luma);
+    hud_draw_detailed(surface, metrics, hdr);
 }
 
-inline void overlay_fill_rect(uint8_t *luma, uint32_t width, uint32_t height, uint32_t x,
-                              uint32_t y, uint32_t rect_width, uint32_t rect_height, uint8_t value)
+/* ---- PlayStation buttons ---- */
+
+using stream_panel::Button;
+
+/* Width of a button drawn `size` tall: a disc, or a wider cap for the shoulder
+ * buttons and the touchpad. */
+inline float button_width(Button button, float size)
 {
-    if (x >= width || y >= height)
-        return;
-    if (rect_width > width - x)
-        rect_width = width - x;
-    if (rect_height > height - y)
-        rect_height = height - y;
-    for (uint32_t row = 0; row < rect_height; ++row)
-        memset(luma + (size_t)(y + row) * width + x, value, rect_width);
+    switch (button)
+    {
+    case Button::none:
+        return 0.0f;
+    case Button::l1:
+    case Button::r1:
+    case Button::touchpad:
+        return size * 1.4f;
+    default:
+        return size;
+    }
+}
+
+/* Draws a button as docs/images/buttons does (art 40 units tall): the face buttons'
+ * symbols in their colours on a dark plate. Returns its width. */
+inline float draw_button(Canvas &c, Button button, float x, float cy, float size)
+{
+    const float k = size / 40.0f, top = cy - size * 0.5f, width = button_width(button, size);
+    const auto X = [&](float u) { return x + u * k; };
+    const auto Y = [&](float v) { return top + v * k; };
+    if (button == Button::none)
+        return 0.0f;
+    if (width > size)
+    {
+        c.round_rect(X(2.75f), Y(6.75f), 50.5f * k, 26.5f * k, 9.0f * k, palette::plate);
+        c.round_rect_outline(X(2.75f), Y(6.75f), 50.5f * k, 26.5f * k, 9.0f * k, 1.5f * k,
+                             palette::plate_edge);
+    }
+    else
+    {
+        c.circle(X(20.0f), Y(20.0f), 19.0f * k, palette::plate);
+        c.ring(X(20.0f), Y(20.0f), 18.25f * k, 1.5f * k, palette::plate_edge);
+    }
+    switch (button)
+    {
+    case Button::cross:
+        c.line(X(13.5f), Y(13.5f), X(26.5f), Y(26.5f), 3.2f * k, palette::cross);
+        c.line(X(26.5f), Y(13.5f), X(13.5f), Y(26.5f), 3.2f * k, palette::cross);
+        break;
+    case Button::circle:
+        c.ring(X(20.0f), Y(20.0f), 7.5f * k, 3.0f * k, palette::circle);
+        break;
+    case Button::square:
+        c.round_rect_outline(X(11.5f), Y(11.5f), 17.0f * k, 17.0f * k, 2.5f * k, 3.0f * k,
+                             palette::square);
+        break;
+    case Button::triangle:
+        c.line(X(20.0f), Y(11.6f), X(28.4f), Y(26.2f), 3.0f * k, palette::triangle);
+        c.line(X(28.4f), Y(26.2f), X(11.6f), Y(26.2f), 3.0f * k, palette::triangle);
+        c.line(X(11.6f), Y(26.2f), X(20.0f), Y(11.6f), 3.0f * k, palette::triangle);
+        break;
+    case Button::options:
+        for (float v : {14.5f, 20.0f, 25.5f})
+            c.line(X(13.5f), Y(v), X(26.5f), Y(v), 2.6f * k, palette::plate_ink);
+        break;
+    case Button::l1:
+    case Button::r1:
+    {
+        const float glyph = 13.0f * k;
+        c.text_centered(button == Button::l1 ? "L1" : "R1", x, width, cy - glyph * 0.5f, glyph,
+                        palette::plate_ink);
+        break;
+    }
+    case Button::touchpad:
+        c.round_rect_outline(X(9.8f), Y(11.3f), 36.4f * k, 17.4f * k, 6.2f * k, 2.4f * k,
+                             palette::plate_ink);
+        c.line(X(28.0f), Y(12.5f), X(28.0f), Y(27.5f), 2.0f * k, palette::plate_ink);
+        break;
+    case Button::left_right:
+    {
+        const float left[] = {X(9.5f), Y(20.0f), X(17.0f), Y(14.0f), X(17.0f), Y(26.0f)};
+        const float right[] = {X(30.5f), Y(20.0f), X(23.0f), Y(14.0f), X(23.0f), Y(26.0f)};
+        c.polygon(left, 3, palette::plate_ink);
+        c.polygon(right, 3, palette::plate_ink);
+        break;
+    }
+    case Button::none:
+        break;
+    }
+    return width;
+}
+
+/* ---- Menu icons (Material-style, on a 24-unit grid) ---- */
+
+enum class Icon : uint8_t
+{
+    keyboard,
+    mouse,
+    bolt,
+    chart,
+    gear,
+    play,
+    logout,
+    power,
+    chevron,
+};
+
+inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32_t rgb)
+{
+    const float k = size / 24.0f, stroke = 1.9f * k;
+    const auto X = [&](float u) { return x + u * k; };
+    const auto Y = [&](float v) { return y + v * k; };
+    switch (icon)
+    {
+    case Icon::keyboard:
+        c.round_rect_outline(X(1.5f), Y(5.0f), 21.0f * k, 14.0f * k, 2.5f * k, stroke, rgb);
+        for (int row = 0; row < 2; ++row)
+            for (int column = 0; column < 5; ++column)
+                c.circle(X(5.5f + (float)column * 3.25f), Y(9.0f + (float)row * 3.2f), 1.05f * k,
+                         rgb);
+        c.line(X(8.0f), Y(15.6f), X(16.0f), Y(15.6f), stroke, rgb);
+        break;
+    case Icon::mouse:
+        c.round_rect_outline(X(5.5f), Y(2.0f), 13.0f * k, 20.0f * k, 6.5f * k, stroke, rgb);
+        c.line(X(12.0f), Y(5.5f), X(12.0f), Y(9.5f), stroke, rgb);
+        break;
+    case Icon::bolt:
+    {
+        const float points[] = {X(14.0f), Y(1.5f),  X(4.5f),  Y(13.5f), X(11.0f), Y(13.5f),
+                                X(9.5f),  Y(22.5f), X(19.5f), Y(9.5f),  X(13.0f), Y(9.5f)};
+        c.polygon(points, 6, rgb);
+        break;
+    }
+    case Icon::chart:
+        c.round_rect(X(3.5f), Y(12.0f), 4.5f * k, 8.5f * k, k, rgb);
+        c.round_rect(X(9.75f), Y(7.0f), 4.5f * k, 13.5f * k, k, rgb);
+        c.round_rect(X(16.0f), Y(3.0f), 4.5f * k, 17.5f * k, k, rgb);
+        break;
+    case Icon::gear:
+        for (int i = 0; i < 8; ++i)
+        {
+            const float angle = (float)i * 0.785398f;
+            c.line(X(12.0f + std::cos(angle) * 6.5f), Y(12.0f + std::sin(angle) * 6.5f),
+                   X(12.0f + std::cos(angle) * 9.2f), Y(12.0f + std::sin(angle) * 9.2f), 3.2f * k,
+                   rgb);
+        }
+        c.ring(X(12.0f), Y(12.0f), 5.6f * k, 3.4f * k, rgb);
+        break;
+    case Icon::play:
+    {
+        const float points[] = {X(7.0f), Y(4.5f), X(19.5f), Y(12.0f), X(7.0f), Y(19.5f)};
+        c.polygon(points, 3, rgb);
+        break;
+    }
+    case Icon::logout:
+        c.line(X(10.0f), Y(4.0f), X(5.0f), Y(4.0f), stroke, rgb);
+        c.line(X(5.0f), Y(4.0f), X(5.0f), Y(20.0f), stroke, rgb);
+        c.line(X(5.0f), Y(20.0f), X(10.0f), Y(20.0f), stroke, rgb);
+        c.line(X(10.0f), Y(12.0f), X(20.5f), Y(12.0f), stroke, rgb);
+        c.line(X(16.5f), Y(8.0f), X(20.5f), Y(12.0f), stroke, rgb);
+        c.line(X(16.5f), Y(16.0f), X(20.5f), Y(12.0f), stroke, rgb);
+        break;
+    case Icon::power:
+        c.arc(X(12.0f), Y(13.0f), 7.5f * k, 2.1f * k, 1.3f, rgb);
+        c.line(X(12.0f), Y(2.5f), X(12.0f), Y(11.0f), 2.1f * k, rgb);
+        break;
+    case Icon::chevron:
+        c.line(X(9.0f), Y(5.5f), X(15.5f), Y(12.0f), stroke, rgb);
+        c.line(X(15.5f), Y(12.0f), X(9.0f), Y(18.5f), stroke, rgb);
+        break;
+    }
+}
+
+/* ---- Button hints ---- */
+
+struct HintItem
+{
+    Button buttons[2];
+    uint8_t count;
+    char label[160];
+};
+struct Hints
+{
+    HintItem items[8];
+    uint8_t count;
+};
+
+/* The buttons a hint names in English ("Touchpad + Options" is two). */
+inline bool hint_buttons(const char *name, size_t length, HintItem &item)
+{
+    static const struct
+    {
+        const char *name;
+        Button first, second;
+    } known[] = {
+        {"Cross", Button::cross, Button::none},
+        {"Circle", Button::circle, Button::none},
+        {"Square", Button::square, Button::none},
+        {"Triangle", Button::triangle, Button::none},
+        {"L1", Button::l1, Button::none},
+        {"R1", Button::r1, Button::none},
+        {"Options", Button::options, Button::none},
+        {"Touchpad + Options", Button::touchpad, Button::options},
+        {"Left/Right", Button::left_right, Button::none},
+    };
+    for (const auto &entry : known)
+        if (strlen(entry.name) == length && strncmp(name, entry.name, length) == 0)
+        {
+            item.buttons[0] = entry.first;
+            item.buttons[1] = entry.second;
+            item.count = entry.second == Button::none ? 1u : 2u;
+            return true;
+        }
+    return false;
+}
+
+/* Reads a panel hint ("Cross: type   Square: delete") as buttons and actions: the
+ * buttons from the English text, the actions from the translation, which keeps the
+ * same shape. False when it does not, or when the language is drawn right to left
+ * (its runs are stored in visual order); the hint is then shown as written. */
+inline bool parse_hints(stream_text::Id id, Hints &hints)
+{
+    hints.count = 0;
+    const unsigned language = i18n::active.load();
+    const char *code = language < std::size(i18n::languages) ? i18n::languages[language].code : "";
+    if (strcmp(code, "he") == 0 || strcmp(code, "ckb") == 0)
+        return false;
+    const char *source = stream_text::kSource[id];
+    const char *translated = stream_panel::text(id);
+    while (*source)
+    {
+        if (hints.count == std::size(hints.items) || !*translated)
+            return false;
+        const char *source_end = strstr(source, "   ");
+        const char *translated_end = strstr(translated, "   ");
+        if (!source_end != !translated_end)
+            return false;
+        if (!source_end)
+        {
+            source_end = source + strlen(source);
+            translated_end = translated + strlen(translated);
+        }
+        const char *colon = strstr(source, ": ");
+        const char *action = strstr(translated, ": ");
+        HintItem &item = hints.items[hints.count];
+        if (!colon || colon > source_end || !action || action > translated_end ||
+            !hint_buttons(source, (size_t)(colon - source), item))
+            return false;
+        action += 2;
+        snprintf(item.label, sizeof(item.label), "%.*s", (int)(translated_end - action), action);
+        ++hints.count;
+        source = source_end;
+        translated = translated_end;
+        while (*source == ' ')
+            ++source;
+        while (*translated == ' ')
+            ++translated;
+    }
+    return !*translated && hints.count > 0;
+}
+
+/* Lays out a hint as Aurora's button bar, each button's symbol before its action,
+ * wrapping within `width`; draws it when given a canvas. Returns the height. */
+inline float hint_bar(Canvas *c, stream_text::Id id, float x, float y, float width, float icon,
+                      float glyph)
+{
+    Hints hints;
+    if (!parse_hints(id, hints))
+    {
+        char lines[3][256];
+        const int count = overlay_wrap(stream_panel::text(id), width, glyph, lines, 3);
+        for (int i = 0; c && i < count; ++i)
+            c->text(lines[i], x, y + (float)i * glyph * 1.5f, glyph, palette::hint, width);
+        return (float)count * glyph * 1.5f;
+    }
+    const float line_height = std::max(icon, glyph * 1.3f), row_gap = icon * 0.35f;
+    const float item_gap = icon * 0.9f, label_gap = icon * 0.3f;
+    const float plus_width = overlay_measure("+", glyph) + icon * 0.3f;
+    float cx = x, cy = y;
+    for (uint8_t i = 0; i < hints.count; ++i)
+    {
+        const HintItem &item = hints.items[i];
+        float symbols = 0.0f;
+        for (uint8_t b = 0; b < item.count; ++b)
+            symbols += button_width(item.buttons[b], icon) + (b ? plus_width : 0.0f);
+        const float item_width = symbols + label_gap + overlay_measure(item.label, glyph);
+        if (cx > x && cx + item_width > x + width)
+        {
+            cx = x;
+            cy += line_height + row_gap;
+        }
+        if (c)
+        {
+            float bx = cx;
+            const float text_top = cy + (line_height - glyph) * 0.5f;
+            for (uint8_t b = 0; b < item.count; ++b)
+            {
+                if (b)
+                {
+                    c->text("+", bx + icon * 0.15f, text_top, glyph, palette::hint);
+                    bx += plus_width;
+                }
+                bx += draw_button(*c, item.buttons[b], bx, cy + line_height * 0.5f, icon);
+            }
+            c->text(item.label, bx + label_gap, text_top, glyph, palette::hint,
+                    std::max(1.0f, x + width - bx - label_gap));
+        }
+        cx += item_width + item_gap;
+    }
+    return cy - y + line_height;
 }
 
 /* ---- Stream panel (menu, keyboard, shortcuts, settings, shortcut editor) ---- */
 
-/* PQ-coded HDR output needs lower code values for the same apparent brightness. */
-inline uint8_t panel_shade(uint32_t value, int hdr)
-{
-    return (uint8_t)(hdr ? value * 143u / 245u : value);
-}
+// The drawn panel's layout. Owned solely by the active presentation worker.
+inline SurfaceLayout panel_surface;
 
-/* Panel text is laid out in "glyph" units: the cell height of the bitmap font. With the
- * launcher's font, a glyph of g pixels is drawn at a pixel size whose capitals are as
- * tall as the bitmap's, on a baseline 7/8 of the cell down. */
-inline float panel_font_size(uint32_t glyph)
-{
-    return (float)glyph * 1.2f;
-}
+inline constexpr Icon kMenuIcons[stream_panel::MenuItemCount] = {
+    Icon::keyboard, Icon::mouse, Icon::bolt,   Icon::chart,
+    Icon::gear,     Icon::play,  Icon::logout, Icon::power,
+};
 
-/* Width of `text` in pixels at `glyph`. */
-inline uint32_t panel_measure(const char *text, uint32_t glyph)
+/* The dock's content box, inside the TV-safe margins when they are on. */
+struct DockBox
 {
-    if (const hui::gfx::Font *font = stream_panel_font::get())
-        return (uint32_t)std::ceil(font->measure(text, panel_font_size(glyph)));
-    return overlay_text_columns(text) * glyph;
-}
-
-/* Draws `text` with its cell's top at y. Text wider than `max_width` is drawn smaller,
- * down to 70% of `glyph`, and anything still past the edge is cut off. */
-inline void panel_text(uint8_t *luma, const char *text, uint32_t x, uint32_t y, uint32_t glyph,
-                       uint8_t value, uint32_t max_width = KEYBOARD_WIDTH)
-{
-    const hui::gfx::Font *font = stream_panel_font::get();
-    if (!font)
+    float left, right, top, bottom;
+    float width() const
     {
-        overlay_draw_text_scaled(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, x, y, value, glyph,
-                                 glyph);
-        return;
+        return right - left;
     }
-    float size = panel_font_size(glyph);
-    const float width = font->measure(text, size);
-    if (width > (float)max_width && width > 0.0f)
-        size = std::max(size * (float)max_width / width, size * 0.7f);
-    const float baseline = (float)y + (float)glyph * 0.875f;
-    stream_panel_font::draw(*font, luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, text, (float)x, baseline,
-                            size, value, (float)x + (float)max_width);
+};
+
+inline DockBox dock_box(bool tv_safe)
+{
+    return {32.0f, (float)DOCK_WIDTH - (tv_safe ? (float)kSafeInsetX + 24.0f : 32.0f),
+            tv_safe ? (float)kSafeInsetY + 30.0f : 40.0f,
+            (float)DOCK_HEIGHT - (tv_safe ? (float)kSafeInsetY + 24.0f : 30.0f)};
 }
 
-inline void panel_text_centered(uint8_t *luma, const char *text, uint32_t x, uint32_t width,
-                                uint32_t y, uint32_t glyph, uint8_t value)
+/* A box the D-pad can select: Aurora marks the selected one with a border. */
+inline void focus_box(Canvas &c, float x, float y, float w, float h, float r, bool selected,
+                      uint32_t fill, uint32_t border = palette::focus)
 {
-    const uint32_t text_width = panel_measure(text, glyph);
-    panel_text(luma, text, x + (text_width < width ? (width - text_width) / 2u : 0u), y, glyph,
-               value, width);
+    c.round_rect(x, y, w, h, r, fill);
+    if (selected)
+        c.round_rect_outline(x, y, w, h, r, 3.0f, border);
+}
+
+/* A page's title and any status under it. Returns where its content starts. */
+inline float dock_header(Canvas &c, const DockBox &box, const char *title, const char *status)
+{
+    c.text(title, box.left, box.top, 24.0f, palette::text, box.width());
+    float y = box.top + 24.0f * 1.5f;
+    if (status && status[0])
+    {
+        char lines[2][256];
+        const int count = overlay_wrap(status, box.width(), 12.0f, lines, 2);
+        for (int i = 0; i < count; ++i)
+            c.text(lines[i], box.left, y + (float)i * 18.0f, 12.0f, palette::warn, box.width());
+        y += (float)count * 18.0f;
+    }
+    return y + 18.0f;
+}
+
+/* A page's button bar at the foot of the dock. Returns the space left above it. */
+inline float dock_hints(Canvas &c, const DockBox &box, stream_text::Id id)
+{
+    static const float icon = 26.0f, glyph = 11.0f;
+    const float top = box.bottom - hint_bar(nullptr, id, box.left, 0.0f, box.width(), icon, glyph);
+    c.fill_rect(box.left, top - 16.0f, box.width(), 1.0f, palette::divider);
+    hint_bar(&c, id, box.left, top, box.width(), icon, glyph);
+    return top - 16.0f;
+}
+
+inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_safe)
+{
+    using namespace stream_panel;
+    const DockBox box = dock_box(tv_safe);
+    float y = dock_header(c, box, text(stream_text::MenuTitle), s.status);
+    const float gap = 14.0f, half = (box.width() - gap) * 0.5f;
+
+    // Two rows of cards: icon, button and title, and On or Off for the modes.
+    const float card_height = 132.0f;
+    for (uint32_t row = 0; row < 2u; ++row)
+        for (uint32_t column = 0; column < 2u; ++column)
+        {
+            const uint32_t item = kMenuRows[row][column];
+            const MenuCard &card = kMenuCards[item];
+            const float x = box.left + (float)column * (half + gap);
+            const float top = y + (float)row * (card_height + gap);
+            const bool selected = item == s.selected;
+            const int state = item == MenuMouse        ? s.mouse
+                              : item == MenuStatistics ? s.statistics
+                                                       : -1;
+            const bool checked = state > 0;
+            focus_box(c, x, top, half, card_height, 16.0f, selected,
+                      checked    ? palette::checked
+                      : selected ? palette::card_focus
+                                 : palette::card,
+                      checked ? palette::checked_focus : palette::focus);
+            draw_icon(c, kMenuIcons[item], x + 18.0f, top + 18.0f, 34.0f, palette::text);
+            draw_button(c, card.button, x + half - 16.0f - button_width(card.button, 30.0f),
+                        top + 35.0f, 30.0f);
+            if (state >= 0)
+            {
+                c.text(text(card.title), x + 18.0f, top + card_height - 56.0f, 15.0f, palette::text,
+                       half - 36.0f);
+                c.text(text(state ? stream_text::On : stream_text::Off), x + 18.0f,
+                       top + card_height - 30.0f, 11.0f, checked ? 0xDBEAFEu : palette::dim,
+                       half - 36.0f);
+            }
+            else
+                c.text(text(card.title), x + 18.0f, top + card_height - 40.0f, 15.0f, palette::text,
+                       half - 36.0f);
+        }
+    y += (card_height + gap) * 2.0f;
+
+    // Settings and Back to game, as full-width rows.
+    const float row_height = 64.0f;
+    for (uint32_t item : {(uint32_t)MenuSettings, (uint32_t)MenuResume})
+    {
+        const MenuCard &card = kMenuCards[item];
+        const bool selected = item == s.selected;
+        focus_box(c, box.left, y, box.width(), row_height, 14.0f, selected,
+                  selected ? palette::card_focus : palette::card);
+        draw_icon(c, kMenuIcons[item], box.left + 18.0f, y + (row_height - 26.0f) * 0.5f, 26.0f,
+                  palette::text);
+        float right = box.right - 16.0f;
+        if (item == MenuSettings)
+        {
+            draw_icon(c, Icon::chevron, right - 22.0f, y + (row_height - 22.0f) * 0.5f, 22.0f,
+                      palette::dim);
+            right -= 30.0f;
+        }
+        right -= draw_button(c, card.button, right - button_width(card.button, 28.0f),
+                             y + row_height * 0.5f, 28.0f) +
+                 12.0f;
+        c.text(text(card.title), box.left + 58.0f, y + (row_height - 15.0f) * 0.5f, 15.0f,
+               palette::text, right - box.left - 58.0f);
+        y += row_height + 10.0f;
+    }
+
+    // Disconnect and Quit game as pills above the button bar, as Aurora's session row.
+    const float pill_height = 80.0f;
+    const float pill_top = dock_hints(c, box, stream_text::MenuHint) - 18.0f - pill_height;
+    static constexpr uint32_t pills[2] = {MenuDisconnect, MenuQuitGame};
+    for (uint32_t i = 0; i < 2u; ++i)
+    {
+        const uint32_t item = pills[i];
+        const MenuCard &card = kMenuCards[item];
+        const float x = box.left + (float)i * (half + gap);
+        const bool selected = item == s.selected;
+        const uint32_t fill = item == MenuQuitGame ? palette::quit
+                              : selected           ? palette::card_focus
+                                                   : palette::divider;
+        focus_box(c, x, pill_top, half, pill_height, pill_height * 0.5f, selected, fill, 0xFFFFFF);
+        const char *title = text(card.title);
+        const float icon = 22.0f, glyph = 14.0f;
+        const float title_width = std::min(overlay_measure(title, glyph), half - 56.0f - icon);
+        const float start = x + (half - (icon + 8.0f + title_width)) * 0.5f;
+        draw_icon(c, kMenuIcons[item], start, pill_top + 15.0f, icon, palette::text);
+        c.text(title, start + icon + 8.0f, pill_top + 18.0f, glyph, palette::text, title_width);
+        c.text_centered(text(card.note), x + 24.0f, half - 48.0f, pill_top + 47.0f, 10.0f,
+                        palette::note);
+    }
+}
+
+inline void panel_draw_shortcuts(Canvas &c, const stream_panel::Snapshot &s,
+                                 const prosperolight::shortcuts::CustomList &custom, bool tv_safe)
+{
+    using namespace stream_panel;
+    const DockBox box = dock_box(tv_safe);
+    const uint32_t rows = shortcut_row_count(s);
+    char title[256];
+    snprintf(title, sizeof(title), text(stream_text::ShortcutsTitle), s.selected + 1u, rows);
+    const float y = dock_header(c, box, title, s.status);
+    const float bottom = dock_hints(c, box, stream_text::ShortcutsHint) - 18.0f;
+    const bool scrolls = rows > kListVisible;
+    const float width = box.width() - (scrolls ? 16.0f : 0.0f), gap = 8.0f;
+    const float row_height =
+        std::min(72.0f, (bottom - y - gap * (float)(kListVisible - 1u)) / (float)kListVisible);
+    for (uint32_t i = 0; i < kListVisible && s.first_visible + i < rows; ++i)
+    {
+        const uint32_t row = s.first_visible + i;
+        const float top = y + (float)i * (row_height + gap);
+        const bool selected = row == s.selected;
+        focus_box(c, box.left, top, width, row_height, 12.0f, selected,
+                  selected ? palette::card_focus : palette::card);
+        const float name_top = top + row_height * 0.17f, keys_top = top + row_height * 0.56f;
+        if (const prosperolight::shortcuts::Shortcut *shortcut = shortcut_row(custom, row))
+        {
+            char chord[64];
+            prosperolight::shortcuts::chord_text(layout(s), shortcut->keys, shortcut->count, chord,
+                                                 sizeof(chord));
+            const bool own = row >= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
+            c.text(shortcut_name(custom, row), box.left + 16.0f, name_top, 15.0f, palette::text,
+                   width - 32.0f);
+            c.text(chord, box.left + 16.0f, keys_top, 12.0f, own ? palette::warn : palette::dim,
+                   width - 32.0f);
+        }
+        else
+        {
+            c.text(text(stream_text::NewShortcut), box.left + 16.0f, name_top, 15.0f,
+                   palette::accent, width - 32.0f);
+            c.text(text(stream_text::NewShortcutNote), box.left + 16.0f, keys_top, 12.0f,
+                   palette::dim, width - 32.0f);
+        }
+    }
+    if (scrolls)
+    {
+        const float track = (float)kListVisible * (row_height + gap) - gap;
+        const float thumb = std::max(28.0f, track * (float)kListVisible / (float)rows);
+        const float offset =
+            (track - thumb) * (float)s.first_visible / (float)(rows - kListVisible);
+        c.round_rect(box.right - 6.0f, y, 6.0f, track, 3.0f, palette::divider);
+        c.round_rect(box.right - 6.0f, y + offset, 6.0f, thumb, 3.0f, palette::scroll_thumb);
+    }
+}
+
+/* Aurora's on/off switch. */
+inline void panel_switch(Canvas &c, float x, float y, bool on)
+{
+    const float width = 48.0f, height = 28.0f;
+    c.round_rect(x, y, width, height, height * 0.5f, on ? palette::checked : palette::switch_off);
+    c.circle(on ? x + width - height * 0.5f : x + height * 0.5f, y + height * 0.5f,
+             height * 0.5f - 4.0f, on ? 0xFFFFFFu : palette::dim);
+}
+
+inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool tv_safe)
+{
+    using namespace stream_panel;
+    const DockBox box = dock_box(tv_safe);
+    const float top = dock_header(c, box, text(stream_text::SettingsTitle), s.status);
+    const float bottom = dock_hints(c, box, stream_text::SettingsHint) - 18.0f;
+
+    char speed[24];
+    snprintf(
+        speed, sizeof(speed), "%u%%",
+        (unsigned)
+            kMouseSpeeds[s.mouse_speed < kMouseSpeedCount ? s.mouse_speed : kMouseSpeedDefault]);
+    static const stream_text::Id right_sticks[] = {stream_text::RightStickSmoothScroll,
+                                                   stream_text::RightStickNotchScroll,
+                                                   stream_text::RightStickPointer};
+    static const stream_text::Id sizes[StatisticsSizeCount] = {
+        stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
+    const stream_text::Id names[SettingItemCount] = {
+        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
+        stream_text::SettingRightStick,     stream_text::SettingKeyboardLayout,
+    };
+    // A switch for each on/off setting; the others step through values.
+    const int switches[SettingItemCount] = {s.statistics, -1, -1, s.statistics_at_start,
+                                            s.mouse,      -1, -1, -1};
+    const char *values[SettingItemCount] = {
+        nullptr,
+        text(s.statistics_style == StatisticsCompact ? stream_text::StatisticsCompact
+                                                     : stream_text::StatisticsDetailed),
+        text(sizes[s.statistics_size < StatisticsSizeCount ? s.statistics_size : 0]),
+        nullptr,
+        nullptr,
+        speed,
+        text(right_sticks[s.right_stick < std::size(right_sticks) ? s.right_stick : 0]),
+        layout(s).name,
+    };
+
+    char footer[3][256];
+    const int footer_lines =
+        overlay_wrap(text(stream_text::SettingsFooter), box.width(), 11.0f, footer, 3);
+    const float gap = 8.0f;
+    const float room = bottom - top - (float)footer_lines * 17.0f - 12.0f;
+    const float row_height =
+        std::min(70.0f, (room - gap * (float)(SettingItemCount - 1u)) / (float)SettingItemCount);
+    float y = top;
+    for (uint32_t i = 0; i < SettingItemCount; ++i)
+    {
+        const bool selected = i == s.selected;
+        focus_box(c, box.left, y, box.width(), row_height, 12.0f, selected,
+                  selected ? palette::card_focus : palette::card);
+        const char *name = text(names[i]);
+        if (switches[i] >= 0)
+        {
+            c.text(name, box.left + 16.0f, y + (row_height - 14.0f) * 0.5f, 14.0f, palette::text,
+                   box.width() - 96.0f);
+            panel_switch(c, box.right - 64.0f, y + (row_height - 28.0f) * 0.5f, switches[i] > 0);
+        }
+        else
+        {
+            c.text(name, box.left + 16.0f, y + row_height * 0.16f, 14.0f, palette::text,
+                   box.width() - 32.0f);
+            // < value >, the D-pad's left and right.
+            const float value_top = y + row_height * 0.56f, middle = value_top + 6.5f;
+            const float x = box.left + 16.0f;
+            c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, palette::accent);
+            c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, palette::accent);
+            const float drawn = c.text(values[i], x + 16.0f, value_top, 13.0f, palette::accent,
+                                       box.width() - 64.0f);
+            const float after = x + 16.0f + drawn + 10.0f;
+            c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, palette::accent);
+            c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, palette::accent);
+        }
+        y += row_height + gap;
+    }
+    for (int i = 0; i < footer_lines; ++i)
+        c.text(footer[i], box.left, y + 4.0f + (float)i * 17.0f, 11.0f, palette::dim, box.width());
 }
 
 /* The biggest glyph, at most `largest`, that fits `text` in `width` pixels. */
-inline uint32_t panel_fit_glyph(const char *text, uint32_t width, uint32_t largest)
+inline float panel_fit_glyph(const char *text, float width, float largest)
 {
-    static const uint32_t sizes[] = {18u, 16u, 14u, 12u, 10u, 8u};
-    for (uint32_t size : sizes)
-        if (size <= largest && panel_measure(text, size) <= width)
+    static const float sizes[] = {20.0f, 18.0f, 16.0f, 14.0f, 13.0f, 12.0f, 11.0f, 10.0f};
+    for (float size : sizes)
+        if (size <= largest && overlay_measure(text, size) <= width)
             return size;
-    return 8u;
+    return 10.0f;
 }
 
-inline void panel_header(uint8_t *luma, const char *title, const char *hint, const char *status,
-                         int hdr)
+/* Aurora's keyboard: across the bottom of the screen, its title and any held
+ * modifier above the keys and the button bar below them. */
+inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool tv_safe)
 {
-    static const uint32_t margin = 14u;
-    const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
-    uint32_t status_width = 0;
-    if (status && status[0])
-    {
-        status_width = std::min(panel_measure(status, 10u), span / 2u);
-        panel_text(luma, status, KEYBOARD_WIDTH - margin - status_width, 11u, 10u,
-                   panel_shade(200u, hdr), status_width);
-    }
-    panel_text(luma, title, margin, 8u, 16u, panel_shade(245u, hdr),
-               status_width ? span - status_width - 16u : span);
-    panel_text(luma, hint, margin, 30u, 10u, panel_shade(190u, hdr), span);
-}
-
-inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
-{
-    static const uint32_t margin = 14u;
-    static const uint32_t gap = 4u;
-    const uint32_t span = KEYBOARD_WIDTH - margin * 2u;
-    const bool editor = s.kind == stream_panel::Kind::editor;
-    const moonlight_keyboard_layout &layout = stream_panel::layout(s);
+    using namespace stream_panel;
+    const float pad = tv_safe ? (float)kSafeInsetX + 16.0f : 24.0f, top = 16.0f;
+    const float bottom = (float)KEYBOARD_HEIGHT - (tv_safe ? (float)kSafeInsetY + 10.0f : 14.0f);
+    const float span = (float)KEYBOARD_WIDTH - pad * 2.0f;
+    const bool editor = s.kind == Kind::editor;
+    const moonlight_keyboard_layout &keys = layout(s);
     char title[256];
     char hint[256];
+    const char *status = s.status;
 
     if (editor)
     {
         char chord[64];
-        prosperolight::shortcuts::chord_text(layout, s.chord, s.chord_count, chord, sizeof(chord));
-        snprintf(title, sizeof(title), stream_panel::text(stream_text::EditorTitle),
-                 s.chord_count ? chord : stream_panel::text(stream_text::EditorEmpty));
-        panel_header(luma, title, stream_panel::text(stream_text::EditorHint), s.status, hdr);
+        prosperolight::shortcuts::chord_text(keys, s.chord, s.chord_count, chord, sizeof(chord));
+        snprintf(title, sizeof(title), text(stream_text::EditorTitle),
+                 s.chord_count ? chord : text(stream_text::EditorEmpty));
     }
     else
     {
-        snprintf(title, sizeof(title), stream_panel::text(stream_text::KeyboardTitle), layout.name);
-        const char *status = s.status;
+        snprintf(title, sizeof(title), text(stream_text::KeyboardTitle), keys.name);
         if (!status[0] && s.latches)
         {
             // Name the held modifier and how to send it on its own.
@@ -674,20 +1353,33 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
                                : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALT)   ? "Alt"
                                : (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALTGR) ? "AltGr"
                                                                               : "Shift";
-            snprintf(hint, sizeof(hint), stream_panel::text(stream_text::LatchHint), held, held);
+            snprintf(hint, sizeof(hint), text(stream_text::LatchHint), held, held);
             status = hint;
         }
-        panel_header(luma, title, stream_panel::text(stream_text::KeyboardHint), status, hdr);
     }
+    const float title_glyph = 17.0f;
+    const float title_width = c.text(title, pad, top, title_glyph, palette::text, span * 0.5f);
+    if (status[0])
+        c.text(status, pad + title_width + 24.0f, top + 3.0f, 12.0f, palette::warn,
+               span - title_width - 24.0f);
 
-    for (uint32_t index = 0; index < layout.key_count; ++index)
+    const stream_text::Id hint_id = editor ? stream_text::EditorHint : stream_text::KeyboardHint;
+    const float hint_top = bottom - hint_bar(nullptr, hint_id, pad, 0.0f, span, 26.0f, 11.0f);
+    hint_bar(&c, hint_id, pad, hint_top, span, 26.0f, 11.0f);
+
+    // A short function row, then five rows, as the layout's units say.
+    const float board_top = top + title_glyph * 1.6f + 8.0f, board_bottom = hint_top - 12.0f;
+    const float unit = (board_bottom - board_top) / 338.0f, gap = 6.0f;
+    for (uint32_t index = 0; index < keys.key_count; ++index)
     {
-        const moonlight_keyboard_key &key = layout.keys[index];
-        const uint32_t x = margin + key.x * span / moonlight_keyboard_units;
-        const uint32_t right = margin + (key.x + key.width) * span / moonlight_keyboard_units;
-        const uint32_t width = right - x - gap;
-        const uint32_t y = key.row == 0 ? 48u : 102u + (key.row - 1u) * 58u;
-        const uint32_t height = key.row == 0 ? 44u : 52u;
+        const moonlight_keyboard_key &key = keys.keys[index];
+        const float x = pad + (float)key.x * span / (float)moonlight_keyboard_units;
+        const float right =
+            pad + (float)(key.x + key.width) * span / (float)moonlight_keyboard_units;
+        const float width = right - x - gap;
+        const float y =
+            board_top + (key.row == 0 ? 0.0f : 54.0f + (float)(key.row - 1u) * 58.0f) * unit;
+        const float height = (key.row == 0 ? 44.0f : 52.0f) * unit;
         const uint8_t latch = moonlight_keyboard_latch(key.action);
         bool marked = (latch && (s.latches & latch)) ||
                       (key.action == moonlight_keyboard_action::caps && s.caps);
@@ -698,186 +1390,83 @@ inline void panel_draw_keyboard(uint8_t *luma, const stream_panel::Snapshot &s, 
                 marked = marked || s.chord[i] == key.virtual_key;
         }
         const bool selected = index == s.selected;
-        uint32_t fill = selected ? 225u : marked ? 140u : 70u;
-        if (key.action == moonlight_keyboard_action::close && !selected)
-            fill = 96u;
-        overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, width, height,
-                          panel_shade(fill, hdr));
-        const char *label =
-            key.action == moonlight_keyboard_action::close
-                ? stream_panel::text(stream_text::KeyClose)
-            : key.virtual_key == 0x20
-                ? stream_panel::text(stream_text::KeySpace)
-                : moonlight_keyboard_label(layout, index, s.shifted != 0, s.caps != 0);
-        const uint32_t glyph = panel_fit_glyph(label, width - 6u, 16u);
-        panel_text_centered(luma, label, x, width, y + (height - glyph) / 2u, glyph,
-                            panel_shade(selected ? 20u : 240u, hdr));
-    }
-}
-
-inline void panel_draw_menu(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
-{
-    static const uint32_t margin = 14u;
-    static const uint32_t gap = 12u;
-    const uint32_t card_width = (KEYBOARD_WIDTH - margin * 2u - gap * 3u) / 4u;
-    static const uint32_t card_height = 150u;
-
-    panel_header(luma, stream_panel::text(stream_text::MenuTitle),
-                 stream_panel::text(stream_text::MenuHint), s.status, hdr);
-    for (uint32_t item = 0; item < stream_panel::MenuItemCount; ++item)
-    {
-        const stream_panel::MenuCard &card = stream_panel::kMenuCards[item];
-        const uint32_t column = item % stream_panel::kMenuColumns;
-        const uint32_t row = item / stream_panel::kMenuColumns;
-        const uint32_t x = margin + column * (card_width + gap);
-        const uint32_t y = 72u + row * (card_height + gap);
-        const bool selected = item == s.selected;
-        const uint8_t ink = panel_shade(selected ? 20u : 240u, hdr);
-        const char *state = nullptr;
-
-        overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, x, y, card_width, card_height,
-                          panel_shade(selected ? 225u : 70u, hdr));
-        const char *title = stream_panel::text(card.title);
-        panel_text_centered(luma, title, x, card_width, y + 34u,
-                            panel_fit_glyph(title, card_width - 16u, 18u), ink);
-        if (item == stream_panel::MenuMouse)
-            state = stream_panel::text(s.mouse ? stream_text::On : stream_text::Off);
-        else if (item == stream_panel::MenuStatistics)
-            state = stream_panel::text(s.statistics ? stream_text::On : stream_text::Off);
-        if (state)
-            panel_text_centered(luma, state, x, card_width, y + 72u, 12u, ink);
-        char button[128];
-        snprintf(button, sizeof(button), "[%s]",
-                 card.button_name ? card.button_name : stream_panel::text(card.button));
-        panel_text_centered(luma, button, x, card_width, y + 110u,
-                            panel_fit_glyph(button, card_width - 16u, 12u),
-                            panel_shade(selected ? 60u : 180u, hdr));
-    }
-}
-
-inline void panel_draw_row(uint8_t *luma, uint32_t row, bool selected, const char *name,
-                           const char *detail, int hdr)
-{
-    static const uint32_t margin = 14u;
-    const uint32_t y = 52u + row * 37u;
-    const uint8_t ink = panel_shade(selected ? 20u : 240u, hdr);
-    overlay_fill_rect(luma, KEYBOARD_WIDTH, KEYBOARD_HEIGHT, margin, y,
-                      KEYBOARD_WIDTH - margin * 2u, 33u, panel_shade(selected ? 225u : 64u, hdr));
-    const uint32_t inner = KEYBOARD_WIDTH - margin * 2u - 28u;
-    uint32_t detail_width = 0;
-    if (detail && detail[0])
-    {
-        const uint32_t glyph = 12u;
-        detail_width = std::min(panel_measure(detail, glyph), 520u);
-        panel_text(luma, detail, KEYBOARD_WIDTH - margin - 14u - detail_width, y + 11u, glyph, ink,
-                   detail_width);
-    }
-    panel_text(luma, name, margin + 14u, y + 9u, 14u, ink,
-               detail_width ? inner - detail_width - 24u : inner);
-}
-
-inline void panel_draw_shortcuts(uint8_t *luma, const stream_panel::Snapshot &s,
-                                 const prosperolight::shortcuts::CustomList &custom, int hdr)
-{
-    const uint32_t rows = stream_panel::shortcut_row_count(s);
-    char title[256];
-    snprintf(title, sizeof(title), stream_panel::text(stream_text::ShortcutsTitle), s.selected + 1u,
-             rows);
-    panel_header(luma, title, stream_panel::text(stream_text::ShortcutsHint), s.status, hdr);
-    for (uint32_t i = 0; i < stream_panel::kListVisible && s.first_visible + i < rows; ++i)
-    {
-        const uint32_t row = s.first_visible + i;
-        const prosperolight::shortcuts::Shortcut *shortcut =
-            stream_panel::shortcut_row(custom, row);
-        char chord[64];
-        if (shortcut)
+        const uint32_t fill = selected ? palette::key_selected
+                              : marked ? palette::key_marked
+                              : key.action == moonlight_keyboard_action::close ? palette::key_close
+                                                                               : palette::key;
+        c.round_rect(x, y, width, height, 8.0f, fill);
+        const uint32_t ink = selected ? palette::text_selected : palette::text;
+        if (key.action == moonlight_keyboard_action::key && key.virtual_key >= 0x25 &&
+            key.virtual_key <= 0x28)
         {
-            prosperolight::shortcuts::chord_text(stream_panel::layout(s), shortcut->keys,
-                                                 shortcut->count, chord, sizeof(chord));
-            panel_draw_row(luma, i, row == s.selected, stream_panel::shortcut_name(custom, row),
-                           chord, hdr);
+            // The arrows as triangles, as Aurora draws them.
+            const float cx = x + width * 0.5f, cy = y + height * 0.5f;
+            const float r = std::min(width, height) * 0.2f;
+            float p[6];
+            switch (key.virtual_key)
+            {
+            case 0x25: // left
+                p[0] = cx - r, p[1] = cy, p[2] = cx + r, p[3] = cy - r, p[4] = cx + r,
+                p[5] = cy + r;
+                break;
+            case 0x26: // up
+                p[0] = cx, p[1] = cy - r, p[2] = cx + r, p[3] = cy + r, p[4] = cx - r,
+                p[5] = cy + r;
+                break;
+            case 0x27: // right
+                p[0] = cx + r, p[1] = cy, p[2] = cx - r, p[3] = cy - r, p[4] = cx - r,
+                p[5] = cy + r;
+                break;
+            default: // down
+                p[0] = cx - r, p[1] = cy - r, p[2] = cx + r, p[3] = cy - r, p[4] = cx,
+                p[5] = cy + r;
+                break;
+            }
+            c.polygon(p, 3, ink);
+            continue;
         }
-        else
-            panel_draw_row(luma, i, row == s.selected, stream_panel::text(stream_text::NewShortcut),
-                           stream_panel::text(stream_text::NewShortcutNote), hdr);
+        const char *label =
+            key.action == moonlight_keyboard_action::close ? text(stream_text::KeyClose)
+            : key.virtual_key == 0x20
+                ? text(stream_text::KeySpace)
+                : moonlight_keyboard_label(keys, index, s.shifted != 0, s.caps != 0);
+        const float glyph = panel_fit_glyph(label, width - 12.0f,
+                                            overlay_text_columns(label) <= 2u ? 20.0f : 14.0f);
+        c.text_centered(label, x, width, y + (height - glyph) * 0.5f, glyph, ink);
     }
 }
 
-inline void panel_draw_settings(uint8_t *luma, const stream_panel::Snapshot &s, int hdr)
-{
-    panel_header(luma, stream_panel::text(stream_text::SettingsTitle),
-                 stream_panel::text(stream_text::SettingsHint), s.status, hdr);
-    char speed[24];
-    snprintf(speed, sizeof(speed), "<  %u%%  >",
-             (unsigned)stream_panel::kMouseSpeeds[s.mouse_speed < stream_panel::kMouseSpeedCount
-                                                      ? s.mouse_speed
-                                                      : stream_panel::kMouseSpeedDefault]);
-    static const stream_text::Id right_sticks[] = {stream_text::RightStickSmoothScroll,
-                                                   stream_text::RightStickNotchScroll,
-                                                   stream_text::RightStickPointer};
-    char right_stick[128];
-    snprintf(right_stick, sizeof(right_stick), "<  %s  >",
-             stream_panel::text(
-                 right_sticks[s.right_stick < std::size(right_sticks) ? s.right_stick : 0]));
-    char layout[24];
-    snprintf(layout, sizeof(layout), "<  %s  >", stream_panel::layout(s).name);
-    char style[128];
-    snprintf(style, sizeof(style), "<  %s  >",
-             stream_panel::text(s.statistics_style == stream_panel::StatisticsCompact
-                                    ? stream_text::StatisticsCompact
-                                    : stream_text::StatisticsDetailed));
-    static const stream_text::Id sizes[stream_panel::StatisticsSizeCount] = {
-        stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
-    char size[128];
-    snprintf(
-        size, sizeof(size), "<  %s  >",
-        stream_panel::text(
-            sizes[s.statistics_size < stream_panel::StatisticsSizeCount ? s.statistics_size : 0]));
-    const stream_text::Id names[stream_panel::SettingItemCount] = {
-        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
-        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
-        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
-        stream_text::SettingRightStick,     stream_text::SettingKeyboardLayout,
-    };
-    const char *details[stream_panel::SettingItemCount] = {
-        stream_panel::text(s.statistics ? stream_text::On : stream_text::Off),
-        style,
-        size,
-        stream_panel::text(s.statistics_at_start ? stream_text::On : stream_text::Off),
-        stream_panel::text(s.mouse ? stream_text::On : stream_text::Off),
-        speed,
-        right_stick,
-        layout,
-    };
-    for (uint32_t i = 0; i < stream_panel::SettingItemCount; ++i)
-        panel_draw_row(luma, i, i == s.selected, stream_panel::text(names[i]), details[i], hdr);
-    panel_text(luma, stream_panel::text(stream_text::SettingsFooter), 28u,
-               52u + stream_panel::SettingItemCount * 37u + 14u, 10u, panel_shade(170u, hdr),
-               KEYBOARD_WIDTH - 56u);
-}
-
-/* Draws the published panel into the KEYBOARD_WIDTH x KEYBOARD_HEIGHT surface. */
+/* Draws the published panel and records its layout in panel_surface: the keyboard
+ * across the bottom, the other panels in the dock at the right. */
 inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot &s,
-                                  const prosperolight::shortcuts::CustomList &custom, int hdr)
+                                  const prosperolight::shortcuts::CustomList &custom, int hdr,
+                                  bool tv_safe = false)
 {
-    uint8_t *luma = surface;
-
-    memset(luma, panel_shade(40u, hdr), KEYBOARD_Y_BYTES);
-    memset(surface + KEYBOARD_Y_BYTES, 128, KEYBOARD_UV_BYTES);
+    const bool keyboard =
+        s.kind == stream_panel::Kind::keyboard || s.kind == stream_panel::Kind::editor;
+    panel_surface =
+        keyboard ? SurfaceLayout{KEYBOARD_WIDTH, KEYBOARD_HEIGHT, Anchor::bottom, kPanelAlpha}
+                 : SurfaceLayout{DOCK_WIDTH, DOCK_HEIGHT, Anchor::right, kPanelAlpha};
+    Canvas canvas(surface, panel_surface.width, panel_surface.height, hdr != 0);
+    canvas.clear(keyboard ? palette::keyboard : palette::dock);
+    if (keyboard)
+        canvas.fill_rect(0.0f, 0.0f, (float)KEYBOARD_WIDTH, 1.0f, palette::divider);
+    else
+        canvas.fill_rect(0.0f, 0.0f, 1.0f, (float)DOCK_HEIGHT, palette::divider);
     switch (s.kind)
     {
     case stream_panel::Kind::menu:
-        panel_draw_menu(luma, s, hdr);
+        panel_draw_menu(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::keyboard:
     case stream_panel::Kind::editor:
-        panel_draw_keyboard(luma, s, hdr);
+        panel_draw_keyboard(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::shortcuts:
-        panel_draw_shortcuts(luma, s, custom, hdr);
+        panel_draw_shortcuts(canvas, s, custom, tv_safe);
         break;
     case stream_panel::Kind::settings:
-        panel_draw_settings(luma, s, hdr);
+        panel_draw_settings(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::none:
         break;

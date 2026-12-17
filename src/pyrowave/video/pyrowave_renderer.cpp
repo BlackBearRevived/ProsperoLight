@@ -3,6 +3,7 @@
 #include "native_agc_present.hpp"
 #include "stream_overlay.hpp"
 #include "yuv_spirv.hpp"
+#include <cmath>
 void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkFormat format,
                                   const std::vector<VkImageView> &targets, unsigned out_width,
                                   unsigned out_height)
@@ -67,7 +68,7 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     }
     vkUpdateDescriptorSets(c.device, 3, writes, 0, nullptr);
     VkBufferCreateInfo buffer_info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    buffer_info.size = 4 * sizeof(uint32_t) + KEYBOARD_SURFACE_BYTES;
+    buffer_info.size = kHudHeaderWords * sizeof(uint32_t) + OVERLAY_SURFACE_BYTES;
     buffer_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     VK_OK(vkCreateBuffer(c.device, &buffer_info, nullptr, &hud_buffer_));
     VkMemoryRequirements req;
@@ -234,24 +235,33 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
         kind != overlay_kind_ || (keyboard && panel_generation != last_panel_generation_);
     if (!changed && (!enabled || ++overlay_tick_ % 6u != 0))
         return;
-    auto *surface = reinterpret_cast<uint8_t *>(hud_mapped_ + 4);
+    auto *surface = reinterpret_cast<uint8_t *>(hud_mapped_ + kHudHeaderWords);
+    // The display area shrinks into the TV-safe area when that is on.
+    const bool tv_safe = conversion.range[3] < 0.999f;
+    const int hdr = conversion.blue_extent[3] > .5f;
     if (keyboard)
     {
         static stream_panel::Snapshot panel;
         static prosperolight::shortcuts::CustomList shortcuts;
         stream_panel::read(panel, shortcuts);
-        stream_overlay::refresh_panel_surface(surface, panel, shortcuts,
-                                              conversion.blue_extent[3] > .5f);
+        stream_overlay::refresh_panel_surface(surface, panel, shortcuts, hdr, tv_safe);
     }
     else if (enabled)
         stream_overlay::refresh_hud_surface(surface, &hud_metrics_, hud_metrics_.stream_width,
                                             hud_metrics_.stream_height, out_width_, out_height_,
-                                            hud_metrics_.output_refresh_x100,
-                                            conversion.blue_extent[3] > .5f);
-    // The statistics surface is sized for their style and size once drawn.
-    hud_mapped_[0] = keyboard ? KEYBOARD_WIDTH : stream_overlay::hud.width;
-    hud_mapped_[1] = keyboard ? KEYBOARD_HEIGHT : stream_overlay::hud.height;
+                                            hud_metrics_.output_refresh_x100, hdr, tv_safe);
+    // Each overlay is sized for what it shows once drawn; yuv.frag places and blends it.
+    const stream_overlay::SurfaceLayout layout =
+        keyboard ? stream_overlay::panel_surface : stream_overlay::hud.surface();
+    const stream_overlay::Placement placement =
+        stream_overlay::place(layout, out_width_, out_height_, tv_safe);
+    hud_mapped_[0] = layout.width;
+    hud_mapped_[1] = layout.height;
     hud_mapped_[2] = kind;
+    hud_mapped_[3] = (uint32_t)std::lround(layout.alpha * 1000.0f);
+    hud_mapped_[4] = placement.x;
+    hud_mapped_[5] = placement.y;
+    hud_mapped_[6] = placement.scale;
     overlay_kind_ = kind;
     last_panel_generation_ = panel_generation;
     if (!hud_coherent_)

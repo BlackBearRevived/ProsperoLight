@@ -12,10 +12,18 @@ prepare_pyrowave_build() {
     # Build the Mesa revision pinned in deps.json, not PS5_Vulkan's own default.
     PS5_MESA_REVISION=$(python3 "$root/tools/deps.py" get PS5_Mesa commit)
     export PS5_MESA_REVISION
-    # The pinned Vulkan bootstrap checks this tarball itself before extracting it.
-    # Share only the source archive; each toolchain builds its own library.
-    local zlib_archive vulkan_zlib="$PS5_VULKAN_ROOT/.deps/native/zlib"
-    zlib_archive=$(bash "$root/tools/setup-native-dependencies.sh" --zlib-source)
+    # The pinned Vulkan bootstrap builds the zlib version it pins and downloads the
+    # source when its cache lacks it; zlib.net does not reliably serve CI runners.
+    # Place the matching tarball, verified by deps.py, where it looks; it checks the
+    # hash again before extracting it. zlib-radv must follow PS5_Vulkan's pin.
+    local zlib_archive vulkan_version vulkan_zlib="$PS5_VULKAN_ROOT/.deps/native/zlib"
+    vulkan_version=$(sed -n 's/^zlib_version="\(.*\)"$/\1/p' \
+        "$PS5_VULKAN_ROOT/tools/setup-native-dependencies.sh")
+    if [[ $vulkan_version != "$(python3 "$root/tools/deps.py" get zlib-radv version)" ]]; then
+        echo "PS5_Vulkan pins zlib '${vulkan_version}'; set zlib-radv in deps.json to it" >&2
+        return 2
+    fi
+    zlib_archive=$(python3 "$root/tools/deps.py" fetch --print zlib-radv)
     mkdir -p "$vulkan_zlib"
     ln -sfn -- "$zlib_archive" "$vulkan_zlib/${zlib_archive##*/}"
     echo "==> [pyrowave] Using verified ${zlib_archive##*/} from the native dependency cache" >&2

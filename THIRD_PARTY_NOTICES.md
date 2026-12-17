@@ -40,7 +40,8 @@ source bundle with this repository and every fetched, patched source tree.
 | [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `3aa44e2cdd71` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | commit `77d0dce86277` | MIT | ZIP reading in the self-update helper |
 | [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
-| [zlib](https://zlib.net) | 1.4 | SHA-256 `02dd159783677a74…` | Zlib | Compression in the host packaging tool; RADV's build |
+| [zlib](https://zlib.net) | 1.4 | SHA-256 `02dd159783677a74…` | Zlib | Compression in the host packaging tool |
+| [zlib-radv](https://zlib.net) | 1.3.2 | SHA-256 `bb329a0a2cd0274d…` | Zlib | RADV's build; the version PS5_Vulkan pins, so it is never downloaded there |
 | [ps5-lapy-bootstrap](https://github.com/BlackBearRevived/ps5-lapy-bootstrap) | — | commit `57fcc19b7f57` | MIT | The one-shot elevation helper the package carries |
 | [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service) | — | commit `7ad106931ab9` | GPL-3.0-or-later | The battery helper the package carries: serves the DualSense battery to the app |
 | [ps5log](https://github.com/mpereiraesaa/ps5-agc-gears) | `1ae1f9182abd` | SHA-256 `394af67d0f8b60b3…` | GPL-3.0-or-later | Logging header the Lapy helper is built with |

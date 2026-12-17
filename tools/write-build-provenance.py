@@ -63,7 +63,8 @@ def main():
     receipt["moonlight_protocol_patch_sha256"] = digest(moonlight / "0001-vibepollo-independent-record-protocol.patch")
     receipt["moonlight_delivery_patch_sha256"] = digest(moonlight / "0002-video-delivery-counters.patch")
     if "PROSPEROLIGHT_PYROWAVE=1" in receipt["definitions"]:
-        pins = {dep["name"]: dep["commit"] for dep in manifest
+        # Git sources are pinned by commit, archives (zlib-radv) by their SHA-256.
+        pins = {dep["name"]: dep.get("commit") or dep["sha256"] for dep in manifest
                 if {"pyrowave", "pyrowave-console"} & set(dep["groups"])}
         pins.update({f"Granite/{sub}": commit for dep in manifest if dep["name"] == "Granite"
                      for sub, commit in dep.get("submodules", {}).items()})

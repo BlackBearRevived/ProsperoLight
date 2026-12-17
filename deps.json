@@ -197,9 +197,28 @@
       },
       "bundle": true,
       "license": "Zlib",
-      "purpose": "Compression in the host packaging tool; RADV's build",
+      "purpose": "Compression in the host packaging tool",
       "groups": [
         "native"
+      ]
+    },
+    {
+      "name": "zlib-radv",
+      "kind": "archive",
+      "version": "1.3.2",
+      "url": "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz",
+      "mirrors": [
+        "https://zlib.net/fossils/zlib-{version}.tar.gz"
+      ],
+      "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+      "extract": false,
+      "path": ".deps/native/zlib-radv/zlib-{version}.tar.gz",
+      "homepage": "https://zlib.net",
+      "bundle": true,
+      "license": "Zlib",
+      "purpose": "RADV's build; the version PS5_Vulkan pins, so it is never downloaded there",
+      "groups": [
+        "pyrowave"
       ]
     },
     {

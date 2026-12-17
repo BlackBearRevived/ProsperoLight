@@ -45,8 +45,10 @@ ranlib=$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranli
 
 sdk=""
 if ! $skip_sdk; then
-    # Lapy builds with the same pinned SDK and its pinned logging header.
-    mapfile -t placed < <(python3 "$deps" fetch --print ps5-payload-sdk ps5-lapy-bootstrap ps5log)
+    # Lapy builds with the same pinned SDK and its pinned logging header, and the
+    # battery helper (ps5-hid-service) with the same SDK.
+    mapfile -t placed < <(python3 "$deps" fetch --print ps5-payload-sdk ps5-lapy-bootstrap ps5log \
+        ps5-hid-service)
     sdk=${placed[0]}
     [[ -x "$sdk/bin/prospero-lld" && -d "$sdk/target/include" ]] || {
         echo "the pinned PS5 payload SDK is incomplete: $sdk" >&2

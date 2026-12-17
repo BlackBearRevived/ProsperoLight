@@ -6,6 +6,7 @@
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
 #include "ps5_speaker.hpp"
+#include "ps5_battery.hpp"
 #include <unistd.h>
 #include "lan_http_report.hpp"
 #include <Limelight.h>
@@ -34,6 +35,7 @@ extern "C"
     int32_t scePadSetAngularVelocityDeadbandState(int32_t handle, bool enabled);
     int32_t scePadGetControllerInformation(int32_t handle, void *info);
     int32_t scePadSetTriggerEffect(int32_t handle, const void *param);
+    int32_t scePadGetDeviceId(int32_t handle, int32_t *device_id);
     uint64_t PltGetMicroseconds(void);
 }
 namespace prosperolight::dualsense
@@ -131,6 +133,22 @@ uint64_t Now()
 {
     return PltGetMicroseconds();
 }
+// The pad's HID device id, which the battery helper is asked about. It changes
+// when the controller reconnects.
+void TrackBattery(unsigned index)
+{
+    int32_t device_id = -1;
+    if (scePadGetDeviceId(slots[index].handle, &device_id) >= 0 && device_id != -1)
+        battery::Track(index, static_cast<uint32_t>(device_id));
+    else
+        battery::Forget(index);
+}
+void SendBattery(unsigned index, bool force)
+{
+    battery::Report report;
+    if (battery::Take(index, report, force))
+        LiSendControllerBatteryEvent(index, report.state, report.percentage);
+}
 void OutputResult(Slot &slot, const char *operation, int result)
 {
     if (result >= 0)
@@ -200,6 +218,7 @@ int Disconnect(unsigned index)
     }
     waveform::Disable(index);
     speaker::Disable(index);
+    battery::Forget(index);
     ResetOutput(slot);
     slot.connected = slot.announced = slot.sent_valid = false;
     slot.last_input = 0;
@@ -235,6 +254,7 @@ void SetConnection(unsigned index, const PadSample &sample)
         else
             waveform::Disable(index);
         speaker::Configure(index, slot.user);
+        TrackBattery(index);
         slot.native_pending_until = Now() + 50000;
         active_mask |= 1u << index;
         const unsigned count = __builtin_popcount(active_mask);
@@ -266,7 +286,11 @@ int Announce(unsigned index)
         !waveform::Ready(index) && waveform::GetStatistics(index).open_result == 0;
     if ((haptics_pending || speaker::Pending(index)) && Now() < slot.native_pending_until)
         return -1;
-    const uint16_t capabilities = Capabilities | (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0);
+    // Battery reporting is advertised only once the helper has given a reading;
+    // the arrival is never held back waiting for one.
+    const uint16_t capabilities = Capabilities |
+                                  (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0) |
+                                  (battery::Known(index) ? LI_CCAP_BATTERY_STATE : 0);
     // The speaker owner binds this allocation; the library drops the capability
     // when the connection did not register a speaker callback.
     const int result =
@@ -280,10 +304,8 @@ int Announce(unsigned index)
     {
         slot.announced = true;
         ++statistics.arrivals;
-        // Public scePad data has no verified battery field. Never invent a
-        // percentage, and don't advertise battery reporting as a capability.
-        LiSendControllerBatteryEvent(index, LI_BATTERY_STATE_UNKNOWN,
-                                     LI_BATTERY_PERCENTAGE_UNKNOWN);
+        // What the battery helper last read, or unknown: never an invented level.
+        SendBattery(index, true);
     }
     if (result != 0)
         ++statistics.send_errors;
@@ -845,6 +867,10 @@ void Poll()
         Slot &slot = slots[i];
         if (slot.handle < 0)
             continue;
+        if (slot.connected && battery::Stale(i))
+            TrackBattery(i);
+        if (slot.announced)
+            SendBattery(i, false);
         if (i)
         {
             PadSample samples[64];

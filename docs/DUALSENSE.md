@@ -134,6 +134,31 @@ ProsperoLight opens AudioOut's pad speaker port (type 4, index 0, 256-frame grai
 References: [Vibepollo controller speaker contract](https://github.com/Nonary/Vibepollo/blob/master/docs/controller_speaker_pcm.md),
 [Nonary/moonlight-common-c PR #2](https://github.com/Nonary/moonlight-common-c/pull/2).
 
+## Battery
+
+An app process cannot read the DualSense battery: the `/dev/hid` request that
+returns it fails with `EPERM`, and the public pad API has no battery field. The
+package carries [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service)
+(pinned in `deps.json`, built by `tools/build-hid-service.py`), a payload that reads
+it and answers `GET /api/v1/devices/<id>` on `127.0.0.1:9330`.
+
+- With Settings → Controller → **Send battery to PC** on (`prosperolight-battery.bin`,
+  default on), the stream sends `/app0/ps5-hid-service.elf` to the payload loader on
+  `127.0.0.1:9021` at start. A helper already running keeps its port and the new copy
+  exits; the helper exits on its own a minute after the last request.
+- Each pad's HID device id comes from `scePadGetDeviceId` on connection. A worker
+  thread asks for every tracked id at once when a pad connects and then every 30
+  seconds, retrying each second for 10 seconds after sending the helper. A 404
+  `no_such_device` makes the pad read its id again; an unreachable helper is sent
+  again at most once a minute.
+- Helper state 0 is `LI_BATTERY_STATE_DISCHARGING`, 1 `CHARGING`, 2 `FULL`; the level
+  is capped at 100. A pad without a battery reading reports `UNKNOWN`. Without the
+  helper, the cable flag (byte `0x8B` of the `scePadGetDeviceInfo` record) gives
+  `CHARGING` with an unknown percentage.
+- `LiSendControllerBatteryEvent` is sent once after each arrival and then only when
+  the report changes. `LI_CCAP_BATTERY_STATE` is advertised in the arrival only when
+  a helper reading already exists; the arrival is never delayed for one.
+
 ## Native API provenance and licensing
 
 The new renderer/probe are original code using public ABI descriptions, not copied

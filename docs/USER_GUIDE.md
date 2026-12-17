@@ -71,6 +71,12 @@ A deliberate port change treats the endpoint as a different Sunshine instance an
 
 Up to four PS5 controllers can join the same streaming session. Turn on another controller and select a separate PS5 user when prompted, before or during the stream. The first controller controls the on-screen keyboard and mouse-mode toggle; **Touchpad + L1** and **Touchpad + R1** work on every controller. The host and individual games determine whether PlayStation-specific feedback is available.
 
+### Controller battery
+
+With **Settings → Controller → Send battery to PC** on (the default), the PC sees each DualSense's battery level and whether it is charging. On Windows with Sunshine or Vibepollo it appears wherever Windows shows a controller battery.
+
+An app on the PS5 cannot read the controller battery, so when a stream starts ProsperoLight sends a small helper, [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service), to the payload loader on port 9021. The helper answers only the console itself and exits a minute after the stream stops asking. ProsperoLight asks it every 30 seconds, so a new level or a plugged-in cable can take up to half a minute to show. If no payload loader is running, the PC sees "charging" while a USB cable is attached and an unknown battery otherwise; the stream is not affected. With **Diagnostic logs** on, `[battery]` lines in `logs/debug-trace.txt` record the helper being sent and each battery update.
+
 ## Controls
 
 The **touchpad button** is a click: press the touchpad down while using the second button. Create and PS remain console-owned; the special Back and Guide shortcuts send host-side actions.
@@ -126,6 +132,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **Display area / audio** | Full image or TV-safe; stereo, 5.1 or 7.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
 | **Controller speaker volume** | 0–200% of the PC's level for Vibepollo sound on the DualSense speaker; 100% by default |
+| **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
 | **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
 | **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |

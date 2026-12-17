@@ -13,6 +13,7 @@
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
+#include "battery_preferences.hpp"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
@@ -118,6 +119,7 @@ enum FormId
     kSaturation,
     kTemperature,
     kPictureReset,
+    kBatteryToPc,
 };
 
 bool is_calibration_row(int id)
@@ -651,6 +653,10 @@ void View::build()
         speaker.description = i18n::tr("Vibepollo sound on the DualSense speaker. 100 is the "
                                        "PC's level, above it amplifies, 0 mutes.");
     }
+    form_.add_header(i18n::tr("Controller"));
+    form_.add_toggle(kBatteryToPc, i18n::tr("Send battery to PC"), true).description =
+        i18n::tr("DualSense battery level and charging, shown on the PC. Starts a small helper "
+                 "on the console.");
     form_.add_header(i18n::tr("Host session"));
     form_.add_value(kHostIdentity, i18n::tr("Selected PC"), "");
     form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
@@ -1191,6 +1197,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
     form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
+    form_.set_toggle(kBatteryToPc, prosperolight::battery_to_pc_enabled());
     {
         const auto calibration = prosperolight::calibration::load();
         form_.set_slider(kBrightness, static_cast<float>(calibration.brightness));
@@ -1384,6 +1391,12 @@ void View::apply_setting(int id)
         if (!prosperolight::speaker_volume_save(static_cast<unsigned>(
                 std::lround(std::clamp(form_.slider_value(kSpeakerVolume), 0.0f,
                                        float(prosperolight::speaker::VolumeMax))))))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    case kBatteryToPc:
+        if (!prosperolight::battery_to_pc_save(form_.toggle_value(kBatteryToPc)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();

@@ -42,6 +42,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
 | [zlib](https://zlib.net) | 1.4 | SHA-256 `02dd159783677a74…` | Zlib | Compression in the host packaging tool; RADV's build |
 | [ps5-lapy-bootstrap](https://github.com/BlackBearRevived/ps5-lapy-bootstrap) | — | commit `57fcc19b7f57` | MIT | The one-shot elevation helper the package carries |
+| [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service) | — | commit `7ad106931ab9` | GPL-3.0-or-later | The battery helper the package carries: serves the DualSense battery to the app |
 | [ps5log](https://github.com/mpereiraesaa/ps5-agc-gears) | `1ae1f9182abd` | SHA-256 `394af67d0f8b60b3…` | GPL-3.0-or-later | Logging header the Lapy helper is built with |
 | [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) | 1.0.4 | SHA-256 `503dd4b62b497b06…` | GPL-3.0-or-later; Mesa and the other parts it contains keep their licences | OpenGL ES the launcher draws with (linked statically) |
 | [pacbrew](https://github.com/ps5-payload-dev/pacbrew-repo) | v0.41.1 | SHA-256 `e811bc2e4676c5bb…` | Each port keeps its own licence (third_party/licenses/) | Prebuilt libcurl, OpenSSL, libpng, libjpeg-turbo and libwebp |
@@ -158,6 +159,21 @@ Their licence texts are in `third_party/licenses/` and ship with the app:
 | libwebp (with libsharpyuv) | 1.4.0 | BSD-3-Clause, Copyright (C) Google Inc. | `libwebp.txt` |
 
 Scaling and the 64 MiB pixel allocation limit remain in the application worker.
+
+## Battery helper
+
+The package carries `ps5-hid-service.elf`, built from the pinned
+[ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service)
+(GPL-3.0-or-later) by `tools/build-hid-service.py`. It statically links two
+libraries from the pinned PacBrew sysroot; their licence texts ship with the app:
+
+| Library | Version | Licence | File |
+| --- | --- | --- | --- |
+| jansson | 2.14 | MIT, Copyright (c) 2009-2020 Petri Lehtinen | `jansson.txt` |
+| libmicrohttpd | 1.0.1 | LGPL-2.1-or-later (built without HTTPS; eCos licence also offered) | `libmicrohttpd.txt` |
+
+The helper's source, and the pinned commit it is built from, are public, so the
+linked libraries can be replaced by rebuilding it.
 
 ## Launcher
 

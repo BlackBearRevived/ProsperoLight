@@ -25,6 +25,8 @@
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
 #include "speaker_preferences.hpp"
+#include "battery_preferences.hpp"
+#include "ps5_battery_report.hpp"
 #include "video_calibration.hpp"
 
 #include <gtest/gtest.h>
@@ -3805,6 +3807,86 @@ TEST(SpeakerVolume, PreferenceAcceptsOnlyItsOwnValidRecord)
     EXPECT_EQ(prosperolight::speaker_volume_decode(too_loud, sizeof(too_loud)), 100u);
     EXPECT_EQ(prosperolight::speaker_volume_decode(other, sizeof(other)), 100u);
     EXPECT_EQ(prosperolight::speaker_volume_decode(half, 4), 100u);
+}
+
+TEST(BatteryToPc, PreferenceIsOnUnlessItsOwnRecordTurnsItOff)
+{
+    const unsigned char off[] = {'P', 'L', 'B', 1, 0};
+    const unsigned char on[] = {'P', 'L', 'B', 1, 1};
+    const unsigned char other[] = {'P', 'L', 'D', 1, 0};
+    EXPECT_FALSE(prosperolight::battery_to_pc_decode(off, sizeof(off)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(on, sizeof(on)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(other, sizeof(other)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(off, 4));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(nullptr, 0));
+}
+
+namespace
+{
+std::string battery_reply(const char *status, const std::string &body)
+{
+    return std::string("HTTP/1.1 ") + status +
+           "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+           "Content-Length: " +
+           std::to_string(body.size()) + "\r\n\r\n" + body;
+}
+} // namespace
+
+TEST(BatteryReport, MapsTheHelperStatesToMoonlight)
+{
+    using namespace prosperolight::battery;
+    EXPECT_EQ(FromService(0, 65), (Report{StateDischarging, 65}));
+    EXPECT_EQ(FromService(1, 40), (Report{StateCharging, 40}));
+    EXPECT_EQ(FromService(2, 100), (Report{StateFull, 100}));
+    EXPECT_EQ(FromService(1, 140), (Report{StateCharging, 100}));
+    EXPECT_EQ(FromService(3, 50), Report{});
+    EXPECT_EQ(FromService(255, 50), (Report{StateUnknown, PercentageUnknown}));
+    EXPECT_EQ(FromCable(true), (Report{StateCharging, PercentageUnknown}));
+    EXPECT_EQ(FromCable(false), Report{});
+    EXPECT_EQ(DevicePath(0x001b0300), "/api/v1/devices/001b0300");
+}
+
+TEST(BatteryReport, ReadsTheHelperDeviceReply)
+{
+    using namespace prosperolight::battery;
+    const auto reading = ParseDeviceReply(battery_reply(
+        "200 OK",
+        R"({"ok":true,"device":{"id":"001b0300","connected":true,"cable_connected":false,)"
+        R"("power_source":"battery","battery":{"level":65,"state":"discharging",)"
+        R"("state_code":0},"touchpad":{"x_range":1920}}})"));
+    EXPECT_EQ(reading.answer, Answer::Reading);
+    EXPECT_EQ(reading.report, (Report{StateDischarging, 65}));
+
+    const auto charging = ParseDeviceReply(battery_reply(
+        "200 OK",
+        R"({ "ok" : true, "device" : { "battery" : { "state_code" : 1, "level" : 80 } } })"));
+    EXPECT_EQ(charging.answer, Answer::Reading);
+    EXPECT_EQ(charging.report, (Report{StateCharging, 80}));
+
+    const auto none = ParseDeviceReply(
+        battery_reply("200 OK", R"({"ok":true,"device":{"id":"00070100","battery":null}})"));
+    EXPECT_EQ(none.answer, Answer::NoBattery);
+    EXPECT_EQ(none.report, Report{});
+
+    const auto stale = ParseDeviceReply(battery_reply(
+        "404 Not Found", R"({"ok":false,"error":"no_such_device","message":"no device"})"));
+    EXPECT_EQ(stale.answer, Answer::Stale);
+
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("502 Bad Gateway", R"({"ok":false,"error":"hid_error"})"))
+            .answer,
+        Answer::Invalid);
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("404 Not Found", R"({"ok":false,"error":"x"})")).answer,
+        Answer::Invalid);
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("200 OK", R"({"ok":true,"device":{"battery":{"level":5}}})"))
+            .answer,
+        Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("HTTP/1.1 200 OK\r\nContent-Type: application/json").answer,
+              Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("").answer, Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("garbage that is long enough").answer, Answer::Invalid);
 }
 
 namespace

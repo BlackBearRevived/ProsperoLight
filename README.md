@@ -114,11 +114,13 @@ ProsperoLight’s creator and current maintainer is BlackBearReloaded ([@BlackBe
 
 ### Thanks to our contributors
 
-- **[Nikita Dybov](https://github.com/LedyBacer)**: PyroWave, extended DualSense support and waveform haptics, frame pacing, VRR and 120 Hz output, localization, per-PC settings, decoder recovery and the Test Lab.
-- **[KrisEnigma](https://github.com/KrisEnigma)**: V-Sync frame submission, the six-picture decoder slot, punktfunk PyroWave support and JPEG/WebP box art.
-- **[Marcelo Cerqueira Jr.](https://github.com/jmarcelocjr)**: native decoder keyframe recovery, split-slice handling and the moonlight-common-c update.
-- **[Brian Valente](https://github.com/BrianValente)**: native adaptive trigger effects.
-- **[anthonymelendez650](https://github.com/anthonymelendez650)**: Wake-on-LAN for offline PCs.
+- [Nikita Dybov](https://github.com/LedyBacer)
+- [KrisEnigma](https://github.com/KrisEnigma)
+- [Marcelo Cerqueira Jr.](https://github.com/jmarcelocjr)
+- [Brian Valente](https://github.com/BrianValente)
+- [anthonymelendez650](https://github.com/anthonymelendez650)
+- [GuiDev1994](https://github.com/GuiDev1994)
+- [solidv](https://github.com/solidv)
 
 And thanks to everyone who has tested builds, reported issues and shared feedback.
 

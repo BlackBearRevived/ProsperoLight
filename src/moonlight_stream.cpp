@@ -5303,12 +5303,7 @@ static void panel_move(uint32_t direction)
         break;
     case stream_panel::Kind::menu:
     {
-        const uint32_t columns = stream_panel::kMenuColumns;
-        const uint32_t rows = stream_panel::MenuItemCount / columns;
-        uint32_t column = s.selected % columns, row = s.selected / columns;
-        column = (column + columns + (uint32_t)(horizontal + (int)columns)) % columns;
-        row = (row + rows + (uint32_t)(vertical + (int)rows)) % rows;
-        s.selected = row * columns + column;
+        s.selected = stream_panel::menu_move(s.selected, horizontal, vertical);
         panel_model.quit_armed = false;
         panel_status(nullptr);
         break;

@@ -12,6 +12,7 @@
  */
 #pragma once
 #include "stream_shortcuts.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -28,7 +29,22 @@ enum class Kind : uint8_t
     editor,
 };
 
-/* Stream menu cards, in grid order (four per row). */
+/* DualSense buttons the panel draws as their PlayStation symbols. */
+enum class Button : uint8_t
+{
+    none,
+    cross,
+    circle,
+    square,
+    triangle,
+    l1,
+    r1,
+    options,
+    touchpad,
+    left_right, // the D-pad's left and right
+};
+
+/* Stream menu entries. */
 enum MenuItem : uint8_t
 {
     MenuKeyboard,
@@ -41,24 +57,55 @@ enum MenuItem : uint8_t
     MenuQuitGame,
     MenuItemCount,
 };
-constexpr uint32_t kMenuColumns = 4;
 
 struct MenuCard
 {
     stream_text::Id title;
-    stream_text::Id button;  // the direct button for it while the menu is open (0: none)
-    const char *button_name; // a button whose name needs no translation
+    Button button;        // the direct button for it while the menu is open
+    stream_text::Id note; // a line under the title (Count: none)
 };
 inline constexpr MenuCard kMenuCards[MenuItemCount] = {
-    {stream_text::MenuKeyboard, stream_text::ButtonTriangle, nullptr},
-    {stream_text::MenuMouse, stream_text::ButtonSquare, nullptr},
-    {stream_text::MenuShortcuts, stream_text::Count, "L1"},
-    {stream_text::MenuStatistics, stream_text::Count, "R1"},
-    {stream_text::MenuSettings, stream_text::Count, "Options"},
-    {stream_text::MenuResume, stream_text::ButtonCircle, nullptr},
-    {stream_text::MenuDisconnect, stream_text::DisconnectNote, nullptr},
-    {stream_text::MenuQuitGame, stream_text::QuitGameNote, nullptr},
+    {stream_text::MenuKeyboard, Button::triangle, stream_text::Count},
+    {stream_text::MenuMouse, Button::square, stream_text::Count},
+    {stream_text::MenuShortcuts, Button::l1, stream_text::Count},
+    {stream_text::MenuStatistics, Button::r1, stream_text::Count},
+    {stream_text::MenuSettings, Button::options, stream_text::Count},
+    {stream_text::MenuResume, Button::circle, stream_text::Count},
+    {stream_text::MenuDisconnect, Button::none, stream_text::DisconnectNote},
+    {stream_text::MenuQuitGame, Button::none, stream_text::QuitGameNote},
 };
+
+/* The menu is a dock at the right edge of the screen. Its rows, top to bottom: two
+ * cards, two cards, Settings, Back to game, then Disconnect and Quit game side by
+ * side. A row with one entry names it twice. */
+inline constexpr uint8_t kMenuRows[][2] = {
+    {MenuKeyboard, MenuMouse}, {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
+    {MenuResume, MenuResume},  {MenuDisconnect, MenuQuitGame},
+};
+constexpr uint32_t kMenuRowCount = sizeof(kMenuRows) / sizeof(kMenuRows[0]);
+
+/* The entry the D-pad moves to: left and right within a row, up and down to the next
+ * row (keeping the side where it can), wrapping at the ends. */
+inline uint32_t menu_move(uint32_t selected, int horizontal, int vertical)
+{
+    uint32_t row = 0, column = 0;
+    for (uint32_t r = kMenuRowCount; r-- > 0;)
+        for (uint32_t c = 2; c-- > 0;)
+            if (kMenuRows[r][c] == selected)
+            {
+                row = r;
+                column = c;
+            }
+    const auto columns = [](uint32_t r) { return kMenuRows[r][0] == kMenuRows[r][1] ? 1u : 2u; };
+    if (horizontal)
+        column = (column + 1u) % columns(row);
+    if (vertical)
+    {
+        row = (row + kMenuRowCount + (vertical > 0 ? 1u : kMenuRowCount - 1u)) % kMenuRowCount;
+        column = std::min(column, columns(row) - 1u);
+    }
+    return kMenuRows[row][column];
+}
 
 /* In-game settings rows. */
 enum SettingItem : uint8_t

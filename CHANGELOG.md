@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.000.350
+
+### Upgrading from 1.000.320
+
+Your saved PCs, pairings, settings and shortcuts carry over; nothing needs to be done. Picture calibration is kept in `prosperolight-video-calibration.bin` and the battery setting in `prosperolight-battery.bin`, next to the other settings.
 
 ### Streaming
 
+- **A new look for the stream menu, keyboard and statistics (#172).** The overlays are drawn as rounded panels with PlayStation button icons, follow the TV's safe area and scale for 1440p and 4K. The menu, Shortcuts and Settings open in a dock on the right: the menu is a 2×2 grid of cards (Keyboard, Mouse, Shortcuts, Statistics), followed by Settings and Back to game, then Disconnect and Quit, which turns red while armed. In Settings, on/off options are switches. The on-screen keyboard spans the bottom of the screen with a hint bar of button icons. The detailed statistics are a card with FPS, the latency estimate (colored by quality) and ping at the top, then Network and Stream sections and the frame graph; the compact statistics are a bar across the top with a green, yellow or red latency dot. Thanks to GuiDev1994.
 - **A more detailed statistics overlay.** Its twelve rows follow a frame from the PC to the screen: stream, output, frames, network, loss, decode, drops, host, arrival, queue, presentation and a latency estimate. As in Moonlight, the codec names its bit depth and 4:4:4, the frame rate the host sent is shown apart from the rate that arrived, and frames never shown are a share of the last second. Loss figures cover the last 60 seconds, as in moonlight-xbox, so the row clears once the network recovers; the session totals move to the logs. New figures include the rolling bitrate, FEC recovery, frame reassembly time and presentation timing. PyroWave streams now fill host processing, queue delay, flips per second (VRR repeats included) and rejected or partial frames instead of showing N/A. With Paced+VRR the output row shows the VRR timing profile, repeat factor and target, or "(VRR refused)" when the PS5 refuses VRR. The latency estimate leaves out input and the TV. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md) explains each row.
 - **Scroll with the right stick in mouse mode.** The right stick now scrolls the PC like a mouse wheel, up and down or sideways, and the further it is pushed the faster the page moves. It scrolls in fifths of a wheel notch, so pages move smoothly; a full push scrolls 10 notches a second in any direction. A push close to an axis stays on it, so scrolling down does not drift the page sideways. The left stick alone moves the pointer, and the D-pad still scrolls one notch per press.
 - **Right stick setting.** The stream menu's Settings choose what the right stick does in mouse mode: Smooth scroll, Scroll by notch (whole notches, for programs that ignore smaller steps) or Pointer (either stick moves the pointer, as before). The choice is kept with the other stream settings.
@@ -13,6 +18,24 @@
 - **DualSense battery on the PC (#173).** The PC now shows the controller's battery level and whether it is charging, as with a DualSense plugged into it, and follows it when the cable is plugged in or pulled out. On Windows with Sunshine or Vibepollo, programs that read PlayStation controllers, such as Steam, show it; Windows' own Bluetooth settings do not, because the host's virtual controller is a USB device, which Steam also shows as connected by USB. An app cannot read the battery itself, so when a stream starts ProsperoLight sends a small helper, [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service), to the payload loader on port 9021 and asks it every 30 seconds. If the helper cannot be sent, stops answering or answers with invalid data, the PC sees an unknown battery again, as before, and the setting is grayed out with a "Battery helper not working" message until a later stream gets it working. Settings → Controller → **Send battery to PC** (on by default) turns it off; the PC then sees an unknown battery, as before.
 - **Bitrate and total latency in the compact statistics.** The one-line statistics now show the video bitrate in Mbps, the estimated total latency of the detailed Latency row, the PC's encode time and the decode time, as other Moonlight clients do: `120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 dec 0.3 RTT 1  loss 0.00%`.
 - **PyroWave from a PC on 2.5 or 10 GbE.** On a LAN, ProsperoLight now tells Vibepollo the console's gigabit link (`x-ss-video[0].pyrowaveLinkMbps`), so a PC on a faster network paces PyroWave to what the PS5 can receive instead of sending bursts it drops.
+- **More DualSense trigger effects (#77).** Bow, Galloping and Machine effects, which were rejected before, are now played as close as the PS5 allows: Bow resists over the draw and releases at the end, Galloping and Machine vibrate over their range at the requested frequency. With **Diagnostic logs** on, `debug-trace.txt` records the first approximated and the first rejected effect of each type, with its raw bytes.
+
+### Launcher
+
+- **720p stream resolution (#160).** **Resolution** adds **1280 × 720**, next to 1080p, 1440p and 4K, for H.264 and HEVC, in SDR and HDR.
+
+### Documentation
+
+- [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md) and [PYROWAVE.md](docs/PYROWAVE.md) describe the PC network adapter settings needed for PyroWave above 600 Mbps (#168).
+- The README and the About page thank GuiDev1994 and solidv.
+
+### Build
+
+- The RADV build uses its own pinned and checksum-verified zlib 1.3.2 instead of downloading it, so CI no longer fails when zlib.net is unreachable (#175).
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.350-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.320
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Streaming
+
+- **Microphone passthrough (#170).** Settings → Sound → **Microphone passthrough** (off by default) sends your microphone to the PC, which sees it as the DualSense's microphone, as with a controller plugged into it. It captures the input the console is using: the controller's microphone, or a headset on the controller or the console. **Microphone volume** goes from 0% to 200%, and loud peaks are limited instead of distorting. During a stream, the stream menu's Settings can turn it off, mute it for that stream, or change the volume. It needs a Vibepollo host with controller microphone support ([Nonary/Vibepollo PR #783](https://github.com/Nonary/Vibepollo/pull/783)) and its virtual DualSense. PS5 party voice chat is not involved.
+
 ### Launcher
 
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Video codec** row and the bitrate warning above 500 Mbps recommend setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. Above about 600 Mbps, the adapter's defaults are what usually loses packets. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.

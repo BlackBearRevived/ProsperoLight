@@ -87,6 +87,10 @@ extern "C"
         return 0;
     }
 }
+uint32_t native_agc_configured_refresh_x100(void)
+{
+    return 11988;
+}
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh)
 {
     *width = 3840;

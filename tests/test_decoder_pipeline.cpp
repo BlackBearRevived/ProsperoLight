@@ -377,6 +377,10 @@ int native_agc_scanout_counter(uint64_t *count, uint64_t *argument)
     *argument = submits;
     return 0;
 }
+uint32_t native_agc_configured_refresh_x100(void)
+{
+    return 11988;
+}
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh_x100)
 {
     *width = 3840;

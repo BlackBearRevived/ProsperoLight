@@ -1110,6 +1110,15 @@ int native_agc_repeat_frame(void)
     return -1;
 }
 
+// The output mode the presenter configured: 11988 for 119.88 Hz, otherwise 5994. Unlike the
+// scanout status it never reads a momentary 59.94 Hz while a 120 Hz mode starts.
+static std::atomic<uint32_t> configured_refresh_x100{5994u};
+
+uint32_t native_agc_configured_refresh_x100()
+{
+    return configured_refresh_x100.load(std::memory_order_relaxed);
+}
+
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh_x100)
 {
     *width = presenter.output_width;
@@ -1216,6 +1225,32 @@ static int configure_high_refresh_output(int32_t handle, uint32_t requested_fps,
                  (uint32_t)*vrr_result, (uint32_t)fallback, (uint32_t)fallback_peg);
         report_agc_receipt(line);
         return fallback;
+    }
+    return 0;
+}
+
+// VRR at the console's standard 59.94 Hz output: for streams up to 60 FPS, and when 120 Hz is
+// unavailable. Asking for 120 Hz sends 1440p to a TV without a 4K120 mode, and with 120 Hz off
+// in the PS5's settings it is refused; PS5 games run 4K60 VRR on such TVs at 60 Hz.
+static int configure_standard_vrr_output(int32_t handle, int32_t *preset_result,
+                                         int32_t *vrr_result)
+{
+    vrr_active.store(0, std::memory_order_relaxed);
+    *preset_result =
+        sceVideoOutConfigureOutput(handle, VIDEO_OUT_REQUEST_DEFAULT, NULL, NULL, NULL);
+    if (*preset_result != 0)
+        return *preset_result;
+    int32_t peg_result = 0;
+    const bool released = settle_refresh_policy(handle, true, vrr_result, &peg_result);
+    vrr_active.store(released, std::memory_order_relaxed);
+    if (!released)
+    {
+        const int fallback_peg = vrr_calls_available() ? sceVideoOutVrrPegToFixedRate(handle, 0, 0)
+                                                       : int(PS5_IMPORT_MISSING);
+        char line[128];
+        snprintf(line, sizeof(line), "VRR unpeg unavailable at 59.94 Hz: rc=%08x peg=%08x",
+                 (uint32_t)*vrr_result, (uint32_t)fallback_peg);
+        report_agc_receipt(line);
     }
     return 0;
 }
@@ -1429,12 +1464,18 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
     presenter.video = sceVideoOutOpen(0xff, 0, 0, NULL);
     if (presenter.video >= 0)
         open_flip_events();
-    if (presenter.video >= 0 &&
-        (requested_fps > 60u || vrr_requested.load(std::memory_order_relaxed)))
+    const bool variable_requested = vrr_requested.load(std::memory_order_relaxed);
+    if (presenter.video >= 0 && requested_fps > 60u)
         mode_result =
             configure_high_refresh_output(presenter.video, requested_fps, &mode_support_result,
                                           &mode_preset_result, &mode_vrr_result);
-    else if (presenter.video >= 0)
+    configured_refresh_x100.store(requested_fps > 60u && mode_result == 0 ? 11988u : 5994u,
+                                  std::memory_order_relaxed);
+    // VRR up to 60 FPS stays at 59.94 Hz, and so does VRR when 120 Hz is unavailable.
+    if (presenter.video >= 0 && variable_requested && (requested_fps <= 60u || mode_result != 0))
+        mode_result =
+            configure_standard_vrr_output(presenter.video, &mode_preset_result, &mode_vrr_result);
+    else if (presenter.video >= 0 && requested_fps <= 60u)
     {
         int32_t unpeg_result = 0, peg_result = 0;
         vrr_active.store(settle_refresh_policy(presenter.video, false, &unpeg_result, &peg_result),

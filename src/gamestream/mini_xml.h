@@ -27,6 +27,10 @@ extern "C"
     int xml_root_attribute(const char *data, size_t len, const char *attribute, char *output,
                            size_t output_size);
     int xml_search(const char *data, size_t len, const char *node, char **result);
+    // Calls visit with the decoded text of every <node> element, in document order,
+    // until visit returns nonzero. Returns GS_OK, or GS_OUT_OF_MEMORY.
+    typedef int (*xml_visit_t)(void *context, const char *text);
+    int xml_each(const char *data, size_t len, const char *node, xml_visit_t visit, void *context);
     int xml_applist(const char *data, size_t len, app_entry_t **list);
     void xml_applist_free(app_entry_t *list);
 

@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The panel shown over a running stream: stream menu, on-screen keyboard,
- * shortcuts, in-game settings and the shortcut editor.
+ * shortcuts, in-game settings, the shortcut editor and the PC's commands.
  *
  * The controller thread owns the panel and publishes a snapshot of it; the
  * presentation worker (native AGC or the PyroWave renderer) draws the snapshot
  * into the shared overlay surface whenever the generation changes.
  */
 #pragma once
+#include "host_commands.hpp"
 #include "stream_shortcuts.hpp"
 #include <algorithm>
 #include <atomic>
@@ -27,6 +28,8 @@ enum class Kind : uint8_t
     shortcuts,
     settings,
     editor,
+    commands,         // the PC's commands (Apollo server commands)
+    command_options,  // one command's options
 };
 
 /* DualSense buttons the panel draws as their PlayStation symbols. */
@@ -55,6 +58,7 @@ enum MenuItem : uint8_t
     MenuResume,
     MenuDisconnect,
     MenuQuitGame,
+    MenuCommands, // only while PC commands are on for this PC
     MenuItemCount,
 };
 
@@ -73,20 +77,22 @@ inline constexpr MenuCard kMenuCards[MenuItemCount] = {
     {stream_text::MenuResume, Button::circle, stream_text::Count},
     {stream_text::MenuDisconnect, Button::none, stream_text::DisconnectNote},
     {stream_text::MenuQuitGame, Button::none, stream_text::QuitGameNote},
+    {stream_text::MenuCommands, Button::none, stream_text::Count},
 };
 
 /* The menu is a dock at the right edge of the screen. Its rows, top to bottom: two
- * cards, two cards, Settings, Back to game, then Disconnect and Quit game side by
- * side. A row with one entry names it twice. */
+ * cards, two cards, Settings, PC commands (when on), Back to game, then Disconnect
+ * and Quit game side by side. A row with one entry names it twice. */
 inline constexpr uint8_t kMenuRows[][2] = {
-    {MenuKeyboard, MenuMouse}, {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
-    {MenuResume, MenuResume},  {MenuDisconnect, MenuQuitGame},
+    {MenuKeyboard, MenuMouse},     {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
+    {MenuCommands, MenuCommands},  {MenuResume, MenuResume},        {MenuDisconnect, MenuQuitGame},
 };
 constexpr uint32_t kMenuRowCount = sizeof(kMenuRows) / sizeof(kMenuRows[0]);
 
 /* The entry the D-pad moves to: left and right within a row, up and down to the next
- * row (keeping the side where it can), wrapping at the ends. */
-inline uint32_t menu_move(uint32_t selected, int horizontal, int vertical)
+ * row (keeping the side where it can), wrapping at the ends. The PC commands row is
+ * skipped when the menu does not show it. */
+inline uint32_t menu_move(uint32_t selected, int horizontal, int vertical, bool commands = true)
 {
     uint32_t row = 0, column = 0;
     for (uint32_t r = kMenuRowCount; r-- > 0;)
@@ -101,7 +107,9 @@ inline uint32_t menu_move(uint32_t selected, int horizontal, int vertical)
         column = (column + 1u) % columns(row);
     if (vertical)
     {
-        row = (row + kMenuRowCount + (vertical > 0 ? 1u : kMenuRowCount - 1u)) % kMenuRowCount;
+        do
+            row = (row + kMenuRowCount + (vertical > 0 ? 1u : kMenuRowCount - 1u)) % kMenuRowCount;
+        while (!commands && kMenuRows[row][0] == MenuCommands);
         column = std::min(column, columns(row) - 1u);
     }
     return kMenuRows[row][column];
@@ -119,6 +127,16 @@ enum SettingItem : uint8_t
     SettingRightStick,
     SettingKeyboardLayout,
     SettingItemCount,
+};
+
+/* One command's options, in the order the page lists them. */
+enum CommandOption : uint8_t
+{
+    OptionShortcut,
+    OptionConfirm,
+    OptionHide,
+    OptionAfter,
+    CommandOptionCount,
 };
 
 /* Statistics overlay: detailed (every counter and the frame graph) or compact (one
@@ -162,12 +180,26 @@ struct Snapshot
     // Shortcut editor.
     uint16_t chord[prosperolight::shortcuts::kMaxKeys];
     uint8_t chord_count;
+    // PC commands: whether the PC offers them (host_commands::Availability), how
+    // this PC asks before one runs, the rows the commands page and the Shortcuts
+    // list show, and the command whose options are open.
+    uint8_t commands, commands_confirm, show_hidden;
+    uint8_t command_rows, command_shortcuts, command_open;
     char status[256]; // UTF-8; translated text can take 3-4 bytes a character
 };
 
+/* Shortcuts list: the PC commands marked for it, then the built-ins, the player's
+ * own and "New shortcut". */
 inline uint32_t shortcut_row_count(const Snapshot &s)
 {
-    return (uint32_t)prosperolight::shortcuts::kBuiltinCount + s.custom_count + 1u;
+    return (uint32_t)s.command_shortcuts + (uint32_t)prosperolight::shortcuts::kBuiltinCount +
+           s.custom_count + 1u;
+}
+
+/* Whether the menu shows its PC commands row. */
+inline bool menu_has_commands(const Snapshot &s)
+{
+    return s.commands != (uint8_t)prosperolight::host_commands::Availability::Off;
 }
 
 namespace detail
@@ -182,6 +214,8 @@ inline std::atomic<uint32_t> generation{0};
 inline std::atomic<int> visible{0};
 // Names of the player's shortcuts, published with the snapshot.
 inline prosperolight::shortcuts::CustomList custom{};
+// This stream's PC commands and their options.
+inline prosperolight::host_commands::List commands{};
 } // namespace detail
 
 inline void publish(const Snapshot &snapshot, const prosperolight::shortcuts::CustomList *custom)
@@ -194,6 +228,19 @@ inline void publish(const Snapshot &snapshot, const prosperolight::shortcuts::Cu
     }
     detail::visible.store(snapshot.kind != Kind::none, std::memory_order_release);
     detail::generation.fetch_add(1u, std::memory_order_release);
+}
+
+/* Publishes this stream's PC commands for the presenter; call before publish(). */
+inline void publish_commands(const prosperolight::host_commands::List &commands)
+{
+    const std::lock_guard<std::mutex> guard(detail::lock);
+    detail::commands = commands;
+}
+
+inline void read_commands(prosperolight::host_commands::List &commands)
+{
+    const std::lock_guard<std::mutex> guard(detail::lock);
+    commands = detail::commands;
 }
 
 inline void hide()

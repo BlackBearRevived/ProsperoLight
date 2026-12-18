@@ -20,6 +20,7 @@ int main(int argc,char **argv) {
  moonlight_config_host_t a{},b{};strcpy(a.address,"192.168.1.5");strcpy(b.address,"192.168.1.6");
  auto p=prosperolight::host_preferences(&a);
  assert(!p.extensions && p.vrr==0 && p.display==0 && p.scale==100 && p.optimize && p.mute_host && !p.quit_host);
+ assert(!p.commands && p.commands_confirm==0);
  using prosperolight::NetworkMode;
  assert(p.network_mode==NetworkMode::Auto);
  const unsigned char legacy[]={'P','L','H',1,1,2,1,80,0,1,1};
@@ -54,6 +55,27 @@ int main(int argc,char **argv) {
  gs_host_query(query,sizeof(query),&options,0);assert(strcmp(query,"&psmap=0")==0);
  options.vrr=0;options.virtual_display=0;gs_host_query(query,sizeof(query),&options,5);
  assert(strcmp(query,"&psmap=5&clientVrrRequested=0&virtualDisplay=0")==0);
+ // Version 2 (network mode) still reads, with PC commands off.
+ const unsigned char v2[]={'P','L','H',2,1,2,1,80,0,1,1,2};
+ FILE *two=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(two);
+ assert(fwrite(v2,1,sizeof(v2),two)==sizeof(v2));fclose(two);
+ p=prosperolight::host_preferences(&a);
+ assert(p.network_mode==NetworkMode::Remote && p.scale==80 && !p.commands && p.commands_confirm==0);
+ // PC commands round-trip; a confirm mode past "Never" is refused.
+ p.commands=true;p.commands_confirm=2;assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);assert(p.commands && p.commands_confirm==2 && p.scale==80);
+ p.commands_confirm=3;assert(!prosperolight::host_preferences_save(a,p));
+ assert(prosperolight::host_preferences(&a).commands_confirm==2);
+ const unsigned char bad[]={'P','L','H',3,1,2,1,80,0,1,1,2,1,3};
+ FILE *three=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(three);
+ assert(fwrite(bad,1,sizeof(bad),three)==sizeof(bad));fclose(three);
+ assert(!prosperolight::host_preferences(&a).commands);
+ // Removing the PC's settings also removes its command options.
+ const auto commands=prosperolight::host_commands_path(a);
+ FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);
+ prosperolight::host_preferences_remove(a);
+ FILE *gone=fopen(commands.c_str(),"rb");assert(gone==nullptr);
+ p.commands_confirm=0;
  p.scale=49;assert(!prosperolight::host_preferences_save(a,p));
  prosperolight::host_preferences_remove(a);assert(!prosperolight::host_preferences(&a).extensions);
  const auto path=prosperolight::host_preferences_path(a);FILE *f=fopen(path.c_str(),"wb");fputs("broken",f);fclose(f);

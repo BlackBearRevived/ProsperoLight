@@ -9,6 +9,7 @@
 
 #include "host_quit_preferences.hpp"
 #include "client_preferences.hpp"
+#include "host_commands.hpp"
 #include "host_preferences.hpp"
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
@@ -120,6 +121,9 @@ enum FormId
     kTemperature,
     kPictureReset,
     kBatteryToPc,
+    kHostCommands,
+    kHostCommandsConfirm,
+    kHostCommandsReset,
 };
 
 bool is_calibration_row(int id)
@@ -689,6 +693,16 @@ void View::build()
         "Full scale keeps the requested resolution. Lower values may reduce picture quality.");
     form_.add_choice(kHostNetworkMode, i18n::tr("Network mode"),
                      {i18n::tr("Auto"), "LAN", i18n::tr("Remote")}, 0);
+    form_.add_toggle(kHostCommands, i18n::tr("PC commands"), false).description =
+        i18n::tr("Run the PC's Apollo server commands from the stream menu. Apollo or Vibepollo "
+                 "only.");
+    form_
+        .add_choice(kHostCommandsConfirm, i18n::tr("Ask before PC commands"),
+                    {i18n::tr("Always"), i18n::tr("Marked commands"), i18n::tr("Never")}, 0)
+        .description = i18n::tr("Marked: only commands with Ask before running on, set in the "
+                                "stream menu.");
+    form_.add_action(kHostCommandsReset, i18n::tr("Reset PC command options")).description =
+        i18n::tr("Shows hidden commands again and clears every command's options for this PC.");
     form_.add_action(kHostReset, i18n::tr("Reset PC settings")).description =
         i18n::tr("Saved for this PC. DS4/DS5 emulation is selected on the host.");
     form_.add_header(i18n::tr("Display"));
@@ -1165,11 +1179,17 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostVrr, static_cast<int>(host_settings.vrr));
     form_.set_choice(kHostDisplay, static_cast<int>(host_settings.display));
     form_.set_slider(kHostScale, static_cast<float>(host_settings.scale));
-    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kHostVrr, kHostDisplay,
-                   kHostScale, kHostNetworkMode, kHostReset})
+    form_.set_toggle(kHostCommands, host_settings.commands);
+    form_.set_choice(kHostCommandsConfirm,
+                     static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
+    for (int id :
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kHostVrr, kHostDisplay, kHostScale,
+          kHostNetworkMode, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
         form_.row(id)->disabled =
-            !host || ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
-                      !host_settings.extensions);
+            !host ||
+            ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
+             !host_settings.extensions) ||
+            ((id == kHostCommandsConfirm || id == kHostCommandsReset) && !host_settings.commands);
     form_.set_choice(kCodec, static_cast<int>(std::min(config.video_codec, 2u)));
     form_.row(kCodec)->description =
         config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE
@@ -1301,6 +1321,8 @@ void View::apply_setting(int id)
     case kHostScale:
     case kHostNetworkMode:
     case kHostReset:
+    case kHostCommands:
+    case kHostCommandsConfirm:
     {
         const auto *host = model_.selected_host();
         if (!host)
@@ -1316,6 +1338,11 @@ void View::apply_setting(int id)
             preferences.quit_host = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
+        else if (id == kHostCommands)
+            preferences.commands = form_.toggle_value(id);
+        else if (id == kHostCommandsConfirm)
+            preferences.commands_confirm =
+                static_cast<unsigned>(std::clamp(form_.choice_index(id), 0, 2));
         else if (id == kHostNetworkMode)
             preferences.network_mode =
                 static_cast<prosperolight::NetworkMode>(form_.choice_index(id));
@@ -1329,6 +1356,24 @@ void View::apply_setting(int id)
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();
+        return;
+    }
+    case kHostCommandsReset:
+    {
+        const auto *host = model_.selected_host();
+        if (!host)
+            return;
+        // Hidden commands come back and every command is back to its defaults.
+        prosperolight::host_commands::Store empty;
+        const bool reset = prosperolight::host_commands::save(
+                               prosperolight::host_commands_path(*host).c_str(), empty) &&
+                           prosperolight::host_commands::save(
+                               prosperolight::host_commands_path(*host, false).c_str(), empty);
+        if (reset)
+            toasts_.push(ui::StatusKind::success, i18n::tr("PC command options reset"), "");
+        else
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
         return;
     }
     case kCodec:
@@ -2315,7 +2360,8 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     }
     const auto event = form_.handle(input, feedback);
     if (event == ui::Event::changed ||
-        (event == ui::Event::activated && form_.changed_id() == kHostReset))
+        (event == ui::Event::activated &&
+         (form_.changed_id() == kHostReset || form_.changed_id() == kHostCommandsReset)))
         apply_setting(form_.changed_id());
     if (event == ui::Event::activated && form_.changed_id() == kLanguage)
     {

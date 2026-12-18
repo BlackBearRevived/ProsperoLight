@@ -26,6 +26,9 @@
 #include "stream_overlay.hpp"
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
+#include "mic_preferences.hpp"
+#include "ControllerDualSenseAudio.h"
+#include "ControllerMic.h"
 #include "ps5_battery_report.hpp"
 #include "video_calibration.hpp"
 
@@ -3903,6 +3906,117 @@ TEST(BatteryToPc, PreferenceIsOnUnlessItsOwnRecordTurnsItOff)
     EXPECT_TRUE(prosperolight::battery_to_pc_decode(other, sizeof(other)));
     EXPECT_TRUE(prosperolight::battery_to_pc_decode(off, 4));
     EXPECT_TRUE(prosperolight::battery_to_pc_decode(nullptr, 0));
+}
+
+TEST(Microphone, PreferenceIsOffUntilItsOwnValidRecordTurnsItOn)
+{
+    const unsigned char on[] = {'P', 'L', 'M', 1, 1, 150};
+    const unsigned char off[] = {'P', 'L', 'M', 1, 0, 40};
+    const unsigned char too_loud[] = {'P', 'L', 'M', 1, 1, 201};
+    const unsigned char bad_flag[] = {'P', 'L', 'M', 1, 2, 100};
+    const unsigned char other[] = {'P', 'L', 'D', 1, 1, 100};
+    auto p = prosperolight::mic_preferences_decode(on, sizeof(on));
+    EXPECT_TRUE(p.enabled);
+    EXPECT_EQ(p.volume, 150u);
+    p = prosperolight::mic_preferences_decode(off, sizeof(off));
+    EXPECT_FALSE(p.enabled);
+    EXPECT_EQ(p.volume, 40u);
+    for (const auto *record : {too_loud, bad_flag, other})
+    {
+        p = prosperolight::mic_preferences_decode(record, 6);
+        EXPECT_FALSE(p.enabled);
+        EXPECT_EQ(p.volume, prosperolight::mic::VolumeDefault);
+    }
+    p = prosperolight::mic_preferences_decode(on, 5);
+    EXPECT_FALSE(p.enabled);
+    p = prosperolight::mic_preferences_decode(nullptr, 0);
+    EXPECT_FALSE(p.enabled);
+}
+
+TEST(Microphone, GainIsLinearBelowTheKneeAndNeverClips)
+{
+    using prosperolight::mic::Gain;
+    EXPECT_EQ(Gain(1000, 100), 1000);
+    EXPECT_EQ(Gain(-32768, 100), -32768);
+    EXPECT_EQ(Gain(1000, 0), 0);
+    EXPECT_EQ(Gain(1000, 50), 500);
+    EXPECT_EQ(Gain(-1000, 200), -2000);
+    EXPECT_EQ(Gain(12000, 200), 24000);
+    // Loud input at 200% bends toward full scale instead of wrapping or clipping.
+    int previous = 0;
+    for (int sample = 12000; sample <= 32767; sample += 250)
+    {
+        const int out = Gain(static_cast<int16_t>(sample), 200);
+        EXPECT_GE(out, previous);
+        EXPECT_LT(out, 32767);
+        EXPECT_GT(-Gain(static_cast<int16_t>(-sample), 200), out - 2);
+        previous = out;
+    }
+    EXPECT_GT(Gain(-32768, 200), -32767);
+    EXPECT_EQ(Gain(1000, 500), Gain(1000, prosperolight::mic::VolumeMax));
+}
+
+TEST(Microphone, FramerTurnsCaptureBlocksIntoTwentyMillisecondFrames)
+{
+    using namespace prosperolight::mic;
+    static_assert(FrameSamples * 1000 / CaptureRate == 20);
+    static_assert(WireSamples == FrameSamples * 48000 / CaptureRate);
+    Framer framer;
+    std::vector<int16_t> block(CaptureBlock);
+    std::vector<std::vector<int16_t>> frames;
+    int16_t next = 0;
+    for (int b = 0; b < 5; ++b)
+    {
+        for (auto &sample : block)
+            sample = next++;
+        framer.Push(block.data(), CaptureBlock, 100, [&](const int16_t *frame)
+                    { frames.emplace_back(frame, frame + FrameSamples); });
+    }
+    // 5 blocks of 256 are 1280 samples: exactly 4 frames of 320, in order.
+    ASSERT_EQ(frames.size(), 4u);
+    EXPECT_EQ(framer.count, 0u);
+    for (size_t f = 0; f < frames.size(); ++f)
+        for (unsigned i = 0; i < FrameSamples; ++i)
+            ASSERT_EQ(frames[f][i], static_cast<int16_t>(f * FrameSamples + i));
+    EXPECT_EQ(framer.peak, 1279u);
+
+    framer.Reset();
+    frames.clear();
+    std::fill(block.begin(), block.end(), int16_t(1000));
+    framer.Push(block.data(), CaptureBlock, 50,
+                [&](const int16_t *frame) { frames.emplace_back(frame, frame + FrameSamples); });
+    EXPECT_TRUE(frames.empty());
+    EXPECT_EQ(framer.count, CaptureBlock);
+    framer.Push(block.data(), CaptureBlock, 50,
+                [&](const int16_t *frame) { frames.emplace_back(frame, frame + FrameSamples); });
+    ASSERT_EQ(frames.size(), 1u);
+    EXPECT_EQ(frames[0][0], 500);
+    EXPECT_EQ(framer.peak, 500u);
+}
+
+TEST(Microphone, WirePacketsMatchVibepollo)
+{
+    const uint8_t opus[] = {0xF8, 0xFF, 0xFE};
+    uint8_t packet[ML_CONTROLLER_MIC_MAX_PACKET_SIZE];
+    const size_t size = MlMicBuildPacket(packet, sizeof(packet), 0, 0x01020304u,
+                                         prosperolight::mic::WireSamples, opus, sizeof(opus));
+    const uint8_t expected[] = {1, 1, 0, 0, 4, 3, 2, 1, 0xC0, 0x03, 3, 0, 0xF8, 0xFF, 0xFE};
+    ASSERT_EQ(size, sizeof(expected));
+    EXPECT_EQ(std::memcmp(packet, expected, size), 0);
+    ML_CONTROLLER_MIC_PACKET parsed{};
+    ASSERT_TRUE(MlMicParsePacket(packet, size, &parsed));
+    EXPECT_EQ(parsed.sequence, 0x01020304u);
+    EXPECT_EQ(parsed.sampleCount, 960u);
+    EXPECT_EQ(MlMicBuildPacket(packet, sizeof(packet), 16, 0, 960, opus, 3), 0u);
+    EXPECT_EQ(MlMicBuildPacket(packet, sizeof(packet), 0, 0, 2881, opus, 3), 0u);
+    EXPECT_EQ(MlMicBuildPacket(packet, sizeof(packet), 0, 0, 960, opus, 513), 0u);
+    EXPECT_EQ(MlMicBuildPacket(packet, 14, 0, 0, 960, opus, 3), 0u);
+
+    uint8_t status[ML_DUALSENSE_AUDIO_STATUS_SIZE];
+    ASSERT_TRUE(MlDualSenseAudioStatusBuild(status, sizeof(status), 1, ML_DS_AUDIO_MIC_MUTED));
+    const uint8_t muted[] = {0, 0, 0, 8, 0x0A, 0, 0, 0x55, 1, 4, 0, 0};
+    EXPECT_EQ(std::memcmp(status, muted, sizeof(muted)), 0);
+    EXPECT_FALSE(MlDualSenseAudioStatusBuild(status, sizeof(status), 1, 0x08));
 }
 
 namespace

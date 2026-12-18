@@ -14,6 +14,7 @@
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
+#include "mic_preferences.hpp"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
@@ -120,6 +121,8 @@ enum FormId
     kTemperature,
     kPictureReset,
     kBatteryToPc,
+    kMicPassthrough,
+    kMicVolume,
 };
 
 bool is_calibration_row(int id)
@@ -656,6 +659,17 @@ void View::build()
         speaker.unit = "%";
         speaker.description = i18n::tr("Vibepollo sound on the DualSense speaker. 100 is the "
                                        "PC's level, above it amplifies, 0 mutes.");
+    }
+    form_.add_toggle(kMicPassthrough, i18n::tr("Microphone passthrough"), false).description =
+        i18n::tr("Sends your microphone (the controller's, or a headset's) to the PC as the "
+                 "DualSense microphone. Needs a Vibepollo host.");
+    {
+        ui::FormRow &mic = form_.add_slider(
+            kMicVolume, i18n::tr("Microphone volume"), float(prosperolight::mic::VolumeDefault),
+            0.0f, float(prosperolight::mic::VolumeMax), float(prosperolight::mic::VolumeStep));
+        mic.unit = "%";
+        mic.description = i18n::tr("100 sends the console's level, above it amplifies without "
+                                   "clipping, 0 sends silence.");
     }
     form_.add_header(i18n::tr("Controller"));
     form_.add_toggle(kBatteryToPc, i18n::tr("Send battery to PC"), true).description =
@@ -1206,6 +1220,12 @@ void View::sync_settings_from_config()
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
     form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
     {
+        const prosperolight::MicPreferences mic = prosperolight::mic_preferences();
+        form_.set_toggle(kMicPassthrough, mic.enabled);
+        form_.set_slider(kMicVolume, static_cast<float>(mic.volume));
+        form_.row(kMicVolume)->disabled = !mic.enabled;
+    }
+    {
         // A helper that failed in the last stream grays the setting out and says
         // so; the next stream tries it again.
         const bool enabled = prosperolight::battery_to_pc_enabled();
@@ -1422,6 +1442,21 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kMicPassthrough:
+    case kMicVolume:
+    {
+        prosperolight::MicPreferences mic = prosperolight::mic_preferences();
+        if (id == kMicPassthrough)
+            mic.enabled = form_.toggle_value(kMicPassthrough);
+        else
+            mic.volume = static_cast<unsigned>(std::lround(std::clamp(
+                form_.slider_value(kMicVolume), 0.0f, float(prosperolight::mic::VolumeMax))));
+        if (!prosperolight::mic_preferences_save(mic))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kBrightness:
     case kContrast:
     case kSaturation:

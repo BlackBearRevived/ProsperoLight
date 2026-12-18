@@ -122,7 +122,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | Setting | Meaning |
 | --- | --- |
 | **Resolution / FPS** | 1080p, 1440p, 4K; 30/60/90/120 FPS or Custom 30–120 FPS |
-| **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host) |
+| **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |

@@ -231,6 +231,10 @@ constexpr float kBitrateStep = 10.0f;
 constexpr float kBitrateMax = 300.0f;
 // PyroWave works in the hundreds of Mbps: the slider reaches further for it.
 constexpr float kPyroWaveBitrateMax = 1000.0f;
+// Above about 600 Mbps the PC's network adapter is what loses PyroWave packets (#143).
+// Shown under Video codec and in the bitrate warning; short enough for two banner lines.
+constexpr const char *kPyroWaveAdapterAdvice =
+    "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.";
 
 ui::Theme theme_by_id(const char *id)
 {
@@ -1167,6 +1171,10 @@ void View::sync_settings_from_config()
             !host || ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
                       !host_settings.extensions);
     form_.set_choice(kCodec, static_cast<int>(std::min(config.video_codec, 2u)));
+    form_.row(kCodec)->description =
+        config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE
+            ? i18n::tr(kPyroWaveAdapterAdvice)
+            : i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN.");
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.set_toggle(kHdr, config.hdr_enabled != 0);
@@ -1531,10 +1539,7 @@ void View::sync_profile(bool snap)
     {
         warning_.title = i18n::tr("Decoder load recommendation");
         if (pyro)
-            std::snprintf(
-                text, sizeof(text), "%s",
-                i18n::tr("Smooth up to 500 Mbps. Above 500 Mbps stability may decrease; above "
-                         "700 Mbps packet loss is more likely. Use wired LAN."));
+            std::snprintf(text, sizeof(text), "%s", i18n::tr(kPyroWaveAdapterAdvice));
         else if (h264_red)
             std::snprintf(
                 text, sizeof(text), "%s",

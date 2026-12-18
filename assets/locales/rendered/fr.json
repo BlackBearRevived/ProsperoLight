@@ -224,7 +224,7 @@
   "Smooth frame timing; VRR uses fixed refresh if unavailable.": "Régulier + VRR (Non pris en charge: Régulier)",
   "Smooth up to %.0f Mbps at this frame rate.": "Débit ≤ %.0f Mbps / Fréquence d’images",
   "Smooth up to %.0f Mbps. Above %.0f Mbps the picture freezes about once a second.": "Débit ≤ %.0f Mbps. > %.0f Mbps: Saccades (~1 s)",
-  "Smooth up to 500 Mbps. Above 500 Mbps stability may decrease; above 700 Mbps packet loss is more likely. Use wired LAN.": "≤500 Mbps ✓; 500–700 Mbps: Avertissement; >700 Mbps: Perte de paquets. LAN filaire",
+  "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.": ">600 Mbps → PC: Transmit Buffers 2048, Energy Efficient Ethernet: Désactivé",
   "Smooth up to 500 Mbps. Wired LAN recommended.": "≤500 Mbps ✓. LAN filaire",
   "Smooth up to 80 Mbps at 4K60. Above 80 Mbps the picture may stutter.": "4K60: ≤80 Mbps ✓; >80 Mbps: Saccades",
   "Smooth up to 80 Mbps at this frame rate.": "≤80 Mbps ✓ / Fréquence d’images",

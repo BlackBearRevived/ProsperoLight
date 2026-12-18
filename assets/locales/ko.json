@@ -224,7 +224,7 @@
   "Smooth frame timing; VRR uses fixed refresh if unavailable.": "균일한 페이싱 + VRR (지원되지 않음: 균일한 페이싱)",
   "Smooth up to %.0f Mbps at this frame rate.": "비트레이트 ≤ %.0f Mbps / 프레임 속도",
   "Smooth up to %.0f Mbps. Above %.0f Mbps the picture freezes about once a second.": "비트레이트 ≤ %.0f Mbps. > %.0f Mbps: 끊김 (~1 s)",
-  "Smooth up to 500 Mbps. Above 500 Mbps stability may decrease; above 700 Mbps packet loss is more likely. Use wired LAN.": "≤500 Mbps ✓; 500–700 Mbps: 경고; >700 Mbps: 패킷 손실. 유선 LAN",
+  "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.": ">600 Mbps → PC: Transmit Buffers 2048, Energy Efficient Ethernet: 꺼짐",
   "Smooth up to 500 Mbps. Wired LAN recommended.": "≤500 Mbps ✓. 유선 LAN",
   "Smooth up to 80 Mbps at 4K60. Above 80 Mbps the picture may stutter.": "4K60: ≤80 Mbps ✓; >80 Mbps: 끊김",
   "Smooth up to 80 Mbps at this frame rate.": "≤80 Mbps ✓ / 프레임 속도",

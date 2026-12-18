@@ -70,7 +70,7 @@ Touchpad means pressing the touchpad **until it clicks**. See the [complete cont
 
 ### Bitrate limits
 
-**H.264/HEVC decoding and PyroWave have different performance characteristics.** In measured native 4K HEVC sessions, bitrates above roughly 80 Mbps at 120 FPS can exceed the PS5 decoder's real-time budget. Increasing bitrate is not always an improvement. PyroWave has different host and network requirements.
+**H.264/HEVC decoding and PyroWave have different performance characteristics.** In measured native 4K HEVC sessions, bitrates above roughly 80 Mbps at 120 FPS can exceed the PS5 decoder's real-time budget. Increasing bitrate is not always an improvement. PyroWave has different host and network requirements: above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off ([PyroWave network guidance](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance)).
 
 ### VRR and frame timing
 

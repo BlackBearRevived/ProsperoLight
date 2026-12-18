@@ -112,6 +112,8 @@ int native_agc_wait_source_idle(const void *source);
 int native_agc_finish_frame(void);
 // Query only on the presentation owner thread, or after the stream worker joins.
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh_x100);
+// The configured output mode, 11988 or 5994: the VRR ceiling.
+uint32_t native_agc_configured_refresh_x100(void);
 void native_agc_set_hud_enabled(int enabled);
 int native_agc_hud_enabled(void);
 void native_agc_set_tv_safe_area(int enabled);

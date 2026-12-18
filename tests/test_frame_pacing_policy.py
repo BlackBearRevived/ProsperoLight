@@ -215,6 +215,22 @@ int main() {
             last=due;
         }
     }
+    // VRR at 59.94 Hz (up to 60 FPS, or no 120 Hz): the floor is that
+    // mode's period, and LFC intervals never ask for a faster scanout.
+    moonlight::VrrRepeatPolicy standard;
+    standard.reset(60);
+    standard.configure(1,5994);
+    assert(standard.display_floor_us()==16684);
+    assert(standard.repeat_factor()==1);
+    for(unsigned fps : {30u,40u,50u}) {
+        moonlight::VrrRepeatPolicy lfc;
+        lfc.reset(fps);
+        lfc.configure(1,5994);
+        assert(lfc.interval()>=lfc.display_floor_us());
+        assert(fps!=30u || lfc.repeat_factor()==2);
+        lfc.presented(1000000);
+        assert(lfc.idle_deadline()>=1000000+lfc.display_floor_us());
+    }
     moonlight::VrrRepeatPolicy slow;
     slow.reset(30);
     slow.configure(1,11988);

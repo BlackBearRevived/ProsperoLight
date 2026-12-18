@@ -224,7 +224,7 @@
   "Smooth frame timing; VRR uses fixed refresh if unavailable.": "均衡幀時間 + VRR (不支援: 均衡幀時間)",
   "Smooth up to %.0f Mbps at this frame rate.": "位元率 ≤ %.0f Mbps / 幀率",
   "Smooth up to %.0f Mbps. Above %.0f Mbps the picture freezes about once a second.": "位元率 ≤ %.0f Mbps. > %.0f Mbps: 卡頓 (~1 s)",
-  "Smooth up to 500 Mbps. Above 500 Mbps stability may decrease; above 700 Mbps packet loss is more likely. Use wired LAN.": "≤500 Mbps ✓; 500–700 Mbps: 警告; >700 Mbps: 封包遺失. 有線區域網路",
+  "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.": ">600 Mbps → PC: Transmit Buffers 2048, Energy Efficient Ethernet: 關",
   "Smooth up to 500 Mbps. Wired LAN recommended.": "≤500 Mbps ✓. 有線區域網路",
   "Smooth up to 80 Mbps at 4K60. Above 80 Mbps the picture may stutter.": "4K60: ≤80 Mbps ✓; >80 Mbps: 卡頓",
   "Smooth up to 80 Mbps at this frame rate.": "≤80 Mbps ✓ / 幀率",

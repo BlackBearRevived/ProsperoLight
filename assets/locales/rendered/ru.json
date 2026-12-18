@@ -224,7 +224,7 @@
   "Smooth frame timing; VRR uses fixed refresh if unavailable.": "Равномерный вывод кадров; без поддержки VRR используется фиксированная частота.",
   "Smooth up to %.0f Mbps at this frame rate.": "Плавно до %.0f Мбит/с при этой частоте кадров.",
   "Smooth up to %.0f Mbps. Above %.0f Mbps the picture freezes about once a second.": "Плавно до %.0f Мбит/с. Выше %.0f Мбит/с возможны зависания примерно раз в секунду.",
-  "Smooth up to 500 Mbps. Above 500 Mbps stability may decrease; above 700 Mbps packet loss is more likely. Use wired LAN.": "Плавно до 500 Мбит/с. Выше 500 стабильность может снизиться, выше 700 вероятнее потери пакетов. Используйте проводную сеть.",
+  "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.": "Выше 600 Мбит/с, адаптер ПК: Transmit Buffers 2048, Energy Efficient Ethernet выкл.",
   "Smooth up to 500 Mbps. Wired LAN recommended.": "Плавно до 500 Мбит/с. Рекомендуется проводная сеть.",
   "Smooth up to 80 Mbps at 4K60. Above 80 Mbps the picture may stutter.": "Плавно до 80 Мбит/с в 4K60. Выше 80 возможны рывки изображения.",
   "Smooth up to 80 Mbps at this frame rate.": "Плавно до 80 Мбит/с при этой частоте кадров.",

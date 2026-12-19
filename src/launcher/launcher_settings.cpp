@@ -1,0 +1,821 @@
+/*
+ * ps5-native-app-boilerplate - ProsperoLight component.
+ * Copyright (C) 2026 BlackBearReloaded
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "launcher/launcher_view.hpp"
+
+#include "i18n.hpp"
+#include "user_profiles.hpp"
+#include "ui/widgets.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string_view>
+
+namespace launcher
+{
+using namespace hui;
+using gfx::Color;
+using gfx::Rect;
+
+void SettingsMenu::finish(Topic topic, const char *title, const ui::Form &form)
+{
+    auto &page = pages[topic];
+    page.title = title;
+    page.first = topic == stream ? 0 : pages[topic - 1].end;
+    page.end = form.row_count();
+}
+
+void SettingsMenu::remember_host(const moonlight_config_host_t *host)
+{
+    address_ = host ? host->address : "";
+    unique_id_ = host ? host->unique_id : "";
+    port_ = host ? moonlight_config_host_port(host) : 0;
+}
+
+bool SettingsMenu::matches(const moonlight_config_host_t *host) const
+{
+    return host ? address_ == host->address && port_ == moonlight_config_host_port(host) &&
+                      unique_id_ == host->unique_id
+                : address_.empty();
+}
+
+void SettingsMenu::filter(ui::Form &form, bool entering)
+{
+    if (!detail || language_picker)
+        return;
+
+    auto &page = pages[tile];
+    const bool custom = form.choice_index(kFrameRate) == 4;
+    const bool vrr = form.choice_index(kPacing) == 2;
+    const bool extensions = form.choice_index(kHostExtensions) == 1;
+    const bool match = form.toggle_value(kMatchPs5Display);
+    const int current = entering ? page.last_id : form.focus_id();
+    int target = current;
+    for (int i = 0; i < form.row_count(); ++i)
+    {
+        const int id = form.row_at(i).id;
+        bool visible = i >= page.first && i < page.end && id != kHostIdentity;
+        if (visible)
+        {
+            int parent = 0;
+            if (id == kCustomFps && !custom)
+                parent = kFrameRate;
+            if ((id == kHostVrr || id == kHostDisplay || id == kHostScale) && !extensions)
+                parent = kHostExtensions;
+            if ((id == kFractionalRefresh && !match) ||
+                ((id == kHostDisplay || id == kHostScale) && match))
+                parent = kMatchPs5Display;
+            if ((id == kVrrTiming || id == kVrrNearFloor || id == kVrrHostRequest ||
+                 id == kVrrImmediateFlips || id == kVrrReflip) &&
+                !vrr)
+                parent = kPacing;
+            if (parent)
+            {
+                visible = false;
+                if (current == id)
+                    target = parent;
+            }
+        }
+        form.set_visible(id, visible);
+    }
+    // Do not reset the form's held-repeat counter on each slider change.
+    if (!target)
+        form.set_focus(page.first);
+    else if (entering || target != form.focus_id())
+        form.focus_row(target);
+    page.last_id = form.focus_id();
+}
+
+namespace
+{
+constexpr float kLeft = 96.0f;
+constexpr float kTop = 262.0f;
+constexpr float kWidth = 1728.0f;
+constexpr float kHeight = 708.0f;
+constexpr int kLanguageColumns = 4;
+constexpr int kLanguageCount = static_cast<int>(std::size(i18n::languages)) + 1;
+
+int grid_step(int cell, int columns, int cells, Direction direction)
+{
+    switch (direction)
+    {
+    case Direction::left:
+        return cell % columns > 0 ? cell - 1 : cell;
+    case Direction::right:
+        return cell % columns < columns - 1 && cell + 1 < cells ? cell + 1 : cell;
+    case Direction::up:
+        return cell >= columns ? cell - columns : cell;
+    case Direction::down:
+        return cell + columns < cells ? cell + columns : cell;
+    default:
+        return cell;
+    }
+}
+} // namespace
+
+void View::open_topic(int tile, bool direct)
+{
+    menu_.tile = tile;
+    menu_.detail = true;
+    menu_.direct = direct;
+    // Without a usable PS5 profile, keep direct access to the language grid.
+    menu_.language_picker = tile == SettingsMenu::language && !form_.row(kProfiles);
+    menu_.language_cursor = menu_.saved_language;
+    if (direct)
+        menu_.pages[tile].last_id = kHostNetworkMode;
+    menu_.filter(form_, true);
+    screen_age_ = 0.0f;
+}
+
+void View::confirm_reset(ui::Feedback &feedback)
+{
+    const bool pc = form_.focus_id() == kHostReset;
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::question;
+    const auto &action = form_.row_at(form_.focus()).label;
+    content.title = action;
+    if (pc)
+    {
+        char question[2048];
+        std::snprintf(question, sizeof(question),
+                      i18n::tr("Reset settings for %s? Pairing will be kept."),
+                      form_.row(kHostIdentity)->text.c_str());
+        content.body = question;
+    }
+    else
+        content.body = i18n::tr("Restore the default SDR picture for all PCs?");
+    content.buttons = {{i18n::tr("Cancel")}, {action, ui::ButtonKind::primary, true}};
+    reset_dialog_.open(std::move(content), feedback);
+}
+
+void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
+{
+    if (input.is_pressed(Action::back))
+    {
+        feedback.play(audio::Cue::back);
+        if (menu_.language_picker && form_.row(kProfiles))
+        {
+            menu_.language_picker = false;
+            menu_.filter(form_, true);
+        }
+        else if (!menu_.detail || menu_.direct)
+            show(menu_.origin, &feedback);
+        else
+        {
+            menu_.detail = false;
+            menu_.language_picker = false;
+            screen_age_ = 0.0f;
+        }
+        return;
+    }
+
+    if (!menu_.detail)
+    {
+        int next = grid_step(menu_.tile, 3, SettingsMenu::count, input.nav);
+        // Builds with all native decoder controls disabled leave that slot empty.
+        if (menu_.pages[next].empty())
+            next = menu_.tile;
+        if (next != menu_.tile)
+        {
+            menu_.tile = next;
+            feedback.play(audio::Cue::focus);
+        }
+        if (input.is_pressed(Action::confirm))
+        {
+            feedback.play(audio::Cue::select);
+            open_topic(menu_.tile);
+        }
+        return;
+    }
+
+    if (menu_.language_picker)
+    {
+        const int next =
+            grid_step(menu_.language_cursor, kLanguageColumns, kLanguageCount, input.nav);
+        if (next != menu_.language_cursor)
+        {
+            menu_.language_cursor = next;
+            feedback.play(audio::Cue::focus);
+        }
+        if (!input.is_pressed(Action::confirm) || model_.session_only())
+            return;
+        if (next == menu_.saved_language)
+        {
+            feedback.play(audio::Cue::select);
+            return;
+        }
+        if (i18n::select(next))
+        {
+            build();
+            restyle();
+            set_storage(storage_);
+            sync();
+            tabs_.set_active(screen_, true);
+            feedback.play(audio::Cue::saved);
+        }
+        else
+        {
+            menu_.language_cursor = menu_.saved_language;
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save language"),
+                         i18n::tr("Try again."));
+        }
+        return;
+    }
+
+    if (menu_.tile == SettingsMenu::pc && !model_.selected_host())
+    {
+        if (input.is_pressed(Action::confirm))
+        {
+            feedback.play(audio::Cue::select);
+            show(0, &feedback);
+        }
+        return;
+    }
+    if (model_.session_only() && input.nav != Direction::up && input.nav != Direction::down)
+        return;
+    const auto event = form_.handle(input, feedback);
+    if (event == ui::Event::moved)
+        menu_.pages[menu_.tile].last_id = form_.focus_id();
+    if (event == ui::Event::changed)
+        apply_setting(form_.changed_id());
+    if (event == ui::Event::activated &&
+        (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset))
+        confirm_reset(feedback);
+    if (event == ui::Event::activated && form_.changed_id() == kLanguage)
+    {
+        menu_.language_picker = true;
+        menu_.language_cursor = menu_.saved_language;
+    }
+    if (event == ui::Event::activated && form_.changed_id() == kCopyFrom)
+    {
+        // Start on Cancel so opening the picker never commits a copy.
+        std::vector<ui::SelectOption> options{{i18n::tr("Cancel")}};
+        source_ids_.clear();
+        for (const auto &source : profiles::sources())
+        {
+            options.emplace_back(source.id.empty() ? i18n::tr("Shared profile") : source.name,
+                                 source.id);
+            source_ids_.push_back(source.id);
+        }
+        copy_from_.set_options(std::move(options));
+        copy_from_.set_index(0);
+        copy_from_.set_bounds(
+            {kLeft + form_.bounds().w - 440.0f, kTop + 3.0f * 92.0f, 440.0f, 82.0f});
+        copy_from_.open(feedback);
+    }
+}
+
+namespace
+{
+void highlight(gfx::DrawList &list, const ui::Theme &t, Rect box, float radius)
+{
+    list.glow(box, radius, 22.0f, t.primary.with_alpha(0.16f));
+    list.bordered_rect(box.inset(-5.0f), radius + 5.0f, t.on_primary, 2.5f, t.text);
+    list.gradient_rect_h(box, radius, gfx::mix(t.primary, t.text, 0.26f), t.primary);
+}
+
+void chevron(gfx::DrawList &list, float x, float y, Color color, float direction = 1.0f)
+{
+    list.line(x - 4.0f * direction, y - 8.0f, x + 4.0f * direction, y, 2.6f, color);
+    list.line(x + 4.0f * direction, y, x - 4.0f * direction, y + 8.0f, 2.6f, color);
+}
+
+void check(gfx::DrawList &list, float x, float y, Color color)
+{
+    list.ring(x, y, 12.0f, 2.2f, color);
+    list.line(x - 5.0f, y, x - 1.5f, y + 4.0f, 2.2f, color);
+    list.line(x - 1.5f, y + 4.0f, x + 6.0f, y - 4.0f, 2.2f, color);
+}
+
+// The launcher already draws its button glyphs in virtual pixels. Use the
+// same primitives for the nine icons so they scale with the rest of the UI.
+void icon(gfx::DrawList &list, int topic, float x, float y, Color ink)
+{
+    const auto line = [&](float a, float b, float c, float d)
+    { list.line(x + a, y + b, x + c, y + d, 3.5f, ink); };
+    const auto box = [&](float a, float b, float w, float h, float r)
+    { list.bordered_rect({x + a, y + b, w, h}, r, ink.with_alpha(0.0f), 3.5f, ink); };
+    switch (topic)
+    {
+    case SettingsMenu::stream:
+        box(-23, -18, 46, 33, 6);
+        list.triangle({x - 6, y - 9, 15, 14}, ink, 0, 1.5708f);
+        line(-6, 20, 6, 20);
+        break;
+    case SettingsMenu::display:
+        box(-23, -18, 46, 35, 6);
+        line(-15, 0, -10, 0);
+        line(-10, 0, -5, -8);
+        line(-5, -8, 3, 7);
+        line(3, 7, 8, -2);
+        line(8, -2, 15, -2);
+        line(-13, 16, -15, 20);
+        line(13, 16, 15, 20);
+        break;
+    case SettingsMenu::picture:
+        list.ring(x, y, 15, 3.5f, ink);
+        list.arc(x, y, 14, 14, 0, 3.14159f, ink, false);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float angle = static_cast<float>(i) * 0.785398f;
+            const float dx = std::cos(angle), dy = std::sin(angle);
+            line(dx * 20, dy * 20, dx * 23, dy * 23);
+        }
+        break;
+    case SettingsMenu::audio:
+        line(-20, -7, -10, -7);
+        line(-20, 7, -10, 7);
+        line(-20, -7, -20, 7);
+        line(-10, -7, 0, -16);
+        line(-10, 7, 0, 16);
+        line(0, -16, 0, 16);
+        list.arc(x + 1, y, 12, 3.5f, 0.84f, 1.46f, ink);
+        list.arc(x + 1, y, 21, 3.5f, 0.84f, 1.46f, ink);
+        break;
+    case SettingsMenu::controller:
+        for (float s : {-1.0f, 1.0f})
+        {
+            line(0, -14, 12 * s, -14);
+            line(12 * s, -14, 18 * s, -9);
+            line(18 * s, -9, 23 * s, 11);
+            line(23 * s, 11, 20 * s, 16);
+            line(20 * s, 16, 16 * s, 15);
+            line(16 * s, 15, 8 * s, 7);
+            line(8 * s, 7, 0, 7);
+        }
+        line(-14, -3, -6, -3);
+        line(-10, -7, -10, 1);
+        list.circle(x + 8, y, 2.2f, ink);
+        list.circle(x + 13, y - 5, 2.2f, ink);
+        break;
+    case SettingsMenu::pc:
+        box(-24, -16, 32, 26, 4);
+        line(-8, 9, -8, 17);
+        line(-15, 17, -1, 17);
+        box(11, -21, 14, 40, 4);
+        list.circle(x + 18, y + 12, 2.0f, ink);
+        line(17, -13, 19, -13);
+        break;
+    case SettingsMenu::decoder:
+        box(-17, -17, 34, 34, 6);
+        box(-9, -9, 18, 18, 4);
+        for (float p : {-8.0f, 0.0f, 8.0f})
+            for (float s : {-1.0f, 1.0f})
+            {
+                line(p, 16 * s, p, 22 * s);
+                line(16 * s, p, 22 * s, p);
+            }
+        break;
+    case SettingsMenu::diagnostics:
+        line(-20, -19, -20, 18);
+        line(-20, 18, 21, 18);
+        line(-11, 6, -11, -4);
+        line(-2, 6, -2, -15);
+        line(7, 6, 7, -8);
+        line(16, 6, 16, -18);
+        break;
+    case SettingsMenu::language:
+        list.ring(x, y, 22, 3.5f, ink);
+        box(-10, -22, 20, 44, 10);
+        line(-18, -9, 18, -9);
+        line(-18, 9, 18, 9);
+        break;
+    }
+}
+
+const char *on_off(bool on)
+{
+    return on ? i18n::tr("On") : i18n::tr("Off");
+}
+
+std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bool host)
+{
+    const auto toggle = [&](int id) { return on_off(form.toggle_value(id)); };
+    const auto slider = [&](int id) { return form.slider_text(*form.row(id)); };
+    const auto &codec = form.choice_text(kCodec);
+    const std::string sep = " · ";
+    switch (tile)
+    {
+    case SettingsMenu::stream:
+        return codec + sep + slider(kBitrate) + sep + (form.toggle_value(kHdr) ? "HDR" : "SDR");
+    case SettingsMenu::display:
+    {
+        const char *outputs[] = {i18n::tr("Match stream"), "1080p", "1440p", i18n::tr("4K")};
+        return outputs[form.choice_index(kOutput)] + sep + form.choice_text(kPacing);
+    }
+    case SettingsMenu::picture:
+    {
+        const bool custom =
+            form.slider_value(kBrightness) != 0 || form.slider_value(kContrast) != 0 ||
+            form.slider_value(kSaturation) != 0 || form.slider_value(kTemperature) != 0;
+        return (custom ? i18n::tr("Custom") : i18n::tr("Standard")) + sep + "SDR";
+    }
+    case SettingsMenu::audio:
+        return form.choice_text(kAudio) + sep + i18n::tr("Menu sounds") + " " + toggle(kUiSound);
+    case SettingsMenu::controller:
+        return std::string(i18n::tr("Speaker")) + " " + slider(kSpeakerVolume) + sep +
+               i18n::tr("Battery") + " " +
+               (form.row(kBatteryToPc)->disabled ? i18n::tr("Unknown") : toggle(kBatteryToPc));
+    case SettingsMenu::pc:
+        return host ? form.row(kHostIdentity)->text + sep + form.choice_text(kHostNetworkMode)
+                    : i18n::tr("Select a PC first");
+    case SettingsMenu::decoder:
+        if (form.row(kPipeline) && form.row(kPipeline)->disabled)
+            return codec + sep + i18n::tr("H.264 / HEVC only");
+        if (form.row(kCores))
+            return form.choice_text(kPipeline) + sep + std::to_string(form.stepper_value(kCores)) +
+                   " " + i18n::tr("CPU cores");
+        return form.choice_text(kPipeline);
+    case SettingsMenu::diagnostics:
+        return std::string(i18n::tr("Statistics")) + " " + toggle(kStatisticsAtStart) + sep +
+               i18n::tr("Logs") + " " + toggle(kLogging);
+    case SettingsMenu::language:
+        if (form.row(kProfiles))
+            return form.row(kLanguage)->text + sep + form.choice_text(kProfiles);
+        return (menu.saved_language == 0 ? i18n::tr("Auto") + sep : "") + form.row(kLanguage)->text;
+    default:
+        return {};
+    }
+}
+} // namespace
+
+void View::draw_settings_grid(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    auto &list = canvas.list;
+    const auto &t = theme_;
+    paint.bounded_heading(i18n::tr("Settings"), kLeft, 211.0f, 52.0f, t.text, 784.0f);
+    if (!model_.session_only())
+    {
+        const char *saved = i18n::tr("Changes are saved as you make them");
+        const float width = std::min(836.0f, paint.body_width(saved, 25.0f));
+        check(list, kLeft + kWidth - width - 30.0f, 192.0f, t.primary);
+        paint.bounded_body(saved, kLeft + kWidth, 201.0f, 25.0f, t.text_muted, width,
+                           gfx::Align::right);
+    }
+
+    for (int i = 0; i < SettingsMenu::count; ++i)
+    {
+        const auto &page = menu_.pages[i];
+        if (page.empty())
+            continue;
+        const Rect box{kLeft + static_cast<float>(i % 3) * 584.0f,
+                       kTop + static_cast<float>(i / 3) * 244.0f, 560.0f, 220.0f};
+        const bool focus = i == menu_.tile;
+        if (focus)
+            highlight(list, t, box, 20.0f);
+        else
+            paint.panel(box);
+        const auto main = focus ? t.on_primary : t.text;
+        const auto secondary = focus ? t.on_primary : t.text_muted;
+        icon(list, i, box.x + 60.0f, box.y + 54.0f, focus ? t.on_primary : t.primary);
+        chevron(list, box.x + box.w - 48.0f, box.y + 54.0f, secondary);
+        const float lane = box.w - 72.0f;
+        const float size = std::clamp(
+            36.0f * lane / std::max(1.0f, paint.label_width(page.title, 36.0f)), 27.0f, 36.0f);
+        paint.bounded_label(page.title, box.x + 36.0f, box.y + 145.0f, size, main, lane);
+        const auto value = summary(form_, menu_, i, model_.selected_host() != nullptr);
+        paint.bounded_body(value, box.x + 36.0f, box.y + 185.0f, 25.0f, secondary, lane);
+    }
+}
+
+void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    auto &list = canvas.list;
+    const auto &t = theme_;
+    const auto &page = menu_.pages[menu_.tile];
+    const char *title = menu_.language_picker ? i18n::tr("Language") : page.title;
+    const char *settings = i18n::tr("Settings");
+    const float prefix = std::min(342.0f, paint.heading_width(settings, 38.0f));
+    paint.bounded_heading(settings, kLeft, 205.0f, 38.0f, t.text_muted, prefix);
+    const float x = kLeft + prefix + 32.0f;
+    list.line(x, 182.0f, x + 10.0f, 192.0f, 3.0f, t.text_muted);
+    list.line(x + 10.0f, 192.0f, x, 202.0f, 3.0f, t.text_muted);
+    const bool per_pc = menu_.tile == SettingsMenu::pc;
+    const bool language = menu_.tile == SettingsMenu::language;
+    const bool local = menu_.tile == SettingsMenu::controller ||
+                       menu_.tile == SettingsMenu::audio || menu_.tile == SettingsMenu::diagnostics;
+    const std::string scope = per_pc     ? form_.row(kHostIdentity)->text
+                              : language ? form_.row(kLanguage)->text
+                              : local    ? i18n::tr("This PS5")
+                                         : i18n::tr("All PCs");
+    const float scope_width = std::min(448.0f, paint.label_width(scope, 25.0f));
+    const float available = (kLeft + kWidth) - scope_width - x - 112.0f;
+    const float title_size = std::clamp(
+        52.0f * available / std::max(1.0f, paint.heading_width(title, 52.0f)), 36.0f, 52.0f);
+    paint.bounded_heading(title, x + 42.0f, 192.0f + title_size * 0.37f, title_size, t.text,
+                          available);
+    const float glyph_x = kLeft + kWidth - scope_width - 32.0f;
+    list.push_transform(0.60f, glyph_x, 192.0f, 0, 0);
+    icon(list,
+         language ? SettingsMenu::language
+         : local  ? SettingsMenu::controller
+                  : SettingsMenu::pc,
+         glyph_x, 192.0f, t.primary);
+    list.pop_transform();
+    paint.bounded_label(scope, kLeft + kWidth, 201.0f, 25.0f, per_pc ? t.primary : t.text_muted,
+                        scope_width, gfx::Align::right);
+}
+
+void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    auto &list = canvas.list;
+    const auto &t = theme_;
+    if (menu_.tile == SettingsMenu::pc && !model_.selected_host())
+    {
+        const Rect panel{kLeft, kTop, kWidth, kHeight};
+        paint.panel(panel);
+        icon(list, SettingsMenu::pc, panel.cx(), panel.cy() - 126.0f, t.primary);
+        paint.bounded_heading(i18n::tr("Select a PC first"), panel.cx(), panel.cy() - 28.0f, 40.0f,
+                              t.text, 1000.0f, gfx::Align::center);
+        highlight(list, t, {panel.cx() - 252.0f, panel.cy() + 28.0f, 504.0f, 80.0f}, 12.0f);
+        paint.bounded_label(i18n::tr("Go to PCs"), panel.cx(), panel.cy() + 78.0f, 28.0f,
+                            t.on_primary, 460.0f, gfx::Align::center);
+        return;
+    }
+
+    const auto &page = menu_.pages[menu_.tile];
+    int count = 0;
+    for (int i = page.first; i < page.end; ++i)
+        if (form_.row_at(i).visible)
+            ++count;
+    const bool explain = count == 2 && menu_.tile != SettingsMenu::decoder;
+    const float pitch =
+        explain ? 246.0f
+                : std::min(92.0f, (kHeight + 10.0f) / static_cast<float>(std::max(1, count)));
+    float y = kTop;
+    for (int i = page.first; i < page.end; ++i)
+    {
+        const auto &row = form_.row_at(i);
+        if (!row.visible)
+            continue;
+        const bool focus = i == form_.focus();
+        const bool locked = row.disabled || model_.session_only();
+        const Rect box{kLeft, y, form_.bounds().w, explain ? 106.0f : pitch - 10.0f};
+        y += pitch;
+        if (focus)
+            highlight(list, t, box, 11.0f);
+        else
+            list.rounded_rect(box, 11.0f, t.text.with_alpha(locked ? 0.038f : 0.078f));
+        const Color label = focus ? t.on_primary : locked ? t.text_muted : t.text;
+        const Color ink = focus ? t.on_primary : locked ? t.text_muted : t.primary;
+        if (explain)
+            ui::paragraph(list, canvas.fonts.regular, row.description, box.x + 26.0f,
+                          box.y + 155.0f, 24.0f, box.w - 52.0f, 34.0f, t.text_muted, 3);
+        const float right = box.x + box.w - 36.0f;
+        const float cy = box.cy();
+        const float left = box.x + 26.0f;
+        if (row.kind == ui::FormRowKind::action)
+        {
+            paint.bounded_label(row.label, left, cy + 10.0f, 27.0f,
+                                (focus || row.id == kLanguage || row.id == kCopyFrom) ? label
+                                                                                      : t.warning,
+                                box.w - 108.0f);
+            if (!locked)
+                ui::draw_button(list, canvas.fonts, glyphs(paint), ui::Button::cross, right - 14.0f,
+                                cy, 32.0f);
+            continue;
+        }
+
+        std::string value;
+        bool less = true, more = true;
+        const bool slider = row.kind == ui::FormRowKind::slider;
+        if (slider)
+        {
+            value = form_.slider_text(row);
+            less = row.value > row.minimum;
+            more = row.value < row.maximum;
+        }
+        else if (row.kind == ui::FormRowKind::toggle)
+        {
+            value = on_off(row.on);
+            less = row.on;
+            more = !row.on;
+        }
+        else if (row.kind == ui::FormRowKind::stepper)
+        {
+            value = std::to_string(row.stepper.value());
+            less = row.stepper.value() > row.stepper.minimum();
+            more = row.stepper.value() < row.stepper.maximum();
+        }
+        else
+            value = form_.choice_text(row.id);
+        if (row.disabled && row.id == kChroma)
+            value = "4:2:0 · " + std::string(i18n::tr("4:4:4 requires PyroWave"));
+        else if (row.disabled && (row.id == kVrrImmediateFlips || row.id == kVrrReflip))
+            value = i18n::tr("PyroWave only");
+
+        const float size = locked ? 23.0f : 26.0f;
+        const float text_width = std::clamp(paint.label_width(value, size), 108.0f, 392.0f);
+        const float track = slider ? 244.0f : 0.0f;
+        const float value_end = right - (locked ? 0.0f : 24.0f);
+        const float arrow = value_end - text_width - 24.0f - track;
+        const float label_room = arrow - left - 25.0f;
+        const float label_size = std::clamp(
+            28.0f * label_room / std::max(1.0f, paint.body_width(row.label, 28.0f)), 22.0f, 28.0f);
+        paint.bounded_body(row.label, left, cy + label_size * 0.36f, label_size, label, label_room);
+        paint.bounded_label(value, value_end - text_width * 0.5f, cy + size * 0.36f, size, ink,
+                            text_width, gfx::Align::center);
+        if (locked)
+        {
+            list.arc(arrow, cy - 3.0f, 6.0f, 2.0f, -1.5708f, 3.14159f, ink);
+            list.bordered_rect({arrow - 8.0f, cy - 3.0f, 16.0f, 14.0f}, 3.0f, ink.with_alpha(0.0f),
+                               2.0f, ink);
+            list.circle(arrow, cy + 4.0f, 1.7f, ink);
+        }
+        else
+        {
+            chevron(list, arrow, cy, less ? ink : ink.with_alpha(0.32f), -1.0f);
+            chevron(list, right, cy, more ? ink : ink.with_alpha(0.32f));
+        }
+        if (slider)
+        {
+            const float ratio = (row.value - row.minimum) / (row.maximum - row.minimum);
+            const float start = arrow + 28.0f, width = track - 40.0f;
+            list.rounded_rect({start, cy - 3.5f, width, 7.0f}, 3.5f, ink.with_alpha(0.22f));
+            if (ratio > 0.0f)
+                list.rounded_rect({start, cy - 3.5f, width * ratio, 7.0f}, 3.5f, ink);
+            list.circle(start + width * ratio, cy, 7.5f, ink);
+        }
+    }
+}
+
+void View::draw_language(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    const auto &t = theme_;
+    auto &list = canvas.list;
+    constexpr int rows = (kLanguageCount + kLanguageColumns - 1) / kLanguageColumns;
+    constexpr float dx = (kWidth + 16.0f) / kLanguageColumns;
+    constexpr float dy = (kHeight + 10.0f) / rows;
+    for (int i = 0; i < kLanguageCount; ++i)
+    {
+        const Rect box{kLeft + static_cast<float>(i % kLanguageColumns) * dx,
+                       kTop + static_cast<float>(i / kLanguageColumns) * dy, dx - 16.0f,
+                       dy - 10.0f};
+        const bool focus = i == menu_.language_cursor;
+        const bool saved = i == menu_.saved_language;
+        if (focus)
+            highlight(list, t, box, 12.0f);
+        else
+            list.bordered_rect(box, 12.0f, t.text.with_alpha(0.075f), saved ? 2.0f : 0.0f,
+                               t.primary);
+        const char *name =
+            i ? i18n::tr(i18n::languages[i - 1].name) : i18n::tr("Automatic (console language)");
+        const float lane = box.w - 76.0f;
+        const float size =
+            std::clamp(27.0f * lane / std::max(1.0f, paint.body_width(name, 27.0f)), 21.0f, 27.0f);
+        paint.bounded_body(name, box.x + 24.0f, box.cy() + size * 0.36f, size,
+                           focus ? t.on_primary : t.text, lane);
+        if (saved)
+            check(list, box.x + box.w - 34.0f, box.cy(), focus ? t.on_primary : t.primary);
+    }
+}
+
+void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect &inside) const
+{
+    auto &list = canvas.list;
+    const auto &t = theme_;
+    const float left = inside.x, top = inside.y, width = inside.w, right = left + width;
+    const auto caption = [&](const char *label)
+    { paint.bounded_label(ui::upper(label), left, top + 20.0f, 21.0f, t.primary, width); };
+    const auto heading = [&](const std::string &title)
+    { paint.bounded_heading(title, left, top + 75.0f, 34.0f, t.text, width); };
+    const auto fact = [&](int id, float offset, const std::string &value)
+    {
+        const auto &name = form_.row(id)->label;
+        const float lane = std::min(0.55f * width, paint.label_width(value, 24.0f));
+        paint.bounded_body(name, left, top + offset, 24.0f, t.text_muted, width - lane - 24.0f);
+        paint.bounded_label(value, right, top + offset, 24.0f, t.text, lane, gfx::Align::right);
+    };
+    const auto note = [&](float offset, std::string_view value, int lines = 4)
+    {
+        ui::paragraph(list, canvas.fonts.regular, value, left, top + offset, 23.0f, width, 32.0f,
+                      t.text_muted, lines);
+    };
+    const auto shortcut = [&](float offset, ui::Button second, const char *label)
+    {
+        const auto style = glyphs(paint);
+        const float cy = top + offset;
+        ui::draw_button(list, canvas.fonts, style, ui::Button::touchpad, left, cy, 32.0f);
+        const float x = left + ui::button_width(ui::Button::touchpad, 32.0f) + 12.0f;
+        paint.body("+", x, cy + 8.0f, 24.0f, t.text_muted);
+        ui::draw_button(list, canvas.fonts, style, second, x + 28.0f, cy, 32.0f);
+        paint.bounded_body(label, right, cy + 8.0f, 24.0f, t.text, width - 190.0f,
+                           gfx::Align::right);
+    };
+    const auto divider = [&](float offset)
+    { list.line(left, top + offset, right, top + offset, 1.0f, t.text_muted.with_alpha(0.36f)); };
+
+    switch (menu_.tile)
+    {
+    case SettingsMenu::display:
+    {
+        caption(i18n::tr("TV output"));
+        heading(tv_output_);
+        fact(kResolution, 135.0f, profile_.label);
+        fact(kPacing, 188.0f, form_.choice_text(kPacing));
+        fact(kVsync, 241.0f, on_off(form_.toggle_value(kVsync)));
+        note(296.0f, form_.row(kPacing)->description);
+        break;
+    }
+    case SettingsMenu::audio:
+    {
+        caption(i18n::tr("Speaker layout"));
+        heading(form_.choice_text(kAudio));
+        const auto channel = [&](float x, float y, const char *name)
+        {
+            list.rounded_rect({inside.cx() + x - 34.0f, top + y - 29.0f, 68.0f, 58.0f}, 12.0f,
+                              t.primary.with_alpha(0.12f));
+            paint.label(name, inside.cx() + x, top + y + 8.0f, 22.0f, t.primary,
+                        gfx::Align::center);
+        };
+        channel(-220.0f, 150.0f, "L");
+        channel(220.0f, 150.0f, "R");
+        const int surround = form_.choice_index(kAudio);
+        if (surround)
+        {
+            channel(0.0f, 150.0f, "C");
+            channel(104.0f, 150.0f, "LFE");
+            channel(-220.0f, 265.0f, "SL");
+            channel(220.0f, 265.0f, "SR");
+        }
+        if (surround == 2)
+        {
+            channel(-104.0f, 334.0f, "BL");
+            channel(104.0f, 334.0f, "BR");
+        }
+        list.ring(inside.cx(), top + 241.0f, 9.0f, 3.0f, t.text_muted);
+        list.arc(inside.cx(), top + 267.0f, 16.0f, 3.0f, -1.5708f, 3.14159f, t.text_muted);
+        divider(406.0f);
+        paint.bounded_label("Opus · 48 kHz", left, top + 463.0f, 27.0f, t.text, width);
+        note(504.0f,
+             i18n::tr("Adjust the DualSense speaker in Controller. Mute the PC in PC settings."));
+        return;
+    }
+    case SettingsMenu::controller:
+        caption(i18n::tr("During a stream"));
+        heading(i18n::tr("Shortcuts"));
+        shortcut(128.0f, ui::Button::options, i18n::tr("Stream menu"));
+        shortcut(196.0f, ui::Button::l1, i18n::tr("Leave stream"));
+        shortcut(264.0f, ui::Button::r1, i18n::tr("Statistics"));
+        shortcut(332.0f, ui::Button::square, i18n::tr("Mouse mode"));
+        shortcut(400.0f, ui::Button::triangle, i18n::tr("Keyboard"));
+        shortcut(468.0f, ui::Button::left_stick, i18n::tr("Host Back"));
+        shortcut(536.0f, ui::Button::right_stick, i18n::tr("Host Guide"));
+        return;
+    case SettingsMenu::pc:
+        caption(i18n::tr("Selected PC"));
+        heading(form_.row(kHostIdentity)->text);
+        note(120.0f, i18n::tr("These settings apply only to this PC."), 2);
+        fact(kHostNetworkMode, 216.0f, form_.choice_text(kHostNetworkMode));
+        fact(kHostExtensions, 271.0f, form_.choice_text(kHostExtensions));
+        fact(kHostQuit, 326.0f, on_off(form_.toggle_value(kHostQuit)));
+        break;
+    case SettingsMenu::decoder:
+    {
+        const bool native = !form_.row(kPipeline) || !form_.row(kPipeline)->disabled;
+        caption(i18n::tr("Video codec"));
+        heading(form_.choice_text(kCodec));
+        if (!native)
+            note(116.0f, i18n::tr("Choose H.264 or HEVC in Stream quality to use these controls."));
+        else
+        {
+            if (form_.row(kPipeline))
+                fact(kPipeline, 143.0f, form_.choice_text(kPipeline));
+            if (form_.row(kCores))
+                fact(kCores, 200.0f, std::to_string(form_.stepper_value(kCores)));
+            fact(kFrameRate, 257.0f, std::to_string(model_.config().stream_fps) + " FPS");
+        }
+        break;
+    }
+    case SettingsMenu::language:
+        caption(i18n::tr("Profiles"));
+        heading(user_name_);
+        fact(kLanguage, 150.0f, form_.row(kLanguage)->text);
+        fact(kProfiles, 210.0f, form_.choice_text(kProfiles));
+        if (form_.row(kClientIdentity))
+            fact(kClientIdentity, 270.0f, form_.choice_text(kClientIdentity));
+        break;
+    case SettingsMenu::diagnostics:
+        caption(i18n::tr("During a stream"));
+        heading(i18n::tr("Performance statistics"));
+        shortcut(146.0f, ui::Button::r1, i18n::tr("Statistics"));
+        shortcut(218.0f, ui::Button::options, i18n::tr("Stream menu"));
+        divider(353.0f);
+        paint.bounded_label(i18n::tr("Logs"), left, top + 416.0f, 27.0f, t.primary, width);
+        paint.bounded_body(storage_.logs, left, top + 474.0f, 25.0f, t.text, width);
+        note(524.0f,
+             i18n::tr("Review logs before sharing. They may include PC addresses and app names."));
+        return;
+    }
+
+    const auto &row = form_.row_at(form_.focus());
+    divider(414.0f);
+    paint.bounded_label(row.label, left, top + 465.0f, 27.0f, t.text, width);
+    note(512.0f, form_.help_text(), 4);
+}
+
+} // namespace launcher

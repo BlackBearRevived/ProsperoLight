@@ -13,6 +13,7 @@
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
+#include "host_commands.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "moonlight_discovery.hpp"
@@ -42,6 +43,8 @@
 #include <deque>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 TEST(Performance, SliceHeadersAreCountedWithoutReadingTruncatedNals)
 {
@@ -1745,7 +1748,13 @@ TEST(StreamPanel, MenuDockMovesByRows)
     EXPECT_EQ(menu_move(MenuMouse, 0, 1), MenuStatistics);
     EXPECT_EQ(menu_move(MenuStatistics, 0, 1), MenuSettings);
     EXPECT_EQ(menu_move(MenuSettings, -1, 0), MenuSettings);
-    EXPECT_EQ(menu_move(MenuSettings, 0, 1), MenuResume);
+    // Without PC commands their row is skipped both ways.
+    EXPECT_EQ(menu_move(MenuSettings, 0, 1, false), MenuResume);
+    EXPECT_EQ(menu_move(MenuResume, 0, -1, false), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, 0, 1, true), MenuCommands);
+    EXPECT_EQ(menu_move(MenuCommands, 1, 0, true), MenuCommands);
+    EXPECT_EQ(menu_move(MenuCommands, 0, 1, true), MenuResume);
+    EXPECT_EQ(menu_move(MenuResume, 0, -1, true), MenuCommands);
     EXPECT_EQ(menu_move(MenuResume, 0, 1), MenuDisconnect);
     EXPECT_EQ(menu_move(MenuDisconnect, 1, 0), MenuQuitGame);
     EXPECT_EQ(menu_move(MenuQuitGame, 0, 1), MenuMouse);
@@ -1763,9 +1772,11 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
     std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
     prosperolight::shortcuts::CustomList custom{};
     stream_panel::Snapshot s{};
-    const stream_panel::Kind kinds[] = {stream_panel::Kind::menu, stream_panel::Kind::keyboard,
-                                        stream_panel::Kind::shortcuts, stream_panel::Kind::settings,
-                                        stream_panel::Kind::editor};
+    const stream_panel::Kind kinds[] = {
+        stream_panel::Kind::menu,           stream_panel::Kind::keyboard,
+        stream_panel::Kind::shortcuts,      stream_panel::Kind::settings,
+        stream_panel::Kind::editor,         stream_panel::Kind::commands,
+        stream_panel::Kind::command_options};
     for (stream_panel::Kind kind : kinds)
         for (int safe = 0; safe < 2; ++safe)
         {
@@ -1799,6 +1810,157 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
     EXPECT_EQ(card.y, 104u);
 }
 
+TEST(StreamPanel, PcCommandPagesDrawTheirRowsAndWhyNone)
+{
+    using namespace prosperolight::host_commands;
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    const char names[2][kNameMax] = {"Sleep", "Restart Steam"};
+    Store store;
+    Options marked;
+    marked.shortcut = true;
+    marked.after = AfterDisconnect;
+    ASSERT_TRUE(set(store, "Sleep", marked));
+    const List list = build(names, 2, Availability::Available, store);
+    stream_panel::publish_commands(list);
+    stream_panel::Snapshot s{};
+    s.commands = (uint8_t)Availability::Available;
+    s.command_rows = (uint8_t)visible_count(list, false);
+    s.command_shortcuts = (uint8_t)shortcut_count(list);
+    for (stream_panel::Kind kind :
+         {stream_panel::Kind::menu, stream_panel::Kind::commands,
+          stream_panel::Kind::command_options, stream_panel::Kind::shortcuts})
+    {
+        s.kind = kind;
+        stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, true);
+        EXPECT_EQ(stream_overlay::panel_surface.width, DOCK_WIDTH);
+    }
+    // No commands: the page says why instead of listing rows.
+    for (Availability why :
+         {Availability::NotOffered, Availability::NotAllowed, Availability::NoneSetUp})
+    {
+        s.kind = stream_panel::Kind::commands;
+        s.commands = (uint8_t)why;
+        s.command_rows = 0;
+        stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, false);
+    }
+    stream_panel::publish_commands(List{});
+    EXPECT_EQ(stream_panel::shortcut_row_count(s),
+              (uint32_t)prosperolight::shortcuts::kBuiltinCount + 1u + s.command_shortcuts);
+    s.commands = (uint8_t)Availability::Off;
+    EXPECT_FALSE(stream_panel::menu_has_commands(s));
+    s.commands = (uint8_t)Availability::NotAllowed;
+    EXPECT_TRUE(stream_panel::menu_has_commands(s));
+}
+
+TEST(HostCommands, AvailabilityFollowsTheSettingAndApolloPermission)
+{
+    using namespace prosperolight::host_commands;
+    EXPECT_EQ(availability(false, true, kPermissionServerCommands, 3), Availability::Off);
+    EXPECT_EQ(availability(true, false, 0, 0), Availability::NotOffered);
+    EXPECT_EQ(availability(true, true, 0x0001FF00u, 0), Availability::NotAllowed);
+    EXPECT_EQ(availability(true, true, kPermissionServerCommands, 0), Availability::NoneSetUp);
+    EXPECT_EQ(availability(true, true, kPermissionServerCommands | 0xFFu, 2),
+              Availability::Available);
+    // A host that lists commands without a permission field: trust the list.
+    EXPECT_EQ(availability(true, false, 0, 1), Availability::Available);
+    EXPECT_EQ(kPermissionServerCommands, 0x00100000u);
+}
+
+TEST(HostCommands, ConfirmationAlwaysMarkedOrNever)
+{
+    using namespace prosperolight::host_commands;
+    Options asks, runs;
+    runs.confirm = false;
+    EXPECT_TRUE(needs_confirmation(ConfirmAlways, runs));
+    EXPECT_TRUE(needs_confirmation(ConfirmMarked, asks));
+    EXPECT_FALSE(needs_confirmation(ConfirmMarked, runs));
+    EXPECT_FALSE(needs_confirmation(ConfirmNever, asks));
+}
+
+TEST(HostCommands, OptionsRoundTripByNameAndDefaultsAreNotStored)
+{
+    using namespace prosperolight::host_commands;
+    Stored stored;
+    ASSERT_TRUE(parse(stored, "1012|Shut down | now\r\n"));
+    EXPECT_STREQ(stored.name, "Shut down | now");
+    EXPECT_TRUE(stored.options.shortcut);
+    EXPECT_FALSE(stored.options.confirm);
+    EXPECT_TRUE(stored.options.hide);
+    EXPECT_EQ(stored.options.after, AfterClose);
+    char line[128];
+    format(stored, line, sizeof(line));
+    EXPECT_STREQ(line, "1012|Shut down | now");
+    for (const char *bad : {"", "1012", "1012|", "2012|x", "1013|x", "10120|x", "1012 x"})
+        EXPECT_FALSE(parse(stored, bad)) << bad;
+
+    Store store;
+    Options options;
+    options.hide = true;
+    ASSERT_TRUE(set(store, "Sleep", options));
+    ASSERT_TRUE(set(store, "Restart", Options{}));
+    EXPECT_EQ(store.count, 1);
+    EXPECT_TRUE(lookup(store, "Sleep").hide);
+    EXPECT_FALSE(lookup(store, "Restart").hide);
+    EXPECT_TRUE(lookup(store, "Restart").confirm);
+
+    char directory[] = "/tmp/pl-host-commands-XXXXXX";
+    ASSERT_NE(mkdtemp(directory), nullptr);
+    const std::string path = std::string(directory) + "/commands.txt";
+    ASSERT_TRUE(save(path.c_str(), store));
+    Store loaded;
+    EXPECT_EQ(load(path.c_str(), loaded), 1);
+    EXPECT_TRUE(lookup(loaded, "Sleep").hide);
+    // Back to defaults: the file goes away.
+    ASSERT_TRUE(set(loaded, "Sleep", Options{}));
+    ASSERT_TRUE(save(path.c_str(), loaded));
+    EXPECT_EQ(fopen(path.c_str(), "rb"), nullptr);
+    EXPECT_EQ(load(path.c_str(), loaded), 0);
+    rmdir(directory);
+}
+
+TEST(HostCommands, ListKeepsThePcOrderAndIndexes)
+{
+    using namespace prosperolight::host_commands;
+    const char names[4][kNameMax] = {"Sleep", "", "Restart", "Shut down"};
+    Store store;
+    Options hidden, shortcut;
+    hidden.hide = true;
+    shortcut.shortcut = true;
+    ASSERT_TRUE(set(store, "Restart", hidden));
+    ASSERT_TRUE(set(store, "Shut down", shortcut));
+    const List list = build(names, 4, Availability::Available, store);
+    ASSERT_EQ(list.count, 3);
+    // The nameless command is left out, and the others keep the PC's index.
+    EXPECT_EQ(list.items[0].index, 0);
+    EXPECT_EQ(list.items[1].index, 2);
+    EXPECT_EQ(list.items[2].index, 3);
+    EXPECT_EQ(visible_count(list, false), 2u);
+    EXPECT_EQ(visible_count(list, true), 3u);
+    EXPECT_EQ(visible_command(list, 1, false), 2);
+    EXPECT_EQ(visible_command(list, 1, true), 1);
+    EXPECT_EQ(visible_command(list, 3, true), -1);
+    EXPECT_EQ(shortcut_count(list), 1u);
+    EXPECT_EQ(shortcut_command(list, 0), 2);
+    EXPECT_EQ(build(names, 4, Availability::NotAllowed, store).count, 0);
+    const char empty[1][kNameMax] = {""};
+    EXPECT_EQ(build(empty, 1, Availability::Available, store).availability,
+              Availability::NoneSetUp);
+}
+
+TEST(HostCommands, NamesAreCutAtACharacterBoundary)
+{
+    using namespace prosperolight::host_commands;
+    // 62 ASCII bytes, then a three-byte character that does not fit.
+    std::string name(62, 'a');
+    name += "\xe2\x82\xac";
+    char out[kNameMax];
+    copy_name(out, name.c_str());
+    EXPECT_EQ(std::string(out), std::string(62, 'a'));
+    copy_name(out, "line\nbreak");
+    EXPECT_STREQ(out, "line break");
+}
+
 TEST(StreamPanel, HintsReadAsButtonsAndActions)
 {
     stream_overlay::Hints hints{};
@@ -1816,6 +1978,9 @@ TEST(StreamPanel, HintsReadAsButtonsAndActions)
     EXPECT_STREQ(hints.items[2].label, "open and close this menu");
     ASSERT_TRUE(stream_overlay::parse_hints(stream_text::SettingsHint, hints));
     EXPECT_EQ(hints.items[1].buttons[0], stream_panel::Button::left_right);
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::CommandsHint, hints));
+    ASSERT_EQ(hints.count, 4u);
+    EXPECT_EQ(hints.items[2].buttons[0], stream_panel::Button::triangle);
 }
 
 TEST(StreamPanel, TextIsTheEnglishSourceUntilACatalogTranslatesIt)

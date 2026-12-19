@@ -69,6 +69,9 @@ enum FormId
     kMicPassthrough,
     kMicVolume,
     kConsoleName,
+    kHostCommands,
+    kHostCommandsConfirm,
+    kHostCommandsReset,
 };
 
 // A page is a range of rows in the same form. The language picker uses its

@@ -2048,6 +2048,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down, // PC commands
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
               [](launcher::Model &model, launcher::View &)
@@ -2067,6 +2068,7 @@ int main(int argc, char **argv)
 
     session("reset-pc",
             {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
+             down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");
     const auto reset_pc =

@@ -23,8 +23,14 @@ struct HostPreferences
     NetworkMode network_mode = NetworkMode::Auto;
     bool match_ps5_display = false;
     unsigned fractional_refresh = 0; // 0: auto, 1: always, 2: never
+    // Apollo server commands from the stream menu, and when to ask before one runs:
+    // 0: always, 1: only commands marked "Ask before running", 2: never.
+    bool commands = false;
+    unsigned commands_confirm = 0;
 };
-inline std::string host_preferences_path(const moonlight_config_host_t &host, bool identity = true)
+// The per-PC file name: prosperolight-pc-<hash of the PC's identity><suffix>.
+inline std::string host_setting_path(const moonlight_config_host_t &host, bool identity,
+                                     const char *suffix)
 {
     std::string key;
     if (identity && host.unique_id[0])
@@ -39,28 +45,37 @@ inline std::string host_preferences_path(const moonlight_config_host_t &host, bo
         hash *= 1099511628211ull;
     }
     char name[64];
-    std::snprintf(name, sizeof(name), "prosperolight-pc-%016llx.bin",
-                  static_cast<unsigned long long>(hash));
+    std::snprintf(name, sizeof(name), "prosperolight-pc-%016llx%s",
+                  static_cast<unsigned long long>(hash), suffix);
     return storage::setting_file(name);
+}
+inline std::string host_preferences_path(const moonlight_config_host_t &host, bool identity = true)
+{
+    return host_setting_path(host, identity, ".bin");
+}
+// The PC's server command options (host_commands.hpp), kept by command name.
+inline std::string host_commands_path(const moonlight_config_host_t &host, bool identity = true)
+{
+    return host_setting_path(host, identity, "-commands.txt");
 }
 inline bool read_host_preferences(const std::string &path, HostPreferences &p)
 {
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[14]{};
+    unsigned char b[16]{};
     const auto size = std::fread(b, 1, sizeof(b), f);
-    const bool ok =
-        std::fgetc(f) == EOF && !std::ferror(f) &&
-        ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) || (b[3] == 3 && size == 14));
+    const bool ok = std::fgetc(f) == EOF && !std::ferror(f) &&
+                    ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) ||
+                     (b[3] == 3 && size == 14) || (b[3] == 4 && size == 16));
     std::fclose(f);
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
-        b[13] > 2)
+        b[13] > 2 || b[14] > 1 || b[15] > 2)
         return false;
     p = {b[4] != 0,  b[5],      b[6],       b[7],
          b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13]};
+         b[12] != 0, b[13],     b[14] != 0, b[15]};
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -79,7 +94,7 @@ inline HostPreferences host_preferences(const moonlight_config_host_t *host, boo
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p)
 {
     if (p.network_mode > NetworkMode::Remote || p.vrr > 2 || p.display > 2 || p.scale < 50 ||
-        p.scale > 100 || p.fractional_refresh > 2)
+        p.scale > 100 || p.fractional_refresh > 2 || p.commands_confirm > 2)
         return false;
     auto path = host_preferences_path(host), tmp = path + ".tmp";
     FILE *f = std::fopen(tmp.c_str(), "wb");
@@ -88,7 +103,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               3,
+                               4,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
@@ -98,7 +113,9 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.quit_host),
                                static_cast<unsigned char>(p.network_mode),
                                static_cast<unsigned char>(p.match_ps5_display),
-                               static_cast<unsigned char>(p.fractional_refresh)};
+                               static_cast<unsigned char>(p.fractional_refresh),
+                               static_cast<unsigned char>(p.commands),
+                               static_cast<unsigned char>(p.commands_confirm)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))
@@ -115,5 +132,7 @@ inline void host_preferences_remove(const moonlight_config_host_t &host)
 {
     std::remove(host_preferences_path(host).c_str());
     std::remove(host_preferences_path(host, false).c_str());
+    std::remove(host_commands_path(host).c_str());
+    std::remove(host_commands_path(host, false).c_str());
 }
 } // namespace prosperolight

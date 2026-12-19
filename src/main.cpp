@@ -494,6 +494,13 @@ int main(int argc, char **argv)
             KeepProcessAlive();
         }
 #endif
+        if (moonlight_stream_close_requested())
+        {
+            Log("[PL] main: closing after a PC command");
+            prosperolight_release_splash();
+            (void)sceSystemServiceLoadExec("exit", nullptr);
+            KeepProcessAlive();
+        }
         if (selection.exit_after_stream && stream_result == 0)
         {
             Log("[PL] main: closing after the forwarded stream");

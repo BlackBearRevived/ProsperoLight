@@ -15,11 +15,17 @@
 #include "host_launch_options.h"
 #include "host_trust.h"
 #include "mini_xml.h"
+#include "server_commands.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+// Apollo server commands kept from /serverinfo: a command's position in this
+// list is the index the host runs, so the list is never reordered.
+#define GS_SERVER_COMMAND_MAX 32
+#define GS_SERVER_COMMAND_NAME 64
 
     typedef struct
     {
@@ -44,6 +50,12 @@ extern "C"
         char server_certificate_pem[GS_HOST_CERT_CAPACITY];
         char pin_path[GS_HOST_PIN_PATH];
         char rtsp_session_url[256];
+        // From the paired (HTTPS) /serverinfo reply. Apollo sends <Permission> and,
+        // when this client may run them, one <ServerCommand> per command.
+        bool permission_known;
+        uint32_t permission;
+        unsigned server_command_count;
+        char server_commands[GS_SERVER_COMMAND_MAX][GS_SERVER_COMMAND_NAME];
         client_identity_t *identity;
     } gs_server_t;
 

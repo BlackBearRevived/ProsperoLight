@@ -8,6 +8,8 @@
 
 ### Streaming
 
+- **Run the PC's commands from the stream menu (#171).** Apollo and Vibepollo can run commands set up on the PC (**Server Commands**), such as sleep, lock or restarting Steam. With **PC commands** turned on for a PC (Settings → PC settings, off by default), the stream menu has a **PC commands** page listing them; Cross runs one. Each command can be shown in Shortcuts, asked before running, hidden, and can stay in the stream, disconnect or disconnect and close ProsperoLight afterwards; these options are kept for each PC. **Ask before PC commands** chooses Always, Marked commands or Never, and **Reset PC command options** clears them. The page says when the PC does not offer commands, does not allow this console or has none set up. Stock Sunshine has no commands. See [USER_GUIDE.md](docs/USER_GUIDE.md#pc-commands-apollo-and-vibepollo).
+
 - **Microphone passthrough (#170).** Settings → Audio → **Microphone passthrough** (off by default) sends your microphone to the PC, which sees it as the DualSense's microphone, as with a controller plugged into it. It captures the input the console is using: the controller's microphone, or a headset on the controller or the console. **Microphone volume** goes from 0% to 200%, and loud peaks are limited instead of distorting. During a stream, the stream menu's Settings can turn it off, mute it for that stream, or change the volume. It needs a Vibepollo host with controller microphone support ([Nonary/Vibepollo PR #783](https://github.com/Nonary/Vibepollo/pull/783)) and its virtual DualSense. PS5 party voice chat is not involved.
 
 ### Launcher

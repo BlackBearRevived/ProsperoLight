@@ -913,6 +913,7 @@ enum class Icon : uint8_t
     logout,
     power,
     chevron,
+    terminal,
 };
 
 inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32_t rgb)
@@ -977,6 +978,13 @@ inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32
     case Icon::chevron:
         c.line(X(9.0f), Y(5.5f), X(15.5f), Y(12.0f), stroke, rgb);
         c.line(X(15.5f), Y(12.0f), X(9.0f), Y(18.5f), stroke, rgb);
+        break;
+    case Icon::terminal:
+        // A command prompt: a window with ">_".
+        c.round_rect_outline(X(1.5f), Y(3.5f), 21.0f * k, 17.0f * k, 2.5f * k, stroke, rgb);
+        c.line(X(6.0f), Y(8.5f), X(10.0f), Y(12.0f), stroke, rgb);
+        c.line(X(10.0f), Y(12.0f), X(6.0f), Y(15.5f), stroke, rgb);
+        c.line(X(12.0f), Y(16.0f), X(18.0f), Y(16.0f), stroke, rgb);
         break;
     }
 }
@@ -1126,8 +1134,8 @@ inline float hint_bar(Canvas *c, stream_text::Id id, float x, float y, float wid
 inline SurfaceLayout panel_surface;
 
 inline constexpr Icon kMenuIcons[stream_panel::MenuItemCount] = {
-    Icon::keyboard, Icon::mouse, Icon::bolt,   Icon::chart,
-    Icon::gear,     Icon::play,  Icon::logout, Icon::power,
+    Icon::keyboard, Icon::mouse,  Icon::bolt,  Icon::chart,    Icon::gear,
+    Icon::play,     Icon::logout, Icon::power, Icon::terminal,
 };
 
 /* The dock's content box, inside the TV-safe margins when they are on. */
@@ -1225,10 +1233,12 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         }
     y += (card_height + gap) * 2.0f;
 
-    // Settings and Back to game, as full-width rows.
+    // Settings, PC commands when on, and Back to game, as full-width rows.
     const float row_height = 64.0f;
-    for (uint32_t item : {(uint32_t)MenuSettings, (uint32_t)MenuResume})
+    for (uint32_t item : {(uint32_t)MenuSettings, (uint32_t)MenuCommands, (uint32_t)MenuResume})
     {
+        if (item == MenuCommands && !menu_has_commands(s))
+            continue;
         const MenuCard &card = kMenuCards[item];
         const bool selected = item == s.selected;
         focus_box(c, box.left, y, box.width(), row_height, 14.0f, selected,
@@ -1236,7 +1246,7 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         draw_icon(c, kMenuIcons[item], box.left + 18.0f, y + (row_height - 26.0f) * 0.5f, 26.0f,
                   palette::text);
         float right = box.right - 16.0f;
-        if (item == MenuSettings)
+        if (item == MenuSettings || item == MenuCommands)
         {
             draw_icon(c, Icon::chevron, right - 22.0f, y + (row_height - 22.0f) * 0.5f, 22.0f,
                       palette::dim);
@@ -1276,7 +1286,8 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
 }
 
 inline void panel_draw_shortcuts(Canvas &c, const stream_panel::Snapshot &s,
-                                 const prosperolight::shortcuts::CustomList &custom, bool tv_safe)
+                                 const prosperolight::shortcuts::CustomList &custom,
+                                 const prosperolight::host_commands::List &commands, bool tv_safe)
 {
     using namespace stream_panel;
     const DockBox box = dock_box(tv_safe);
@@ -1297,14 +1308,24 @@ inline void panel_draw_shortcuts(Canvas &c, const stream_panel::Snapshot &s,
         focus_box(c, box.left, top, width, row_height, 12.0f, selected,
                   selected ? palette::card_focus : palette::card);
         const float name_top = top + row_height * 0.17f, keys_top = top + row_height * 0.56f;
-        if (const prosperolight::shortcuts::Shortcut *shortcut = shortcut_row(custom, row))
+        if (row < s.command_shortcuts)
+        {
+            const int index = prosperolight::host_commands::shortcut_command(commands, row);
+            c.text(index >= 0 ? commands.items[index].name : "", box.left + 16.0f, name_top, 15.0f,
+                   palette::text, width - 32.0f);
+            c.text(text(stream_text::ShortcutCommand), box.left + 16.0f, keys_top, 12.0f,
+                   palette::accent, width - 32.0f);
+        }
+        else if (const prosperolight::shortcuts::Shortcut *shortcut =
+                     shortcut_row(custom, row - s.command_shortcuts))
         {
             char chord[64];
             prosperolight::shortcuts::chord_text(layout(s), shortcut->keys, shortcut->count, chord,
                                                  sizeof(chord));
-            const bool own = row >= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
-            c.text(shortcut_name(custom, row), box.left + 16.0f, name_top, 15.0f, palette::text,
-                   width - 32.0f);
+            const bool own =
+                row - s.command_shortcuts >= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
+            c.text(shortcut_name(custom, row - s.command_shortcuts), box.left + 16.0f, name_top,
+                   15.0f, palette::text, width - 32.0f);
             c.text(chord, box.left + 16.0f, keys_top, 12.0f, own ? palette::warn : palette::dim,
                    width - 32.0f);
         }
@@ -1414,6 +1435,155 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
             c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, palette::accent);
             const float drawn = c.text(values[i], x + 16.0f, value_top, 13.0f, palette::accent,
                                        box.width() - 64.0f);
+            const float after = x + 16.0f + drawn + 10.0f;
+            c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, palette::accent);
+            c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, palette::accent);
+        }
+        y += row_height + gap;
+    }
+    for (int i = 0; i < footer_lines; ++i)
+        c.text(footer[i], box.left, y + 4.0f + (float)i * 17.0f, 11.0f, palette::dim, box.width());
+}
+
+/* A list's scroll bar, at the dock's right edge. */
+inline void panel_scroll_bar(Canvas &c, const DockBox &box, float y, float row_height, float gap,
+                             uint32_t first, uint32_t rows)
+{
+    using stream_panel::kListVisible;
+    if (rows <= kListVisible)
+        return;
+    const float track = (float)kListVisible * (row_height + gap) - gap;
+    const float thumb = std::max(28.0f, track * (float)kListVisible / (float)rows);
+    const float offset = (track - thumb) * (float)first / (float)(rows - kListVisible);
+    c.round_rect(box.right - 6.0f, y, 6.0f, track, 3.0f, palette::divider);
+    c.round_rect(box.right - 6.0f, y + offset, 6.0f, thumb, 3.0f, palette::scroll_thumb);
+}
+
+/* What a command does when chosen: "asks first · Shortcuts · Disconnect". */
+inline void command_note(const prosperolight::host_commands::Command &command, uint8_t confirm,
+                         char *note, size_t size)
+{
+    using namespace prosperolight::host_commands;
+    const char *after = command.options.after == AfterDisconnect
+                            ? stream_panel::text(stream_text::MenuDisconnect)
+                        : command.options.after == AfterClose
+                            ? stream_panel::text(stream_text::AfterClose)
+                            : nullptr;
+    snprintf(note, size, "%s%s%s%s%s%s%s",
+             stream_panel::text(needs_confirmation(confirm, command.options)
+                                    ? stream_text::CommandAsks
+                                    : stream_text::CommandRuns),
+             command.options.shortcut ? ", " : "",
+             command.options.shortcut ? stream_panel::text(stream_text::MenuShortcuts) : "",
+             command.options.hide ? ", " : "",
+             command.options.hide ? stream_panel::text(stream_text::CommandHidden) : "",
+             after ? ", " : "", after ? after : "");
+}
+
+inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
+                                const prosperolight::host_commands::List &commands, bool tv_safe)
+{
+    using namespace stream_panel;
+    using prosperolight::host_commands::Availability;
+    const DockBox box = dock_box(tv_safe);
+    const uint32_t rows = s.command_rows;
+    char title[256];
+    snprintf(title, sizeof(title), text(stream_text::CommandsTitle),
+             rows ? s.selected + 1u : 0u, rows);
+    const float y = dock_header(c, box, title, s.status);
+    const float bottom = dock_hints(c, box, stream_text::CommandsHint) - 18.0f;
+    if (!rows)
+    {
+        const auto availability = (Availability)s.commands;
+        const stream_text::Id why = availability == Availability::NotAllowed
+                                        ? stream_text::CommandsNotAllowed
+                                    : availability == Availability::NoneSetUp
+                                        ? stream_text::CommandsNoneSetUp
+                                    : availability == Availability::Available
+                                        ? stream_text::CommandsAllHidden
+                                        : stream_text::CommandsNotOffered;
+        char lines[6][256];
+        const int count = overlay_wrap(text(why), box.width(), 15.0f, lines, 6);
+        for (int i = 0; i < count; ++i)
+            c.text(lines[i], box.left, y + (float)i * 24.0f, 15.0f, palette::note, box.width());
+        return;
+    }
+    const bool scrolls = rows > kListVisible;
+    const float width = box.width() - (scrolls ? 16.0f : 0.0f), gap = 8.0f;
+    const float row_height =
+        std::min(72.0f, (bottom - y - gap * (float)(kListVisible - 1u)) / (float)kListVisible);
+    for (uint32_t i = 0; i < kListVisible && s.first_visible + i < rows; ++i)
+    {
+        const uint32_t row = s.first_visible + i;
+        const int index = prosperolight::host_commands::visible_command(commands, row,
+                                                                        s.show_hidden != 0);
+        if (index < 0)
+            break;
+        const prosperolight::host_commands::Command &command = commands.items[index];
+        const float top = y + (float)i * (row_height + gap);
+        const bool selected = row == s.selected;
+        focus_box(c, box.left, top, width, row_height, 12.0f, selected,
+                  selected ? palette::card_focus : palette::card);
+        char note[256];
+        command_note(command, s.commands_confirm, note, sizeof(note));
+        c.text(command.name, box.left + 16.0f, top + row_height * 0.17f, 15.0f,
+               command.options.hide ? palette::dim : palette::text, width - 32.0f);
+        c.text(note, box.left + 16.0f, top + row_height * 0.56f, 12.0f, palette::dim,
+               width - 32.0f);
+    }
+    panel_scroll_bar(c, box, y, row_height, gap, s.first_visible, rows);
+}
+
+inline void panel_draw_command_options(Canvas &c, const stream_panel::Snapshot &s,
+                                       const prosperolight::host_commands::List &commands,
+                                       bool tv_safe)
+{
+    using namespace stream_panel;
+    using namespace prosperolight::host_commands;
+    const DockBox box = dock_box(tv_safe);
+    const Command *command = s.command_open < commands.count ? &commands.items[s.command_open]
+                                                             : nullptr;
+    const float top = dock_header(c, box, command ? command->name : "", s.status);
+    const float bottom = dock_hints(c, box, stream_text::SettingsHint) - 18.0f;
+    if (!command)
+        return;
+    const stream_text::Id names[CommandOptionCount] = {
+        stream_text::OptionShortcut, stream_text::OptionConfirm, stream_text::OptionHide,
+        stream_text::OptionAfter};
+    const int switches[CommandOptionCount] = {command->options.shortcut, command->options.confirm,
+                                              command->options.hide, -1};
+    const stream_text::Id afters[AfterCount] = {stream_text::AfterStay,
+                                                stream_text::MenuDisconnect,
+                                                stream_text::AfterClose};
+    char footer[4][256];
+    const int footer_lines =
+        overlay_wrap(text(stream_text::OptionsFooter), box.width(), 11.0f, footer, 4);
+    const float gap = 8.0f, row_height = std::min(70.0f, (bottom - top) / 6.0f);
+    float y = top;
+    for (uint32_t i = 0; i < CommandOptionCount; ++i)
+    {
+        const bool selected = i == s.selected;
+        focus_box(c, box.left, y, box.width(), row_height, 12.0f, selected,
+                  selected ? palette::card_focus : palette::card);
+        const char *name = text(names[i]);
+        if (switches[i] >= 0)
+        {
+            c.text(name, box.left + 16.0f, y + (row_height - 14.0f) * 0.5f, 14.0f, palette::text,
+                   box.width() - 96.0f);
+            panel_switch(c, box.right - 64.0f, y + (row_height - 28.0f) * 0.5f, switches[i] > 0);
+        }
+        else
+        {
+            c.text(name, box.left + 16.0f, y + row_height * 0.16f, 14.0f, palette::text,
+                   box.width() - 32.0f);
+            const float value_top = y + row_height * 0.56f, middle = value_top + 6.5f;
+            const float x = box.left + 16.0f;
+            c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, palette::accent);
+            c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, palette::accent);
+            const char *value =
+                text(afters[command->options.after < AfterCount ? command->options.after : 0]);
+            const float drawn =
+                c.text(value, x + 16.0f, value_top, 13.0f, palette::accent, box.width() - 64.0f);
             const float after = x + 16.0f + drawn + 10.0f;
             c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, palette::accent);
             c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, palette::accent);
@@ -1576,8 +1746,19 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
         panel_draw_keyboard(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::shortcuts:
-        panel_draw_shortcuts(canvas, s, custom, tv_safe);
+    case stream_panel::Kind::commands:
+    case stream_panel::Kind::command_options:
+    {
+        prosperolight::host_commands::List commands;
+        stream_panel::read_commands(commands);
+        if (s.kind == stream_panel::Kind::shortcuts)
+            panel_draw_shortcuts(canvas, s, custom, commands, tv_safe);
+        else if (s.kind == stream_panel::Kind::commands)
+            panel_draw_commands(canvas, s, commands, tv_safe);
+        else
+            panel_draw_command_options(canvas, s, commands, tv_safe);
         break;
+    }
     case stream_panel::Kind::settings:
         panel_draw_settings(canvas, s, tv_safe);
         break;

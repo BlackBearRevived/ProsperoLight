@@ -11,6 +11,7 @@
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
+#include "host_commands.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
 #endif
@@ -4201,6 +4202,18 @@ struct StreamPanelModel
     uint64_t repeat_at = 0;
     // -1: what the PC's preferences say; 0: leave the game running; 1: quit it.
     int quit_request = -1;
+    // This stream's PC commands, the options kept for this PC's commands and the
+    // file they are kept in. A command asked to confirm waits in command_armed (a
+    // position in commands) for a second Cross.
+    prosperolight::host_commands::List commands{};
+    prosperolight::host_commands::Store command_store{};
+    std::string commands_path;
+    uint8_t commands_confirm = prosperolight::host_commands::ConfirmAlways;
+    bool commands_dirty = false;
+    int command_armed = -1;
+    uint32_t commands_selected = 0;
+    // A command's "After running" asked to close ProsperoLight after the stream.
+    bool close_after_stream = false;
 };
 StreamPanelModel panel_model;
 
@@ -4291,7 +4304,23 @@ void panel_flush_extras()
     panel_model.extras_dirty = false;
     panel_save_extras();
 }
+
+/* Writes the PC command options if they changed: when a command's options page
+ * closes and when the stream ends. False when the file could not be written. */
+bool panel_flush_commands()
+{
+    if (!panel_model.commands_dirty || panel_model.commands_path.empty())
+        return true;
+    panel_model.commands_dirty = false;
+    return prosperolight::host_commands::save(panel_model.commands_path.c_str(),
+                                              panel_model.command_store);
+}
 } // namespace
+
+extern "C" int moonlight_stream_close_requested(void)
+{
+    return panel_model.close_after_stream ? 1 : 0;
+}
 
 static void panel_reset_for_stream(void)
 {
@@ -4946,6 +4975,13 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics_style = stream_panel::statistics_style();
     s.statistics_size = stream_panel::statistics_size();
     s.custom_count = (uint8_t)panel_model.custom.count;
+    const prosperolight::host_commands::List &commands = panel_model.commands;
+    s.commands = (uint8_t)commands.availability;
+    s.commands_confirm = panel_model.commands_confirm;
+    s.command_rows =
+        (uint8_t)prosperolight::host_commands::visible_count(commands, s.show_hidden != 0);
+    s.command_shortcuts = (uint8_t)prosperolight::host_commands::shortcut_count(commands);
+    stream_panel::publish_commands(commands);
     stream_panel::publish(s, &panel_model.custom);
 }
 
@@ -4966,9 +5002,12 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
         panel_model.keyboard_selected = s.selected;
     else if (s.kind == stream_panel::Kind::menu)
         panel_model.menu_selected = s.selected;
+    else if (s.kind == stream_panel::Kind::commands)
+        panel_model.commands_selected = s.selected;
     s.kind = kind;
     s.first_visible = 0;
     panel_model.quit_armed = false;
+    panel_model.command_armed = -1;
     panel_model.repeat_button = 0;
     panel_status(nullptr);
     switch (kind)
@@ -4984,6 +5023,14 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
         if (kind == stream_panel::Kind::editor)
             s.chord_count = 0;
         break;
+    case stream_panel::Kind::commands:
+    {
+        const uint32_t rows =
+            prosperolight::host_commands::visible_count(panel_model.commands, s.show_hidden != 0);
+        s.selected = rows ? std::min(panel_model.commands_selected, rows - 1u) : 0u;
+        s.first_visible = stream_panel::scroll_to(0, s.selected, rows);
+        break;
+    }
     default:
         s.selected = 0;
         break;
@@ -5181,9 +5228,109 @@ static void panel_editor_save(ps5_controller_state_t *state)
     ++custom.count;
     const bool saved = prosperolight::shortcuts::save(panel_shortcuts_path().c_str(), custom);
     panel_show(state, stream_panel::Kind::shortcuts);
-    s.selected = (uint32_t)prosperolight::shortcuts::kBuiltinCount + (uint32_t)custom.count - 1u;
+    s.selected = (uint32_t)s.command_shortcuts + (uint32_t)prosperolight::shortcuts::kBuiltinCount +
+                 (uint32_t)custom.count - 1u;
     s.first_visible = stream_panel::scroll_to(0, s.selected, stream_panel::shortcut_row_count(s));
     panel_status(panel_text(saved ? stream_text::ShortcutSaved : stream_text::ShortcutNotSaved));
+}
+
+/* Sends command `index` of this stream's list, asking first when it should. */
+static void panel_run_command(ps5_controller_state_t *state, int index)
+{
+    using namespace prosperolight::host_commands;
+    if (index < 0 || index >= panel_model.commands.count)
+        return;
+    const Command &command = panel_model.commands.items[index];
+    if (needs_confirmation(panel_model.commands_confirm, command.options) &&
+        panel_model.command_armed != index)
+    {
+        char text[sizeof(panel_model.s.status)];
+        snprintf(text, sizeof(text), panel_text(stream_text::CommandConfirm), command.name);
+        panel_model.command_armed = index;
+        panel_status(text);
+        return;
+    }
+    panel_model.command_armed = -1;
+    const int result = LiSendExecServerCmd(command.index);
+    if (prosperolight_logs_enabled())
+    {
+        snprintf(notification.message, sizeof(notification.message),
+                 "PC command: sent index=%u name=%s rc=%d after=%u", (unsigned)command.index,
+                 command.name, result, (unsigned)command.options.after);
+        (void)lan_http_report_text(notification.message);
+    }
+    if (result != 0)
+    {
+        panel_status(panel_text(stream_text::CommandNotSent));
+        return;
+    }
+    const uint8_t after = command.options.after;
+    snprintf(notification.message, sizeof(notification.message),
+             stream_text::plain(stream_text::CommandSent), command.name);
+    (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
+    panel_close(state);
+    if (after == AfterDisconnect || after == AfterClose)
+    {
+        // As the menu's Disconnect: the game keeps running on the PC.
+        panel_model.quit_request = 0;
+        panel_model.close_after_stream = after == AfterClose;
+        state->requested_stop = 1;
+    }
+}
+
+/* Changes the selected option of the open command; direction 0 is Cross. */
+static void panel_command_option_change(int direction)
+{
+    using namespace prosperolight::host_commands;
+    stream_panel::Snapshot &s = panel_model.s;
+    if (s.command_open >= panel_model.commands.count)
+        return;
+    Command &command = panel_model.commands.items[s.command_open];
+    Options options = command.options;
+    switch (s.selected)
+    {
+    case stream_panel::OptionShortcut:
+        options.shortcut = !options.shortcut;
+        break;
+    case stream_panel::OptionConfirm:
+        options.confirm = !options.confirm;
+        break;
+    case stream_panel::OptionHide:
+        options.hide = !options.hide;
+        break;
+    case stream_panel::OptionAfter:
+    {
+        const int step = direction ? direction : 1;
+        options.after = (uint8_t)((((int)options.after + step) % (int)AfterCount + AfterCount) %
+                                  (int)AfterCount);
+        break;
+    }
+    default:
+        return;
+    }
+    if (!set(panel_model.command_store, command.name, options))
+    {
+        panel_status(panel_text(stream_text::NotSaved));
+        return;
+    }
+    command.options = options;
+    panel_model.commands_dirty = true;
+    panel_status(nullptr);
+}
+
+/* Leaves a command's options for the commands list, saving them. */
+static void panel_close_command_options(ps5_controller_state_t *state)
+{
+    const bool saved = panel_flush_commands();
+    const uint8_t open = panel_model.s.command_open;
+    // Back on the command whose options were open, if it is still listed.
+    uint32_t row = 0;
+    for (int i = 0; i < open && i < panel_model.commands.count; ++i)
+        row += panel_model.s.show_hidden || !panel_model.commands.items[i].options.hide;
+    panel_model.commands_selected = row;
+    panel_show(state, stream_panel::Kind::commands);
+    if (!saved)
+        panel_status(panel_text(stream_text::NotSaved));
 }
 
 static void panel_toggle_statistics(void)
@@ -5228,6 +5375,9 @@ static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
         break;
     case stream_panel::MenuSettings:
         panel_show(state, stream_panel::Kind::settings);
+        break;
+    case stream_panel::MenuCommands:
+        panel_show(state, stream_panel::Kind::commands);
         break;
     case stream_panel::MenuResume:
         panel_close(state);
@@ -5406,20 +5556,33 @@ static void panel_move(uint32_t direction)
         break;
     case stream_panel::Kind::menu:
     {
-        s.selected = stream_panel::menu_move(s.selected, horizontal, vertical);
+        s.selected = stream_panel::menu_move(s.selected, horizontal, vertical,
+                                             stream_panel::menu_has_commands(s));
         panel_model.quit_armed = false;
         panel_status(nullptr);
         break;
     }
     case stream_panel::Kind::shortcuts:
     case stream_panel::Kind::settings:
+    case stream_panel::Kind::commands:
+    case stream_panel::Kind::command_options:
     {
         const uint32_t rows = s.kind == stream_panel::Kind::shortcuts
                                   ? stream_panel::shortcut_row_count(s)
+                              : s.kind == stream_panel::Kind::commands ? (uint32_t)s.command_rows
+                              : s.kind == stream_panel::Kind::command_options
+                                  ? (uint32_t)stream_panel::CommandOptionCount
                                   : (uint32_t)stream_panel::SettingItemCount;
+        if (!rows)
+            break;
         if (vertical)
             s.selected = (s.selected + rows + (uint32_t)(vertical + (int)rows)) % rows;
         s.first_visible = stream_panel::scroll_to(s.first_visible, s.selected, rows);
+        if (panel_model.command_armed >= 0)
+        {
+            panel_model.command_armed = -1;
+            panel_status(nullptr);
+        }
         break;
     }
     default:
@@ -5440,15 +5603,19 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
     const uint32_t direction = panel_direction(current, previous, monotonic_us());
     if (direction)
     {
-        if (s.kind == stream_panel::Kind::settings &&
-            (s.selected == stream_panel::SettingMouseSpeed ||
-             s.selected == stream_panel::SettingRightStick ||
-             s.selected == stream_panel::SettingStatisticsStyle ||
-             s.selected == stream_panel::SettingStatisticsSize ||
-             s.selected == stream_panel::SettingKeyboardLayout ||
-             s.selected == stream_panel::SettingMicrophone ||
-             s.selected == stream_panel::SettingMicrophoneVolume) &&
+        if (s.kind == stream_panel::Kind::command_options &&
+            s.selected == stream_panel::OptionAfter &&
             (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
+            panel_command_option_change(direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
+        else if (s.kind == stream_panel::Kind::settings &&
+                 (s.selected == stream_panel::SettingMouseSpeed ||
+                  s.selected == stream_panel::SettingRightStick ||
+                  s.selected == stream_panel::SettingStatisticsStyle ||
+                  s.selected == stream_panel::SettingStatisticsSize ||
+                  s.selected == stream_panel::SettingKeyboardLayout ||
+                  s.selected == stream_panel::SettingMicrophone ||
+                  s.selected == stream_panel::SettingMicrophoneVolume) &&
+                 (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
         else
             panel_move(direction);
@@ -5503,10 +5670,13 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                 panel_leave_keyboard(state);
             break;
         case stream_panel::Kind::shortcuts:
-            if (pressed(PS5_PAD_BUTTON_CROSS))
+            if (pressed(PS5_PAD_BUTTON_CROSS) && s.selected < s.command_shortcuts)
+                panel_run_command(state, prosperolight::host_commands::shortcut_command(
+                                             panel_model.commands, s.selected));
+            else if (pressed(PS5_PAD_BUTTON_CROSS))
             {
-                const prosperolight::shortcuts::Shortcut *shortcut =
-                    stream_panel::shortcut_row(panel_model.custom, s.selected);
+                const prosperolight::shortcuts::Shortcut *shortcut = stream_panel::shortcut_row(
+                    panel_model.custom, s.selected - s.command_shortcuts);
                 if (!shortcut)
                     panel_show(state, stream_panel::Kind::editor);
                 else
@@ -5520,9 +5690,13 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
             {
                 const uint32_t builtins = (uint32_t)prosperolight::shortcuts::kBuiltinCount;
                 prosperolight::shortcuts::CustomList &custom = panel_model.custom;
-                if (s.selected >= builtins && s.selected < builtins + (uint32_t)custom.count)
+                const uint32_t row =
+                    s.selected - std::min<uint32_t>(s.selected, s.command_shortcuts);
+                if (s.selected < s.command_shortcuts)
+                    panel_status(panel_text(stream_text::BuiltinNotDeletable));
+                else if (row >= builtins && row < builtins + (uint32_t)custom.count)
                 {
-                    const uint32_t index = s.selected - builtins;
+                    const uint32_t index = row - builtins;
                     for (uint32_t i = index + 1; i < (uint32_t)custom.count; ++i)
                         custom.items[i - 1] = custom.items[i];
                     --custom.count;
@@ -5547,6 +5721,51 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                 panel_settings_change(state, 0);
             else if (pressed(PS5_PAD_BUTTON_CIRCLE))
                 panel_show(state, stream_panel::Kind::menu);
+            break;
+        case stream_panel::Kind::commands:
+        {
+            const int index = prosperolight::host_commands::visible_command(
+                panel_model.commands, s.selected, s.show_hidden != 0);
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_run_command(state, index);
+            else if (pressed(PS5_PAD_BUTTON_SQUARE) && index >= 0)
+            {
+                panel_model.commands_selected = s.selected;
+                s.command_open = (uint8_t)index;
+                panel_show(state, stream_panel::Kind::command_options);
+            }
+            else if (pressed(PS5_PAD_BUTTON_TRIANGLE))
+            {
+                // Show or leave out the hidden commands, staying on the same one.
+                const bool show = !s.show_hidden;
+                uint32_t row = 0;
+                bool found = false;
+                for (int i = 0; i < panel_model.commands.count; ++i)
+                {
+                    if (i == index)
+                    {
+                        found = show || !panel_model.commands.items[i].options.hide;
+                        break;
+                    }
+                    row += show || !panel_model.commands.items[i].options.hide;
+                }
+                s.show_hidden = show;
+                const uint32_t rows =
+                    prosperolight::host_commands::visible_count(panel_model.commands, show);
+                s.selected = rows ? std::min(found ? row : 0u, rows - 1u) : 0u;
+                s.first_visible = stream_panel::scroll_to(0, s.selected, rows);
+                panel_model.command_armed = -1;
+                panel_status(nullptr);
+            }
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_show(state, stream_panel::Kind::menu);
+            break;
+        }
+        case stream_panel::Kind::command_options:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_command_option_change(0);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_close_command_options(state);
             break;
         case stream_panel::Kind::none:
             break;
@@ -5906,6 +6125,47 @@ static CONNECTION_LISTENER_CALLBACKS moonlight_connection_callbacks = {
 static void nvhttp_log_sink(const char *message)
 {
     (void)lan_http_report_text(message);
+}
+
+/* This stream's PC commands: the PC's list from the paired /serverinfo reply read
+ * for this stream, with the options kept for this PC. Runs on the stream thread
+ * before the controller loop reads the panel. */
+static void panel_set_commands(const gs_server_t &server,
+                               const prosperolight::HostPreferences &preferences)
+{
+    using namespace prosperolight::host_commands;
+    moonlight_config_host_t settings_host{};
+    snprintf(settings_host.address, sizeof(settings_host.address), "%s", server.address);
+    snprintf(settings_host.unique_id, sizeof(settings_host.unique_id), "%s", server.unique_id);
+    settings_host.http_port = server.http_port;
+    panel_model.commands_path = prosperolight::host_commands_path(settings_host);
+    panel_model.commands_confirm =
+        (uint8_t)std::min<unsigned>(preferences.commands_confirm, ConfirmCount - 1u);
+    panel_model.commands_dirty = false;
+    panel_model.close_after_stream = false;
+    (void)load(panel_model.commands_path.c_str(), panel_model.command_store);
+    const Availability available = availability(preferences.commands, server.permission_known,
+                                                server.permission, server.server_command_count);
+    panel_model.commands = build(server.server_commands, server.server_command_count, available,
+                                 panel_model.command_store);
+    if (prosperolight_logs_enabled())
+    {
+        snprintf(notification.message, sizeof(notification.message),
+                 "PC commands: setting=%d permission=%s%08x listed=%u shown=%u state=%u",
+                 preferences.commands ? 1 : 0,
+                 server.permission_known ? "" : "unknown:", (unsigned)server.permission,
+                 server.server_command_count, (unsigned)panel_model.commands.count,
+                 (unsigned)panel_model.commands.availability);
+        (void)lan_http_report_text(notification.message);
+        for (int i = 0; i < panel_model.commands.count; ++i)
+        {
+            snprintf(notification.message, sizeof(notification.message), "PC command %u: %s",
+                     (unsigned)panel_model.commands.items[i].index,
+                     panel_model.commands.items[i].name);
+            (void)lan_http_report_text(notification.message);
+        }
+    }
+    stream_panel::publish_commands(panel_model.commands);
 }
 
 static int prepare_native_session(client_identity_t *identity, gs_server_t *server,
@@ -6558,6 +6818,7 @@ configure_stream:
         renderer.network_proposal, options ? &options->session_overrides : nullptr);
     if (result != GS_OK)
         goto done;
+    panel_set_commands(gs_server, session_preferences);
     session_started = 1;
     {
         const auto &requested = gs_server.requested_mode;
@@ -7050,8 +7311,9 @@ done:
              (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
-    // The stream can end with the settings page still open.
+    // The stream can end with the settings page, or a command's options, still open.
     panel_flush_extras();
+    (void)panel_flush_commands();
     bool lab_owns_session = false;
 #if PROSPEROLIGHT_TEST_LAB
     lab_owns_session = prosperolight::test_lab::active();

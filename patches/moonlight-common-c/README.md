@@ -27,6 +27,11 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   status input packet (`ControllerDualSenseAudio.h`, `0x5500000A`,
   `LiSendDualSenseAudioStatusEvent`), the microphone part of Nonary/moonlight-common-c
   PR #5 without its extended output callbacks. See docs/DUALSENSE.md.
+- `0007-apollo-server-commands.patch`: `LiSendExecServerCmd`, which asks an Apollo or
+  Vibepollo host to run one of its server commands: control packet `0x3000` with the
+  command's index in the host's `/serverinfo` `<ServerCommand>` list as the first byte
+  of a 4-byte payload, sent reliably on control channel `0x08`, as Apollo's own
+  moonlight-common-c does. The host sends no result. See docs/USER_GUIDE.md.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

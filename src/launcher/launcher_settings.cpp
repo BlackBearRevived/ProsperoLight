@@ -53,6 +53,7 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
     const bool vrr = form.choice_index(kPacing) == 2;
     const bool extensions = form.choice_index(kHostExtensions) == 1;
     const bool match = form.toggle_value(kMatchPs5Display);
+    const bool commands = form.toggle_value(kHostCommands);
     const int current = entering ? page.last_id : form.focus_id();
     int target = current;
     for (int i = 0; i < form.row_count(); ++i)
@@ -69,6 +70,8 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
             if ((id == kFractionalRefresh && !match) ||
                 ((id == kHostDisplay || id == kHostScale) && match))
                 parent = kMatchPs5Display;
+            if ((id == kHostCommandsConfirm || id == kHostCommandsReset) && !commands)
+                parent = kHostCommands;
             if ((id == kVrrTiming || id == kVrrNearFloor || id == kVrrHostRequest ||
                  id == kVrrImmediateFlips || id == kVrrReflip) &&
                 !vrr)
@@ -251,6 +254,8 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
         console_name_prompt_.open(feedback, model_.console_name());
     else if (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset)
         confirm_reset(feedback);
+    else if (form_.changed_id() == kHostCommandsReset)
+        apply_setting(kHostCommandsReset);
     else if (form_.changed_id() == kCopyFrom)
     {
         // Start on Cancel so opening the picker never commits a copy.

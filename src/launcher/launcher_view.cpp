@@ -99,6 +99,8 @@ enum FormId
     kOptimizeHost,
     kMuteHost,
     kHostExtensions,
+    kMatchPs5Display,
+    kFractionalRefresh,
     kHostVrr,
     kHostDisplay,
     kHostScale,
@@ -673,6 +675,14 @@ void View::build()
     form_
         .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
         .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
+    form_.add_toggle(kMatchPs5Display, i18n::tr("Match PS5 display"), false).description =
+        i18n::tr("Request the PS5 output mode and HDR state. Host extensions enable a virtual "
+                 "display.");
+    form_
+        .add_choice(kFractionalRefresh, i18n::tr("Fractional refresh rates"),
+                    {i18n::tr("Auto"), i18n::tr("Always"), i18n::tr("Never")}, 0)
+        .description =
+        i18n::tr("Auto uses fractional rates on compatible hosts. Select Never for whole Hz.");
     form_
         .add_choice(kHostVrr, i18n::tr("Host VRR"),
                     {i18n::tr("Host default"), i18n::tr("Off"), i18n::tr("On")}, 0)
@@ -1162,14 +1172,19 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
+    form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
+    form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
     form_.set_choice(kHostVrr, static_cast<int>(host_settings.vrr));
     form_.set_choice(kHostDisplay, static_cast<int>(host_settings.display));
     form_.set_slider(kHostScale, static_cast<float>(host_settings.scale));
-    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kHostVrr, kHostDisplay,
-                   kHostScale, kHostNetworkMode, kHostReset})
+    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display,
+                   kHostNetworkMode, kHostReset})
+        form_.row(id)->disabled = !host;
+    form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
+    form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
+    for (int id : {kHostDisplay, kHostScale})
         form_.row(id)->disabled =
-            !host || ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
-                      !host_settings.extensions);
+            !host || !host_settings.extensions || host_settings.match_ps5_display;
     form_.set_choice(kCodec, static_cast<int>(std::min(config.video_codec, 2u)));
     form_.row(kCodec)->description =
         config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE
@@ -1296,6 +1311,8 @@ void View::apply_setting(int id)
     case kOptimizeHost:
     case kHostQuit:
     case kHostExtensions:
+    case kMatchPs5Display:
+    case kFractionalRefresh:
     case kHostVrr:
     case kHostDisplay:
     case kHostScale:
@@ -1316,6 +1333,10 @@ void View::apply_setting(int id)
             preferences.quit_host = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
+        else if (id == kMatchPs5Display)
+            preferences.match_ps5_display = form_.toggle_value(id);
+        else if (id == kFractionalRefresh)
+            preferences.fractional_refresh = static_cast<unsigned>(form_.choice_index(id));
         else if (id == kHostNetworkMode)
             preferences.network_mode =
                 static_cast<prosperolight::NetworkMode>(form_.choice_index(id));

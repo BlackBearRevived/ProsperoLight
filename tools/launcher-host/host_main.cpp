@@ -1570,7 +1570,9 @@ int main(int argc, char **argv)
             {10, 0, Direction::down},
             {10, confirm},
             {40, 0, Direction::none, "host-quit-on"},
-            {10, 0, Direction::down}, // Network mode adds a selectable PC setting.
+            {10, 0, Direction::down}, // Host extensions
+            {10, 0, Direction::down}, // Match PS5 display
+            {10, 0, Direction::down}, // Fractional refresh rates
             {10, 0, Direction::down},
             {10, 0, Direction::down},
             {10, 0, Direction::down},
@@ -1658,6 +1660,8 @@ int main(int argc, char **argv)
              {10, 0, Direction::right},
              {10, confirm},
              {20, 0, Direction::right},
+             {10, 0, Direction::down}, // Match PS5 display
+             {10, 0, Direction::down}, // Fractional refresh rates
              {10, 0, Direction::down},
              {10, 0, Direction::right},
              {10, 0, Direction::right},
@@ -1670,7 +1674,16 @@ int main(int argc, char **argv)
              {10, 0, Direction::down},
              {10, 0, Direction::right},
              {10, 0, Direction::right},
-             {30, 0, Direction::none, "remote-network"}},
+             {30, 0, Direction::none, "remote-network"},
+             {10, 0, Direction::up}, // Scale
+             {10, 0, Direction::up}, // Display
+             {10, 0, Direction::up}, // VRR
+             {10, 0, Direction::up}, // Fractional refresh rates
+             {10, 0, Direction::up}, // Match PS5 display
+             {10, confirm},
+             {10, 0, Direction::down},
+             {10, 0, Direction::right},
+             {30, 0, Direction::none, "match-display"}},
             "");
     moonlight_config_t per_pc_config{};
     moonlight_config_load(&per_pc_config);
@@ -1680,6 +1693,8 @@ int main(int argc, char **argv)
            "PC settings action saves the selected host's extension choices");
     expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,
            "PC settings saves Remote for the selected host");
+    expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
+           "PC settings save display matching and Always without losing the manual mode");
     // ---- a newer version in the catalog: one notice, for ten seconds ----
     offer_update = true;
     session("update",

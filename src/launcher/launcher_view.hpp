@@ -7,6 +7,7 @@
 #pragma once
 
 #include "launcher/launcher_model.hpp"
+#include "launcher/launcher_settings.hpp"
 
 #include "core/input.hpp"
 #include "core/tween.hpp"
@@ -188,6 +189,8 @@ class View
     void sync_host_panel();
     void sync_games();
     void sync_settings_from_config();
+    void open_topic(int tile, bool direct = false);
+    void confirm_reset(hui::ui::Feedback &feedback);
     void sync_profile(bool snap);
     void apply_setting(int id);
     void apply_ambient(bool snap);
@@ -218,6 +221,12 @@ class View
     void draw_app_art(hui::ui::Canvas &canvas, const hui::gfx::Rect &art, float radius,
                       const hui::ui::CardItem &item) const;
     void draw_settings(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_settings_grid(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_topic_title(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_settings_rows(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_settings_help(hui::ui::Canvas &canvas, hui::ui::Painter &paint,
+                            const hui::gfx::Rect &inside) const;
+    void draw_language(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_about(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_pairing(hui::ui::Canvas &canvas) const;
     void draw_update(hui::ui::Canvas &canvas) const;
@@ -274,12 +283,13 @@ class View
     std::string art_host_;
     // Settings
     hui::ui::Form form_;
-    hui::ui::Select language_;
+    SettingsMenu menu_;
+    hui::ui::Dialog reset_dialog_;
     hui::ui::Panel profile_panel_;
     hui::ui::Meter headroom_;
     hui::ui::DetailList profile_details_;
+    std::string tv_output_;
     hui::ui::Banner warning_;
-    hui::ui::Panel shortcut_panel_;
     bool limits_apply_ = false;
     // About
     hui::ui::Panel credits_panel_;

@@ -629,19 +629,22 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     char key_hex[sizeof(configuration->remoteInputAesKey) * 2 + 1];
     char host_query[160];
     const char *hdr_capabilities;
-    int fps;
+    gs_host_mode_t mode;
     int surround_info;
     int result;
 
     gs_error = "";
     gamepad_mask &= 0xffff;
-    if (options && options->extensions && options->virtual_display == 1 &&
+    if (options &&
+        gs_virtual_display_requested(options->extensions, options->virtual_display == 1,
+                                     options->match_ps5_display, server->host_capabilities) &&
         (server->host_capabilities & 3u) != 3u)
     {
         gs_error = "Host virtual display is unavailable or its driver is not ready";
         return GS_FAILED;
     }
-    gs_host_query(host_query, sizeof(host_query), options, (unsigned)gamepad_mask);
+    gs_launch_query(host_query, sizeof(host_query), options, server->host_capabilities,
+                    (unsigned)gamepad_mask);
     LOGI("Host launch options: gamepads=%x capabilities=%x extensions=%d optional_query=%s",
          (unsigned)gamepad_mask, server->host_capabilities, options && options->extensions,
          host_query[0] ? host_query : "none");
@@ -655,8 +658,12 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     key_id = htonl(key_id);
     bytes_to_hex((unsigned char *)configuration->remoteInputAesKey, key_hex,
                  sizeof(configuration->remoteInputAesKey));
-    fps = server->is_nvidia_software && configuration->fps > 60 ? 0 : configuration->fps;
-    hdr_capabilities = (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT)
+    mode = gs_host_mode_for_launch(
+        options, server->host_capabilities, server->is_nvidia_software, configuration->width,
+        configuration->height, configuration->fps,
+        (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT) != 0);
+    server->requested_mode = mode;
+    hdr_capabilities = mode.hdr
                            ? "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0"
                              "&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1"
                              "&clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0"
@@ -669,9 +676,9 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
                      "&localAudioPlayMode=%d&surroundAudioInfo=%d"
                      "&remoteControllersBitmap=%d&gcmap=%d%s%s%s",
                      server->current_game ? "resume" : "launch", GS_UNIQUE_ID, uuid, app_id,
-                     configuration->width, configuration->height, fps, sops ? 1 : 0, key_hex,
-                     (unsigned)key_id, local_audio ? 1 : 0, surround_info, gamepad_mask,
-                     gamepad_mask, hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
+                     mode.width, mode.height, mode.fps, sops ? 1 : 0, key_hex, (unsigned)key_id,
+                     local_audio ? 1 : 0, surround_info, gamepad_mask, gamepad_mask,
+                     hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
     if (result != GS_OK)
         return result;
     {

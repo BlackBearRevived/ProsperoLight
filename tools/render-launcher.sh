@@ -23,7 +23,8 @@ mkdir -p "$build/obj"
 python3 "$root/tools/deps.py" fetch --group source
 
 sources=("$root"/tools/launcher-host/*.cpp "$root/src/launcher/launcher_model.cpp"
-    "$root/src/launcher/launcher_view.cpp" "$root/src/moonlight_config.cpp"
+    "$root/src/launcher/launcher_view.cpp" "$root/src/launcher/launcher_settings.cpp"
+    "$root/src/moonlight_config.cpp"
     "$root/src/launcher/launcher_artwork.cpp" "$root/src/moonlight_wol.cpp"
     "$root/src/connecting_plate.cpp" "$root/src/lan_http_report.cpp")
 while IFS= read -r -d '' source; do

@@ -87,12 +87,12 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | --- | --- |
 | D-pad / left stick | Navigate PCs, games and settings |
 | Cross | Select, pair, launch or confirm |
-| Circle | Back / PCs |
+| Circle | Close a prompt or go back one level |
 | Hold Circle for 2 seconds on the PCs page | Close ProsperoLight; release to cancel |
 | Square | Stop the running host application |
 | Triangle | Rediscover Sunshine hosts |
 | L1 / R1 | Switch launcher pages |
-| Options | Open Settings |
+| Options | Open the Settings grid |
 
 ### Streaming
 
@@ -119,9 +119,29 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 
 ## Settings overview
 
+Press **Options** from PCs, Games or About to open Settings. Move with the D-pad or left stick and press **Cross** to open a topic. Each tile shows part of your current setup.
+
+![The nine Settings topics with the current values for a sample PC](images/settings-topics.png)
+
+| Left | Center | Right |
+| --- | --- | --- |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
+| **Audio** · Channels and menu sounds | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, host options and Vibepollo |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **Language** · Automatic or one of 31 languages |
+
+Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. In Language, only **Cross** applies a choice. A check mark shows the saved language.
+
+![Stream quality with settings on the left and decoder load and help on the right](images/settings-stream.png)
+
+**Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture** and **Reset PC settings** both start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
+
+### Setting details
+
 | Setting | Meaning |
 | --- | --- |
-| **Resolution / FPS** | 1080p, 1440p, 4K; 30/60/90/120 FPS or Custom 30–120 FPS |
+| **Stream resolution / Frame rate** | Choose 720p, 1080p, 1440p or 4K and 30, 60, 90 or 120 FPS. Select Custom to reveal a 30–120 FPS slider |
+| **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
+| **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
@@ -140,7 +160,25 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 
 ### Settings for each PC
 
-Under **PCs → PC settings** or **Host session**, host-specific choices include mute host speakers, optimize game/display settings, quit host app after streaming, and optional Vibepollo extensions. Extensions are **off by default** for ordinary Sunshine compatibility. Host-side VRR options are not the same as the PS5 television's VRR state. FPS, codec, bitrate and PS5 presentation settings are client-wide, not per-PC.
+Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
+
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
+
+Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
+
+#### Match the PC display to the PS5
+
+Turn on **PC settings → Host session → Match PS5 display** for the PC you want to change. It starts **Off**. On launch or resume, the PC receives the stream resolution if **Output resolution** is **Match stream**, or the PS5 output size otherwise. The request uses the refresh rate reported during connection and asks for HDR only with HDR output and a 10-bit stream. Your stream FPS setting stays unchanged.
+
+On Apollo or Vibepollo hosts that advertise virtual display support, matching requests a virtual display automatically. Make sure its driver is ready. Matching ignores the saved **Host display** and **Host resolution scale** until you switch it off.
+
+Choose **Fractional refresh rates** for this PC.
+
+- **Auto** (default) sends rates such as 59.94 and 119.88 Hz in millihertz to hosts advertising virtual display support. Sunshine gets whole numbers because its protocol version does not identify support for fractional rates.
+- **Always** sends fractional rates in millihertz even without that signal. Use it if you have confirmed your Sunshine build accepts them.
+- **Never** rounds to whole Hz, such as 60 or 120.
+
+Open detailed statistics to check the request. For example, **Host mode: 2560x1440 @ 119.88 (matched)** means the client requested that mode. Check the PC's display settings to verify the applied mode. If the PS5 reports no refresh rate, the client uses the stream FPS.
 
 **Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 

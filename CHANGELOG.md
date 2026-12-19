@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Streaming
+
+- **Microphone passthrough (#170).** Settings → Audio → **Microphone passthrough** (off by default) sends your microphone to the PC, which sees it as the DualSense's microphone, as with a controller plugged into it. It captures the input the console is using: the controller's microphone, or a headset on the controller or the console. **Microphone volume** goes from 0% to 200%, and loud peaks are limited instead of distorting. During a stream, the stream menu's Settings can turn it off, mute it for that stream, or change the volume. It needs a Vibepollo host with controller microphone support ([Nonary/Vibepollo PR #783](https://github.com/Nonary/Vibepollo/pull/783)) and its virtual DualSense. PS5 party voice chat is not involved.
+
 ### Launcher
 
 - **Match PS5 display (#177).** Enable this per PC to request the PS5 output size, refresh rate and HDR state on launch and resume. Compatible hosts automatically get a virtual display request. Detailed statistics show the requested mode. Matching defaults to off.
@@ -13,6 +17,7 @@
 - **Statistics graphs (#179).** Use Touchpad + R1 or Statistics in the stream menu to plot frame time, network jitter, decode time and estimated latency. Settings → Diagnostics lets you skip the page or select 2, 5 or 10 seconds of history.
 
 - **Round-trip time in PyroWave logs.** The once-a-second `PyroWave live` line in the diagnostic log now ends with the round-trip time to the PC and its variance (`rtt=2+-1 ms valid=1`), as the H.264/HEVC line already did. Before, PyroWave showed it only on the overlay.
+- **PyroWave receive-thread timing (#144).** The PyroWave session summary now reports how long the receive thread spends handing each frame over (`submit_mean_us`, `submit_max_us`) and how many frames were dropped because memory ran out (`allocation_failures`). Frame buffers are no longer zero-filled before being overwritten, and a failed allocation drops the frame instead of crashing the app.
 
 ## 1.000.350
 

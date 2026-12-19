@@ -328,11 +328,12 @@ pngdec_stub=$(build_system_link_stub libScePngDec vendor/ps5/sdk/stubs/pngdec_li
 videodec2_stub=$(build_system_link_stub libSceVideodec2 vendor/ps5/sdk/stubs/videodec2_link_stub.c)
 mouse_stub=$(build_system_link_stub libSceMouse vendor/ps5/sdk/stubs/mouse_link_stub.c)
 videoout_stub=$(build_system_link_stub libSceVideoOut vendor/ps5/sdk/stubs/videoout_link_stub.c)
+audioin_stub=$(build_system_link_stub libSceAudioIn vendor/ps5/sdk/stubs/audioin_link_stub.c)
 # Superset of the five SDK driver declarations plus RADV's tessellation setters.
 agc_driver_stub=$(build_system_link_stub libSceAgcDriver vendor/ps5/sdk/stubs/agc_driver_link_stub.c)
 
 link_inputs=("$build/obj/app_crt.o" "$build/obj/app_cpp_runtime.o" "${objects[@]}" \
-    "$pngdec_stub" "$videodec2_stub" "$mouse_stub" "$videoout_stub")
+    "$pngdec_stub" "$videodec2_stub" "$mouse_stub" "$videoout_stub" "$audioin_stub")
 for archive in "${archives[@]}"; do
     [[ $archive =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*\.a$ && -f $root/$archive ]] || {
         echo "invalid static archive: $archive" >&2; exit 2;
@@ -376,6 +377,7 @@ wrap_options+=("--wrap=fcntl")
     --stub "$videodec2_stub" \
     --stub "$mouse_stub" \
     --stub "$videoout_stub" \
+    --stub "$audioin_stub" \
     "${stub_options[@]}" \
     --module-sdk "$module_sdk" \
     --companion-sdk "$companion_sdk" --file-name eboot.elf

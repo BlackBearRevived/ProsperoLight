@@ -39,9 +39,39 @@ namespace prosperolight::pyrowave
 namespace
 {
 unsigned selected_pacing = 0, selected_vrr_profile = 1;
+// Frame payload for submit(), which runs on the UDP receive thread. Unlike
+// std::vector::resize(), the storage is not zero-filled before every byte is
+// overwritten, and a failed allocation is reported instead of thrown through
+// moonlight-common-c's C callback.
+class FrameBytes
+{
+  public:
+    bool resize(size_t bytes) noexcept
+    {
+        data_.reset(new (std::nothrow) uint8_t[bytes]);
+        size_ = data_ ? bytes : 0;
+        return data_ != nullptr;
+    }
+    uint8_t *data() noexcept
+    {
+        return data_.get();
+    }
+    const uint8_t *data() const noexcept
+    {
+        return data_.get();
+    }
+    size_t size() const noexcept
+    {
+        return size_;
+    }
+
+  private:
+    std::unique_ptr<uint8_t[]> data_;
+    size_t size_{};
+};
 struct Frame
 {
-    std::vector<uint8_t> bytes;
+    FrameBytes bytes;
     std::vector<PyroWaveFraming::Segment> segments;
     uint64_t presentation_us{}, receive_us{}, enqueue_us{}, queued_us{};
     uint32_t rtp_timestamp{};
@@ -68,6 +98,8 @@ struct Session
     uint32_t host_latency_frames{}, host_latency_min_tenths_ms{}, host_latency_max_tenths_ms{};
     uint64_t host_latency_total_tenths_ms{};
     size_t high_water{};
+    // Receive-thread time per queued frame, and frames dropped for lack of memory.
+    std::atomic<uint64_t> submit_total_us{0}, submit_max_us{0}, allocation_failures{0};
 };
 std::unique_ptr<Session> session;
 void (*error_callback)(int) = nullptr;
@@ -1130,8 +1162,25 @@ int submit(PDECODE_UNIT unit)
             error_callback(-1);
         return DR_OK;
     }
+    const uint64_t submit_started = now_us();
     Frame frame;
-    frame.bytes.resize(unit->fullLength);
+    size_t buffers = 0;
+    for (auto *buffer = unit->bufferList; buffer; buffer = buffer->next)
+        ++buffers;
+    try
+    {
+        frame.segments.reserve(buffers);
+    }
+    catch (const std::bad_alloc &)
+    {
+        ++session->allocation_failures;
+        return DR_OK;
+    }
+    if (!frame.bytes.resize(size_t(unit->fullLength)))
+    {
+        ++session->allocation_failures;
+        return DR_OK;
+    }
     frame.presentation_us = unit->presentationTimeUs;
     frame.rtp_timestamp = unit->rtpTimestamp;
     frame.queued_us = now_us();
@@ -1200,6 +1249,11 @@ int submit(PDECODE_UNIT unit)
         session->high_water = std::max(session->high_water, session->queue.size());
     }
     session->wake.notify_one();
+    // The socket is not drained while this runs. Only this thread writes the maximum.
+    const uint64_t submit_us = now_us() - submit_started;
+    session->submit_total_us += submit_us;
+    if (submit_us > session->submit_max_us.load(std::memory_order_relaxed))
+        session->submit_max_us.store(submit_us, std::memory_order_relaxed);
     return DR_OK;
 }
 DECODER_RENDERER_CALLBACKS video_callbacks{};
@@ -1213,7 +1267,8 @@ void cleanup()
             "PyroWave session summary: incoming=%llu decoded=%llu shown=%llu "
             "stale=%llu "
             "partial=%llu rejected=%llu lost_packets=%llu fec_recovered=%llu fec_failed=%llu "
-            "invalid_packets=%llu high_water=%zu",
+            "invalid_packets=%llu high_water=%zu submit_mean_us=%llu submit_max_us=%llu "
+            "allocation_failures=%llu",
             (unsigned long long)session->incoming.load(),
             (unsigned long long)session->decoded.load(), (unsigned long long)session->shown.load(),
             (unsigned long long)session->stale.load(), (unsigned long long)session->partial.load(),
@@ -1221,7 +1276,12 @@ void cleanup()
             (unsigned long long)session->losses.load(),
             (unsigned long long)session->fec_recovered.load(),
             (unsigned long long)session->fec_failed.load(),
-            (unsigned long long)session->invalid_packets.load(), session->high_water);
+            (unsigned long long)session->invalid_packets.load(), session->high_water,
+            (unsigned long long)(session->incoming.load()
+                                     ? session->submit_total_us.load() / session->incoming.load()
+                                     : 0),
+            (unsigned long long)session->submit_max_us.load(),
+            (unsigned long long)session->allocation_failures.load());
         requested_hdr = false;
         session->backend.reset();
         session->context.reset();

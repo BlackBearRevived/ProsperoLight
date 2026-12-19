@@ -135,8 +135,8 @@ static int load_server_info(gs_server_t *server, bool https)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result =
-        api_get(server, https, &response, "/serverinfo?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, https, &response, "/serverinfo?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     result = GS_INVALID;
@@ -298,7 +298,7 @@ static bool encode_console_name(const char *name, char encoded[3 * CONSOLE_NAME_
     return true;
 }
 
-#define PAIR_PATH "/pair?uniqueid=" GS_UNIQUE_ID "&uuid=%s&devicename=%s&updateState=1"
+#define PAIR_PATH "/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1"
 
 int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
 {
@@ -342,7 +342,7 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
     uuid_v4(identity, uuid);
     LOGI("pair phase 1: waiting for Sunshine PIN entry");
     result = api_get(server, 0, &response, PAIR_PATH "&phrase=getservercert&salt=%s&clientcert=%s",
-                     uuid, encoded_name, salt_hex, identity->cert_hex);
+                     identity->client_id, uuid, encoded_name, salt_hex, identity->cert_hex);
     if (result != GS_OK)
         return result;
     if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -409,8 +409,8 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
         bytes_to_hex(encrypted, challenge_hex, sizeof(encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 2: client challenge");
-        result = api_get(server, 0, &response, PAIR_PATH "&clientchallenge=%s", uuid, encoded_name,
-                         challenge_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientchallenge=%s", identity->client_id,
+                         uuid, encoded_name, challenge_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -462,8 +462,8 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
         bytes_to_hex(proof_encrypted, proof_hex, sizeof(proof_encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 3: server challenge response");
-        result = api_get(server, 0, &response, PAIR_PATH "&serverchallengeresp=%s", uuid,
-                         encoded_name, proof_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&serverchallengeresp=%s",
+                         identity->client_id, uuid, encoded_name, proof_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -508,15 +508,16 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
                      sizeof(client_pairing_secret));
         uuid_v4(identity, uuid);
         LOGI("pair phase 4: signed client secret");
-        result = api_get(server, 0, &response, PAIR_PATH "&clientpairingsecret=%s", uuid,
-                         encoded_name, client_pairing_secret_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientpairingsecret=%s",
+                         identity->client_id, uuid, encoded_name, client_pairing_secret_hex);
         if (result != GS_OK || check_paired(&response) != GS_OK)
             goto pairing_failed;
     }
 
     uuid_v4(identity, uuid);
     LOGI("pair confirmation: HTTPS client certificate");
-    result = api_get(server, 1, &response, PAIR_PATH "&phrase=pairchallenge", uuid, encoded_name);
+    result = api_get(server, 1, &response, PAIR_PATH "&phrase=pairchallenge", identity->client_id,
+                     uuid, encoded_name);
     if (result != GS_OK || check_paired(&response) != GS_OK)
         goto pairing_failed;
     result = host_pin_save(server->pin_path, server->server_certificate_pem);
@@ -545,7 +546,8 @@ int gs_unpair(gs_server_t *server)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 0, &response, "/unpair?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 0, &response, "/unpair?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result == GS_OK)
     {
         status = xml_status(response.body, response.length);
@@ -594,7 +596,8 @@ int gs_applist(gs_server_t *server, app_entry_t **list)
 
     gs_error = "";
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 1, &response, "/applist?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, "/applist?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     if (xml_status(response.body, response.length) != 200)
@@ -695,10 +698,10 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
                      "&additionalStates=1&sops=%d&rikey=%s&rikeyid=%u"
                      "&localAudioPlayMode=%d&surroundAudioInfo=%d"
                      "&remoteControllersBitmap=%d&gcmap=%d%s%s%s",
-                     server->current_game ? "resume" : "launch", GS_UNIQUE_ID, uuid, app_id,
-                     mode.width, mode.height, mode.fps, sops ? 1 : 0, key_hex, (unsigned)key_id,
-                     local_audio ? 1 : 0, surround_info, gamepad_mask, gamepad_mask,
-                     hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
+                     server->current_game ? "resume" : "launch", server->identity->client_id, uuid,
+                     app_id, mode.width, mode.height, mode.fps, sops ? 1 : 0, key_hex,
+                     (unsigned)key_id, local_audio ? 1 : 0, surround_info, gamepad_mask,
+                     gamepad_mask, hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
     if (result != GS_OK)
         return result;
     {
@@ -747,7 +750,8 @@ int gs_quit_app(gs_server_t *server)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 1, &response, "/cancel?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, "/cancel?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     result = response_field(&response, "cancel", &field);

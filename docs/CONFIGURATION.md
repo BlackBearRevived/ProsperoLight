@@ -166,6 +166,9 @@ reset actions require confirmation.
 
 The launcher stores the name used for pairing in
 `config/prosperolight-console-name.txt` alongside the main configuration.
+Profiles that share the console identity use this name. With **Own identity**,
+the name lives in `users/<id>/config/` directory. Copying preferences
+leaves the name unchanged.
 The sandbox path is `/download0/prosperolight-console-name.txt`. The file holds
 1–32 ASCII letters, digits, spaces, hyphens or underscores with no trailing
 newline. At least one character must be visible.

@@ -8,6 +8,7 @@
 
 #include "app_storage.hpp"
 #include "console_name.h"
+#include "user_profiles.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -22,6 +23,13 @@ namespace prosperolight
 {
 
 inline constexpr char kConsoleNameFile[] = "prosperolight-console-name.txt";
+
+// Match the credentials in use until a pending profile switch takes effect.
+inline std::string console_name_path()
+{
+    return profiles::using_own_identity() ? storage::setting_file(kConsoleNameFile)
+                                          : storage::console_setting_file(kConsoleNameFile);
+}
 
 // A display label only. Choose it once, before even the first PC is known,
 // without creating a certificate or reading a console hardware identifier.
@@ -41,7 +49,7 @@ inline std::string new_console_name()
 inline bool read_console_name(std::string &name)
 {
     name.clear();
-    const auto path = storage::setting_file(kConsoleNameFile);
+    const auto path = console_name_path();
     FILE *file = std::fopen(path.c_str(), "rb");
     if (!file)
         return errno == ENOENT;
@@ -59,7 +67,7 @@ inline bool save_console_name(const char *name)
 {
     if (!console_name_valid(name))
         return false;
-    const auto path = storage::setting_file(kConsoleNameFile);
+    const auto path = console_name_path();
     const auto temporary = path + ".tmp";
     FILE *file = std::fopen(temporary.c_str(), "wb");
     if (!file)

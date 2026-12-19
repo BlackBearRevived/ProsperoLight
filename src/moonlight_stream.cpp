@@ -44,6 +44,7 @@
 #include "frame_pacing.hpp"
 #include "presentation_preferences.hpp"
 #include "app_storage.hpp"
+#include "user_profiles.hpp"
 #include "host_quit_preferences.hpp"
 #include "native_modules.hpp"
 #include "connecting_plate.hpp"
@@ -4317,7 +4318,13 @@ static int ps5_controller_init(ps5_controller_state_t *state)
     state->arrival_result = -1;
     state->removal_result = -1;
     state->user_service_result = sceUserServiceInitialize(NULL);
-    state->user_result = sceUserServiceGetInitialUser(&user_id);
+    if (profiles::active())
+    {
+        user_id = profiles::session.launch_user;
+        state->user_result = 0;
+    }
+    else
+        state->user_result = sceUserServiceGetInitialUser(&user_id);
     state->user_id = user_id;
     if (state->user_result < 0)
         return state->user_result;
@@ -5919,9 +5926,11 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
     int result;
 
     gs_log_set_sink(nvhttp_log_sink);
-    result = overrides && overrides->enabled
-                 ? identity_init_existing(identity, MOONLIGHT_IDENTITY_DIRECTORY)
-                 : identity_init(identity, MOONLIGHT_IDENTITY_DIRECTORY);
+    result =
+        overrides && overrides->enabled
+            ? identity_init_existing(identity, MOONLIGHT_IDENTITY_DIRECTORY,
+                                     profiles::using_own_identity())
+            : identity_init(identity, MOONLIGHT_IDENTITY_DIRECTORY, profiles::using_own_identity());
     if (result != GS_OK)
         return result;
     http_init(identity, 1);

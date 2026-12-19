@@ -12,6 +12,7 @@
 #include "server_endpoint.h"
 
 #include "app_storage.hpp"
+#include "user_profiles.hpp"
 
 #include "gamestream/certgen.h"
 #include "gamestream/client.h"
@@ -60,9 +61,9 @@ static int session_identity_init(client_identity_t *identity, const char *direct
 {
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
-        return identity_init_existing(identity, directory);
+        return identity_init_existing(identity, directory, profiles::using_own_identity());
 #endif
-    return identity_init(identity, directory);
+    return identity_init(identity, directory, profiles::using_own_identity());
 }
 
 static int read_host(const char *host, uint16_t http_port, moonlight_backend_snapshot_t *snapshot,

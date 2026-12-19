@@ -7,6 +7,7 @@
 #include "launcher/launcher_view.hpp"
 
 #include "i18n.hpp"
+#include "user_profiles.hpp"
 #include "ui/widgets.hpp"
 
 #include <algorithm>
@@ -44,7 +45,7 @@ bool SettingsMenu::matches(const moonlight_config_host_t *host) const
 
 void SettingsMenu::filter(ui::Form &form, bool entering)
 {
-    if (!detail)
+    if (!detail || language_picker)
         return;
 
     auto &page = pages[tile];
@@ -155,12 +156,16 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     {
         feedback.play(audio::Cue::back);
         if (menu_.language_picker)
+        {
             menu_.language_picker = false;
+            menu_.filter(form_, true);
+        }
         else if (!menu_.detail || menu_.direct)
             show(menu_.origin, &feedback);
         else
         {
             menu_.detail = false;
+            menu_.language_picker = false;
             screen_age_ = 0.0f;
         }
         return;
@@ -246,6 +251,23 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
         console_name_prompt_.open(feedback, model_.console_name());
     else if (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset)
         confirm_reset(feedback);
+    else if (form_.changed_id() == kCopyFrom)
+    {
+        // Start on Cancel so opening the picker never commits a copy.
+        std::vector<ui::SelectOption> options{{i18n::tr("Cancel")}};
+        source_ids_.clear();
+        for (const auto &source : profiles::sources())
+        {
+            options.emplace_back(source.id.empty() ? i18n::tr("Shared profile") : source.name,
+                                 source.id);
+            source_ids_.push_back(source.id);
+        }
+        copy_from_.set_options(std::move(options));
+        copy_from_.set_index(0);
+        copy_from_.set_bounds(
+            {kLeft + form_.bounds().w - 440.0f, kTop + 4.0f * 92.0f, 440.0f, 82.0f});
+        copy_from_.open(feedback);
+    }
 }
 
 namespace
@@ -413,6 +435,8 @@ std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bo
         return std::string(i18n::tr("Statistics")) + " " + toggle(kStatisticsAtStart) + sep +
                i18n::tr("Logs") + " " + toggle(kLogging);
     case SettingsMenu::general:
+        if (form.row(kProfiles))
+            return form.row(kLanguage)->text + sep + form.choice_text(kProfiles);
         return (menu.saved_language == 0 ? i18n::tr("Auto") + sep : "") + form.row(kLanguage)->text;
     default:
         return {};
@@ -689,6 +713,17 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
     switch (menu_.tile)
     {
     case SettingsMenu::general:
+        if (form_.row(kProfiles))
+        {
+            caption(i18n::tr("Profiles"));
+            heading(user_name_);
+            fact(kLanguage, 150.0f, form_.row(kLanguage)->text);
+            fact(kConsoleName, 210.0f, model_.console_name());
+            fact(kProfiles, 270.0f, form_.choice_text(kProfiles));
+            if (form_.row(kClientIdentity))
+                fact(kClientIdentity, 330.0f, form_.choice_text(kClientIdentity));
+            break;
+        }
         caption(i18n::tr("Language"));
         heading(form_.row(kLanguage)->text);
         if (!menu_.saved_language)

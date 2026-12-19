@@ -46,6 +46,13 @@ def main(binary, root):
         transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
         # This first client process creates the same persistent identity used by the PS5.
         client("proof", hashlib.sha256(transcript).hexdigest())
+        # Each user generates a distinct identity, stable across subsequent launches.
+        def profile_id(name):
+            return subprocess.check_output([binary, root / name, str(port), "private", "-"],
+                                           timeout=10).splitlines()[-1]
+
+        first = profile_id("first")
+        assert first == profile_id("first") and first != profile_id("second")
         certs = []
         for name in ("first", "second"):
             cert, key = root / (name + ".pem"), root / (name + ".key")
@@ -89,6 +96,12 @@ def main(binary, root):
                         assert fields["devicename"] == [name]
                         assert "devicename=" + quote(name) in request.query.split("&")
                         assert bytes.fromhex(fields["clientcert"][0]) == identity[0].ljust(4095, b"\n")
+                    subprocess.run([binary, root / "first", str(other.server_port),
+                                    "private-pair", "Player A"], check=True, timeout=10)
+                    assert len(other.paths) == 1
+                    fields = parse_qs(urlsplit(other.paths.pop()).query)
+                    assert fields["uniqueid"] == [first.decode()]
+                    assert fields["devicename"] == ["Player A"]
                     for http_status, xml_status, outcome in (
                             (500, 500, "reject"), (404, 404, "forget"),
                             (200, 404, "forget"), (200, 200, "forget")):

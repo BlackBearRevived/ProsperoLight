@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### PS5 user profiles
+
+- **Separate PCs and preferences for each player (#185).** Choose **Settings → General → Profiles** and restart to use the foreground PS5 account for the launcher and forwarders. Each account starts with the shared settings and PCs. You can copy saved settings or pair separately with **Own identity**. Shared mode remains the default.
+
 ### Streaming
 
 - **Microphone passthrough (#170).** Settings → Audio → **Microphone passthrough** (off by default) sends your microphone to the PC, which sees it as the DualSense's microphone, as with a controller plugged into it. It captures the input the console is using: the controller's microphone, or a headset on the controller or the console. **Microphone volume** goes from 0% to 200%, and loud peaks are limited instead of distorting. During a stream, the stream menu's Settings can turn it off, mute it for that stream, or change the volume. It needs a Vibepollo host with controller microphone support ([Nonary/Vibepollo PR #783](https://github.com/Nonary/Vibepollo/pull/783)) and its virtual DualSense. PS5 party voice chat is not involved.

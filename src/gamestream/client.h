@@ -21,8 +21,6 @@ extern "C"
 {
 #endif
 
-#define GS_UNIQUE_ID "0123456789ABCDEF"
-
     typedef struct
     {
         SERVER_INFORMATION server_info;

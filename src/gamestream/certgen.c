@@ -9,6 +9,7 @@
 #include "gs_log.h"
 
 #include <mbedtls/rsa.h>
+#include <mbedtls/sha256.h>
 #include <mbedtls/x509_crt.h>
 
 #include <errno.h>
@@ -165,7 +166,8 @@ static int parse_identity(client_identity_t *identity)
     return result;
 }
 
-static int identity_init_mode(client_identity_t *identity, const char *key_directory, int create)
+static int identity_init_mode(client_identity_t *identity, const char *key_directory, int create,
+                              bool own_identity)
 {
     static const char personalization[] = "moonlight-ps5";
     char certificate_path[256];
@@ -256,18 +258,33 @@ static int identity_init_mode(client_identity_t *identity, const char *key_direc
         gs_error = "Client certificate is too large";
         return GS_INVALID;
     }
+    // Preserve existing pairings for the console. A private identity has its own
+    // stable NVHTTP id without sending the PS5 account name or id to the PC.
+    if (own_identity)
+    {
+        unsigned char digest[32];
+        if (mbedtls_sha256(identity->cert.raw.p, identity->cert.raw.len, digest, 0) != 0)
+        {
+            gs_error = "Could not identify client certificate";
+            return GS_FAILED;
+        }
+        bytes_to_hex(digest, identity->client_id, 8);
+    }
+    else
+        strcpy(identity->client_id, "0123456789ABCDEF");
     bytes_to_hex((const unsigned char *)identity->cert_pem, identity->cert_hex,
                  strlen(identity->cert_pem));
     return GS_OK;
 }
 
-int identity_init(client_identity_t *identity, const char *key_directory)
+int identity_init(client_identity_t *identity, const char *key_directory, bool own_identity)
 {
-    return identity_init_mode(identity, key_directory, 1);
+    return identity_init_mode(identity, key_directory, 1, own_identity);
 }
-int identity_init_existing(client_identity_t *identity, const char *key_directory)
+int identity_init_existing(client_identity_t *identity, const char *key_directory,
+                           bool own_identity)
 {
-    return identity_init_mode(identity, key_directory, 0);
+    return identity_init_mode(identity, key_directory, 0, own_identity);
 }
 
 void identity_free(client_identity_t *identity)

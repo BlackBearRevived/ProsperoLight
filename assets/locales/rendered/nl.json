@@ -329,6 +329,8 @@
   "Wake PC": "PC ontwaken",
   "Wake packet sent": "Wakkerpakket verzonden",
   "Wake packet was not sent": "Wakkerpakket niet verzonden",
+  "Statistics graphs": "Statistiekgrafieken",
+  "Graph window": "Tijdvenster",
   "Show statistics at stream start": "Statistieken tonen bij de start van de stream",
   "Stream menu": "Streammenu",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Kruis: kiezen   Cirkel: terug naar spel   Touchpad + Options: dit menu openen en sluiten",

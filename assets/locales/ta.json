@@ -329,6 +329,8 @@
   "Wake PC": "எழுந்த பிசி",
   "Wake packet sent": "வேக் பாக்கெட் அனுப்பப்பட்டது",
   "Wake packet was not sent": "வேக் பாக்கெட் அனுப்பப்படவில்லை",
+  "Statistics graphs": "புள்ளிவிவர வரைபடங்கள்",
+  "Graph window": "வரைபட நேர அளவு",
   "Show statistics at stream start": "ஸ்ட்ரீம் தொடக்கத்தில் புள்ளிவிவரங்கள்",
   "Stream menu": "ஸ்ட்ரீம் மெனு",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "கிராஸ்: தேர்வு   சர்க்கிள்: விளையாட்டுக்குத் திரும்பு   Touchpad + Options: இந்த மெனுவைத் திற/மூடு",

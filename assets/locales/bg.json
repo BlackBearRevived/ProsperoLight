@@ -329,6 +329,8 @@
   "Wake PC": "Събуждане на компютъра",
   "Wake packet sent": "Пакетът за събуждане е изпратен",
   "Wake packet was not sent": "Пакетът за събуждане не е изпратен",
+  "Statistics graphs": "Статистически графики",
+  "Graph window": "Период на графиките",
   "Show statistics at stream start": "Статистика при начало на стрийма",
   "Stream menu": "Меню на стрийма",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Кръст: избор   Кръг: обратно в играта   Touchpad + Options: отваряне и затваряне на менюто",

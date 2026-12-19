@@ -106,6 +106,8 @@ enum FormId
     kHostReset,
     kHostNetworkMode,
     kStatisticsAtStart,
+    kStatisticsGraphs,
+    kGraphWindow,
     kVrrReflip,
     kVrrNearFloor,
     kVrrHostRequest,
@@ -766,6 +768,8 @@ void View::build()
     form_.add_header(i18n::tr("Diagnostics"));
     form_.add_toggle(kLogging, i18n::tr("Diagnostic logs"), true).description =
         i18n::tr("Bounded logs and output interval traces saved after the stream.");
+    form_.add_toggle(kStatisticsGraphs, i18n::tr("Statistics graphs"), true);
+    form_.add_choice(kGraphWindow, i18n::tr("Graph window"), {"2 s", "5 s", "10 s"}, 1);
     form_.add_toggle(kStatisticsAtStart, i18n::tr("Show statistics at stream start"), false);
     form_.style.row_height = 66.0f;
     form_.style.header_height = 54.0f;
@@ -1200,6 +1204,9 @@ void View::sync_settings_from_config()
         form_.row(kVrrNearFloor)->disabled = !vrr;
         form_.row(kVrrHostRequest)->disabled = !vrr;
     }
+    const auto seconds = prosperolight::client_preferences().graph_seconds;
+    form_.set_choice(kGraphWindow, seconds == 2 ? 0 : seconds == 10 ? 2 : 1);
+    form_.set_toggle(kStatisticsGraphs, prosperolight::client_preferences().statistics_graphs);
     form_.set_toggle(kStatisticsAtStart,
                      prosperolight::client_preferences().show_statistics_at_start);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
@@ -1378,9 +1385,14 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+    case kGraphWindow:
+    case kStatisticsGraphs:
     case kStatisticsAtStart:
     {
         auto preferences = prosperolight::client_preferences();
+        const int window = form_.choice_index(kGraphWindow);
+        preferences.graph_seconds = window == 0 ? 2 : window == 2 ? 10 : 5;
+        preferences.statistics_graphs = form_.toggle_value(kStatisticsGraphs);
         preferences.show_statistics_at_start = form_.toggle_value(kStatisticsAtStart);
         if (!prosperolight::client_preferences_save(preferences))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),

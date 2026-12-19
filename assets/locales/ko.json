@@ -413,5 +413,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "PS5 화면에 맞추기",
+  "Fractional refresh rates": "소수점 주사율",
+  "Auto": "자동",
+  "Always": "항상",
+  "Never": "사용 안 함",
+  "Host mode: %dx%d @ %s (matched)": "호스트 모드: %dx%d @ %s (일치)",
+  "Request the PS5 output mode and HDR state.": "PS5 출력 모드와 HDR 상태를 요청합니다.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "자동은 지원되는 호스트에서 소수점 주사율을 사용합니다. 정수 Hz를 쓰려면 사용 안 함을 선택하세요."
 }

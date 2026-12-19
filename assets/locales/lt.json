@@ -413,5 +413,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "Pagal PS5 ekraną",
+  "Fractional refresh rates": "Trupmeniniai dažniai",
+  "Auto": "Automatiškai",
+  "Always": "Visada",
+  "Never": "Niekada",
+  "Host mode: %dx%d @ %s (matched)": "Pagrindinio PC režimas: %dx%d @ %s (sutampa)",
+  "Request the PS5 output mode and HDR state.": "Prašo PS5 išvesties režimo ir HDR būsenos.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Automatiškai taikomi trupmeniniai dažniai, jei palaikomi. Sveikiems Hz rinkitės „Niekada“."
 }

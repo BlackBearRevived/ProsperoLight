@@ -39,15 +39,23 @@ Settings and pairing data are normally stored outside the application folder and
 
 ## Connect to a PC
 
+Before pairing, you can change **Settings → General → Console name**. ProsperoLight picks a name such as `PS5-3F9A` once and saves it with your settings. Use **About** to check which console you are managing on the PC.
+
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
 2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IPv4 address.
-3. Select **Pair this PC**. Enter the displayed PIN in Sunshine's **PIN** page before the pairing prompt expires (approximately two minutes).
+3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
 
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+
+### Naming your console
+
+Choose a name such as `Living Room PS5` that you can recognize in the PC's paired clients list. Use 1–32 characters from `A–Z`, `a–z`, `0–9`, spaces, `-` and `_`. A name cannot consist entirely of spaces. In the on-screen keyboard, **Triangle** switches case, **L1** inserts a space, **Square** deletes a character, **Options** saves and **Circle** cancels.
+
+ProsperoLight sends this name the next time you pair with a PC. Sunshine and Vibepollo may use the name entered on the PC instead. Changing the name on the PS5 leaves existing pairings and their permissions alone. To change an existing entry, rename it on the PC if the host offers that option.
 
 ### Sunshine on a non-default port
 
@@ -121,6 +129,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 
 | Setting | Meaning |
 | --- | --- |
+| **Console name** | The name sent when pairing with any PC. See [Naming your console](#naming-your-console). |
 | **Resolution / FPS** | 1080p, 1440p, 4K; 30/60/90/120 FPS or Custom 30–120 FPS |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md) |
@@ -158,7 +167,7 @@ With filesystem access, data is stored under `/data/prosperolight/`:
 
 | Location | Contents |
 | --- | --- |
-| `config/` | Saved hosts, settings, and learned MACs |
+| `config/` | Saved hosts, settings, console name (`prosperolight-console-name.txt`) and learned MACs |
 | `pairing/` | The PS5 client’s certificate and private key. Builds after 1.000.200 also store a certificate pin for each paired PC endpoint here. |
 | `logs/debug-trace.txt` | Current diagnostic event trace; previous run in `debug-trace.prev.txt` |
 | `logs/performance-last.json` | Latest stream performance report |

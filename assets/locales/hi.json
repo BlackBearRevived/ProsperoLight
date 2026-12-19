@@ -413,5 +413,9 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "General": "सामान्य",
+  "Console name": "कंसोल का नाम",
+  "Sent to the PC the next time you pair.": "अगली बार पेयर करने पर यह नाम कंप्यूटर को भेजा जाएगा।",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 से 32 वर्ण लिखें (A–Z, a–z, 0–9, स्पेस, - या _)।"
 }

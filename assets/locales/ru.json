@@ -413,5 +413,9 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "General": "Общие",
+  "Console name": "Имя консоли",
+  "Sent to the PC the next time you pair.": "При следующем сопряжении это имя будет отправлено на ПК.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введите от 1 до 32 символов (A–Z, a–z, 0–9, пробел, - или _)."
 }

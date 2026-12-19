@@ -4,6 +4,7 @@
 
 ### Launcher
 
+- **Console name when pairing (#178).** Each PS5 gets a saved name such as `PS5-3F9A`. Change it under **Settings → General → Console name** and check it in **About** or alongside the pairing PIN. If the PC asks for a name, enter the same one there. Existing pairings keep working.
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Video codec** row and the bitrate warning above 500 Mbps recommend setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. Above about 600 Mbps, the adapter's defaults are what usually loses packets. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.
 
 ### Diagnostics

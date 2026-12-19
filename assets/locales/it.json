@@ -413,5 +413,9 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Solo SDR, per H.264, HEVC e PyroWave, dal prossimo stream.",
   "Brightness: all but the first box just visible": "Luminosità: tutti i riquadri tranne il primo appena visibili",
   "Contrast: all but the last box just visible": "Contrasto: tutti i riquadri tranne l'ultimo appena visibili",
-  "Gray ramp and colors": "Scala di grigi e colori"
+  "Gray ramp and colors": "Scala di grigi e colori",
+  "General": "Generali",
+  "Console name": "Nome della console",
+  "Sent to the PC the next time you pair.": "Verrà inviato al PC alla prossima associazione.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Usa da 1 a 32 caratteri (A–Z, a–z, 0–9, spazio, - o _)."
 }

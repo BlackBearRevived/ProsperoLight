@@ -413,5 +413,9 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "General": "பொது",
+  "Console name": "கன்சோலின் பெயர்",
+  "Sent to the PC the next time you pair.": "அடுத்த முறை இணைக்கும்போது இந்தப் பெயர் கணினிக்கு அனுப்பப்படும்.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 முதல் 32 எழுத்துகளைப் பயன்படுத்தவும் (A–Z, a–z, 0–9, இடைவெளி, - அல்லது _)."
 }

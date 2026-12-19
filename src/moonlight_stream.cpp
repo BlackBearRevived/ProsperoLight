@@ -1531,6 +1531,7 @@ typedef struct connecting_screen_state
     uint32_t output_source_height;
     uint32_t requested_fps;
     uint32_t output_refresh_x100;
+    uint32_t host_width, host_height;
     float progress;
     uint64_t started_us;
     // The bar is at least at the floor, and creeps towards the ceiling while
@@ -1694,8 +1695,8 @@ static int connecting_screen_begin(const moonlight_connecting_picture_t *picture
     // The refresh rate the console really got, read on the thread that
     // presented, before the bar's thread starts presenting.
     {
-        uint32_t width = 0, height = 0;
-        native_agc_output_status(&width, &height, &state->output_refresh_x100);
+        native_agc_output_status(&state->host_width, &state->host_height,
+                                 &state->output_refresh_x100);
     }
     std::atomic_store_explicit(&state->active, 1, std::memory_order_relaxed);
     if (pthread_create(&state->thread, NULL, connecting_screen_thread, state) == 0)
@@ -5922,7 +5923,9 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
             preferences = prosperolight::host_preferences(&settings_host);
         network_proposal = prosperolight::configure_stream_network(
             *configuration, preferences.network_mode, server->address, server->http_port);
-        if (preferences.extensions && preferences.display == 2 &&
+        if (gs_virtual_display_requested(preferences.extensions, preferences.display == 2,
+                                         preferences.match_ps5_display,
+                                         server->host_capabilities) &&
             (server->host_capabilities & 3u) != 3u)
         {
             gs_error = "Host virtual display is unavailable or its driver is not ready";
@@ -5967,8 +5970,17 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         host_vrr = 1;
     {
         const gs_host_options_t extension_options{
-            preferences.extensions, host_vrr, static_cast<int>(preferences.display) - 1,
-            preferences.scale, static_cast<uint16_t>(gamepad_mask)};
+            preferences.extensions,
+            host_vrr,
+            static_cast<int>(preferences.display) - 1,
+            preferences.scale,
+            static_cast<uint16_t>(gamepad_mask),
+            preferences.match_ps5_display,
+            static_cast<int>(preferences.fractional_refresh),
+            static_cast<int>(connecting_screen.host_width),
+            static_cast<int>(connecting_screen.host_height),
+            static_cast<int>(connecting_screen.output_refresh_x100 * 10u),
+            connecting_screen.hdr != 0};
         result = gs_start_app(server, configuration, target_id, preferences.optimize,
                               !preferences.mute_host, gamepad_mask, &extension_options);
     }
@@ -6251,6 +6263,17 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                      stream_width, stream_height, stream_fps, direct_memory_limit);
     if (result != 0)
         goto done;
+    // Match stream keeps even a 720p source that VideoOut scales to 1080p.
+    // PyroWave replaces the connecting presenter with its own output geometry.
+    if (options && options->output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
+    {
+        connecting_screen.host_width = stream_width;
+        connecting_screen.host_height = stream_height;
+    }
+    else if (use_pyrowave)
+        moonlight_output_size(
+            options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P, resolution,
+            &connecting_screen.host_width, &connecting_screen.host_height);
     connecting_screen_stage(connecting_screen.progress, 0.45f);
     result = start_connection_loading(&loading, NULL);
     if (result != 0)
@@ -6458,6 +6481,11 @@ configure_stream:
     if (result != GS_OK)
         goto done;
     session_started = 1;
+    {
+        const auto &requested = gs_server.requested_mode;
+        stream_overlay::host_mode = {requested.width, requested.height, requested.fps,
+                                     requested.matched};
+    }
     connecting_screen_stage(0.70f, 0.88f);
     if (std::atomic_load_explicit(&loading.cancel_requested, std::memory_order_relaxed))
     {

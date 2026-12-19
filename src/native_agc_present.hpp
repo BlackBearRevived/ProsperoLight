@@ -24,6 +24,17 @@ struct NativeAgcPerformance
 void native_agc_reset_performance();
 const NativeAgcPerformance &native_agc_performance();
 
+namespace stream_overlay
+{
+// Written once after launch/resume, before either renderer starts streaming.
+struct HostMode
+{
+    int width, height, fps;
+    bool matched;
+};
+inline HostMode host_mode{};
+} // namespace stream_overlay
+
 typedef struct native_agc_metrics
 {
     uint32_t video_codec;

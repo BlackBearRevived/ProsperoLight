@@ -84,6 +84,62 @@ int main(int argc,char **argv) {
             subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'third_party/ps5-homebrew-ui/src'),str(path/'check.cpp'),str(ROOT/'third_party/ps5-homebrew-ui/src/gfx/font.cpp'),'-o',str(path/'check')],check=True)
             subprocess.run([str(path/'check'),str(ROOT/'assets/fonts/inter-regular.huifont'),*texts],check=True)
 
+    def panel_strings(self):
+        source=(ROOT/'include/stream_text.hpp').read_text(encoding='utf-8')
+        block=source.split('kSource[Count] = {',1)[1].split('};',1)[0]
+        return list(dict.fromkeys(re.findall(r'"((?:[^"\\]|\\.)*)"',block)))
+
+    def test_stream_panel_text_is_in_every_catalog(self):
+        panel=self.panel_strings()
+        self.assertGreater(len(panel),50)
+        for path in sorted((ROOT/'assets/locales').glob('*.json')):
+            catalog=json.loads(path.read_text(encoding='utf-8'))
+            for key in panel:
+                self.assertIn(key,catalog,(path.name,key))
+
+    def test_stream_panel_text_draws_and_fits(self):
+        # The panel draws with inter-regular through stream_panel_font.hpp. Every
+        # translation must draw ink and fit the panel's 1092 px text span at the
+        # smallest size panel_text() shrinks to (70% of a 10 px glyph).
+        compiler=shutil.which('clang++') or shutil.which('g++')
+        self.assertIsNotNone(compiler)
+        code=r'''
+#include "stream_panel_font.hpp"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+int main(int argc,char **argv) {
+ assert(stream_panel_font::load(argv[1]));
+ const hui::gfx::Font &font=*stream_panel_font::get();
+ std::ifstream list(argv[2]);
+ std::string text;
+ int failures=0;
+ while(std::getline(list,text)) {
+  if(text.empty()) continue;
+  if(font.measure(text,10.0f*1.2f*0.7f)>1092.0f) { std::printf("too wide: %s\n",text.c_str()); ++failures; }
+  std::vector<uint8_t> surface(1120*40,40);
+  stream_panel_font::draw(font,surface.data(),1120,40,text.c_str(),4.0f,28.0f,24.0f,240,1120.0f);
+  int ink=0;
+  for(uint8_t v:surface) ink+=v>200;
+  if(ink==0) { std::printf("no ink: %s\n",text.c_str()); ++failures; }
+ }
+ return failures;
+}
+'''
+        panel=[key for key in self.panel_strings() if not key.startswith('ProsperoLight')]
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder);(path/'check.cpp').write_text(code)
+            lines=[]
+            for catalog in sorted((ROOT/'assets/locales/rendered').glob('*.json')):
+                rendered=json.loads(catalog.read_text(encoding='utf-8'))
+                lines+=[rendered[key].replace('\n',' ') for key in panel]
+            (path/'texts.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+            subprocess.run([compiler,'-std=c++20','-I'+str(ROOT/'include'),'-I'+str(ROOT/'third_party/ps5-homebrew-ui/src'),str(path/'check.cpp'),str(ROOT/'third_party/ps5-homebrew-ui/src/gfx/font.cpp'),'-o',str(path/'check')],check=True)
+            result=subprocess.run([str(path/'check'),str(ROOT/'assets/fonts/inter-regular.huifont'),str(path/'texts.txt')],capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_parser_selection_and_fallback(self):
         compiler=shutil.which('clang++') or shutil.which('g++')
         self.assertIsNotNone(compiler)

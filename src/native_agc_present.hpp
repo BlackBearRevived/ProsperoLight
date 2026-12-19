@@ -27,18 +27,19 @@ const NativeAgcPerformance &native_agc_performance();
 typedef struct native_agc_metrics
 {
     uint32_t video_codec;
-    uint32_t incoming_fps_x100;  // host send rate, including frames never decoded
-    uint32_t decoded_fps_x100;   // decoder outputs
-    uint32_t rendering_fps_x100; // completed flips, filled by the presentation owner
-    uint32_t network_drop_percent_x100;
-    uint32_t decoder_drop_percent_x100; // discarded by queue overflow or refresh
+    uint32_t incoming_fps_x100;         // host send rate, including frames lost on the network
+    uint32_t decoded_fps_x100;          // decoder outputs
+    uint32_t rendering_fps_x100;        // completed flips, filled by the presentation owner
+    uint32_t network_drop_percent_x100; ///< Frames lost on the network in the last 60 seconds.
+    uint32_t decoder_drop_percent_x100; // last second's share discarded by overflow or refresh
     uint32_t not_displayed;             // decoded but superseded before display
     uint32_t rtt_ms;
     uint32_t rtt_variance_ms;
     uint32_t rtt_valid;
-    uint32_t host_min_tenths_ms;
+    uint32_t host_min_tenths_ms; // host processing latency over the last second
     uint32_t host_max_tenths_ms;
     uint32_t host_average_tenths_ms;
+    uint32_t host_latency_samples; ///< Frames in that second carrying host latency.
     uint32_t decoder_load_permille;
     uint64_t decode_average_us; // last full one-second window
     uint64_t decode_p95_us;
@@ -56,8 +57,36 @@ typedef struct native_agc_metrics
     uint32_t output_refresh_x100;
     uint32_t stream_width, stream_height; // RADV overlay source dimensions
     uint64_t gpu_render_average_us;
-    uint64_t lost_packets;
-    uint32_t partial_frames, rejected_frames;
+    uint64_t lost_packets;                    ///< PyroWave packets lost in the last 60 seconds.
+    uint32_t partial_frames, rejected_frames; ///< PyroWave, in the last 60 seconds.
+    uint32_t bitrate_kbps;                    ///< Average video payload rate over ten seconds.
+    uint32_t peak_bitrate_kbps;               ///< Highest one-second payload rate in that window.
+    uint32_t packets_per_second_x100;         ///< RTP data and FEC packets per second, times 100.
+    uint64_t fec_recovered_packets;   ///< RTP packets FEC reconstructed in the last 60 seconds.
+    uint64_t fec_failed_packets;      ///< RTP packets FEC could not recover in that minute.
+    uint64_t invalid_packets;         ///< Malformed video and FEC packets in that minute.
+    uint64_t render_average_us;       ///< Average present/render call in the last second.
+    uint64_t render_max_us;           ///< Longest present/render call in that second.
+    uint64_t present_wait_average_us; ///< Average ready-to-submit wait in the last second.
+    uint64_t present_wait_max_us;     ///< Longest ready-to-submit wait in that second.
+    uint64_t reassembly_average_us;   ///< Average first-packet-to-enqueue time in the last window.
+    uint64_t reassembly_max_us;       ///< Longest such time in that window.
+    uint32_t reassembly_samples;      ///< Frames that contributed a valid sample.
+    /// Nominal HDMI mode, times 100, when output_refresh_x100 is a measured rate
+    /// instead (PyroWave). Zero when output_refresh_x100 is already the mode.
+    uint32_t mode_refresh_x100;
+    /// VRR timing profile plus one (1 Low Latency, 2 Balanced, 3 Smooth); 0 unknown.
+    uint32_t vrr_profile;
+    uint32_t vrr_repeat_factor; ///< Scanouts per source picture under active VRR; 0 unknown.
+    uint32_t vrr_target_x100;   ///< VRR scheduler target refresh, times 100; 0 unknown.
+    uint32_t scanout_fps_x100;  ///< Completed flips per second including repeats; 0 unknown.
+    uint64_t flip_errors;       ///< Failed flips in the last 60 seconds (PyroWave).
+    uint32_t received_fps_x100; ///< Frames that arrived from the network per second, times 100.
+    /// Share of the last window's frames that were never shown, times 100: decoded frames
+    /// superseded before display (H.264/HEVC) or arrived frames dropped (PyroWave).
+    uint32_t not_displayed_percent_x100;
+    uint32_t bit_depth;  ///< 8 or 10; 0 unknown.
+    uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
 } native_agc_metrics_t;
 
 int native_agc_present_nv12(const void *source, size_t source_bytes, uint32_t pitch,
@@ -83,10 +112,16 @@ int native_agc_wait_source_idle(const void *source);
 int native_agc_finish_frame(void);
 // Query only on the presentation owner thread, or after the stream worker joins.
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh_x100);
+// The configured output mode, 11988 or 5994: the VRR ceiling.
+uint32_t native_agc_configured_refresh_x100(void);
 void native_agc_set_hud_enabled(int enabled);
 int native_agc_hud_enabled(void);
-void native_agc_set_keyboard_state(int enabled, uint32_t selected, int shifted);
 void native_agc_set_tv_safe_area(int enabled);
+/* Picture calibration (see video_calibration.hpp) for the next presenter; set it before the
+   first frame of a stream. All zero is the standard conversion. */
+void native_agc_set_calibration(int brightness, int contrast, int saturation, int temperature);
+// The calibration last set: brightness, contrast, saturation, temperature (PyroWave reads it).
+void native_agc_calibration(int values[4]);
 /* 1920x1080, 2560x1440 or 3840x2160 for the next presenter; 0, 0 derives the size from the
    source. Set it before the first frame of a stream. */
 void native_agc_set_output_size(uint32_t width, uint32_t height);
@@ -108,7 +143,6 @@ void native_agc_note_initialized(void);
 // Codec-independent physical output status: -1 unknown, 0 SDR, 1 HDR.
 int native_videoout_hdr_active(int32_t handle);
 uint32_t native_videoout_refresh_x100(int32_t handle);
-void native_agc_keyboard_snapshot(int *enabled, uint32_t *selected, int *shifted);
 
 #endif
 

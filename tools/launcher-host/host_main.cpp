@@ -21,6 +21,7 @@
 #include "i18n.hpp"
 #include "client_preferences.hpp"
 #include "host_preferences.hpp"
+#include "battery_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
 #include "launcher/launcher_model.hpp"
 #include "launcher/launcher_view.hpp"
@@ -553,15 +554,13 @@ int main(int argc, char **argv)
             for (int failure = 1; failure <= 3; ++failure)
             {
                 fake::reset_refresh_calls();
-                const std::uint64_t at =
-                    now_ms + 4000 + static_cast<std::uint64_t>(failure) * 1000;
+                const std::uint64_t at = now_ms + 4000 + static_cast<std::uint64_t>(failure) * 1000;
                 model.Poll(at);
                 pump_until(model, at,
                            [&]
                            {
                                return fake::refresh_calls() > 0 &&
-                                      (failure < 3 ? model.reconnecting()
-                                                   : !model.reconnecting());
+                                      (failure < 3 ? model.reconnecting() : !model.reconnecting());
                            });
                 if (failure < 3)
                 {
@@ -570,8 +569,7 @@ int main(int argc, char **argv)
                     expect(!model.can_wake_selected(),
                            "WOL is unavailable during transient health failures");
                     model.WakeSelectedHost();
-                    expect(fake::wake_sends() == 0,
-                           "transient failures never send wake packets");
+                    expect(fake::wake_sends() == 0, "transient failures never send wake packets");
                 }
             }
             expect(!model.host_status(0).online, "three failed checks confirm offline");
@@ -846,7 +844,8 @@ int main(int argc, char **argv)
             view.update(input, 1.0f / 60.0f, feedback);
             {
                 std::string reason;
-                const launcher::ForwardedStart::Step step = forwarded.Advance(model, now_ms, &reason);
+                const launcher::ForwardedStart::Step step =
+                    forwarded.Advance(model, now_ms, &reason);
                 if (step == launcher::ForwardedStart::Step::start)
                 {
                     forwarded_app = model.backend().apps[model.selected_app()].name;
@@ -856,8 +855,8 @@ int main(int argc, char **argv)
                 {
                     forwarded_reason = reason;
                     view.end_forwarded();
-                    model.ShowNotice(launcher::NoticeKind::error, i18n::tr("The stream was not started"),
-                                     reason, 8.0f);
+                    model.ShowNotice(launcher::NoticeKind::error,
+                                     i18n::tr("The stream was not started"), reason, 8.0f);
                 }
             }
             for (const hui::audio::CueEvent &event : feedback.cues)
@@ -1043,19 +1042,17 @@ int main(int argc, char **argv)
                             "an offline PC with a saved MAC is wakeable");
                      expect(view.screen() == 0, "the wakeable PC is shown on the PCs screen");
                  }},
-                {20, confirm, Direction::none, nullptr, 0,
-                 [] { fake::reset_refresh_calls(); }, nullptr},
+                {20, confirm, Direction::none, nullptr, 0, [] { fake::reset_refresh_calls(); },
+                 nullptr},
                 {30, 0, Direction::none, "checking", 0, nullptr,
                  [](launcher::Model &model, launcher::View &)
                  {
-                     expect(fake::wake_sends() == 1,
-                            "one confirm emits exactly one wake packet");
+                     expect(fake::wake_sends() == 1, "one confirm emits exactly one wake packet");
                      expect(fake::wake_last_mac_valid() == 1,
                             "the fake sender receives the saved MAC");
                      expect(model.wake_state() == launcher::WakeState::checking,
                             "a complete send enters Checking");
-                     expect(!model.can_wake_selected(),
-                            "Checking refuses another wake request");
+                     expect(!model.can_wake_selected(), "Checking refuses another wake request");
                  }},
                 {20, confirm, Direction::none, nullptr, 0, nullptr,
                  [](launcher::Model &model, launcher::View &)
@@ -1081,8 +1078,7 @@ int main(int argc, char **argv)
                             "the first online health result clears Checking");
                      expect(model.backend().online != 0,
                             "online recovery is observed separately from packet send");
-                     expect(!model.can_wake_selected(),
-                            "an online PC no longer offers Wake PC");
+                     expect(!model.can_wake_selected(), "an online PC no longer offers Wake PC");
                      expect(fake::refresh_calls() > 0,
                             "health polling observed the offline-to-online transition");
                  }},
@@ -1093,57 +1089,50 @@ int main(int argc, char **argv)
         // Offline without a MAC: Try again refreshes and never sends WOL.
         save_wake_host(false);
         prepare_wake_world(false, false);
-        session(
-            "step06-no-mac",
-            {
-                {20, back, Direction::none, nullptr, 0, nullptr, nullptr},
-                {90, 0, Direction::none, "no-mac", 0, nullptr,
-                 [](launcher::Model &model, launcher::View &)
-                 {
-                     expect(!model.can_wake_selected(),
-                            "an offline PC without a saved MAC is not wakeable");
-                 }},
-                {20, confirm, Direction::none, nullptr, 0,
-                 [] { fake::reset_refresh_calls(); }, nullptr},
-                {60, 0, Direction::none, nullptr, 0, nullptr,
-                 [](launcher::Model &model, launcher::View &)
-                 {
-                     expect(fake::wake_sends() == 0,
-                            "a no-MAC PC never emits a wake packet");
-                     expect(fake::refresh_calls() > 0,
-                            "a no-MAC PC uses the existing Try again refresh");
-                     expect(!model.can_wake_selected(),
-                            "the no-MAC PC stays non-wakeable after refresh");
-                 }},
-            },
-            "");
+        session("step06-no-mac",
+                {
+                    {20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {90, 0, Direction::none, "no-mac", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &) {
+                         expect(!model.can_wake_selected(),
+                                "an offline PC without a saved MAC is not wakeable");
+                     }},
+                    {20, confirm, Direction::none, nullptr, 0, [] { fake::reset_refresh_calls(); },
+                     nullptr},
+                    {60, 0, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(fake::wake_sends() == 0, "a no-MAC PC never emits a wake packet");
+                         expect(fake::refresh_calls() > 0,
+                                "a no-MAC PC uses the existing Try again refresh");
+                         expect(!model.can_wake_selected(),
+                                "the no-MAC PC stays non-wakeable after refresh");
+                     }},
+                },
+                "");
         expect(fake::wake_sends() == 0, "the no-MAC scenario emits no wake packet");
 
         // Online and paired: the primary button opens Games and never sends WOL.
         save_wake_host(true);
         prepare_wake_world(true, true);
-        session(
-            "step06-online",
-            {
-                {20, back, Direction::none, nullptr, 0, nullptr, nullptr},
-                {90, 0, Direction::none, "online-paired", 0, nullptr,
-                 [](launcher::Model &model, launcher::View &)
-                 {
-                     expect(model.backend().online != 0,
-                            "the online scenario answers as online");
-                     expect(!model.can_wake_selected(),
-                            "an online PC never offers Wake PC");
-                 }},
-                {20, confirm, Direction::none, nullptr, 0, nullptr,
-                 [](launcher::Model &, launcher::View &view)
-                 {
-                     expect(fake::wake_sends() == 0,
-                            "an online PC never emits a wake packet");
-                     expect(view.screen() == 1,
-                            "the online paired primary action opens Games");
-                 }},
-            },
-            "");
+        session("step06-online",
+                {
+                    {20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {90, 0, Direction::none, "online-paired", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.backend().online != 0,
+                                "the online scenario answers as online");
+                         expect(!model.can_wake_selected(), "an online PC never offers Wake PC");
+                     }},
+                    {20, confirm, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &, launcher::View &view)
+                     {
+                         expect(fake::wake_sends() == 0, "an online PC never emits a wake packet");
+                         expect(view.screen() == 1, "the online paired primary action opens Games");
+                     }},
+                },
+                "");
         expect(fake::wake_sends() == 0, "the online scenario emits no wake packet");
 
         // Send failure: one attempt, immediate clear, retry remains available,
@@ -1157,10 +1146,7 @@ int main(int argc, char **argv)
                 {20, back, Direction::none, nullptr, 0, nullptr, nullptr},
                 {210, 0, Direction::none, "send-failure-ready", 0, nullptr,
                  [](launcher::Model &model, launcher::View &)
-                 {
-                     expect(model.can_wake_selected(),
-                            "the failure scenario starts wakeable");
-                 }},
+                 { expect(model.can_wake_selected(), "the failure scenario starts wakeable"); }},
                 {20, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
                 {60, 0, Direction::none, "send-failure", 0, nullptr,
                  [](launcher::Model &model, launcher::View &)
@@ -1169,8 +1155,7 @@ int main(int argc, char **argv)
                             "a failed send attempts exactly one wake packet");
                      expect(model.wake_state() == launcher::WakeState::none,
                             "send failure clears the wake window immediately");
-                     expect(model.can_wake_selected(),
-                            "send failure permits another wake attempt");
+                     expect(model.can_wake_selected(), "send failure permits another wake attempt");
                  }},
             },
             "");
@@ -1428,8 +1413,10 @@ int main(int argc, char **argv)
     // ---- a PC that accepts the stop and keeps the app: the launcher says so ----
     fake::world()[0].current_app = fake::world()[0].apps[0].id;
     fake::world()[0].keeps_app = true;
-    session("games", {{30, next}, {90, 0}, {20, square}, {60, 0, Direction::none, "stop-kept"}}, "");
-    expect(fake::world()[0].current_app != 0, "a stop the PC ignores leaves the app shown as running");
+    session("games", {{30, next}, {90, 0}, {20, square}, {60, 0, Direction::none, "stop-kept"}},
+            "");
+    expect(fake::world()[0].current_app != 0,
+           "a stop the PC ignores leaves the app shown as running");
     fake::world()[0].keeps_app = false;
     fake::world()[0].current_app = 0;
     // A busy host must not be replaced by a forwarded launch without consent.
@@ -1444,8 +1431,15 @@ int main(int argc, char **argv)
     expect(approved_switch == fake::world()[0].current_app,
            "approval identifies the running game shown to the player");
     prosperolight::pending_forwarded_launch() = {"gaming-pc", "paper kites", true};
-    expect(session("forwarded", {{180, 0}, {1, 0, Direction::right}, {10, 0},
-                                {1, 0, Direction::right}, {10, 0}, {1, confirm}, {120, 0}}, "") &&
+    expect(session("forwarded",
+                   {{180, 0},
+                    {1, 0, Direction::right},
+                    {10, 0},
+                    {1, 0, Direction::right},
+                    {10, 0},
+                    {1, confirm},
+                    {120, 0}},
+                   "") &&
                started_app_id == fake::world()[0].current_app && approved_switch == 0,
            "Resume selects the active game without authorizing a switch");
     fake::world()[0].current_app = 0;
@@ -1469,7 +1463,8 @@ int main(int argc, char **argv)
         expect(!session("forwarded", {{60, 0}}, "") &&
                    forwarded_reason.find("Attic-PC") != std::string::npos,
                "a PC that is not saved is named in the notice");
-        // The second PC was paired by an earlier part of this run: as if it had been unpaired since.
+        // The second PC was paired by an earlier part of this run: as if it had been unpaired
+        // since.
         const bool office_paired = fake::world()[1].paired;
         fake::world()[1].paired = false;
         prosperolight::pending_forwarded_launch() = {"Office-PC", "Desktop", false};
@@ -1544,76 +1539,91 @@ int main(int argc, char **argv)
     initial_settings.chroma_sampling = MOONLIGHT_CHROMA_444;
     initial_settings.stream_fps = MOONLIGHT_STREAM_FPS_120;
     initial_settings.bitrate_mbps = 600;
-    session("settings",
-            {
-                {30, options},
-                {10, 0, Direction::down},
-                {30, 0, Direction::none, "pyrowave-hdr"},
-                {10, 0, Direction::down}, // Output resolution sits between Resolution and Frame rate.
-                {10, 0, Direction::down},
-                {20, 0, Direction::left},
-                {40, 0, Direction::none, "fps-preset"},
-                {10, 0, Direction::down},
-                {20, 0, Direction::right},
-                {30, 0, Direction::none, "h264"},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {20, 0, Direction::left},
-                {40, 0, Direction::none, "bitrate-slider"},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, confirm},
-                {40, 0, Direction::none, "host-quit-on"},
-                {10, 0, Direction::down}, // Network mode adds a selectable PC setting.
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
+    // As after a stream whose battery helper did not work.
+    prosperolight::battery_helper_state = prosperolight::BatteryHelperState::Failed;
+    session(
+        "settings",
+        {
+            {30, options},
+            {10, 0, Direction::down},
+            {30, 0, Direction::none, "pyrowave-hdr"},
+            {10, 0, Direction::down}, // Output resolution sits between Resolution and Frame rate.
+            {10, 0, Direction::down},
+            {20, 0, Direction::left},
+            {40, 0, Direction::none, "fps-preset"},
+            {10, 0, Direction::down},
+            {20, 0, Direction::right},
+            {30, 0, Direction::none, "h264"},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {20, 0, Direction::left},
+            {40, 0, Direction::none, "bitrate-slider"},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down}, // Controller speaker volume
+            {10, 0, Direction::down}, // Send battery to PC, under its Controller header
+            {10, confirm},            // grayed out: the failed helper refuses the change
+            {30, 0, Direction::none, "battery-helper-failed"},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, confirm},
+            {40, 0, Direction::none, "host-quit-on"},
+            {10, 0, Direction::down}, // Host extensions
+            {10, 0, Direction::down}, // Match PS5 display
+            {10, 0, Direction::down}, // Fractional refresh rates
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
 
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::down},
-                {10, 0, Direction::right},
-                {10, 0},
-                {10, 0, Direction::right},
-                {40, 0, Direction::none, "paced-vrr"},
-                // VRR timing is selectable once Paced+VRR enables it.
-                {10, 0, Direction::down},
-                {40, 0, Direction::none, "vrr-timing"},
-                // VRR switches: re-flip and immediate flips are PyroWave only,
-                // so they refuse input with H.264; the floor switch turns on.
-                {10, 0, Direction::down},
-                {10, confirm},
-                {10, 0, Direction::down}, // VRR immediate flips
-                {10, confirm},
-                {10, 0, Direction::down},
-                {10, confirm},
-                {40, 0, Direction::none, "vrr-near-floor"},
-                {10, 0, Direction::down}, // Ask PC for VRR
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::down},
+            {10, 0, Direction::right},
+            {10, 0},
+            {10, 0, Direction::right},
+            {40, 0, Direction::none, "paced-vrr"},
+            // VRR timing is selectable once Paced+VRR enables it.
+            {10, 0, Direction::down},
+            {40, 0, Direction::none, "vrr-timing"},
+            // VRR switches: re-flip and immediate flips are PyroWave only,
+            // so they refuse input with H.264; the floor switch turns on.
+            {10, 0, Direction::down},
+            {10, confirm},
+            {10, 0, Direction::down}, // VRR immediate flips
+            {10, confirm},
+            {10, 0, Direction::down},
+            {10, confirm},
+            {40, 0, Direction::none, "vrr-near-floor"},
+            {10, 0, Direction::down}, // Ask PC for VRR
+            {10, 0, Direction::down}, // Brightness: the panel shows the test pattern
+            {40, 0, Direction::none, "calibration-pattern"},
+            {10, 0, Direction::down}, // Contrast
+            {10, 0, Direction::down}, // Saturation
+            {10, 0, Direction::down}, // Color temperature
+            {10, 0, Direction::down}, // Reset picture
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
-                {10, 0, Direction::down}, // Pipeline
+            {10, 0, Direction::down}, // Pipeline
 #endif
 #if MOONLIGHT_DECODER_CORES_SELECTABLE
-                {10, 0, Direction::down}, // CPU cores
+            {10, 0, Direction::down}, // CPU cores
 #endif
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
-                {10, 0, Direction::down}, // Size decoder for frame rate
-                {10, confirm},
-                {10, 0, Direction::down}, // Reserve four decoder pictures
+            {10, 0, Direction::down}, // Size decoder for frame rate
+            {10, confirm},
+            {10, 0, Direction::down}, // Reserve four decoder pictures
 #endif
-                {10, 0, Direction::down},
-                {10, confirm},
-                {40, 0, Direction::none, "logs-off"},
-                {10, 0, Direction::down},
-                {10, confirm},
-                {120, 0},
-            },
-            "", &initial_settings);
+            {10, 0, Direction::down},
+            {10, confirm},
+            {40, 0, Direction::none, "logs-off"},
+            {10, 0, Direction::down},
+            {10, confirm},
+            {120, 0},
+        },
+        "", &initial_settings);
     {
         moonlight_config_t saved{};
         (void)moonlight_config_load(&saved);
@@ -1630,6 +1640,9 @@ int main(int argc, char **argv)
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,
                "per-PC host app quit toggle persists");
         expect(!prosperolight_logs_enabled(), "the new diagnostics row persists logs off");
+        expect(prosperolight::battery_to_pc_enabled(),
+               "Send battery to PC is grayed out and unchanged while the helper is not working");
+        prosperolight::battery_helper_state = prosperolight::BatteryHelperState::NotTried;
         expect(prosperolight::client_preferences().show_statistics_at_start,
                "enabling stream-start statistics in Diagnostics saves the preference");
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
@@ -1647,6 +1660,8 @@ int main(int argc, char **argv)
              {10, 0, Direction::right},
              {10, confirm},
              {20, 0, Direction::right},
+             {10, 0, Direction::down}, // Match PS5 display
+             {10, 0, Direction::down}, // Fractional refresh rates
              {10, 0, Direction::down},
              {10, 0, Direction::right},
              {10, 0, Direction::right},
@@ -1659,7 +1674,16 @@ int main(int argc, char **argv)
              {10, 0, Direction::down},
              {10, 0, Direction::right},
              {10, 0, Direction::right},
-             {30, 0, Direction::none, "remote-network"}},
+             {30, 0, Direction::none, "remote-network"},
+             {10, 0, Direction::up}, // Scale
+             {10, 0, Direction::up}, // Display
+             {10, 0, Direction::up}, // VRR
+             {10, 0, Direction::up}, // Fractional refresh rates
+             {10, 0, Direction::up}, // Match PS5 display
+             {10, confirm},
+             {10, 0, Direction::down},
+             {10, 0, Direction::right},
+             {30, 0, Direction::none, "match-display"}},
             "");
     moonlight_config_t per_pc_config{};
     moonlight_config_load(&per_pc_config);
@@ -1669,6 +1693,8 @@ int main(int argc, char **argv)
            "PC settings action saves the selected host's extension choices");
     expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,
            "PC settings saves Remote for the selected host");
+    expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
+           "PC settings save display matching and Always without losing the manual mode");
     // ---- a newer version in the catalog: one notice, for ten seconds ----
     offer_update = true;
     session("update",

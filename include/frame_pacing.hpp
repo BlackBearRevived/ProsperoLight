@@ -490,15 +490,16 @@ class VrrRepeatPolicy
         profile_ = std::min(profile, 2u);
         reserve_.configure(profile_);
         spacing_feedback_.configure(profile_);
-        // PS5 HFR uses nominal 119.88 Hz. Do not derive a VRR ceiling from
-        // the momentary current scanout rate (which can temporarily be 60 Hz).
-        // WSI may round 119.88 Hz to 120.00. Never assume the rounded
-        // value allows a faster scanout than the PS5 VideoOut HFR mode.
+        // The ceiling is the selected output mode: 119.88 Hz, or 59.94 Hz for
+        // VRR up to 60 FPS and on a TV without 120 Hz. Callers pass the mode,
+        // not the momentary scanout rate. WSI may round 119.88 Hz to 120.00:
+        // never assume the rounded value allows a faster scanout than the PS5
+        // VideoOut HFR mode.
         const unsigned ceiling_x100 = std::min(display_refresh_x100, 11988u);
-        if (ceiling_x100 >= 10000)
+        if (ceiling_x100 >= 5000)
             display_floor_us_ = (UINT64_C(100000000) + ceiling_x100 - 1) / ceiling_x100;
         else
-            display_floor_us_ = 8342; // Conservative PS5 HFR fallback.
+            display_floor_us_ = 8342; // Unknown mode: conservative PS5 HFR fallback.
         update_repeat_policy();
     }
     void observe_readiness(uint64_t pts, uint64_t ready, uint32_t frame_number = 0)
@@ -805,8 +806,10 @@ class VrrRepeatPolicy
         while (low_ && copies_ < 32 && period_ / copies_ > 13500 &&
                period_ / (copies_ + 1u) >= display_floor_us_)
             ++copies_;
-        interval_ =
-            low_ ? std::clamp<uint64_t>(period_ / copies_, display_floor_us_, 16000) : 16000;
+        // At 59.94 Hz the floor (16684 us) is above 16000: keep clamp's bounds ordered.
+        const uint64_t ceiling = std::max<uint64_t>(16000, display_floor_us_);
+        interval_ = low_ ? std::clamp<uint64_t>(period_ / copies_, display_floor_us_, ceiling)
+                         : ceiling;
     }
     void advance(uint64_t submitted)
     {

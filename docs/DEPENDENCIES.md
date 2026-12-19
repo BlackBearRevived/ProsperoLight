@@ -62,15 +62,20 @@ says which one; nothing is written. Review the result with `git diff`, build,
 test and commit `deps.json` and `THIRD_PARTY_NOTICES.md` together.
 
 Every Monday the "Dependency updates" workflow (`.github/workflows/deps-update.yml`)
-does the same in CI and opens one pull request per dependency that moved. A
-pull request whose patches no longer apply says so in its description. The pull
-requests are opened by the repository's dependency GitHub App, so they are built
-and tested like any other and can be approved. The workflow gets a token for one
+does the same in CI and gathers every dependency that moved into one pull
+request, on the branch `deps/update`. Each run rebuilds that branch from `main`
+and updates the open pull request instead of opening another, so there is at
+most one. A dependency whose patches no longer apply is held back and listed in
+the description; refresh the patch and move it with `make deps-update`. A fix
+pushed to `deps/update` by someone other than the bot stops the workflow from
+rebuilding the branch until it is merged or deleted. The pull request is opened
+by the repository's dependency GitHub App, so it is built and tested like any
+other and can be approved. The workflow gets a token for one
 run from the app's client ID and private key, the `DEPS_APP_CLIENT_ID` and
 `DEPS_APP_PRIVATE_KEY` secrets of the `ProsperoLight` environment; the app needs
 Contents and Pull requests read/write on this repository. Without those secrets
-the workflow uses its own token: the pull requests still open, but GitHub starts
-no build for them.
+the workflow uses its own token: the pull request still opens, but GitHub starts
+no build for it.
 
 ## Changing upstream code
 

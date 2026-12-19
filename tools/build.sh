@@ -32,6 +32,7 @@ bash "$root/tools/setup-native-dependencies.sh" >/dev/null
 # The UI kit, the update-check kit and the streaming sources (deps.json, with patches/).
 python3 "$root/tools/deps.py" fetch --group source
 python3 -B "$root/tools/build-lapy-helper.py"
+python3 -B "$root/tools/build-hid-service.py"
 # The launcher draws with ps5-opengl: fetch the pinned SDK and write its link group.
 bash "$root/tools/prepare-opengl.sh"
 
@@ -396,6 +397,9 @@ cp "$root/build/lapy-owned-helper/lapy-manifest.json" "$app/lapy-manifest.json"
     exit 2
 }
 cp "$root/build/self-update/self-updater.elf" "$app/self-updater.elf"
+# The battery helper (ps5-hid-service): sent to the payload loader when a stream
+# starts, with Send battery to PC on, to read the DualSense battery.
+cp "$root/build/hid-service/ps5-hid-service.elf" "$app/ps5-hid-service.elf"
 
 cp "$param" "$app/sce_sys/param.json"
 # A build that is not a release can say which one it is (a pull request's number and
@@ -461,6 +465,8 @@ cp "$root/third_party/licenses/libpng.txt" "$app/licenses/libpng.txt"
 cp "$root/third_party/licenses/libjpeg-turbo.txt" "$app/licenses/libjpeg-turbo.txt"
 cp "$root/third_party/licenses/libwebp.txt" "$app/licenses/libwebp.txt"
 cp "$root/third_party/licenses/miniz.txt" "$app/licenses/miniz.txt"
+cp "$root/third_party/licenses/jansson.txt" "$app/licenses/jansson.txt"
+cp "$root/third_party/licenses/libmicrohttpd.txt" "$app/licenses/libmicrohttpd.txt"
 cp "$root/third_party/ps5-homebrew-ui/src/third_party/utf8proc/LICENSE.md" "$app/licenses/utf8proc-LICENSE.md"
 cp "$root/third_party/moonlight-common-c/LICENSE.txt" "$app/licenses/moonlight-common-c-LICENSE.txt"
 if [[ ${PYROWAVE:-0} == 1 ]]; then

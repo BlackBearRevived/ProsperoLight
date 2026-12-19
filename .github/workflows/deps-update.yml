@@ -3,9 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Asks every upstream in deps.json for a newer version (git ls-remote against the
-# entry's "track" rule) and opens one pull request per dependency that moved. The
-# pull request carries the new pin, the regenerated notices and, when a patch in
-# patches/<name>/ no longer applies, a note saying so. Nothing is merged here.
+# entry's "track" rule) and gathers every dependency that moved into ONE pull
+# request, on the branch deps/update. Each run rebuilds that branch from the base
+# branch and force-pushes it, so there is never more than one dependency pull
+# request open: an open one is updated, not joined by another. Entries that move
+# together (pyrowave and Granite) land together. An entry whose patches in
+# patches/<name>/ no longer apply is held back and listed in the description, so
+# it cannot break the build of the others. If someone pushed a fix of their own to
+# deps/update, the run leaves the branch alone. Nothing is merged here.
 #
 # The pull requests are opened by the repository's dependency GitHub App, with a
 # token valid for this run only, so they start the build like any other pull
@@ -36,7 +41,7 @@ concurrency:
 
 jobs:
   update:
-    name: Open update pull requests
+    name: Open or update the dependency pull request
     runs-on: ubuntu-24.04
     # The environment holds the app's secrets; it has no protection rules, so a
     # scheduled run is not held for approval.
@@ -64,7 +69,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Open one pull request per outdated dependency
+      - name: Open or update the one dependency pull request
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -77,52 +82,101 @@ jobs:
             bot="$APP_SLUG[bot]"
             bot_id=$(gh api "/users/$bot" --jq .id)
           else
-            echo "::warning title=No dependency app::DEPS_APP_CLIENT_ID/DEPS_APP_PRIVATE_KEY are not set; the pull requests will not start CI."
+            echo "::warning title=No dependency app::DEPS_APP_CLIENT_ID/DEPS_APP_PRIVATE_KEY are not set; the pull request will not start CI."
             bot="github-actions[bot]"
             bot_id=41898282
           fi
+          bot_email="$bot_id+$bot@users.noreply.github.com"
           git config user.name "$bot"
-          git config user.email "$bot_id+$bot@users.noreply.github.com"
+          git config user.email "$bot_email"
+          branch=deps/update
           base=$(git rev-parse HEAD)
+
+          # A maintainer may push a fix (a refreshed patch, a build change) to the
+          # branch: never force-push over work that is not the bot's.
+          remote=false
+          if git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
+            remote=true
+            authors=$(git log --format=%ae "$base..origin/$branch")
+            if [[ -n $authors ]] && grep -qvxF "$bot_email" <<< "$authors"; then
+              echo "::notice title=Left as is::$branch has commits by someone else; it is not rebuilt until they are merged or the branch is deleted."
+              exit 0
+            fi
+          fi
+
           python3 tools/deps.py outdated --json ${ONLY:+"$ONLY"} > "$RUNNER_TEMP/outdated.json"
           mapfile -t names < <(python3 -c 'import json,sys; [print(e["name"]) for e in json.load(open(sys.argv[1])) if e.get("outdated")]' "$RUNNER_TEMP/outdated.json")
           if (( ${#names[@]} == 0 )); then
             echo "Every tracked dependency is current."
             exit 0
           fi
+
+          # Every update goes into the same tree. One whose patches no longer apply
+          # (or that cannot be fetched) writes nothing and is listed as held back.
+          rows=()
+          : > "$RUNNER_TEMP/held.md"
           for name in "${names[@]}"; do
-            git checkout -q --detach "$base"
-            git reset -q --hard "$base"
-            python3 tools/deps.py update "$name" --allow-patch-failure --json > "$RUNNER_TEMP/update.json"
-            version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["to"])' "$RUNNER_TEMP/update.json")
-            previous=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["from"])' "$RUNNER_TEMP/update.json")
-            patches=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0]["patches"])' "$RUNNER_TEMP/update.json")
-            branch="deps/$name-$version"
-            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-              echo "$branch already has a pull request branch; skipped."
-              continue
+            if python3 tools/deps.py update "$name" --json > "$RUNNER_TEMP/update.json" 2> "$RUNNER_TEMP/update.err"; then
+              row=$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))[0]; r["changed"] and print(f"| `{r["name"]}` | `{r["from"]}` | `{r["to"]}` |")' "$RUNNER_TEMP/update.json")
+              [[ -n $row ]] && rows+=("$row")
+            else
+              # deps.py writes nothing when an update fails: the earlier ones stay.
+              {
+                echo "<details><summary><code>$name</code></summary>"
+                echo
+                echo '```'
+                grep -v '^==> \[deps\]' "$RUNNER_TEMP/update.err" || true
+                echo '```'
+                echo "</details>"
+              } >> "$RUNNER_TEMP/held.md"
+              echo "::warning title=$name held back::its update did not fetch cleanly; see the pull request description."
             fi
-            git switch -q -c "$branch"
-            git add deps.json THIRD_PARTY_NOTICES.md
-            git commit -q -m "deps: update $name to $version"
-            git push -q origin "$branch"
-            {
-              echo "Moves \`$name\` from \`$previous\` to \`$version\` (deps.json)."
-              echo
-              if [[ $patches != ok ]]; then
-                echo "**The new version did not fetch cleanly; fix this before merging.**"
-                echo
-                echo '```'
-                printf '%s\n' "$patches"
-                echo '```'
-                echo
-                echo "If a patch no longer applies, docs/DEPENDENCIES.md (\"Refreshing a patch\") has the steps."
-              elif compgen -G "patches/$name/*.patch" >/dev/null; then
-                echo "Every patch in \`patches/$name/\` still applies."
-              else
-                echo "ProsperoLight carries no patches for \`$name\`."
-              fi
-            } > "$RUNNER_TEMP/body.md"
-            gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
-              --title "deps: update $name to $version" --body-file "$RUNNER_TEMP/body.md"
           done
+          if (( ${#rows[@]} == 0 )); then
+            echo "Nothing could be updated; held back:"
+            cat "$RUNNER_TEMP/held.md"
+            exit 0
+          fi
+
+          if (( ${#rows[@]} == 1 )); then
+            title=$(python3 -c 'import sys; c=[p.strip(" `") for p in sys.argv[1].strip("|").split("|")]; print(f"deps: update {c[0]} to {c[2]}")' "${rows[0]}")
+          else
+            title="deps: update ${#rows[@]} dependencies"
+          fi
+          git switch -q -C "$branch"
+          git add deps.json THIRD_PARTY_NOTICES.md
+          git commit -q -m "$title"
+          if [[ $remote == true ]] && git diff --quiet "origin/$branch" HEAD; then
+            echo "$branch already holds these updates."
+          else
+            git push -q --force origin "$branch"
+          fi
+
+          {
+            echo "Every dependency in deps.json that has a newer allowed version, in one pull request."
+            echo "Each weekly run rebuilds this branch from \`${GITHUB_REF_NAME}\`; there is only ever one of these open."
+            echo
+            echo "| Dependency | From | To |"
+            echo "| --- | --- | --- |"
+            printf '%s\n' "${rows[@]}"
+            echo
+            echo "Every patch in \`patches/\` applies to the new versions."
+            if [[ -s $RUNNER_TEMP/held.md ]]; then
+              echo
+              echo "**Held back** (not in this pull request): the new version did not fetch cleanly,"
+              echo "usually because a patch no longer applies. docs/DEPENDENCIES.md (\"Refreshing a patch\") has the steps;"
+              echo "\`make deps-update NAME=<name>\` then moves it by hand."
+              echo
+              cat "$RUNNER_TEMP/held.md"
+            fi
+            echo
+            echo "If one update breaks the build, push a fix to \`$branch\` (the bot then leaves the branch alone),"
+            echo "or close this pull request and run the workflow with \`name\` set to the entries that do build."
+          } > "$RUNNER_TEMP/body.md"
+
+          pr=$(gh pr list --head "$branch" --base "${GITHUB_REF_NAME}" --state open --json number --jq '.[0].number // empty')
+          if [[ -n $pr ]]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

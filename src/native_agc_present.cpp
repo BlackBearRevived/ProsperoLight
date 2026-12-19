@@ -15,6 +15,7 @@
 #include "native_agc_output.hpp"
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
+#include "video_calibration.hpp"
 using namespace stream_overlay;
 
 #include <atomic>
@@ -51,10 +52,10 @@ static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <=
 #define FRAMEBUFFER_ALIGNMENT 0x200000u
 #define SHADER_STATIC_BYTES 0x10000u
 #define HUD_SURFACE_OFFSET SHADER_STATIC_BYTES
-#define SHADER_MEMORY_BYTES 0x0d0000u
+#define SHADER_MEMORY_BYTES 0x170000u
 #define HDR_HUD_SHADER_CODE_OFFSET 0xd000u
 #define HDR_HUD_SHADER_HEADER_OFFSET 0xe000u
-#define HDR_HUD_RESOURCES_OFFSET 0xf000u
+#define HUD_RESOURCES_OFFSET 0xf000u
 #define HUD_REFRESH_FRAMES 60u
 #define DIRECT_MEMORY_TYPE 12
 #define MAP_PROTECTION 0x33
@@ -73,14 +74,12 @@ static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <=
 // Flip events only wake the waiter early; flip status stays authoritative.
 #define FLIP_EVENT_WAIT_US 2000u
 #define KERNEL_ERROR_ETIMEDOUT UINT32_C(0x8002003c)
-// Two 64-bit GPU clock stamps (99.79 MHz) after the HUD/keyboard surfaces.
-#define GPU_TIMESTAMP_OFFSET 0xcf000u
+// Two 64-bit GPU clock stamps (99.79 MHz) after the overlay surface.
+#define GPU_TIMESTAMP_OFFSET 0x16d000u
 #define GPU_TICK_PICOSECONDS UINT64_C(10021)
 
-static_assert(HUD_SURFACE_OFFSET + KEYBOARD_SURFACE_BYTES <= GPU_TIMESTAMP_OFFSET,
-              "overlay surfaces must not overlap the GPU timestamp words");
-static_assert(HUD_SURFACE_BYTES <= KEYBOARD_SURFACE_BYTES,
-              "the HUD shares the keyboard overlay allocation");
+static_assert(HUD_SURFACE_OFFSET + OVERLAY_SURFACE_BYTES <= GPU_TIMESTAMP_OFFSET,
+              "the overlay surface must not overlap the GPU timestamp words");
 static_assert(GPU_TIMESTAMP_OFFSET + 64u <= SHADER_MEMORY_BYTES,
               "GPU timestamp words must stay inside shader memory");
 
@@ -351,7 +350,77 @@ static int copy_asset(void *destination, size_t capacity, const uint8_t *start, 
     return 0;
 }
 
-static int prepare_resources(uint8_t *resources, int hdr)
+// Picture calibration for the next presenter, packed as four signed bytes
+// (brightness, contrast, saturation, temperature). Read once at setup.
+static std::atomic<uint32_t> requested_calibration = 0;
+
+// The YCbCr to RGB matrices the pixel shaders read: three vec4 columns (Y, Cb, Cr).
+// The SDR shader writes B, G, R; the P010 one R, G, B. The SDR constants end with the
+// source size and pitch, filled per draw.
+static const uint32_t kSdrPixelConstants[16] = {
+    0x3f800000, 0x3f800000, 0x3f800000, 0, 0x3fed844d, 0xbe3fd0d0, 0, 0,
+    0,          0xbeefad6d, 0x3fc9930c, 0, 0,          0,          0, 0};
+static const uint32_t kHdrPixelConstants[12] = {0x3f800000, 0x3f800000, 0x3f800000, 0,
+                                                0,          0xbe28809d, 0x3ff0d1b7, 0,
+                                                0x3fbcbfb1, 0xbf124433, 0,          0};
+// The video's constants with the calibration applied. The HUD always uses
+// kSdrPixelConstants and its own resources, so calibration never tints it.
+static uint32_t video_pixel_constants[16];
+
+static prosperolight::calibration::Settings unpack_calibration(uint32_t packed)
+{
+    prosperolight::calibration::Settings s;
+    s.brightness = static_cast<int8_t>(packed & 0xffu);
+    s.contrast = static_cast<int8_t>((packed >> 8) & 0xffu);
+    s.saturation = static_cast<int8_t>((packed >> 16) & 0xffu);
+    s.temperature = static_cast<int8_t>((packed >> 24) & 0xffu);
+    return prosperolight::calibration::clamped(s);
+}
+
+void native_agc_set_calibration(int brightness, int contrast, int saturation, int temperature)
+{
+    const auto s =
+        prosperolight::calibration::clamped({brightness, contrast, saturation, temperature});
+    const uint32_t packed = uint32_t(uint8_t(int8_t(s.brightness))) |
+                            uint32_t(uint8_t(int8_t(s.contrast))) << 8 |
+                            uint32_t(uint8_t(int8_t(s.saturation))) << 16 |
+                            uint32_t(uint8_t(int8_t(s.temperature))) << 24;
+    requested_calibration.store(packed, std::memory_order_relaxed);
+}
+
+void native_agc_calibration(int values[4])
+{
+    const auto s = unpack_calibration(requested_calibration.load(std::memory_order_relaxed));
+    values[0] = s.brightness;
+    values[1] = s.contrast;
+    values[2] = s.saturation;
+    values[3] = s.temperature;
+}
+
+static float bits_float(uint32_t bits)
+{
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+// Fills video_pixel_constants for `hdr` with the requested calibration.
+static void prepare_video_constants(int hdr, const prosperolight::calibration::Transform &t)
+{
+    static const int kBgr[3] = {2, 1, 0}, kRgb[3] = {0, 1, 2};
+    float columns[12];
+    const uint32_t *source = hdr ? kHdrPixelConstants : kSdrPixelConstants;
+    for (int i = 0; i < 12; ++i)
+        columns[i] = bits_float(source[i]);
+    prosperolight::calibration::apply_matrix(t, columns, hdr ? kRgb : kBgr);
+    memset(video_pixel_constants, 0, sizeof(video_pixel_constants));
+    for (int i = 0; i < 12; ++i)
+        video_pixel_constants[i] = float_bits(columns[i]);
+}
+
+// `calibration` moves the luma offset by the brightness and contrast bias.
+static int prepare_resources(uint8_t *resources, int hdr,
+                             const prosperolight::calibration::Transform *calibration = nullptr)
 {
     uint32_t *header = (uint32_t *)resources;
     uint32_t table_offsets[2] = {header[1], header[3]};
@@ -373,6 +442,9 @@ static int prepare_resources(uint8_t *resources, int hdr)
         limited_scale[1] = limited_scale[2] = 0x3f91b6dbu;
         sample_scale[0] = 0x3f800000u;
     }
+    if (calibration)
+        limited_offset[0] = float_bits(prosperolight::calibration::luma_offset(
+            *calibration, bits_float(limited_offset[0]), bits_float(limited_scale[0])));
 
     for (uint32_t table = 0; table < 2; ++table)
     {
@@ -487,19 +559,15 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
          * the complete decoded frame to the selected AGC viewport. */
         0x3fa24ce6, 0, 0,          0x3e2f0fdd, 0, 0x3fa21449, 0, 0x3e111049,
         0,          0, 0xbf800000, 0x80000000, 0, 0,          0, 0x3f800000};
-    static const uint32_t pixel_constants[16] = {
-        0x3f800000, 0x3f800000, 0x3f800000, 0, 0x3fed844d, 0xbe3fd0d0, 0, 0,
-        0,          0xbeefad6d, 0x3fc9930c, 0, 0,          0,          0, 0};
-    static const uint32_t hdr_pixel_constants[12] = {0x3f800000, 0x3f800000, 0x3f800000, 0,
-                                                     0,          0xbe28809d, 0x3ff0d1b7, 0,
-                                                     0x3fbcbfb1, 0xbf124433, 0,          0};
+    // The HUD keeps the standard conversion whatever the video's calibration.
+    const uint32_t *pixel_constants = kSdrPixelConstants;
     agc_register_t *cx = (agc_register_t *)(memory + 0x7000);
     uint8_t *geometry_cb = memory + 0x7800;
     uint8_t *pixel_cb = memory + 0x7900;
     uint8_t *hud_pixel_cb = memory + 0x7a00;
     agc_register_t *hud_state = (agc_register_t *)(memory + 0x7b00);
     uint8_t *resources = memory + 0xc000;
-    uint8_t *hud_resources = hdr ? memory + HDR_HUD_RESOURCES_OFFSET : resources;
+    uint8_t *hud_resources = memory + HUD_RESOURCES_OFFSET;
     uint32_t *words = (uint32_t *)(memory + 0x8000);
     agc_command_buffer_t command = {};
     agc_submit_description_t submit = {};
@@ -581,11 +649,11 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
     memcpy(geometry_cb, geometry_constants, sizeof(geometry_constants));
     if (hdr)
     {
-        memcpy(pixel_cb, hdr_pixel_constants, sizeof(hdr_pixel_constants));
+        memcpy(pixel_cb, video_pixel_constants, sizeof(kHdrPixelConstants));
     }
     else
     {
-        memcpy(pixel_cb, pixel_constants, sizeof(pixel_constants));
+        memcpy(pixel_cb, video_pixel_constants, sizeof(kSdrPixelConstants));
         ((uint32_t *)pixel_cb)[12] = float_bits((float)visible_width);
         ((uint32_t *)pixel_cb)[13] = float_bits((float)visible_height);
         ((uint32_t *)pixel_cb)[14] = pitch;
@@ -679,7 +747,7 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
             {0x1e0, 0, 0x40001413u},
         };
 
-        memcpy(hud_pixel_cb, pixel_constants, sizeof(pixel_constants));
+        memcpy(hud_pixel_cb, pixel_constants, sizeof(kSdrPixelConstants));
         ((uint32_t *)hud_pixel_cb)[12] = float_bits((float)overlay_width);
         ((uint32_t *)hud_pixel_cb)[13] = float_bits((float)overlay_height);
         ((uint32_t *)hud_pixel_cb)[14] = overlay_width;
@@ -794,10 +862,9 @@ static native_agc_presenter_t presenter = {
 };
 static uint8_t agc_initialized;
 static std::atomic<int> hud_enabled = 0;
-static std::atomic<int> keyboard_enabled = 0;
-static std::atomic<uint32_t> keyboard_selected = 0;
-static std::atomic<int> keyboard_shifted = 0;
-static std::atomic<uint32_t> keyboard_generation = 0;
+// The stream panel (menu, keyboard, ...) the overlay last drew; presentation thread only.
+static stream_panel::Snapshot drawn_panel;
+static prosperolight::shortcuts::CustomList drawn_shortcuts;
 static std::atomic<uint32_t> requested_flip_mode = VIDEO_OUT_FLIP_MODE_VSYNC;
 static std::atomic<int> hsync_rejected = 0;
 static std::atomic<int> vrr_requested = 0;
@@ -1043,6 +1110,15 @@ int native_agc_repeat_frame(void)
     return -1;
 }
 
+// The output mode the presenter configured: 11988 for 119.88 Hz, otherwise 5994. Unlike the
+// scanout status it never reads a momentary 59.94 Hz while a 120 Hz mode starts.
+static std::atomic<uint32_t> configured_refresh_x100{5994u};
+
+uint32_t native_agc_configured_refresh_x100()
+{
+    return configured_refresh_x100.load(std::memory_order_relaxed);
+}
+
 void native_agc_output_status(uint32_t *width, uint32_t *height, uint32_t *refresh_x100)
 {
     *width = presenter.output_width;
@@ -1153,6 +1229,32 @@ static int configure_high_refresh_output(int32_t handle, uint32_t requested_fps,
     return 0;
 }
 
+// VRR at the console's standard 59.94 Hz output: for streams up to 60 FPS, and when 120 Hz is
+// unavailable. Asking for 120 Hz sends 1440p to a TV without a 4K120 mode, and with 120 Hz off
+// in the PS5's settings it is refused; PS5 games run 4K60 VRR on such TVs at 60 Hz.
+static int configure_standard_vrr_output(int32_t handle, int32_t *preset_result,
+                                         int32_t *vrr_result)
+{
+    vrr_active.store(0, std::memory_order_relaxed);
+    *preset_result =
+        sceVideoOutConfigureOutput(handle, VIDEO_OUT_REQUEST_DEFAULT, NULL, NULL, NULL);
+    if (*preset_result != 0)
+        return *preset_result;
+    int32_t peg_result = 0;
+    const bool released = settle_refresh_policy(handle, true, vrr_result, &peg_result);
+    vrr_active.store(released, std::memory_order_relaxed);
+    if (!released)
+    {
+        const int fallback_peg = vrr_calls_available() ? sceVideoOutVrrPegToFixedRate(handle, 0, 0)
+                                                       : int(PS5_IMPORT_MISSING);
+        char line[128];
+        snprintf(line, sizeof(line), "VRR unpeg unavailable at 59.94 Hz: rc=%08x peg=%08x",
+                 (uint32_t)*vrr_result, (uint32_t)fallback_peg);
+        report_agc_receipt(line);
+    }
+    return 0;
+}
+
 static int configure_launcher_output(int32_t handle)
 {
     return sceVideoOutConfigureOutput(handle, VIDEO_OUT_REQUEST_DEFAULT, NULL, NULL, NULL);
@@ -1238,21 +1340,6 @@ int native_agc_hud_enabled(void)
     return std::atomic_load_explicit(&hud_enabled, std::memory_order_relaxed);
 }
 
-void native_agc_keyboard_snapshot(int *enabled, uint32_t *selected, int *shifted)
-{
-    *enabled = keyboard_enabled.load(std::memory_order_acquire);
-    *selected = keyboard_selected.load(std::memory_order_relaxed);
-    *shifted = keyboard_shifted.load(std::memory_order_relaxed);
-}
-
-void native_agc_set_keyboard_state(int enabled, uint32_t selected, int shifted)
-{
-    std::atomic_store_explicit(&keyboard_selected, selected, std::memory_order_relaxed);
-    std::atomic_store_explicit(&keyboard_shifted, shifted != 0, std::memory_order_relaxed);
-    std::atomic_store_explicit(&keyboard_enabled, enabled != 0, std::memory_order_release);
-    std::atomic_fetch_add_explicit(&keyboard_generation, 1u, std::memory_order_relaxed);
-}
-
 void native_agc_set_output_size(uint32_t width, uint32_t height)
 {
     requested_output_width.store(width, std::memory_order_relaxed);
@@ -1321,6 +1408,13 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
         return result ? result : -2;
 
     memset(presenter.shader_memory, 0, SHADER_MEMORY_BYTES);
+    // Calibration is SDR-only: in HDR the same steps would act on PQ code values,
+    // with an effect the SDR preview cannot show.
+    const prosperolight::calibration::Transform calibration =
+        hdr ? prosperolight::calibration::Transform{}
+            : prosperolight::calibration::transform(
+                  unpack_calibration(requested_calibration.load(std::memory_order_relaxed)));
+    prepare_video_constants(hdr, calibration);
     if (copy_asset(presenter.shader_memory, 0x1000, native_agc_geometry_header_start,
                    native_agc_geometry_header_end) != 0 ||
         copy_asset(presenter.shader_memory + 0x3700, 0x1000, native_agc_geometry_code_start,
@@ -1336,10 +1430,10 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
                            native_agc_pixel_code_start, native_agc_pixel_code_end) != 0) ||
         (hdr && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_HEADER_OFFSET, 0x1000,
                            native_agc_pixel_header_start, native_agc_pixel_header_end) != 0) ||
-        (hdr && copy_asset(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0x1000,
-                           native_agc_resources_start, native_agc_resources_end) != 0) ||
-        prepare_resources(presenter.shader_memory + 0xc000, hdr) != 0 ||
-        (hdr && prepare_resources(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0) != 0))
+        copy_asset(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0x1000,
+                   native_agc_resources_start, native_agc_resources_end) != 0 ||
+        prepare_resources(presenter.shader_memory + 0xc000, hdr, &calibration) != 0 ||
+        prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0) != 0)
         return -3;
 
     result = sceAgcCreateShader(&presenter.vertex_shader, presenter.shader_memory,
@@ -1370,12 +1464,18 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
     presenter.video = sceVideoOutOpen(0xff, 0, 0, NULL);
     if (presenter.video >= 0)
         open_flip_events();
-    if (presenter.video >= 0 &&
-        (requested_fps > 60u || vrr_requested.load(std::memory_order_relaxed)))
+    const bool variable_requested = vrr_requested.load(std::memory_order_relaxed);
+    if (presenter.video >= 0 && requested_fps > 60u)
         mode_result =
             configure_high_refresh_output(presenter.video, requested_fps, &mode_support_result,
                                           &mode_preset_result, &mode_vrr_result);
-    else if (presenter.video >= 0)
+    configured_refresh_x100.store(requested_fps > 60u && mode_result == 0 ? 11988u : 5994u,
+                                  std::memory_order_relaxed);
+    // VRR up to 60 FPS stays at 59.94 Hz, and so does VRR when 120 Hz is unavailable.
+    if (presenter.video >= 0 && variable_requested && (requested_fps <= 60u || mode_result != 0))
+        mode_result =
+            configure_standard_vrr_output(presenter.video, &mode_preset_result, &mode_vrr_result);
+    else if (presenter.video >= 0 && requested_fps <= 60u)
     {
         int32_t unpeg_result = 0, peg_result = 0;
         vrr_active.store(settle_refresh_policy(presenter.video, false, &unpeg_result, &peg_result),
@@ -1458,19 +1558,17 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     int64_t render_marker = INT64_C(0x4444) + ((int64_t)frame_number << 8);
     void *target;
     uint32_t words = 0;
-    int draw_keyboard = std::atomic_load_explicit(&keyboard_enabled, std::memory_order_acquire);
+    int draw_keyboard = stream_panel::visible();
     int draw_hud = !draw_keyboard && native_agc_hud_enabled() && metrics;
     int draw_overlay = draw_keyboard || draw_hud;
     uint32_t render_width;
     uint32_t render_height;
-    uint32_t overlay_scale;
-    uint32_t overlay_inset_x;
-    uint32_t overlay_inset_y;
-    uint32_t overlay_width = draw_keyboard ? KEYBOARD_WIDTH : HUD_WIDTH;
-    uint32_t overlay_height = draw_keyboard ? KEYBOARD_HEIGHT : HUD_HEIGHT;
-    uint32_t overlay_x;
-    uint32_t overlay_y;
-    float overlay_alpha = draw_keyboard ? .82f : .5f;
+    uint32_t overlay_scale = 1u;
+    uint32_t overlay_width = 0;
+    uint32_t overlay_height = 0;
+    uint32_t overlay_x = 0;
+    uint32_t overlay_y = 0;
+    float overlay_alpha = 0.0f;
     unsigned render_waits;
     int32_t result;
     char receipt[512];
@@ -1500,25 +1598,12 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
         update_presenter_output_status(NULL);
     render_width = output.width;
     render_height = output.height;
-    overlay_scale = render_width / BASE_OUTPUT_WIDTH;
-    if (!overlay_scale)
-        overlay_scale = 1u;
-    overlay_inset_x = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed)
-                          ? render_width * TV_SAFE_INSET_X / BASE_OUTPUT_WIDTH
-                          : 0u;
-    overlay_inset_y = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed)
-                          ? render_height * TV_SAFE_INSET_Y / BASE_OUTPUT_HEIGHT
-                          : 0u;
-    overlay_x = draw_keyboard ? (render_width - KEYBOARD_WIDTH * overlay_scale) / 2u
-                              : overlay_inset_x + HUD_X * overlay_scale;
-    overlay_y =
-        draw_keyboard ? KEYBOARD_Y * overlay_scale : overlay_inset_y + HUD_Y * overlay_scale;
+    const bool tv_safe = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed) != 0;
 
     target = (uint8_t *)presenter.framebuffer + buffer_index * presenter.framebuffer_bytes;
     if (draw_keyboard)
     {
-        uint32_t generation =
-            std::atomic_load_explicit(&keyboard_generation, std::memory_order_relaxed);
+        uint32_t generation = stream_panel::generation();
 
         if (presenter.overlay_kind != 2u || presenter.keyboard_generation != generation)
         {
@@ -1526,14 +1611,22 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             if (result != 0)
                 return result;
             const uint64_t overlay_started = moonlight::performance_now_us();
-            refresh_keyboard_surface(
-                presenter.shader_memory + HUD_SURFACE_OFFSET,
-                std::atomic_load_explicit(&keyboard_selected, std::memory_order_relaxed),
-                std::atomic_load_explicit(&keyboard_shifted, std::memory_order_relaxed), hdr);
-            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET, KEYBOARD_SURFACE_BYTES);
+            stream_panel::read(drawn_panel, drawn_shortcuts);
+            refresh_panel_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, drawn_panel,
+                                  drawn_shortcuts, hdr, tv_safe);
+            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET,
+                           (size_t)panel_surface.width * panel_surface.height * 3u / 2u);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
             presenter.keyboard_generation = generation;
         }
+        // The panel surface is sized and placed for the panel it shows.
+        const Placement placement = place(panel_surface, render_width, render_height, tv_safe);
+        overlay_width = panel_surface.width;
+        overlay_height = panel_surface.height;
+        overlay_x = placement.x;
+        overlay_y = placement.y;
+        overlay_scale = placement.scale;
+        overlay_alpha = panel_surface.alpha;
     }
     else if (draw_hud)
     {
@@ -1545,10 +1638,21 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
             const uint64_t overlay_started = moonlight::performance_now_us();
             refresh_hud_surface(presenter.shader_memory + HUD_SURFACE_OFFSET, metrics,
                                 visible_width, visible_height, render_width, render_height,
-                                presenter.scanout_refresh_x100, hdr);
-            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET, HUD_SURFACE_BYTES);
+                                presenter.scanout_refresh_x100, hdr, tv_safe);
+            flush_gpu_data(presenter.shader_memory + HUD_SURFACE_OFFSET,
+                           (size_t)stream_overlay::hud.width * stream_overlay::hud.height * 3u /
+                               2u);
             moonlight::record_performance_elapsed(agc_performance.overlay, overlay_started);
         }
+        // The statistics surface is sized and placed for their style and size.
+        const SurfaceLayout surface = stream_overlay::hud.surface();
+        const Placement placement = place(surface, render_width, render_height, tv_safe);
+        overlay_width = surface.width;
+        overlay_height = surface.height;
+        overlay_x = placement.x;
+        overlay_y = placement.y;
+        overlay_scale = placement.scale;
+        overlay_alpha = surface.alpha;
     }
     presenter.overlay_kind = draw_keyboard ? 2u : draw_hud ? 1u : 0u;
     // Loading frames always wait for vblank; only stream frames may tear.

@@ -9,8 +9,10 @@
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_panel.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "moonlight_discovery.hpp"
@@ -21,9 +23,15 @@
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
+#include "stream_overlay.hpp"
+#include "speaker_preferences.hpp"
+#include "battery_preferences.hpp"
+#include "ps5_battery_report.hpp"
+#include "video_calibration.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -47,6 +55,448 @@ TEST(Performance, InputPollSubtractsWorkAndYieldsAfterAnOverrun)
     EXPECT_EQ(moonlight::input_poll_delay(100, 600, 2000), 1500u);
     EXPECT_EQ(moonlight::input_poll_delay(100, 5000, 2000), 100u);
     EXPECT_EQ(moonlight::input_poll_delay(100, 50, 2000), 2000u);
+}
+
+// The detailed overlay draws exactly the formatted rows, in order, as visible ink
+// inside a surface the size it reports.
+static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
+{
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, hdr);
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    stream_overlay::refresh_hud_surface(surface.data(), &metrics, 1920, 1080, 1920, 1080, 6000,
+                                        hdr);
+    const auto &hud = stream_overlay::hud;
+    ASSERT_EQ(hud.lines, HUD_LINE_COUNT);
+    for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+        EXPECT_STREQ(hud.text[row], lines[row]) << "row " << row;
+    ASSERT_GT(hud.width, 0u);
+    ASSERT_GT(hud.height, 0u);
+    EXPECT_EQ(hud.width % 16u, 0u);
+    EXPECT_EQ(hud.height % 2u, 0u);
+    EXPECT_LE(hud.height, stream_overlay::kHudMaxHeight);
+    ASSERT_LE(size_t(hud.width) * hud.height * 3u / 2u, surface.size());
+    EXPECT_EQ(hud.anchor, stream_overlay::Anchor::top_left);
+    // The card's background with text brighter than it.
+    const uint8_t background = stream_overlay::overlay_yuv(stream_overlay::palette::hud, hdr).y;
+    const size_t luma = size_t(hud.width) * hud.height;
+    EXPECT_EQ(surface[luma - 1u], background);
+    EXPECT_GT(std::count_if(surface.begin(), surface.begin() + luma,
+                            [&](uint8_t y) { return y > background + 60u; }),
+              1000);
+}
+
+TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 1;
+    metrics.bitrate_kbps = 82400;
+    metrics.peak_bitrate_kbps = 91300;
+    metrics.packets_per_second_x100 = 1234500;
+    metrics.fec_recovered_packets = 42;
+    metrics.fec_failed_packets = 3;
+    metrics.invalid_packets = 1;
+    metrics.reassembly_samples = 7;
+    metrics.reassembly_average_us = 4100;
+    metrics.reassembly_max_us = 9800;
+    metrics.queue_delay_average_us = 1200;
+    metrics.queue_delay_max_us = 4300;
+    metrics.render_average_us = 2310;
+    metrics.render_max_us = 8700;
+    metrics.present_wait_average_us = 430;
+    metrics.present_wait_max_us = 2020;
+    metrics.pacing_reserve_us = 1000;
+
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[3], "Net     RTT N/A | 82.4 Mbps (peak 91.3) | 12.34K pkt/s");
+    EXPECT_STREQ(lines[4], "Loss 60s frames lost 0.00% | FEC fixed 42 failed 3 | invalid 1");
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.10 ms avg | 9.80 max");
+    EXPECT_STREQ(lines[9], "Queue   0 frames | 1.20 ms avg | 4.30 max");
+    EXPECT_STREQ(lines[10],
+                 "Present submit 2.31/8.70 ms | wait 0.43/2.02 ms (avg/max) | reserve 1.00 ms");
+    expect_hud_draws(metrics, 0);
+    expect_hud_draws(metrics, 1);
+}
+
+TEST(Performance, HudRendersReassemblyTimingWhenSamplesExist)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    // Zero samples render N/A, not a 0.00 ms figure.
+    EXPECT_STREQ(lines[8], "Arrive  reassembly N/A");
+    EXPECT_STREQ(lines[7], "Host    processing N/A");
+    expect_hud_draws(metrics, 0);
+
+    metrics.reassembly_samples = 3;
+    metrics.reassembly_average_us = 4250;
+    metrics.reassembly_max_us = 9100;
+    metrics.host_latency_samples = 60;
+    metrics.host_average_tenths_ms = 16;
+    metrics.host_min_tenths_ms = 9;
+    metrics.host_max_tenths_ms = 123;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[8], "Arrive  reassembly 4.25 ms avg | 9.10 max");
+    EXPECT_STREQ(lines[7], "Host    processing 1.6 ms avg | 0.9 min | 12.3 max");
+    expect_hud_draws(metrics, 0);
+}
+
+TEST(Performance, HudPyroWaveDropsNameTheirMinute)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.not_displayed_percent_x100 = 250;
+    metrics.rejected_frames = 3;
+    metrics.partial_frames = 1;
+    metrics.flip_errors = 2;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | 60s rejected 3 partial 1 bad flips 2");
+    metrics.video_codec = 1;
+    metrics.decoder_drop_percent_x100 = 125;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[6], "Drops   never shown 2.50% | decoder backlog 1.25%");
+}
+
+TEST(Performance, SampleWindowReportsTheLastFullSecond)
+{
+    moonlight::SampleWindow window;
+    window.add(1000000, 20);
+    window.add(1400000, 10);
+    // The first second is still open.
+    EXPECT_EQ(window.last_count, 0u);
+    window.add(2000000, 30);
+    EXPECT_EQ(window.last_count, 3u);
+    EXPECT_EQ(window.last_min, 10u);
+    EXPECT_EQ(window.last_max, 30u);
+    EXPECT_EQ(window.last_average, 20u);
+    // A spike leaves the figures once the next second closes.
+    window.add(2500000, 5);
+    window.add(3000000, 7);
+    EXPECT_EQ(window.last_count, 2u);
+    EXPECT_EQ(window.last_min, 5u);
+    EXPECT_EQ(window.last_max, 7u);
+    EXPECT_EQ(window.last_average, 6u);
+    // A clock that goes backwards opens a new window without publishing.
+    window.add(100, 50);
+    EXPECT_EQ(window.last_max, 7u);
+}
+
+TEST(Performance, HudNamesNominalModeOnlyWhenItDiffersFromMeasuredRate)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    stream_overlay::HudLines lines;
+
+    // Within 1 Hz of the measured rate: no mode suffix.
+    metrics.mode_refresh_x100 = 6000;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6078, 0);
+    EXPECT_EQ(nullptr, std::strstr(lines[1], "(mode"));
+
+    // VRR at 60 FPS inside the 119.88 Hz mode: the suffix appears.
+    metrics.mode_refresh_x100 = 11988;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6078, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[1], "60.78 Hz (mode 119.88)"));
+}
+
+TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
+{
+    native_agc_metrics_t metrics{};
+    metrics.decode_average_us = 380;
+    metrics.queue_delay_average_us = 70;
+    metrics.present_wait_average_us = 2020;
+    metrics.render_average_us = 160;
+    // Missing samples contribute nothing.
+    metrics.host_average_tenths_ms = 16;
+    metrics.reassembly_average_us = 8010;
+    metrics.rtt_ms = 1;
+    EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u);
+
+    metrics.host_latency_samples = 60;
+    metrics.reassembly_samples = 60;
+    metrics.rtt_valid = 1;
+    EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
+}
+
+TEST(Performance, CompactHudShowsBitrateHostEncodeAndTotalLatency)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.rendering_fps_x100 = 12000;
+    metrics.bitrate_kbps = 937000;
+    metrics.decode_average_us = 380;
+    metrics.queue_delay_average_us = 70;
+    metrics.present_wait_average_us = 2020;
+    metrics.render_average_us = 160;
+    metrics.host_average_tenths_ms = 16;
+    metrics.reassembly_average_us = 8010;
+    metrics.rtt_ms = 1;
+    char line[112];
+    // Before any host sample or RTT, those parts say so and stay out of the total.
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 2.6 ms: enc N/A dec 0.3 "
+                       "RTT N/A  loss 0.00%");
+
+    metrics.host_latency_samples = 60;
+    metrics.reassembly_samples = 60;
+    metrics.rtt_valid = 1;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    EXPECT_STREQ(line, "120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 "
+                       "dec 0.3 RTT 1  loss 0.00%");
+
+    // A wide line still fits the medium size within the overlay's maximum width.
+    metrics.rendering_fps_x100 = 14400;
+    metrics.bitrate_kbps = 1250000;
+    metrics.host_average_tenths_ms = 123;
+    metrics.decode_average_us = 4500;
+    metrics.rtt_ms = 12;
+    metrics.network_drop_percent_x100 = 123;
+    stream_overlay::format_compact_line(line, sizeof(line), &metrics, 2160, 1);
+    const uint32_t glyph = stream_overlay::kHudCompactGlyph[1];
+    EXPECT_LE(stream_overlay::overlay_text_columns(line) * glyph + glyph * 16u / 10u * 2u,
+              stream_overlay::kHudMaxWidth)
+        << line;
+}
+
+TEST(Performance, HudShowsVrrCadenceOnlyWhileVrrIsActive)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 2;
+    metrics.pacing_mode = 2;
+    metrics.vrr_profile = 1;
+    metrics.vrr_repeat_factor = 3;
+    metrics.vrr_target_x100 = 9000;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 9000, 0);
+    EXPECT_EQ(nullptr, std::strstr(lines[1], "3x 90.00 Hz"));
+    EXPECT_NE(nullptr, std::strstr(lines[1], "(VRR refused)"));
+
+    metrics.vrr_api_active = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 9000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[1], "Paced+VRR Low Latency | 3x 90.00 Hz"));
+}
+
+TEST(Performance, HudRowsFitTheOverlayWithWorstCaseValues)
+{
+    native_agc_metrics_t metrics{};
+    metrics.vsync_enabled = 1;
+    metrics.rtt_valid = 1;
+    metrics.rtt_ms = metrics.rtt_variance_ms = 9999;
+    metrics.host_latency_samples = 1;
+    metrics.host_average_tenths_ms = metrics.host_min_tenths_ms = metrics.host_max_tenths_ms =
+        65535;
+    metrics.reassembly_samples = 1;
+    metrics.incoming_fps_x100 = metrics.received_fps_x100 = metrics.decoded_fps_x100 =
+        metrics.rendering_fps_x100 = metrics.scanout_fps_x100 = 99999;
+    metrics.not_displayed_percent_x100 = UINT32_MAX;
+    metrics.bit_depth = 10;
+    metrics.bitrate_kbps = metrics.peak_bitrate_kbps = 9999999;
+    metrics.packets_per_second_x100 = 99999999;
+    metrics.network_drop_percent_x100 = metrics.decoder_drop_percent_x100 = 10000;
+    metrics.slices_observed = metrics.slices_requested = 99;
+    metrics.pipeline_depth = 9;
+    metrics.decoder_cores = 16;
+    metrics.decoder_load_permille = 9999;
+    metrics.pending_frames = 99;
+    metrics.mode_refresh_x100 = 24000;
+    metrics.vrr_profile = 2;
+    metrics.vrr_repeat_factor = 99;
+    metrics.vrr_target_x100 = 24000;
+    // Session counters and stalls as large as any type allows.
+    metrics.lost_packets = metrics.fec_recovered_packets = metrics.fec_failed_packets =
+        metrics.invalid_packets = metrics.flip_errors = UINT64_MAX;
+    metrics.rejected_frames = metrics.partial_frames = metrics.not_displayed = UINT32_MAX;
+    metrics.decode_average_us = metrics.decode_p95_us = metrics.queue_delay_average_us =
+        metrics.queue_delay_max_us = metrics.reassembly_average_us = metrics.reassembly_max_us =
+            metrics.render_average_us = metrics.render_max_us = metrics.present_wait_average_us =
+                metrics.present_wait_max_us = metrics.pacing_reserve_us = UINT64_MAX / 8u;
+
+    stream_overlay::HudLines lines;
+    for (uint32_t codec = 0; codec < 3u; ++codec)
+        for (uint32_t pacing = 0; pacing < 3u; ++pacing)
+            for (uint32_t vrr = 0; vrr < 2u; ++vrr)
+            {
+                metrics.video_codec = codec;
+                // Only PyroWave negotiates 4:4:4 (resolve_stream_profile).
+                metrics.chroma_444 = codec == 2u;
+                metrics.pacing_mode = pacing;
+                metrics.vrr_api_active = vrr;
+                stream_overlay::format_hud_lines(lines, &metrics, 7680, 4320, 3840, 2160, 11988, 1);
+                for (unsigned row = 0; row < HUD_LINE_COUNT; ++row)
+                    EXPECT_LE(std::strlen(lines[row]), size_t(HUD_TEXT_COLUMNS))
+                        << "codec " << codec << " pacing " << pacing << " vrr " << vrr << ": "
+                        << lines[row];
+            }
+}
+
+TEST(Performance, HudNamesCodecBitDepthAndChroma)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+
+    metrics.video_codec = 1;
+    metrics.bit_depth = 8;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "1920x1080 HEVC | host"));
+
+    metrics.bit_depth = 10;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 1);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "HEVC 10-bit HDR | host"));
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "HEVC 10-bit SDR | host"));
+
+    metrics.video_codec = 2;
+    metrics.chroma_444 = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 3840, 2160, 3840, 2160, 6000, 1);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "PyroWave 4:4:4 10-bit HDR | host"));
+}
+
+TEST(Performance, HudSeparatesHostAndReceivedFrameRates)
+{
+    native_agc_metrics_t metrics{};
+    metrics.incoming_fps_x100 = 6000;
+    metrics.received_fps_x100 = 5712;
+    stream_overlay::HudLines lines;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[0], "host 60.00 fps"));
+    EXPECT_NE(nullptr, std::strstr(lines[2], "Frames  net 57.12 |"));
+}
+
+TEST(Performance, HudShowsNeverShownFramesAsAShare)
+{
+    native_agc_metrics_t metrics{};
+    metrics.not_displayed = 12345;
+    metrics.not_displayed_percent_x100 = 250;
+    stream_overlay::HudLines lines;
+    for (uint32_t codec = 0; codec < 3u; ++codec)
+    {
+        metrics.video_codec = codec;
+        stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+        EXPECT_NE(nullptr, std::strstr(lines[6], "Drops   never shown 2.50% |")) << lines[6];
+    }
+    metrics.not_displayed_percent_x100 = 20000;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_NE(nullptr, std::strstr(lines[6], "never shown 100.00%"));
+}
+
+TEST(Performance, ShareWindowReportsTheLastFullSecond)
+{
+    moonlight::ShareWindow share;
+    EXPECT_FALSE(share.update(1000000, 10, 100));
+    EXPECT_FALSE(share.update(1500000, 12, 130));
+    // 5 of 100 new frames in the window.
+    EXPECT_TRUE(share.update(2000000, 15, 200));
+    EXPECT_EQ(share.percent_x100, 500u);
+    // A part that outgrows its whole (frames from the window before) caps at 100%.
+    EXPECT_TRUE(share.update(3000000, 25, 205));
+    EXPECT_EQ(share.percent_x100, 10000u);
+    // No new frames: 0%, not a division by zero.
+    EXPECT_TRUE(share.update(4000000, 25, 205));
+    EXPECT_EQ(share.percent_x100, 0u);
+    // A reset counter starts a new window.
+    EXPECT_FALSE(share.update(5000000, 0, 0));
+    EXPECT_EQ(share.percent_x100, 0u);
+
+    EXPECT_EQ(moonlight::share_percent_x100(1, 3), 3333u);
+    EXPECT_EQ(moonlight::share_percent_x100(4, 0), 0u);
+}
+
+TEST(Performance, RecentCountKeepsTheLastMinute)
+{
+    moonlight::RecentCount recent;
+    recent.update(0, 100);
+    EXPECT_EQ(recent.total(), 0u);
+    // Growth inside the first second waits for the second to end.
+    recent.update(500000, 103);
+    EXPECT_EQ(recent.total(), 0u);
+    recent.update(1000000, 105);
+    EXPECT_EQ(recent.total(), 5u);
+    recent.update(2000000, 107);
+    EXPECT_EQ(recent.total(), 7u);
+    // Each one-second step stays for 60 seconds, then leaves the total.
+    recent.update(60000000, 107);
+    EXPECT_EQ(recent.total(), 7u);
+    recent.update(61000000, 107);
+    EXPECT_EQ(recent.total(), 2u);
+    recent.update(62000000, 107);
+    EXPECT_EQ(recent.total(), 0u);
+    // A long gap ages everything out but keeps the growth seen at its end.
+    recent.update(63000000, 110);
+    recent.update(500000000, 112);
+    EXPECT_EQ(recent.total(), 2u);
+    // A counter that goes backwards is a new session.
+    recent.update(501000000, 4);
+    EXPECT_EQ(recent.total(), 0u);
+}
+
+TEST(Performance, HudLossRowNamesItsWindow)
+{
+    native_agc_metrics_t metrics{};
+    metrics.network_drop_percent_x100 = 125;
+    metrics.fec_recovered_packets = 40;
+    metrics.fec_failed_packets = 2;
+    metrics.invalid_packets = 1;
+    stream_overlay::HudLines lines;
+    metrics.video_codec = 1;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[4], "Loss 60s frames lost 1.25% | FEC fixed 40 failed 2 | invalid 1");
+    metrics.video_codec = 2;
+    metrics.lost_packets = 9;
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[4], "Loss 60s packets lost 9 | FEC fixed 40 failed 2 | invalid 1");
+}
+
+TEST(Performance, HudCompactsLargeCountsAndStalls)
+{
+    char text[16];
+    EXPECT_STREQ("99999", stream_overlay::hud_count(text, 99999));
+    EXPECT_STREQ("100K", stream_overlay::hud_count(text, 100000));
+    EXPECT_STREQ("99999K", stream_overlay::hud_count(text, 99999999));
+    EXPECT_STREQ("100M", stream_overlay::hud_count(text, 100000000));
+    EXPECT_STREQ("99.99", stream_overlay::hud_ms(text, 99999));
+    EXPECT_STREQ("116", stream_overlay::hud_ms(text, 116670));
+    EXPECT_STREQ("99999", stream_overlay::hud_ms(text, UINT64_MAX));
+}
+
+TEST(Performance, BandwidthWindowAveragesAndPeaksOverTenSeconds)
+{
+    moonlight::BandwidthWindow window;
+    EXPECT_FALSE(window.update(1000000, 0));
+    EXPECT_EQ(window.average_kbps, 0u);
+
+    // 1.25 MB over one second is 10 Mbps.
+    EXPECT_TRUE(window.update(2000000, 1250000));
+    EXPECT_EQ(window.current_kbps, 10000u);
+    EXPECT_EQ(window.average_kbps, 10000u);
+    EXPECT_EQ(window.peak_kbps, 10000u);
+
+    EXPECT_TRUE(window.update(3000000, 2500000));
+    EXPECT_EQ(window.average_kbps, 10000u);
+
+    // A short interval does not replace the one-second sample.
+    EXPECT_FALSE(window.update(3500000, 2500000));
+    EXPECT_EQ(window.average_kbps, 10000u);
+
+    // An idle second lowers the average but not the peak.
+    EXPECT_TRUE(window.update(4000000, 2500000));
+    EXPECT_EQ(window.current_kbps, 0u);
+    EXPECT_EQ(window.average_kbps, 6666u);
+    EXPECT_EQ(window.peak_kbps, 10000u);
+
+    // Ten quiet samples retire the earlier peak.
+    for (unsigned i = 0; i < 10; ++i)
+    {
+        ASSERT_TRUE(window.update(5000000 + i * 1000000u, 2500000));
+    }
+    EXPECT_EQ(window.current_kbps, 0u);
+    EXPECT_EQ(window.average_kbps, 0u);
+    EXPECT_EQ(window.peak_kbps, 0u);
+
+    // A counter reset starts a fresh window instead of producing a spike.
+    EXPECT_FALSE(window.update(16000000, 0));
+    EXPECT_EQ(window.average_kbps, 0u);
+    EXPECT_EQ(window.peak_kbps, 0u);
 }
 
 TEST(Pipeline, DecoderMaskTakesWholeCoresAndLeavesRoomForTheStream)
@@ -720,6 +1170,388 @@ TEST(StreamShortcuts, MouseEmulationCapsLongGapsAndResetsInDeadzone)
     EXPECT_EQ(remainder, 0.0f);
 }
 
+namespace touchpad_test
+{
+using prosperolight::touchpad_mouse::Button;
+using prosperolight::touchpad_mouse::Contact;
+using prosperolight::touchpad_mouse::Gesture;
+using prosperolight::touchpad_mouse::Output;
+
+static Output One(Gesture &g, uint16_t x, uint16_t y, uint64_t ms, bool pressed = false,
+                  uint8_t id = 1)
+{
+    const Contact contact = {x, y, id};
+    return g.Update(&contact, 1, pressed, ms * 1000, 1.0f);
+}
+
+static Output Two(Gesture &g, uint16_t x, uint16_t y, uint64_t ms)
+{
+    const Contact contacts[2] = {{x, y, 1}, {(uint16_t)(x + 300), y, 2}};
+    return g.Update(contacts, 2, false, ms * 1000, 1.0f);
+}
+
+static Output Lift(Gesture &g, uint64_t ms, bool pressed = false)
+{
+    return g.Update(nullptr, 0, pressed, ms * 1000, 1.0f);
+}
+
+static std::string Buttons(const Output &out)
+{
+    std::string text;
+    for (uint8_t i = 0; i < out.button_count; ++i)
+    {
+        text += out.buttons[i].button == Button::left ? 'L' : 'R';
+        text += out.buttons[i].down ? '+' : '-';
+    }
+    return text;
+}
+} // namespace touchpad_test
+
+TEST(TouchpadMouse, OneFingerMovesThePointer)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Output out = One(g, 500, 500, 0);
+    EXPECT_EQ(out.dx, 0); // touching down never jumps
+    out = One(g, 510, 495, 10);
+    EXPECT_EQ(out.dx, 10);
+    EXPECT_EQ(out.dy, -5);
+    // Speed setting scales the movement.
+    const Contact c = {530, 495, 1};
+    out = g.Update(&c, 1, false, 30000, 2.0f);
+    EXPECT_EQ(out.dx, 40);
+    One(g, 620, 495, 100);
+    EXPECT_EQ(Buttons(Lift(g, 110)), ""); // a slide is not a tap
+}
+
+TEST(TouchpadMouse, FastSlidesAccelerate)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 100, 500, 0);
+    // 90 units in 10 ms is 9 units per ms: the most speed-up, 3x.
+    EXPECT_EQ(One(g, 190, 500, 10).dx, 270);
+    // 5 units in 10 ms stays 1:1.
+    EXPECT_EQ(One(g, 195, 500, 20).dx, 5);
+}
+
+TEST(TouchpadMouse, TapClicksAndReleasesAfterTheDragWindow)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    One(g, 520, 510, 50); // within the slop
+    EXPECT_EQ(Buttons(Lift(g, 100)), "L+");
+    EXPECT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Tick(200000)), "");
+    EXPECT_EQ(Buttons(g.Tick((100 + 180) * 1000)), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, LongTouchOrMovedTouchIsNotATap)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 300)), "");
+    One(g, 500, 500, 1000);
+    One(g, 600, 500, 1050);
+    EXPECT_EQ(Buttons(Lift(g, 1100)), "");
+}
+
+TEST(TouchpadMouse, TwoFingerTapIsARightClick)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 500, 0);
+    Two(g, 505, 505, 40);
+    EXPECT_EQ(Buttons(Lift(g, 80)), "R+R-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, TwoFingersScrollLikeAWheel)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 600, 0);
+    // A small wobble does not scroll, so a two-finger tap never scrolls.
+    EXPECT_EQ(Two(g, 500, 580, 10).scroll, 0);
+    // Past the slop, sliding up scrolls up: 80 pad units are one notch.
+    Output out = Two(g, 500, 500, 20);
+    EXPECT_EQ(out.scroll, 120);
+    out = Two(g, 500, 580, 30);
+    EXPECT_EQ(out.scroll, -120);
+    out = Two(g, 580, 580, 40);
+    EXPECT_EQ(out.hscroll, 120);
+    EXPECT_EQ(out.dx, 0); // scrolling never moves the pointer
+    EXPECT_EQ(Buttons(Lift(g, 50)), "");
+}
+
+TEST(TouchpadMouse, LiftingOneOfTwoFingersDoesNotJump)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    Two(g, 500, 500, 0);
+    Two(g, 500, 400, 20);
+    // Finger 2 lifts; finger 1 stays where it is.
+    Output out = One(g, 500, 400, 30);
+    EXPECT_EQ(out.dx, 0);
+    EXPECT_EQ(out.dy, 0);
+    EXPECT_EQ(One(g, 503, 400, 40).dx, 3);
+}
+
+TEST(TouchpadMouse, TapThenTouchAgainDrags)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 50)), "L+");
+    // The finger comes back before the press ends: the press is kept.
+    EXPECT_EQ(Buttons(One(g, 500, 500, 150, false, 2)), "");
+    EXPECT_EQ(Buttons(g.Tick(400000)), "");
+    One(g, 600, 500, 400, false, 2);
+    EXPECT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(Lift(g, 900)), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+}
+
+TEST(TouchpadMouse, TwoQuickTapsAreADoubleClick)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    EXPECT_EQ(Buttons(Lift(g, 50)), "L+");
+    One(g, 500, 500, 120, false, 2);
+    EXPECT_EQ(Buttons(Lift(g, 170)), "L-L+L-");
+    EXPECT_FALSE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Tick(1000000)), "");
+}
+
+TEST(TouchpadMouse, PressingThePadForAShortcutNeitherClicksNorMoves)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    // Touchpad + Square: the press comes with a little finger travel.
+    EXPECT_EQ(One(g, 520, 500, 20, true).dx, 0);
+    EXPECT_EQ(One(g, 530, 500, 60, true).dx, 0);
+    EXPECT_EQ(Buttons(Lift(g, 80)), "");
+    // Right after the press, the next touch does not move yet.
+    One(g, 500, 500, 100);
+    EXPECT_EQ(One(g, 520, 500, 120).dx, 0);
+    EXPECT_EQ(One(g, 540, 500, 400).dx, 20);
+}
+
+TEST(TouchpadMouse, ResetReleasesAHeldTap)
+{
+    using namespace touchpad_test;
+    Gesture g;
+    One(g, 500, 500, 0);
+    Lift(g, 50);
+    ASSERT_TRUE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Reset()), "L-");
+    EXPECT_FALSE(g.LeftHeld());
+    EXPECT_EQ(Buttons(g.Reset()), "");
+}
+
+/* What the right stick sends while held at (x, y) for total_us, one step every
+ * 8 ms as the controller thread runs it. */
+struct ScrollRun
+{
+    int travel_x = 0, travel_y = 0;
+    int events_x = 0, events_y = 0;
+    int smallest = 0; // the smallest wheel amount sent, in absolute units
+    bool whole_steps = true;
+    float remainder_x = 0.0f, remainder_y = 0.0f;
+};
+
+static void moonlight_scroll_hold(ScrollRun &run, int mode, int16_t x, int16_t y, uint64_t total_us)
+{
+    const int step = mode == MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL
+                         ? MOONLIGHT_MOUSE_SCROLL_NOTCH
+                         : MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP;
+    for (uint64_t at = 0; at < total_us; at += MOONLIGHT_MOUSE_EMULATION_POLL_US)
+    {
+        int16_t amount_x, amount_y;
+        moonlight_stream_mouse_scroll_step(mode, x, y, MOONLIGHT_MOUSE_EMULATION_POLL_US,
+                                           &run.remainder_x, &run.remainder_y, &amount_x,
+                                           &amount_y);
+        for (const int amount : {(int)amount_x, (int)amount_y})
+        {
+            if (amount == 0)
+                continue;
+            run.whole_steps = run.whole_steps && amount % step == 0;
+            if (run.smallest == 0 || abs(amount) < run.smallest)
+                run.smallest = abs(amount);
+        }
+        run.travel_x += amount_x;
+        run.travel_y += amount_y;
+        run.events_x += amount_x != 0;
+        run.events_y += amount_y != 0;
+    }
+}
+
+static ScrollRun moonlight_scroll_run(int mode, int16_t x, int16_t y, uint64_t total_us)
+{
+    ScrollRun run;
+    moonlight_scroll_hold(run, mode, x, y, total_us);
+    return run;
+}
+
+TEST(StreamShortcuts, RightStickScrollsTenNotchesASecond)
+{
+    // A full push scrolls 10 notches a second, up, down, right and left, in
+    // both scroll modes; up and right are positive, as the wheel counts them.
+    for (const int mode : {MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL})
+    {
+        const int slack = mode == MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL
+                              ? MOONLIGHT_MOUSE_SCROLL_NOTCH
+                              : MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP;
+        EXPECT_NEAR(moonlight_scroll_run(mode, 0, 32766, 1000000).travel_y, 10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, 0, -32766, 1000000).travel_y, -10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, 32766, 0, 1000000).travel_x, 10 * 120, slack);
+        EXPECT_NEAR(moonlight_scroll_run(mode, -32766, 0, 1000000).travel_x, -10 * 120, slack);
+        // The pointer's dead zone keeps a resting stick from scrolling.
+        const ScrollRun rest = moonlight_scroll_run(mode, 7000, 7000, 1000000);
+        EXPECT_EQ(rest.travel_x, 0);
+        EXPECT_EQ(rest.travel_y, 0);
+        EXPECT_EQ(moonlight_scroll_run(mode, 0, 0, 1000000).events_y, 0);
+    }
+    // A light push scrolls slowly.
+    const int slow =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, 18000, 1000000).travel_y;
+    EXPECT_GT(slow, 0);
+    EXPECT_LT(slow, 10 * 120 / 4);
+}
+
+TEST(StreamShortcuts, RightStickScrollStaysOnTheAxisNearIt)
+{
+    // Up with the stick leaning a little sideways scrolls straight up, at full
+    // speed, instead of drifting the page sideways.
+    for (const int16_t lean : {(int16_t)4000, (int16_t)-9000, (int16_t)14000})
+    {
+        // A full push, on the stick's rim.
+        const int16_t push = (int16_t)lroundf(sqrtf(32766.0f * 32766.0f - (float)lean * lean));
+        const ScrollRun up =
+            moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, lean, push, 1000000);
+        EXPECT_EQ(up.travel_x, 0) << lean;
+        EXPECT_EQ(up.events_x, 0) << lean;
+        EXPECT_NEAR(up.travel_y, 10 * 120, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP) << lean;
+        const ScrollRun side = moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL,
+                                                    (int16_t)-push, lean, 1000000);
+        EXPECT_EQ(side.travel_y, 0) << lean;
+        EXPECT_NEAR(side.travel_x, -10 * 120, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP) << lean;
+    }
+    // A push well off both axes still scrolls diagonally.
+    const ScrollRun diagonal =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 23169, -23169, 1000000);
+    EXPECT_GT(diagonal.travel_x, 0);
+    EXPECT_LT(diagonal.travel_y, 0);
+    EXPECT_NEAR(diagonal.travel_x, -diagonal.travel_y, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP);
+}
+
+TEST(StreamShortcuts, RightStickDiagonalIsNoFaster)
+{
+    // However far the stick goes, into a corner of its range or around its
+    // rim, the scroll speed tops out at a full push straight up.
+    const int16_t corners[][2] = {
+        {32767, 32767}, {-32768, 32767}, {32767, -32768}, {-32768, -32768}};
+    for (const auto &corner : corners)
+    {
+        float sx, sy;
+        moonlight_stream_scroll_stick_speed(corner[0], corner[1], &sx, &sy);
+        EXPECT_NEAR(sqrtf(sx * sx + sy * sy), MOONLIGHT_MOUSE_SCROLL_FULL_SPEED, 0.01f);
+        EXPECT_NEAR(fabsf(sx), fabsf(sy), 0.01f);
+    }
+    for (int degrees = 0; degrees < 360; degrees += 5)
+    {
+        const float angle = (float)degrees * 3.14159265f / 180.0f;
+        float sx, sy;
+        moonlight_stream_scroll_stick_speed((int16_t)lroundf(32766.0f * cosf(angle)),
+                                            (int16_t)lroundf(32766.0f * sinf(angle)), &sx, &sy);
+        EXPECT_LE(sqrtf(sx * sx + sy * sy), MOONLIGHT_MOUSE_SCROLL_FULL_SPEED + 0.01f) << degrees;
+    }
+    const ScrollRun corner =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 32767, 32767, 1000000);
+    EXPECT_LT(corner.travel_y, 10 * 120);
+    EXPECT_LT(corner.travel_x, 10 * 120);
+}
+
+TEST(StreamShortcuts, RightStickSmoothScrollSendsFifthsOfANotch)
+{
+    // A full push sends at most 50 wheel events a second, not one every 8 ms,
+    // each a whole number of fifths of a notch.
+    const ScrollRun full =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, -32766, 1000000);
+    EXPECT_TRUE(full.whole_steps);
+    EXPECT_LE(full.events_y, 51);
+    EXPECT_GE(full.events_y, 49);
+    EXPECT_EQ(full.events_x, 0);
+    // A light push still moves the page in steps smaller than a notch.
+    const ScrollRun light =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, 0, 18000, 1000000);
+    EXPECT_TRUE(light.whole_steps);
+    EXPECT_EQ(light.smallest, MOONLIGHT_MOUSE_SCROLL_SMOOTH_STEP);
+    EXPECT_GT(light.events_y, 1);
+}
+
+TEST(StreamShortcuts, RightStickNotchScrollSendsWholeNotches)
+{
+    // For programs that ignore a step smaller than a notch, every wheel event
+    // is a whole notch, and a full push still scrolls 10 a second.
+    const ScrollRun full =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 32766, 0, 1000000);
+    EXPECT_TRUE(full.whole_steps);
+    EXPECT_EQ(full.smallest, MOONLIGHT_MOUSE_SCROLL_NOTCH);
+    EXPECT_NEAR(full.events_x, 10, 1);
+    // A light push builds up to a notch.
+    const ScrollRun light =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 2000000);
+    EXPECT_TRUE(light.whole_steps);
+    EXPECT_GE(light.travel_y, MOONLIGHT_MOUSE_SCROLL_NOTCH);
+    // Letting go before a notch builds up drops it: the next push starts
+    // from nothing instead of jumping a notch at once.
+    ScrollRun nudge;
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 200000);
+    EXPECT_EQ(nudge.travel_y, 0);
+    EXPECT_GT(nudge.remainder_y, 0.0f);
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 0, 8000);
+    EXPECT_EQ(nudge.remainder_y, 0.0f);
+    moonlight_scroll_hold(nudge, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL, 0, 18000, 200000);
+    EXPECT_EQ(nudge.travel_y, 0);
+}
+
+TEST(StreamShortcuts, RightStickSettingPicksScrollOrPointer)
+{
+    int16_t x, y;
+    // Scrolling: the left stick alone moves the pointer, even when the right
+    // stick is pushed further, and up on the stick is up the screen.
+    for (const int mode : {MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL, MOONLIGHT_RIGHT_STICK_NOTCH_SCROLL})
+    {
+        moonlight_stream_mouse_pointer_stick(mode, 1000, 2000, 30000, 30000, &x, &y);
+        EXPECT_EQ(x, 1000);
+        EXPECT_EQ(y, -2000);
+        moonlight_stream_mouse_pointer_stick(mode, 0, 0, 30000, -30000, &x, &y);
+        EXPECT_EQ(x, 0);
+        EXPECT_EQ(y, 0);
+    }
+    // Pointer: whichever stick is pushed further moves it, as in Moonlight Qt,
+    // and the right stick does not scroll.
+    moonlight_stream_mouse_pointer_stick(MOONLIGHT_RIGHT_STICK_POINTER, 1000, 2000, -30000, 20000,
+                                         &x, &y);
+    EXPECT_EQ(x, -30000);
+    EXPECT_EQ(y, -20000);
+    moonlight_stream_mouse_pointer_stick(MOONLIGHT_RIGHT_STICK_POINTER, 25000, -5000, 100, 100, &x,
+                                         &y);
+    EXPECT_EQ(x, 25000);
+    EXPECT_EQ(y, 5000);
+    const ScrollRun pointer =
+        moonlight_scroll_run(MOONLIGHT_RIGHT_STICK_POINTER, 0, 32766, 1000000);
+    EXPECT_EQ(pointer.events_x + pointer.events_y, 0);
+    EXPECT_EQ(pointer.remainder_y, 0.0f);
+    EXPECT_LT((int)MOONLIGHT_RIGHT_STICK_POINTER, (int)MOONLIGHT_RIGHT_STICK_MODE_COUNT);
+}
+
 TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)
 {
     using prosperolight::physical_input::MapKey;
@@ -734,6 +1566,9 @@ TEST(PhysicalInput, MapsUsbKeyboardLikeMoonlightQt)
     EXPECT_EQ(MapKey(69).virtual_key, 0x7bu);
     EXPECT_EQ(MapKey(100).virtual_key, 0xe2u);
     EXPECT_EQ(MapKey(100).flags, prosperolight::physical_input::kNonNormalized);
+    EXPECT_EQ(MapKey(135).virtual_key, 0xc1u); // ABNT2 /?
+    EXPECT_EQ(MapKey(135).flags, prosperolight::physical_input::kNonNormalized);
+    EXPECT_EQ(MapKey(133).virtual_key, 0xc2u); // ABNT2 keypad "."
     EXPECT_FALSE(static_cast<bool>(MapKey(0)));
 }
 
@@ -759,42 +1594,251 @@ TEST(PhysicalInput, ClampsNativeMouseRangesForMoonlightPackets)
     EXPECT_EQ(ClampScroll(-200), -INT8_MAX);
 }
 
-TEST(StreamKeyboard, NavigationWrapsAndPreservesAValidColumn)
+TEST(StreamKeyboard, RowsFillTheSameWidthWithoutOverlap)
 {
-    EXPECT_EQ(moonlight_keyboard_move(0, -1, 0), 12u);
-    EXPECT_EQ(moonlight_keyboard_move(12, 1, 0), 0u);
-    EXPECT_EQ(moonlight_keyboard_move(12, 0, 1), 25u);
-    EXPECT_EQ(moonlight_keyboard_move(51, 0, 1), 4u);
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+        for (uint32_t row = 0; row < moonlight_keyboard_row_count; ++row)
+        {
+            uint32_t edge = 0;
+            for (uint32_t index = layout.row_offsets[row]; index < layout.row_offsets[row + 1];
+                 ++index)
+            {
+                const moonlight_keyboard_key &key = layout.keys[index];
+                EXPECT_EQ(key.row, row) << layout.name << " key " << index;
+                EXPECT_GE(key.x, edge) << layout.name << " key " << index;
+                edge = key.x + key.width;
+            }
+            EXPECT_LE(edge, moonlight_keyboard_units) << layout.name;
+        }
 }
 
-TEST(StreamKeyboard, ShiftedLabelsMatchTheSentVirtualKeys)
+TEST(StreamKeyboard, EveryLayoutOpensOnTheAKey)
 {
-    EXPECT_STREQ(moonlight_keyboard_label(0, false), "1");
-    EXPECT_STREQ(moonlight_keyboard_label(0, true), "!");
-    EXPECT_STREQ(moonlight_keyboard_label(12, false), "`");
-    EXPECT_STREQ(moonlight_keyboard_label(12, true), "~");
-    EXPECT_STREQ(moonlight_keyboard_label(13, false), "q");
-    EXPECT_STREQ(moonlight_keyboard_label(13, true), "Q");
-    EXPECT_EQ(moonlight_keyboard_keys[13].virtual_key, 0x51u);
-    EXPECT_EQ(moonlight_keyboard_keys[47].action, moonlight_keyboard_action::shift);
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+    {
+        EXPECT_EQ(layout.row_offsets[moonlight_keyboard_row_count], layout.key_count);
+        EXPECT_STREQ(moonlight_keyboard_label(layout, layout.home_key, false), "a") << layout.name;
+    }
+}
+
+TEST(StreamKeyboard, NavigationWrapsAndFollowsTheKeyColumn)
+{
+    const moonlight_keyboard_layout &layout =
+        moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2);
+    // Row 1 starts with the ' key (17) and ends with the keypad's - (37).
+    EXPECT_EQ(moonlight_keyboard_move(layout, 17, -1, 0), 37u);
+    EXPECT_EQ(moonlight_keyboard_move(layout, 37, 1, 0), 17u);
+    // Down from "a" lands on "z", under it.
+    const uint32_t below = moonlight_keyboard_move(layout, layout.home_key, 0, 1);
+    EXPECT_EQ(moonlight_keyboard_row(layout, below), 4u);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, below, false), "z");
+    // Up from the top row wraps to the bottom row.
+    EXPECT_EQ(moonlight_keyboard_row(layout, moonlight_keyboard_move(layout, 0, 0, -1)), 5u);
+    // The up arrow sits above the down arrow.
+    const int up = moonlight_keyboard_find(layout, 0x26);
+    ASSERT_GE(up, 0);
+    EXPECT_EQ(layout.keys[moonlight_keyboard_move(layout, (uint32_t)up, 0, 1)].virtual_key, 0x28u);
+    // An index from a longer layout falls back to the home key.
+    const moonlight_keyboard_layout &us = moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US);
+    EXPECT_EQ(moonlight_keyboard_move(us, 108, 0, 0), us.home_key);
+}
+
+TEST(StreamKeyboard, Abnt2KeysSendTheirPhysicalPositions)
+{
+    const moonlight_keyboard_layout &layout =
+        moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2);
+    const int cedilla = moonlight_keyboard_find(layout, 0xba);
+    ASSERT_GE(cedilla, 0);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)cedilla, false), "\xc3\xa7");
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)cedilla, false, true), "\xc3\x87");
+    const int slash = moonlight_keyboard_find(layout, 0xc1);
+    ASSERT_GE(slash, 0);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)slash, true), "?");
+    EXPECT_EQ(layout.keys[slash].flags, MOONLIGHT_KEYBOARD_NON_NORMALIZED);
+    // Caps Lock swaps letters only.
+    EXPECT_STREQ(moonlight_keyboard_label(layout, layout.home_key, false, true), "A");
+    EXPECT_STREQ(moonlight_keyboard_label(layout, 18, false, true), "1");
+}
+
+TEST(StreamKeyboard, UsKeysMatchAnAnsiKeyboard)
+{
+    const moonlight_keyboard_layout &layout = moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US);
+    const int semicolon = moonlight_keyboard_find(layout, 0xba);
+    ASSERT_GE(semicolon, 0);
+    EXPECT_STREQ(moonlight_keyboard_label(layout, (uint32_t)semicolon, true), ":");
+    EXPECT_LT(moonlight_keyboard_find(layout, 0xc1), 0);
+    EXPECT_LT(moonlight_keyboard_find(layout, 0xe2), 0);
+    for (uint32_t index = 0; index < layout.key_count; ++index)
+        EXPECT_EQ(layout.keys[index].flags, 0u) << index;
+}
+
+TEST(StreamShortcuts, ParsesFormatsAndSortsModifiersFirst)
+{
+    using namespace prosperolight::shortcuts;
+    Shortcut shortcut{};
+    ASSERT_TRUE(parse(shortcut, "|1B+A0+A2\n"));
+    EXPECT_EQ(shortcut.count, 3);
+    EXPECT_EQ(shortcut.keys[0], kCtrl);
+    EXPECT_EQ(shortcut.keys[1], kShift);
+    EXPECT_EQ(shortcut.keys[2], 0x1b);
+    EXPECT_STREQ(shortcut.name, "Ctrl + Shift + Esc");
+    char line[128];
+    format(shortcut, line, sizeof(line));
+    EXPECT_STREQ(line, "Ctrl + Shift + Esc|A2+A0+1B");
+    EXPECT_FALSE(parse(shortcut, "no keys|"));
+    EXPECT_FALSE(parse(shortcut, "too many|41+42+43+44+45"));
+}
+
+TEST(StreamShortcuts, ToggleAddsRemovesAndCapsAtFourKeys)
+{
+    using namespace prosperolight::shortcuts;
+    uint16_t keys[kMaxKeys]{};
+    uint8_t count = 0;
+    EXPECT_TRUE(toggle_key(keys, count, 0x41));
+    EXPECT_TRUE(toggle_key(keys, count, 0x42));
+    EXPECT_TRUE(toggle_key(keys, count, 0x41));
+    EXPECT_EQ(count, 1);
+    EXPECT_EQ(keys[0], 0x42);
+    EXPECT_TRUE(toggle_key(keys, count, 0x43));
+    EXPECT_TRUE(toggle_key(keys, count, 0x44));
+    EXPECT_TRUE(toggle_key(keys, count, 0x45));
+    EXPECT_FALSE(toggle_key(keys, count, 0x46));
+    EXPECT_STREQ(key_name(moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_ABNT2), 0xba),
+                 "\xc3\x87");
+    EXPECT_STREQ(key_name(moonlight_keyboard_layout_for(MOONLIGHT_KEYBOARD_US), 0xba), ";");
+}
+
+TEST(StreamPanel, MenuShortcutIsTouchpadPlusOptions)
+{
+    EXPECT_TRUE(
+        moonlight_stream_menu_requested(MOONLIGHT_PS5_PAD_TOUCHPAD | MOONLIGHT_PS5_PAD_OPTIONS));
+    EXPECT_FALSE(moonlight_stream_menu_requested(MOONLIGHT_PS5_PAD_OPTIONS));
+    EXPECT_EQ(stream_panel::scroll_to(0, 12, 30), 12u - stream_panel::kListVisible + 1u);
+    EXPECT_EQ(stream_panel::scroll_to(5, 2, 30), 2u);
+    EXPECT_EQ(stream_panel::scroll_to(4, 2, 5), 0u);
+}
+
+TEST(StreamPanel, MenuDockMovesByRows)
+{
+    using namespace stream_panel;
+    EXPECT_EQ(menu_move(MenuKeyboard, 1, 0), MenuMouse);
+    EXPECT_EQ(menu_move(MenuMouse, 1, 0), MenuKeyboard);
+    EXPECT_EQ(menu_move(MenuMouse, 0, 1), MenuStatistics);
+    EXPECT_EQ(menu_move(MenuStatistics, 0, 1), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, -1, 0), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, 0, 1), MenuResume);
+    EXPECT_EQ(menu_move(MenuResume, 0, 1), MenuDisconnect);
+    EXPECT_EQ(menu_move(MenuDisconnect, 1, 0), MenuQuitGame);
+    EXPECT_EQ(menu_move(MenuQuitGame, 0, 1), MenuMouse);
+    EXPECT_EQ(menu_move(MenuKeyboard, 0, -1), MenuDisconnect);
+    // Every entry is reachable.
+    bool seen[MenuItemCount] = {};
+    for (uint32_t r = 0; r < kMenuRowCount; ++r)
+        seen[kMenuRows[r][0]] = seen[kMenuRows[r][1]] = true;
+    for (bool entry : seen)
+        EXPECT_TRUE(entry);
+}
+
+TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
+{
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    const stream_panel::Kind kinds[] = {stream_panel::Kind::menu, stream_panel::Kind::keyboard,
+                                        stream_panel::Kind::shortcuts, stream_panel::Kind::settings,
+                                        stream_panel::Kind::editor};
+    for (stream_panel::Kind kind : kinds)
+        for (int safe = 0; safe < 2; ++safe)
+        {
+            s.kind = kind;
+            stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, safe != 0);
+            const auto &layout = stream_overlay::panel_surface;
+            const bool keyboard =
+                kind == stream_panel::Kind::keyboard || kind == stream_panel::Kind::editor;
+            EXPECT_EQ(layout.width, keyboard ? KEYBOARD_WIDTH : DOCK_WIDTH);
+            EXPECT_EQ(layout.height, keyboard ? KEYBOARD_HEIGHT : DOCK_HEIGHT);
+            EXPECT_EQ(layout.anchor,
+                      keyboard ? stream_overlay::Anchor::bottom : stream_overlay::Anchor::right);
+            // Colour reaches the chroma plane (the button symbols, the focus border).
+            const size_t luma = size_t(layout.width) * layout.height;
+            EXPECT_TRUE(std::any_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
+                                    [](uint8_t c) { return c < 110u || c > 146u; }));
+        }
+    // At 4K the dock sits at the right edge and the keyboard at the bottom, scaled 2x.
+    const auto dock = stream_overlay::place(
+        {DOCK_WIDTH, DOCK_HEIGHT, stream_overlay::Anchor::right}, 3840, 2160, false);
+    EXPECT_EQ(dock.scale, 2u);
+    EXPECT_EQ(dock.x, 3840u - DOCK_WIDTH * 2u);
+    EXPECT_EQ(dock.y, 0u);
+    const auto board = stream_overlay::place(
+        {KEYBOARD_WIDTH, KEYBOARD_HEIGHT, stream_overlay::Anchor::bottom}, 1920, 1080, true);
+    EXPECT_EQ(board.x, 0u);
+    EXPECT_EQ(board.y, 1080u - KEYBOARD_HEIGHT);
+    const auto card =
+        stream_overlay::place({400, 600, stream_overlay::Anchor::top_left}, 3840, 2160, true);
+    EXPECT_EQ(card.x, 160u);
+    EXPECT_EQ(card.y, 104u);
+}
+
+TEST(StreamPanel, HintsReadAsButtonsAndActions)
+{
+    stream_overlay::Hints hints{};
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::KeyboardHint, hints));
+    ASSERT_EQ(hints.count, 6u);
+    EXPECT_EQ(hints.items[0].buttons[0], stream_panel::Button::cross);
+    EXPECT_STREQ(hints.items[0].label, "type");
+    EXPECT_EQ(hints.items[3].buttons[0], stream_panel::Button::l1);
+    EXPECT_STREQ(hints.items[5].label, "close");
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::MenuHint, hints));
+    ASSERT_EQ(hints.count, 3u);
+    EXPECT_EQ(hints.items[2].count, 2u);
+    EXPECT_EQ(hints.items[2].buttons[0], stream_panel::Button::touchpad);
+    EXPECT_EQ(hints.items[2].buttons[1], stream_panel::Button::options);
+    EXPECT_STREQ(hints.items[2].label, "open and close this menu");
+    ASSERT_TRUE(stream_overlay::parse_hints(stream_text::SettingsHint, hints));
+    EXPECT_EQ(hints.items[1].buttons[0], stream_panel::Button::left_right);
+}
+
+TEST(StreamPanel, TextIsTheEnglishSourceUntilACatalogTranslatesIt)
+{
+    // With no catalog loaded the launcher's translation falls back to English; the
+    // catalogs themselves are checked by tests/test_i18n.py.
+    EXPECT_STREQ(stream_text::get(stream_text::MenuShortcuts), "Shortcuts");
+    EXPECT_STREQ(stream_text::plain(stream_text::MenuShortcuts), "Shortcuts");
+    prosperolight::shortcuts::CustomList custom{};
+    EXPECT_STREQ(stream_panel::shortcut_name(custom, 0), "Task Manager");
+    for (uint32_t id = 0; id < stream_text::Count; ++id)
+        ASSERT_TRUE(stream_text::kSource[id] && stream_text::kSource[id][0]) << id;
+}
+
+TEST(StreamPanel, StatisticsLayoutClampsUnknownValues)
+{
+    stream_panel::set_statistics_layout(stream_panel::StatisticsCompact,
+                                        stream_panel::StatisticsLarge);
+    EXPECT_EQ(stream_panel::statistics_style(), stream_panel::StatisticsCompact);
+    EXPECT_EQ(stream_panel::statistics_size(), stream_panel::StatisticsLarge);
+    stream_panel::set_statistics_layout(9, 9);
+    EXPECT_EQ(stream_panel::statistics_style(), stream_panel::StatisticsDetailed);
+    EXPECT_EQ(stream_panel::statistics_size(), stream_panel::StatisticsSmall);
 }
 
 TEST(StreamKeyboard, CoversEveryPrintableUsAsciiPasswordCharacter)
 {
-    for (int character = 0x20; character <= 0x7e; ++character)
-    {
-        bool found = character == ' ';
-
-        for (uint32_t index = 0; !found && index < moonlight_keyboard_key_count; ++index)
+    for (const moonlight_keyboard_layout &layout : moonlight_keyboard_layouts)
+        for (int character = 0x20; character <= 0x7e; ++character)
         {
-            const char *normal = moonlight_keyboard_keys[index].normal;
-            const char *shifted = moonlight_keyboard_keys[index].shifted;
+            bool found = character == ' ';
 
-            found = (normal[0] == character && normal[1] == '\0') ||
-                    (shifted[0] == character && shifted[1] == '\0');
+            for (uint32_t index = 0; !found && index < layout.key_count; ++index)
+            {
+                const char *normal = layout.keys[index].normal;
+                const char *shifted = layout.keys[index].shifted;
+
+                found = (normal[0] == character && normal[1] == '\0') ||
+                        (shifted[0] == character && shifted[1] == '\0');
+            }
+            EXPECT_TRUE(found) << layout.name << " misses printable ASCII character " << character;
         }
-        EXPECT_TRUE(found) << "Missing printable ASCII character " << character;
-    }
 }
 
 TEST(Configuration, DefaultsMatchLauncherDefaults)
@@ -896,6 +1940,15 @@ TEST(Configuration, MigratesVersionFiveAndDefaultsTheNewStreamSettings)
         ASSERT_TRUE(moonlight_config_load(&config));
         EXPECT_EQ(config.stream_fps, MOONLIGHT_STREAM_FPS_60);
     }
+    file.config.stream_fps = MOONLIGHT_STREAM_FPS_60;
+    file.config.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_720P;
+    file.checksum = checksum(&file.config, sizeof(file.config));
+    ASSERT_TRUE(moonlight_config_load(&config));
+    EXPECT_EQ(config.stream_resolution, MOONLIGHT_STREAM_RESOLUTION_720P);
+    file.config.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_720P + 1u;
+    file.checksum = checksum(&file.config, sizeof(file.config));
+    ASSERT_TRUE(moonlight_config_load(&config));
+    EXPECT_EQ(config.stream_resolution, MOONLIGHT_STREAM_RESOLUTION_1080P);
     kernel_read_data = nullptr;
     kernel_read_size = 0;
     EXPECT_EQ(config.hosts[0].http_port, MOONLIGHT_CONFIG_DEFAULT_HTTP_PORT);
@@ -1142,6 +2195,11 @@ TEST(Configuration, OutputSizeFollowsTheSettingOrTheStream)
         EXPECT_EQ(width, stream == 0 ? 1920u : stream == 1 ? 2560u : 3840u);
         EXPECT_EQ(height, stream == 0 ? 1080u : stream == 1 ? 1440u : 2160u);
     }
+    // There is no 720p output mode: a matched 720p stream is shown at 1080p.
+    moonlight_output_size(MOONLIGHT_OUTPUT_RESOLUTION_AUTO, MOONLIGHT_STREAM_RESOLUTION_720P,
+                          &width, &height);
+    EXPECT_EQ(width, 1920u);
+    EXPECT_EQ(height, 1080u);
     moonlight_output_size(99, MOONLIGHT_STREAM_RESOLUTION_1080P, &width, &height);
     EXPECT_EQ(width, 3840u);
     moonlight_config_t defaults{};
@@ -1741,10 +2799,61 @@ TEST(Configuration, ParsesAnAddressWithAnOptionalPort)
     for (const char *text :
          {"", " ", "192.168.1", "192.168.1.256", "192.168.1.50.1",
           "192.168.1.50:", "192.168.1.50:0", "192.168.1.50:65536", "192.168.1.50:-1",
-          "192.168.1.50 :80", "192.168.1.50:80:1", "192.168.1.50 x", "-1.2.3.4", "a.b.c.d",
-          "1..2.3", "pc.local:80", "192.168.1.50:99999999999999999999"})
+          "192.168.1.50 :80", "192.168.1.50:80:1", "192.168.1.50 x", "-1.2.3.4", "1..2.3",
+          "192.168.1.50:99999999999999999999"})
         EXPECT_FALSE(moonlight_config_parse_endpoint(text, address, &port)) << text;
     EXPECT_FALSE(moonlight_config_parse_endpoint(nullptr, address, &port));
+}
+
+TEST(Configuration, ParsesAHostNameWithAnOptionalPort)
+{
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 1;
+
+    ASSERT_TRUE(moonlight_config_parse_endpoint("My-PC.DynDNS.org", address, &port));
+    EXPECT_STREQ(address, "my-pc.dyndns.org");
+    EXPECT_EQ(port, 0U);
+    ASSERT_TRUE(moonlight_config_parse_endpoint(" pc.local:48989 ", address, &port));
+    EXPECT_STREQ(address, "pc.local");
+    EXPECT_EQ(port, 48989U);
+    ASSERT_TRUE(moonlight_config_parse_endpoint("gaming-pc", address, &port));
+    EXPECT_STREQ(address, "gaming-pc");
+    ASSERT_TRUE(moonlight_config_parse_endpoint("a.b.c.d", address, &port));
+    EXPECT_STREQ(address, "a.b.c.d");
+    ASSERT_TRUE(moonlight_config_parse_endpoint("1pc.example.org:65535", address, &port));
+    EXPECT_STREQ(address, "1pc.example.org");
+    EXPECT_EQ(port, 65535U);
+
+    // The longest name that fits the saved address.
+    const std::string longest = std::string(63, 'a');
+    ASSERT_TRUE(moonlight_config_parse_endpoint(longest.c_str(), address, &port));
+    EXPECT_EQ(longest, address);
+
+    const std::string label_too_long = std::string(64, 'a') + ".org";
+    const std::string name_too_long = std::string(40, 'a') + "." + std::string(30, 'b');
+    for (const std::string &text :
+         {std::string("-pc.lan"), std::string("pc-.lan"), std::string("pc..lan"),
+          std::string(".pc.lan"), std::string("pc.lan."), std::string("my_pc"),
+          std::string("pc lan"), std::string("pc.lan:0"), std::string("pc.lan:"),
+          std::string("pc.lan:1:2"), std::string("http://pc.lan"), std::string("[::1]"),
+          std::string("pc.123"), label_too_long, name_too_long})
+        EXPECT_FALSE(moonlight_config_parse_endpoint(text.c_str(), address, &port)) << text;
+}
+
+TEST(Configuration, SavesAPcByHostNameOnce)
+{
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 0;
+
+    ASSERT_TRUE(moonlight_config_parse_endpoint("Home.Example.org:48000", address, &port));
+    ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "", nullptr, true), 0);
+    ASSERT_TRUE(moonlight_config_parse_endpoint("home.example.ORG:48000", address, &port));
+    ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "", nullptr, true), 0);
+    EXPECT_EQ(config.host_count, 1U);
+    EXPECT_STREQ(config.hosts[0].address, "home.example.org");
+    EXPECT_EQ(moonlight_config_host_port(&config.hosts[0]), 48000U);
 }
 
 TEST(Configuration, ParsesAPortNumber)
@@ -2769,4 +3878,197 @@ TEST(HostSessionExit, OnlyExplicitDisconnectHonorsQuitPreference)
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::PlayerDisconnect, true, false));
     EXPECT_TRUE(should_quit_host(true, HostSessionExit::Interrupted, false, true));
     EXPECT_FALSE(should_quit_host(false, HostSessionExit::Interrupted, true, true));
+}
+
+TEST(SpeakerVolume, PreferenceAcceptsOnlyItsOwnValidRecord)
+{
+    const unsigned char half[] = {'P', 'L', 'D', 1, 50};
+    const unsigned char loud[] = {'P', 'L', 'D', 1, 200};
+    const unsigned char too_loud[] = {'P', 'L', 'D', 1, 201};
+    const unsigned char other[] = {'P', 'L', 'S', 1, 50};
+    EXPECT_EQ(prosperolight::speaker_volume_decode(half, sizeof(half)), 50u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(loud, sizeof(loud)), 200u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(too_loud, sizeof(too_loud)), 100u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(other, sizeof(other)), 100u);
+    EXPECT_EQ(prosperolight::speaker_volume_decode(half, 4), 100u);
+}
+
+TEST(BatteryToPc, PreferenceIsOnUnlessItsOwnRecordTurnsItOff)
+{
+    const unsigned char off[] = {'P', 'L', 'B', 1, 0};
+    const unsigned char on[] = {'P', 'L', 'B', 1, 1};
+    const unsigned char other[] = {'P', 'L', 'D', 1, 0};
+    EXPECT_FALSE(prosperolight::battery_to_pc_decode(off, sizeof(off)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(on, sizeof(on)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(other, sizeof(other)));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(off, 4));
+    EXPECT_TRUE(prosperolight::battery_to_pc_decode(nullptr, 0));
+}
+
+namespace
+{
+std::string battery_reply(const char *status, const std::string &body)
+{
+    return std::string("HTTP/1.1 ") + status +
+           "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+           "Content-Length: " +
+           std::to_string(body.size()) + "\r\n\r\n" + body;
+}
+} // namespace
+
+TEST(BatteryReport, MapsTheHelperStatesToMoonlight)
+{
+    using namespace prosperolight::battery;
+    EXPECT_EQ(FromService(0, 65), (Report{StateDischarging, 65}));
+    EXPECT_EQ(FromService(1, 40), (Report{StateCharging, 40}));
+    EXPECT_EQ(FromService(2, 100), (Report{StateFull, 100}));
+    EXPECT_EQ(FromService(1, 140), (Report{StateCharging, 100}));
+    EXPECT_EQ(FromService(3, 50), Report{});
+    EXPECT_EQ(FromService(255, 50), (Report{StateUnknown, PercentageUnknown}));
+    EXPECT_EQ(DevicePath(0x001b0300), "/api/v1/devices/001b0300");
+}
+
+TEST(BatteryReport, ReadsTheHelperDeviceReply)
+{
+    using namespace prosperolight::battery;
+    const auto reading = ParseDeviceReply(battery_reply(
+        "200 OK",
+        R"({"ok":true,"device":{"id":"001b0300","connected":true,"cable_connected":false,)"
+        R"("power_source":"battery","battery":{"level":65,"state":"discharging",)"
+        R"("state_code":0},"touchpad":{"x_range":1920}}})"));
+    EXPECT_EQ(reading.answer, Answer::Reading);
+    EXPECT_EQ(reading.report, (Report{StateDischarging, 65}));
+
+    const auto charging = ParseDeviceReply(battery_reply(
+        "200 OK",
+        R"({ "ok" : true, "device" : { "battery" : { "state_code" : 1, "level" : 80 } } })"));
+    EXPECT_EQ(charging.answer, Answer::Reading);
+    EXPECT_EQ(charging.report, (Report{StateCharging, 80}));
+
+    const auto none = ParseDeviceReply(
+        battery_reply("200 OK", R"({"ok":true,"device":{"id":"00070100","battery":null}})"));
+    EXPECT_EQ(none.answer, Answer::NoBattery);
+    EXPECT_EQ(none.report, Report{});
+
+    const auto stale = ParseDeviceReply(battery_reply(
+        "404 Not Found", R"({"ok":false,"error":"no_such_device","message":"no device"})"));
+    EXPECT_EQ(stale.answer, Answer::Stale);
+
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("502 Bad Gateway", R"({"ok":false,"error":"hid_error"})"))
+            .answer,
+        Answer::Invalid);
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("404 Not Found", R"({"ok":false,"error":"x"})")).answer,
+        Answer::Invalid);
+    EXPECT_EQ(
+        ParseDeviceReply(battery_reply("200 OK", R"({"ok":true,"device":{"battery":{"level":5}}})"))
+            .answer,
+        Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("HTTP/1.1 200 OK\r\nContent-Type: application/json").answer,
+              Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("").answer, Answer::Invalid);
+    EXPECT_EQ(ParseDeviceReply("garbage that is long enough").answer, Answer::Invalid);
+}
+
+namespace
+{
+void expect_rgb(const float *rgb, float r, float g, float b)
+{
+    EXPECT_NEAR(rgb[0], r, 1e-4f);
+    EXPECT_NEAR(rgb[1], g, 1e-4f);
+    EXPECT_NEAR(rgb[2], b, 1e-4f);
+}
+} // namespace
+
+TEST(Calibration, NeutralSettingsLeaveEveryColourAlone)
+{
+    namespace calibration = prosperolight::calibration;
+    const auto t = calibration::transform({});
+    EXPECT_TRUE(calibration::neutral({}));
+    for (const float level : {0.0f, 0.0625f, 0.5f, 1.0f})
+    {
+        float rgb[3] = {level, level * 0.5f, 1.0f - level};
+        calibration::apply(t, rgb);
+        expect_rgb(rgb, level, level * 0.5f, 1.0f - level);
+    }
+    float columns[12] = {1, 1, 1, 0, 1.8556f, -0.1873f, 0, 0, 0, -0.4681f, 1.5748f, 0};
+    const float original[12] = {1, 1, 1, 0, 1.8556f, -0.1873f, 0, 0, 0, -0.4681f, 1.5748f, 0};
+    static const int kBgr[3] = {2, 1, 0};
+    calibration::apply_matrix(t, columns, kBgr);
+    for (int i = 0; i < 12; ++i)
+        EXPECT_FLOAT_EQ(columns[i], original[i]);
+    EXPECT_FLOAT_EQ(calibration::luma_offset(t, 16.0f / 255.0f, 255.0f / 219.0f), 16.0f / 255.0f);
+}
+
+TEST(Calibration, BrightnessContrastSaturationAndTemperature)
+{
+    namespace calibration = prosperolight::calibration;
+    // Brightness lifts black and white alike; contrast pivots on mid grey.
+    float black[3] = {0, 0, 0}, grey[3] = {0.5f, 0.5f, 0.5f};
+    calibration::apply(calibration::transform({25, 0, 0, 0}), black);
+    expect_rgb(black, 0.1f, 0.1f, 0.1f);
+    calibration::apply(calibration::transform({0, 40, 0, 0}), grey);
+    expect_rgb(grey, 0.5f, 0.5f, 0.5f);
+    float dark[3] = {0.25f, 0.25f, 0.25f};
+    calibration::apply(calibration::transform({0, 40, 0, 0}), dark);
+    expect_rgb(dark, 0.15f, 0.15f, 0.15f);
+    // -100 saturation is the colour's Rec.709 luma.
+    float red[3] = {1, 0, 0};
+    calibration::apply(calibration::transform({0, 0, -100, 0}), red);
+    expect_rgb(red, 0.2126f, 0.2126f, 0.2126f);
+    // Warmer lowers blue most; cooler lowers red most; white never exceeds 1.
+    float warm[3] = {1, 1, 1}, cool[3] = {1, 1, 1};
+    calibration::apply(calibration::transform({0, 0, 0, 50}), warm);
+    expect_rgb(warm, 1.0f, 0.95f, 0.85f);
+    calibration::apply(calibration::transform({0, 0, 0, -50}), cool);
+    expect_rgb(cool, 0.85f, 0.95f, 1.0f);
+}
+
+TEST(Calibration, MatrixAndLumaOffsetMatchThePreview)
+{
+    namespace calibration = prosperolight::calibration;
+    const calibration::Settings settings{-10, 20, 30, 15};
+    const auto t = calibration::transform(settings);
+    // A limited-range Rec.709 conversion with the calibration folded in, as the native
+    // presenter does it: Y' = (Y - offset) * scale, then the R, G, B matrix.
+    const float offset = 16.0f / 255.0f, scale = 255.0f / 219.0f, chroma = 255.0f / 224.0f;
+    float columns[12] = {1, 1, 1, 0, 0, -0.187324f, 1.8556f, 0, 1.5748f, -0.468124f, 0, 0};
+    static const int kRgb[3] = {0, 1, 2};
+    calibration::apply_matrix(t, columns, kRgb);
+    const float shifted = calibration::luma_offset(t, offset, scale);
+    for (const float code : {16.0f, 60.0f, 128.0f, 200.0f, 235.0f})
+    {
+        const float y = code / 255.0f, cb = 100.0f / 255.0f, cr = 170.0f / 255.0f;
+        const float yp = (y - shifted) * scale;
+        const float cbp = (cb - 128.0f / 255.0f) * chroma, crp = (cr - 128.0f / 255.0f) * chroma;
+        float shader[3];
+        for (int lane = 0; lane < 3; ++lane)
+            shader[lane] = std::clamp(
+                columns[lane] * yp + columns[4 + lane] * cbp + columns[8 + lane] * crp, 0.0f, 1.0f);
+        // The same colour through the uncalibrated conversion, then the preview transform.
+        const float y0 = (y - offset) * scale;
+        float rgb[3] = {y0 + 1.5748f * crp, y0 - 0.187324f * cbp - 0.468124f * crp,
+                        y0 + 1.8556f * cbp};
+        calibration::apply(t, rgb);
+        expect_rgb(shader, rgb[0], rgb[1], rgb[2]);
+    }
+}
+
+TEST(Calibration, PreferenceRoundTripsAndRejectsOutOfRangeRecords)
+{
+    namespace calibration = prosperolight::calibration;
+    unsigned char bytes[8];
+    const calibration::Settings settings{-50, 50, -100, 7};
+    calibration::encode(settings, bytes);
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), settings);
+    // Encoding clamps; decoding refuses what encoding never writes.
+    calibration::encode({99, -99, 120, -60}, bytes);
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)),
+              (calibration::Settings{50, -50, 100, -50}));
+    bytes[4] = 60;
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
+    EXPECT_EQ(calibration::decode(bytes, 7), calibration::Settings{});
+    bytes[2] = 'X';
+    EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
 }

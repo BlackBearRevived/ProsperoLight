@@ -24,9 +24,6 @@
 #include <ctime>
 #include <deque>
 #include <exception>
-#include <memory>
-#include <new>
-#include <vector>
 #include <mutex>
 #include <pthread.h>
 
@@ -42,152 +39,9 @@ namespace prosperolight::pyrowave
 namespace
 {
 unsigned selected_pacing = 0, selected_vrr_profile = 1;
-// Frame payload storage for submit(), which runs on the UDP receive thread
-// (CAPABILITY_DIRECT_SUBMIT). std::vector::resize() value-initialises, so every
-// megabyte-sized frame was zeroed and then overwritten, and the block was
-// allocated on the receive thread and freed on the render thread. Blocks are
-// recycled instead and are not zero-filled. Allocation failure is reported to
-// the caller rather than thrown through the C callback.
-//
-// The spare pool is lock-free: six atomic slots, each empty or holding one
-// block. A thread owns a block exclusively once it has exchanged it out of a
-// slot (or allocated it), so nothing is shared while a frame is being filled or
-// decoded, and release() can run under the session mutex without taking a
-// second lock.
-class FrameBytes
-{
-  public:
-    // submit() already rejects frames over 16 MiB; the class enforces its own
-    // bound so the size arithmetic below cannot overflow for any caller.
-    static constexpr size_t kMaxBytes = size_t(64) << 20;
-
-    FrameBytes() = default;
-    FrameBytes(const FrameBytes &) = delete;
-    FrameBytes &operator=(const FrameBytes &) = delete;
-    FrameBytes(FrameBytes &&other) noexcept : block_(other.block_), size_(other.size_)
-    {
-        other.block_ = nullptr;
-        other.size_ = 0;
-    }
-    FrameBytes &operator=(FrameBytes &&other) noexcept
-    {
-        if (this != &other)
-        {
-            release();
-            block_ = other.block_;
-            size_ = other.size_;
-            other.block_ = nullptr;
-            other.size_ = 0;
-        }
-        return *this;
-    }
-    ~FrameBytes() noexcept
-    {
-        release();
-    }
-    // Contents are indeterminate after a successful call.
-    bool resize(size_t bytes) noexcept
-    {
-        release();
-        if (bytes > kMaxBytes)
-            return false;
-        if (!bytes)
-            return true;
-        for (auto &slot : slots())
-        {
-            // Cheap peek: avoid a locked exchange on empty slots.
-            if (!slot.load(std::memory_order_relaxed))
-                continue;
-            // The exchange makes this thread the block's only owner, so its
-            // capacity can be read safely (a pointer compared first could be
-            // freed and reused by another thread in the meantime).
-            Header *candidate = slot.exchange(nullptr, std::memory_order_acquire);
-            if (!candidate)
-                continue;
-            // Reuse only blocks of a similar size, so a small frame does not
-            // pin a block sized for a large one.
-            if (candidate->capacity >= bytes && candidate->capacity <= bytes * 2)
-            {
-                block_ = candidate;
-                size_ = bytes;
-                return true;
-            }
-            Header *expected = nullptr;
-            if (!slot.compare_exchange_strong(expected, candidate, std::memory_order_release,
-                                              std::memory_order_relaxed))
-                destroy(candidate);
-        }
-        // 25% headroom: PyroWave frame sizes vary slightly from frame to frame.
-        const size_t capacity = bytes + bytes / 4;
-        void *memory = ::operator new(sizeof(Header) + capacity, std::nothrow);
-        if (!memory)
-            return false;
-        block_ = new (memory) Header{capacity};
-        size_ = bytes;
-        return true;
-    }
-    uint8_t *data() noexcept
-    {
-        return block_ ? reinterpret_cast<uint8_t *>(block_) + sizeof(Header) : nullptr;
-    }
-    const uint8_t *data() const noexcept
-    {
-        return block_ ? reinterpret_cast<const uint8_t *>(block_) + sizeof(Header) : nullptr;
-    }
-    size_t size() const noexcept
-    {
-        return size_;
-    }
-    static void trim() noexcept
-    {
-        for (auto &slot : slots())
-            destroy(slot.exchange(nullptr, std::memory_order_acquire));
-    }
-
-  private:
-    // Queue (2) + frame being decoded (1) + frame being filled (1) + margin.
-    static constexpr size_t kSpareSlots = 6;
-    // Keeps the payload 16-byte aligned, as malloc'd vector storage was.
-    struct alignas(16) Header
-    {
-        size_t capacity;
-    };
-    static std::atomic<Header *> (&slots() noexcept)[kSpareSlots]
-    {
-        static std::atomic<Header *> pool[kSpareSlots] = {};
-        return pool;
-    }
-    static void destroy(Header *block) noexcept
-    {
-        if (block)
-            ::operator delete(static_cast<void *>(block));
-    }
-    void release() noexcept
-    {
-        if (block_)
-        {
-            for (auto &slot : slots())
-            {
-                Header *expected = nullptr;
-                if (slot.compare_exchange_strong(expected, block_, std::memory_order_release,
-                                                 std::memory_order_relaxed))
-                {
-                    block_ = nullptr;
-                    break;
-                }
-            }
-            // Every slot taken: free the block.
-            destroy(block_);
-        }
-        block_ = nullptr;
-        size_ = 0;
-    }
-    Header *block_{};
-    size_t size_{};
-};
 struct Frame
 {
-    FrameBytes bytes;
+    std::vector<uint8_t> bytes;
     std::vector<PyroWaveFraming::Segment> segments;
     uint64_t presentation_us{}, receive_us{}, enqueue_us{}, queued_us{};
     uint32_t rtp_timestamp{};
@@ -208,8 +62,12 @@ struct Session
     std::unique_ptr<PyroWaveVideoBackend> backend;
     std::atomic<uint64_t> incoming{0}, decoded{0}, shown{0}, stale{0}, partial{0}, rejected{0},
         losses{0}, bytes{0};
+    std::atomic<uint64_t> rtp_packets{0}, fec_recovered{0}, fec_failed{0}, invalid_packets{0};
+    // Newest host frame number seen, lost frames included; -1 before the first frame.
+    std::atomic<int64_t> last_frame_number{-1};
+    uint32_t host_latency_frames{}, host_latency_min_tenths_ms{}, host_latency_max_tenths_ms{};
+    uint64_t host_latency_total_tenths_ms{};
     size_t high_water{};
-    std::atomic<uint64_t> submit_total_us{0}, submit_max_us{0};
 };
 std::unique_ptr<Session> session;
 void (*error_callback)(int) = nullptr;
@@ -529,9 +387,19 @@ void *worker(void *)
              "source_clock=1 variable_output=%u flip_poll_us=%u",
              mode, s.fps, selected_refresh_x100, ps5_vrr_output_active() ? 1u : 0u,
              unsigned(PROSPEROLIGHT_FLIP_POLL_US));
-    uint64_t last = now_us(), incoming = 0, decoded = 0, shown = 0, bytes = 0;
-    double decode_ms = 0, render_ms = 0;
+    uint64_t last = now_us(), incoming = 0, decoded = 0, shown = 0, bytes = 0, stale = 0;
+    int64_t frame_number = -1;
+    double decode_ms = 0, render_ms = 0, render_max_ms = 0, present_wait_ms = 0,
+           present_wait_max_ms = 0;
     uint64_t samples = 0, unique_presented = 0, prior_unique_presented = 0;
+    uint64_t reassembly_us = 0, reassembly_max_us = 0, reassembly_count = 0;
+    uint64_t queue_age_us = 0, queue_age_max_us = 0, queue_age_count = 0;
+    moonlight::BandwidthWindow bandwidth;
+    moonlight::RateWindow packet_rate;
+    // The overlay's Loss row covers the last minute; the session summary keeps the totals.
+    moonlight::RecentCount recent_lost, recent_fec_recovered, recent_fec_failed, recent_invalid;
+    // The Drops row's PyroWave counts cover the same minute.
+    moonlight::RecentCount recent_partial, recent_rejected, recent_flip_errors;
     native_agc_metrics_t initial_hud{};
     initial_hud.video_codec = 2;
     initial_hud.output_refresh_x100 = selected_refresh_x100;
@@ -540,6 +408,8 @@ void *worker(void *)
     initial_hud.pacing_mode = mode;
     initial_hud.vrr_api_active = ps5_vrr_output_active();
     initial_hud.vsync_enabled = selected_vsync;
+    initial_hud.bit_depth = s.hdr ? 10u : 8u;
+    initial_hud.chroma_444 = s.chroma444 ? 1u : 0u;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
     auto counters = ps5_presentation_stats();
@@ -820,6 +690,16 @@ void *worker(void *)
             }
             const uint64_t frame_queue_age_us =
                 dequeued > frame.queued_us ? dequeued - frame.queued_us : 0;
+            queue_age_us += frame_queue_age_us;
+            queue_age_max_us = std::max(queue_age_max_us, frame_queue_age_us);
+            ++queue_age_count;
+            if (frame.receive_us && frame.enqueue_us >= frame.receive_us)
+            {
+                const uint64_t reassembly = frame.enqueue_us - frame.receive_us;
+                reassembly_us += reassembly;
+                reassembly_max_us = std::max(reassembly_max_us, reassembly);
+                ++reassembly_count;
+            }
             s.decisions.record(frame.number, frame.rtp_timestamp, dequeued, 0, "dequeue");
             frame.presentation_us = source_clock.update(frame.rtp_timestamp, frame.presentation_us);
             PyroWaveFraming::Frame parsed;
@@ -940,6 +820,13 @@ void *worker(void *)
             }
             decode_ms += timing.decode_ms;
             render_ms += timing.render_ms;
+            render_max_ms = std::max(render_max_ms, timing.render_ms);
+            if (wait.submit_us && wait.ready_us && wait.submit_us >= wait.ready_us)
+            {
+                const double wait_ms = (wait.submit_us - wait.ready_us) / 1000.0;
+                present_wait_ms += wait_ms;
+                present_wait_max_ms = std::max(present_wait_max_ms, wait_ms);
+            }
             ++samples;
             counters = ps5_presentation_stats();
             if (counters.available)
@@ -966,10 +853,20 @@ void *worker(void *)
             if (elapsed >= 1000000)
             {
                 size_t depth, high;
+                uint32_t host_frames, host_min, host_max;
+                uint64_t host_total;
                 {
                     std::lock_guard<std::mutex> lock(s.mutex);
                     depth = s.queue.size();
                     high = s.high_water;
+                    host_frames = s.host_latency_frames;
+                    host_min = s.host_latency_min_tenths_ms;
+                    host_max = s.host_latency_max_tenths_ms;
+                    host_total = s.host_latency_total_tenths_ms;
+                    // The Host row covers the last second, like decode and queue.
+                    s.host_latency_frames = s.host_latency_min_tenths_ms =
+                        s.host_latency_max_tenths_ms = 0;
+                    s.host_latency_total_tenths_ms = 0;
                 }
                 const double seconds = elapsed / 1e6;
                 const double observed_refresh_hz =
@@ -1002,10 +899,14 @@ void *worker(void *)
                         error_callback(-1);
                     return nullptr;
                 }
+                // The control stream's smoothed RTT, as the native presenter logs it.
+                uint32_t rtt_ms = 0, rtt_variance_ms = 0;
+                const bool rtt_valid = LiGetEstimatedRttInfo(&rtt_ms, &rtt_variance_ms);
                 log_line("PyroWave live: in=%.2f decoded=%.2f shown=%.2f vblank=%.2f "
                          "Mbps=%.2f GPU "
                          "decode=%.3f render=%.3f ms queue=%zu/%zu stale=%llu partial=%llu "
-                         "rejected=%llu lost_packets=%llu flip_errors=%llu",
+                         "rejected=%llu lost_packets=%llu flip_errors=%llu "
+                         "rtt=%u+-%u ms valid=%u",
                          (s.incoming.load() - incoming) / seconds,
                          (s.decoded.load() - decoded) / seconds, (s.shown.load() - shown) / seconds,
                          observed_refresh_hz, (s.bytes.load() - bytes) * 8.0 / elapsed,
@@ -1013,7 +914,8 @@ void *worker(void *)
                          depth, high, (unsigned long long)s.stale.load(),
                          (unsigned long long)s.partial.load(),
                          (unsigned long long)s.rejected.load(), (unsigned long long)s.losses.load(),
-                         (unsigned long long)counters.failed);
+                         (unsigned long long)counters.failed, rtt_ms, rtt_variance_ms,
+                         rtt_valid ? 1u : 0u);
                 if (immediate_flips && ++flip_mode_windows % 10 == 1)
                 {
                     uint64_t immediate = 0, latched = 0;
@@ -1028,38 +930,99 @@ void *worker(void *)
                 hud.output_refresh_x100 = counters.vblank_available
                                               ? uint32_t(observed_refresh_hz * 100.0 + 0.5)
                                               : selected_refresh_x100;
-                hud.incoming_fps_x100 = uint32_t((s.incoming.load() - incoming) * 100 / seconds);
+                // Only a measured rate needs the mode beside it.
+                hud.mode_refresh_x100 = counters.vblank_available ? selected_refresh_x100 : 0;
+                hud.received_fps_x100 = uint32_t((s.incoming.load() - incoming) * 100 / seconds);
+                // Frame numbers count what the host sent, frames lost on the way included.
+                const int64_t newest_frame = s.last_frame_number.load();
+                hud.incoming_fps_x100 =
+                    frame_number >= 0 && newest_frame >= frame_number
+                        ? uint32_t(uint64_t(newest_frame - frame_number) * 100 / seconds)
+                        : hud.received_fps_x100;
                 hud.decoded_fps_x100 = uint32_t((s.decoded.load() - decoded) * 100 / seconds);
                 // Unique frames, unlike the separate shown/scanout repeat counter.
                 hud.rendering_fps_x100 =
                     uint32_t((unique_presented - prior_unique_presented) * 100 / seconds);
                 hud.stream_width = s.width;
                 hud.stream_height = s.height;
+                hud.host_latency_samples = host_frames;
+                hud.host_min_tenths_ms = host_min;
+                hud.host_max_tenths_ms = host_max;
+                hud.host_average_tenths_ms = host_frames ? uint32_t(host_total / host_frames) : 0;
                 hud.gpu_render_average_us = uint64_t(samples ? render_ms * 1000 / samples : 0);
                 hud.decode_average_us = uint64_t(samples ? decode_ms * 1000 / samples : 0);
                 hud.decoder_load_permille = unsigned(hud.decode_average_us * s.fps / 1000);
+                bandwidth.update(now, s.bytes.load(std::memory_order_relaxed));
+                hud.bitrate_kbps = bandwidth.average_kbps;
+                hud.peak_bitrate_kbps = bandwidth.peak_kbps;
+                packet_rate.update(now, s.rtp_packets.load(std::memory_order_relaxed));
+                hud.packets_per_second_x100 = packet_rate.fps_x100;
+                recent_fec_recovered.update(now, s.fec_recovered.load(std::memory_order_relaxed));
+                recent_fec_failed.update(now, s.fec_failed.load(std::memory_order_relaxed));
+                recent_invalid.update(now, s.invalid_packets.load(std::memory_order_relaxed));
+                hud.fec_recovered_packets = recent_fec_recovered.total();
+                hud.fec_failed_packets = recent_fec_failed.total();
+                hud.invalid_packets = recent_invalid.total();
+                hud.render_average_us = hud.gpu_render_average_us;
+                hud.render_max_us = uint64_t(render_max_ms * 1000);
+                hud.present_wait_average_us =
+                    uint64_t(samples ? present_wait_ms * 1000 / samples : 0);
+                hud.present_wait_max_us = uint64_t(present_wait_max_ms * 1000);
+                hud.queue_delay_average_us = queue_age_count ? queue_age_us / queue_age_count : 0;
+                hud.queue_delay_max_us = queue_age_max_us;
+                hud.reassembly_average_us = reassembly_count ? reassembly_us / reassembly_count : 0;
+                hud.reassembly_max_us = reassembly_max_us;
+                hud.reassembly_samples = unsigned(reassembly_count);
                 hud.pending_frames = unsigned(depth);
                 hud.not_displayed = unsigned(s.stale.load());
-                hud.lost_packets = s.losses.load();
-                hud.partial_frames = unsigned(s.partial.load());
-                hud.rejected_frames = unsigned(s.rejected.load());
+                hud.not_displayed_percent_x100 = moonlight::share_percent_x100(
+                    s.stale.load() - stale, s.incoming.load() - incoming);
+                hud.bit_depth = s.hdr ? 10u : 8u;
+                hud.chroma_444 = s.chroma444 ? 1u : 0u;
+                recent_lost.update(now, s.losses.load());
+                hud.lost_packets = recent_lost.total();
+                // Like the Loss row, the last 60 seconds; the session summary keeps totals.
+                recent_partial.update(now, s.partial.load());
+                recent_rejected.update(now, s.rejected.load());
+                recent_flip_errors.update(now, counters.failed);
+                hud.partial_frames = unsigned(recent_partial.total());
+                hud.rejected_frames = unsigned(recent_rejected.total());
                 hud.network_drop_percent_x100 =
                     unsigned(s.rejected.load() * 10000 / std::max<uint64_t>(1, s.incoming.load()));
-                hud.rtt_valid = LiGetEstimatedRttInfo(&hud.rtt_ms, &hud.rtt_variance_ms);
+                hud.rtt_ms = rtt_ms;
+                hud.rtt_variance_ms = rtt_variance_ms;
+                hud.rtt_valid = rtt_valid ? 1u : 0u;
                 hud.vsync_enabled = selected_vsync;
                 hud.pacing_mode = mode;
                 hud.vrr_api_active = ps5_vrr_output_active();
                 hud.pacing_reserve_us =
                     hud.vrr_api_active ? vrr_repeats.playout_reserve_us() : pacer.stats.reserve_us;
+                hud.vrr_profile = selected_vrr_profile + 1u;
+                if (hud.vrr_api_active)
+                {
+                    hud.vrr_repeat_factor = vrr_repeats.repeat_factor();
+                    hud.vrr_target_x100 = vrr_repeats.target_refresh_x100();
+                }
+                // Flips include VRR repeats, unlike the unique-picture rate above.
+                hud.scanout_fps_x100 = uint32_t((s.shown.load() - shown) * 100 / seconds);
+                hud.flip_errors = recent_flip_errors.total();
+                hud.decoder_drop_percent_x100 = 0;
                 s.backend->update_hud(&hud, native_agc_hud_enabled() != 0);
                 prior_unique_presented = unique_presented;
                 last = now;
                 incoming = s.incoming;
                 decoded = s.decoded;
+                stale = s.stale;
+                frame_number = newest_frame;
                 shown = s.shown;
                 bytes = s.bytes;
                 vblanks = counters.vblanks;
-                decode_ms = render_ms = 0;
+                decode_ms = render_ms = render_max_ms = 0;
+                present_wait_ms = present_wait_max_ms = 0;
+                reassembly_us = reassembly_max_us = 0;
+                reassembly_count = 0;
+                queue_age_us = queue_age_max_us = 0;
+                queue_age_count = 0;
                 samples = 0;
             }
         }
@@ -1160,16 +1123,8 @@ int submit(PDECODE_UNIT unit)
             error_callback(-1);
         return DR_OK;
     }
-    const uint64_t submit_started = now_us();
     Frame frame;
-    if (!frame.bytes.resize(size_t(unit->fullLength)))
-        return DR_OK;
-    {
-        size_t buffers = 0;
-        for (auto *buffer = unit->bufferList; buffer; buffer = buffer->next)
-            ++buffers;
-        frame.segments.reserve(buffers);
-    }
+    frame.bytes.resize(unit->fullLength);
     frame.presentation_us = unit->presentationTimeUs;
     frame.rtp_timestamp = unit->rtpTimestamp;
     frame.queued_us = now_us();
@@ -1177,6 +1132,14 @@ int submit(PDECODE_UNIT unit)
     frame.enqueue_us = unit->enqueueTimeUs;
     frame.critical = unit->pyrowaveCriticalPackets;
     frame.number = unit->frameNumber;
+    RTP_VIDEO_STATS rtp{};
+    LiGetRTPVideoStats(&rtp);
+    session->rtp_packets.store((uint64_t)rtp.packetCountVideo + rtp.packetCountFec,
+                               std::memory_order_relaxed);
+    session->fec_recovered.store(rtp.packetCountFecRecovered, std::memory_order_relaxed);
+    session->fec_failed.store(rtp.packetCountFecFailed, std::memory_order_relaxed);
+    session->invalid_packets.store((uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid,
+                                   std::memory_order_relaxed);
     size_t offset = 0;
     for (auto *buffer = unit->bufferList; buffer; buffer = buffer->next)
     {
@@ -1208,22 +1171,24 @@ int submit(PDECODE_UNIT unit)
             session->queue.pop_front();
             ++session->stale;
         }
+        if (unit->frameHostProcessingLatency)
+        {
+            const uint32_t latency = unit->frameHostProcessingLatency;
+            if (!session->host_latency_frames || latency < session->host_latency_min_tenths_ms)
+                session->host_latency_min_tenths_ms = latency;
+            if (latency > session->host_latency_max_tenths_ms)
+                session->host_latency_max_tenths_ms = latency;
+            session->host_latency_total_tenths_ms += latency;
+            ++session->host_latency_frames;
+        }
         session->decisions.record(frame.number, frame.rtp_timestamp, frame.queued_us, 0, "arrival");
         ++session->incoming;
+        session->last_frame_number.store(frame.number);
         session->bytes += offset;
         session->queue.push_back(std::move(frame));
         session->high_water = std::max(session->high_water, session->queue.size());
     }
     session->wake.notify_one();
-    // Time spent on the receive thread per frame. While this runs, the socket
-    // is not being drained.
-    const uint64_t submit_us = now_us() - submit_started;
-    session->submit_total_us += submit_us;
-    uint64_t previous = session->submit_max_us.load(std::memory_order_relaxed);
-    while (submit_us > previous && !session->submit_max_us.compare_exchange_weak(
-                                       previous, submit_us, std::memory_order_relaxed))
-    {
-    }
     return DR_OK;
 }
 DECODER_RENDERER_CALLBACKS video_callbacks{};
@@ -1236,22 +1201,20 @@ void cleanup()
         log_line(
             "PyroWave session summary: incoming=%llu decoded=%llu shown=%llu "
             "stale=%llu "
-            "partial=%llu rejected=%llu lost_packets=%llu high_water=%zu "
-            "submit_mean_us=%llu submit_max_us=%llu",
+            "partial=%llu rejected=%llu lost_packets=%llu fec_recovered=%llu fec_failed=%llu "
+            "invalid_packets=%llu high_water=%zu",
             (unsigned long long)session->incoming.load(),
             (unsigned long long)session->decoded.load(), (unsigned long long)session->shown.load(),
             (unsigned long long)session->stale.load(), (unsigned long long)session->partial.load(),
             (unsigned long long)session->rejected.load(),
-            (unsigned long long)session->losses.load(), session->high_water,
-            (unsigned long long)(session->incoming.load()
-                                     ? session->submit_total_us.load() / session->incoming.load()
-                                     : 0),
-            (unsigned long long)session->submit_max_us.load());
+            (unsigned long long)session->losses.load(),
+            (unsigned long long)session->fec_recovered.load(),
+            (unsigned long long)session->fec_failed.load(),
+            (unsigned long long)session->invalid_packets.load(), session->high_water);
         requested_hdr = false;
         session->backend.reset();
         session->context.reset();
         session.reset();
-        FrameBytes::trim();
         const int release_result = wsi_ps5_release_videoout();
         if (release_result)
             record_error("VideoOut release failed; restart ProsperoLight before "

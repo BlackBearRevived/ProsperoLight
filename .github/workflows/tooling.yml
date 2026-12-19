@@ -26,6 +26,7 @@ on:
   # Nightly on main. A pull request only restores caches saved on main, and GitHub drops a
   # cache nobody used for a week, so without this main's caches went cold between manual
   # runs and pull requests fell back to an old snapshot. It also refreshes that snapshot.
+  # Its build is kept one day: it is there to warm the caches, not to be downloaded.
   schedule:
     - cron: "17 3 * * *"
 
@@ -77,8 +78,11 @@ jobs:
       - name: Check host prerequisites
         run: make doctor
 
+      # Every run restores the caches; only main saves them (the save steps after the build).
+      # A pull request's cache is visible to that pull request alone, so saving one per pull
+      # request filled the repository's 10 GB cache with entries nothing else could use.
       - name: Restore compiler cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .deps/ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-clang18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -89,7 +93,8 @@ jobs:
       # commit), so an older entry from the partial match is safe: tools/deps.py checks
       # every file and stamp it finds and fetches only what changed.
       - name: Restore fetched dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: deps-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .deps/downloads
@@ -106,14 +111,18 @@ jobs:
       - name: Fetch and verify the pinned sources
         run: |
           python3 tools/deps.py fetch --group source
-          python3 tools/deps.py verify
+          # Only what was just fetched: the cache may restore toolchain entries placed
+          # from an older deps.json (a restore-keys match), and the steps that use them
+          # fetch them again. Verifying them here failed every pull request that moves one.
+          python3 tools/deps.py verify --group source
 
       # Built outputs that take minutes and change rarely: the stream archives and the Lapy
       # helper. Each script reuses what it finds only when it was built from the same inputs
       # (build/stream-deps/options, build/lapy-owned-helper/inputs.json), so an older entry
       # from the partial match is safe: whatever no longer matches is built again.
       - name: Restore built stream archives and Lapy helper
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: built-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             build/stream-deps
@@ -205,7 +214,7 @@ jobs:
         run: |
           # Validated streaming releases retain the measured build settings.
           case "$CONTENT_VERSION" in
-            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280|1.000.300)
+            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280|1.000.300|1.000.320|1.000.350)
               make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
               ;;
             *)
@@ -216,6 +225,37 @@ jobs:
       - name: Report compiler cache statistics
         if: always()
         run: ccache --show-stats
+
+      # Only main saves (see the restore steps): its caches are the ones every pull request sees.
+      - name: Save compiler cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .deps/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-clang18-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save fetched dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .deps/downloads
+            .deps/native
+            .deps/test
+            .deps/ps5-opengl
+            .deps/pacbrew
+            .deps/lapy-ps5log
+            .deps/ps5-lapy-bootstrap
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+
+      - name: Save built stream archives and Lapy helper
+        if: github.ref == 'refs/heads/main' && steps.built-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            build/stream-deps
+            build/lapy-owned-helper
+          key: ${{ steps.built-cache.outputs.cache-primary-key }}
 
       # ccache compresses what it stores, so the snapshot is a plain tar.
       - name: Pack the compiler cache snapshot
@@ -291,8 +331,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # A pull request's ZIP, PKG and source bundle are three artifacts, each downloaded as the
-      # file itself (no archive around it), named by the build so a download says which one it is.
+      # A pull request's ZIP and PKG are two artifacts, each downloaded as the file itself (no
+      # archive around it), named by the build so a download says which one it is. Its source
+      # bundle (over 200 MB) is still written above, so the step is tested, but not uploaded:
+      # the pull request's commit and deps.json name that source, and a release publishes it.
       - name: Name the pull request files
         if: github.event_name == 'pull_request'
         env:
@@ -301,7 +343,6 @@ jobs:
           mkdir -p dist/pr
           ln "dist/$TITLE_ID.zip" "dist/pr/$ARTIFACT.zip"
           ln "dist/$TITLE_ID.pkg" "dist/pr/$ARTIFACT.pkg"
-          ln "dist/ProsperoLight-$CONTENT_VERSION-source.tar.gz" "dist/pr/$ARTIFACT-source.tar.gz"
 
       - name: Upload the pull request ZIP
         if: github.event_name == 'pull_request'
@@ -321,15 +362,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload the pull request source bundle
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          path: dist/pr/${{ steps.label.outputs.artifact }}-source.tar.gz
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-
       # Every other run uploads one artifact the release job downloads whole.
       - name: Upload build
         if: github.event_name != 'pull_request'
@@ -343,7 +375,8 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          # The nightly build (about 300 MB) is kept one day; a tag's or a manual run's, 14.
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 14 }}
 
   release:
     name: GitHub release

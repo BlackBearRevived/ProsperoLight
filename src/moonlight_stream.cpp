@@ -7,6 +7,7 @@
 /* Native game Moonlight/Sunshine Videodec2 zero-copy stream. */
 
 #include "client_preferences.hpp"
+#include "video_calibration.hpp"
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
@@ -15,6 +16,10 @@
 #endif
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "ps5_speaker.hpp"
+#include "speaker_preferences.hpp"
+#include "ps5_battery.hpp"
+#include "battery_preferences.hpp"
 
 #include <limits.h>
 #include <math.h>
@@ -43,8 +48,13 @@
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "stream_panel.hpp"
+#include "stream_panel_font.hpp"
+#include "i18n.hpp"
+#include <string>
 #include "moonlight_performance.hpp"
 #include "moonlight_pipeline.hpp"
 #include "video_decoder_lifecycle.hpp"
@@ -305,6 +315,7 @@ typedef struct native_video_mode
     const char *name;
 } native_video_mode_t;
 
+// H.264 1080p stays first: host tests use video_modes[0] as the default mode.
 static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H264, 1, 100, 51,
      1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "H.264 1080p"},
@@ -325,9 +336,18 @@ static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10,
      0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 1,
      "HEVC Main10 HDR 2160p"},
+    // 720p (PS4 hosts). 1280 is a multiple of the 256-byte NV12 pitch. 720 is not a
+    // multiple of 32, so an encoder that codes HEVC in 32-line units (NVENC) sends
+    // 736 lines and crops 16, as 2160p arrives as 2176: allow either height.
+    {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H264, 1, 100, 51,
+     1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "H.264 720p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265, 0x000ee049, 1,
+     123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "HEVC Main 720p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
 };
 
-static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 9,
+static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 12,
               "every supported SDR and Main10 HDR mode needs one entry");
 
 static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resolution, uint32_t hdr)
@@ -399,13 +419,14 @@ typedef struct ps5_controller_state
     uint64_t next_mouse_motion_us;
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
+    prosperolight::touchpad_mouse::Gesture touchpad; // the touchpad as a PC touchpad (#141)
+    float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
     int announced;
     int mouse_mode;
-    int keyboard_mode;
-    uint32_t keyboard_selected;
-    int keyboard_shifted;
+    int keyboard_mode;   // the stream panel (menu, keyboard, ...) has the controller
+    uint32_t panel_held; // buttons down when the panel closed, kept from the game until released
     std::atomic<int> requested_stop;
     ps5_pad_sample_t sample_batch[PS5_PAD_SAMPLE_CAPACITY];
 } ps5_controller_state_t;
@@ -696,10 +717,8 @@ typedef struct native_renderer_state
     uint64_t callback_to_decode_min_us;
     uint64_t callback_to_decode_max_us;
     uint32_t ready_calls;
-    uint32_t host_latency_frames;
-    uint32_t host_latency_min_tenths_ms;
-    uint32_t host_latency_max_tenths_ms;
-    uint64_t host_latency_total_tenths_ms;
+    // Host processing latency over the last second, in tenths of a millisecond.
+    moonlight::SampleWindow host_latency;
     uint32_t rtt_ms;
     uint32_t rtt_variance_ms;
     int rtt_valid;
@@ -721,8 +740,20 @@ typedef struct native_renderer_state
     uint32_t submission_count;
     moonlight::DropAttribution drops;
     moonlight::ArrivalRate arrival;
+    moonlight::RateWindow received_rate;
     moonlight::RateWindow decoded_rate;
-    moonlight::WindowedTiming decode_window, queue_window;
+    // The Drops row: last-second shares of frames never shown and of frames the
+    // decoder backlog discarded.
+    moonlight::ShareWindow not_displayed_share, decoder_drop_share;
+    moonlight::BandwidthWindow bandwidth;
+    moonlight::RateWindow packet_rate;
+    uint64_t rtp_packet_count{}, rtp_fec_recovered{}, rtp_fec_failed{}, rtp_invalid{};
+    // The overlay's Loss row covers the last minute; the totals above go to the logs.
+    moonlight::RecentCount recent_fec_recovered, recent_fec_failed, recent_invalid;
+    moonlight::RecentCount recent_frames_lost, recent_frames_seen;
+    moonlight::WindowedTiming decode_window, queue_window, reassembly_window;
+    // Presentation worker: one-second submit and wait windows for the overlay.
+    moonlight::WindowedTiming present_window, present_wait_window;
     moonlight::CatchUpGuard catchup;
     moonlight::TimingHistogram copy_timing, decode_timing, queue_timing, reassembly_timing;
     moonlight::TimingHistogram ready_timing, flush_timing, host_timing;
@@ -741,6 +772,9 @@ typedef struct native_renderer_state
     uint32_t latency_calls;
     uint64_t present_total_us;
     uint64_t present_max_us;
+    uint64_t present_wait_total_us;
+    uint64_t present_wait_max_us;
+    uint32_t present_wait_calls;
     uint64_t callback_to_flip_total_us;
     uint64_t callback_to_flip_min_us;
     uint64_t callback_to_flip_max_us;
@@ -1855,33 +1889,51 @@ static void abandon_decoder_pictures(native_renderer_state_t *state)
 static void snapshot_hud_metrics(const native_renderer_state_t *state, int pending,
                                  native_agc_metrics_t *hud)
 {
-    const uint64_t observed =
-        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
-
     *hud = {};
     hud->video_codec = state->mode->codec_preference;
     hud->incoming_fps_x100 = state->arrival.fps_x100;
+    hud->received_fps_x100 = state->received_rate.fps_x100;
     hud->decoded_fps_x100 = state->decoded_rate.fps_x100;
-    hud->network_drop_percent_x100 =
-        observed ? (uint32_t)(state->drops.network * UINT64_C(10000) / observed) : 0;
-    hud->decoder_drop_percent_x100 =
-        observed ? (uint32_t)(state->drops.decoder * UINT64_C(10000) / observed) : 0;
+    // The parameter sets name the stream's real format once parsed; until then the
+    // format negotiated with the host.
+    const auto &stream = state->lifecycle.stream;
+    if (stream.verified)
+    {
+        hud->bit_depth = stream.bit_depth;
+        hud->chroma_444 = stream.chroma == 3u ? 1u : 0u;
+    }
+    else
+    {
+        hud->bit_depth = (state->mode->video_format & VIDEO_FORMAT_MASK_10BIT) ? 10u : 8u;
+        hud->chroma_444 = (state->mode->video_format & VIDEO_FORMAT_MASK_YUV444) ? 1u : 0u;
+    }
+    hud->network_drop_percent_x100 = moonlight::share_percent_x100(
+        state->recent_frames_lost.total(), state->recent_frames_seen.total());
+    hud->decoder_drop_percent_x100 = state->decoder_drop_share.percent_x100;
     hud->not_displayed = state->not_displayed;
+    hud->not_displayed_percent_x100 = state->not_displayed_share.percent_x100;
     hud->rtt_ms = state->rtt_ms;
     hud->rtt_variance_ms = state->rtt_variance_ms;
     hud->rtt_valid = state->rtt_valid ? 1u : 0u;
-    hud->host_min_tenths_ms = state->host_latency_min_tenths_ms;
-    hud->host_max_tenths_ms = state->host_latency_max_tenths_ms;
-    hud->host_average_tenths_ms =
-        state->host_latency_frames
-            ? (uint32_t)(state->host_latency_total_tenths_ms / state->host_latency_frames)
-            : 0;
+    hud->host_latency_samples = state->host_latency.last_count;
+    hud->host_min_tenths_ms = state->host_latency.last_min;
+    hud->host_max_tenths_ms = state->host_latency.last_max;
+    hud->host_average_tenths_ms = state->host_latency.last_average;
     hud->decoder_load_permille = state->decode_window.last_load_permille;
     hud->decode_average_us = state->decode_window.last_mean_us;
     hud->decode_p95_us = state->decode_window.last_p95_us;
     hud->queue_delay_average_us = state->queue_window.last_mean_us;
     hud->queue_delay_max_us = state->queue_window.last_max_us;
+    hud->reassembly_average_us = state->reassembly_window.last_mean_us;
+    hud->reassembly_max_us = state->reassembly_window.last_max_us;
+    hud->reassembly_samples = state->reassembly_window.last_count;
     hud->pending_frames = pending > 0 ? (uint32_t)pending : 0;
+    hud->bitrate_kbps = state->bandwidth.average_kbps;
+    hud->peak_bitrate_kbps = state->bandwidth.peak_kbps;
+    hud->packets_per_second_x100 = state->packet_rate.fps_x100;
+    hud->fec_recovered_packets = state->recent_fec_recovered.total();
+    hud->fec_failed_packets = state->recent_fec_failed.total();
+    hud->invalid_packets = state->recent_invalid.total();
     hud->slices_requested = state->slices_requested;
     hud->slices_observed = state->observed_slices_last;
     hud->pipeline_depth = state->pipeline_depth;
@@ -1995,6 +2047,8 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         state->lifecycle.output(state->recovery_pending);
         state->recovery_pending = false;
         state->decoded_rate.update(completed_us, state->decoded);
+        state->not_displayed_share.update(
+            completed_us, state->not_displayed.load(std::memory_order_relaxed), state->decoded);
         if (++state->clean_outputs >= PIPELINE_CLEAN_OUTPUTS)
             state->pipeline_faults = 0;
         ready.slot = output_slot;
@@ -2008,6 +2062,7 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         ready.ready_us = completed_us;
         ready.pts_us = submission.pts_us;
         ready.trace = submission.trace;
+        state->bandwidth.update(completed_us, state->stream_bytes);
         snapshot_hud_metrics(state, pending, &ready.hud);
         publish_ready_frame(state, ready);
     }
@@ -2449,6 +2504,14 @@ static bool prepare_stream_decoder(native_renderer_state_t *state, PDECODE_UNIT 
     if (!configuration.supported || selected->visible_width != state->mode->visible_width ||
         selected->visible_height != state->mode->visible_height)
     {
+        char line[192];
+        snprintf(line, sizeof(line),
+                 "Native decoder rejected stream: coded=%ux%u visible=%ux%u mode=%ux%u max=%ux%u "
+                 "reason=%s",
+                 selected->width, selected->height, selected->visible_width,
+                 selected->visible_height, state->mode->visible_width, state->mode->visible_height,
+                 state->mode->max_width, state->mode->max_height, configuration.reason);
+        (void)lan_http_report_text(line);
         lifecycle_failure(state, Error::Unsupported, -31);
         return false;
     }
@@ -2752,6 +2815,9 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     if (!moonlight::record_reassembly(state->reassembly_timing, decode_unit->receiveTimeUs,
                                       decode_unit->enqueueTimeUs, callback_network_us))
         ++state->reassembly_invalid_samples;
+    else
+        state->reassembly_window.add(arrival_us,
+                                     decode_unit->enqueueTimeUs - decode_unit->receiveTimeUs);
     elapsed =
         callback_network_us > network_enqueue_us ? callback_network_us - network_enqueue_us : 0;
     state->queue_timing.add(elapsed);
@@ -2768,6 +2834,21 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         decode_unit->frameNumber,
         std::atomic_load_explicit(&video_recovery_epoch, std::memory_order_relaxed));
     const bool rate_updated = state->arrival.update(network_enqueue_us, decode_unit->frameNumber);
+    RTP_VIDEO_STATS rtp{};
+    LiGetRTPVideoStats(&rtp);
+    state->rtp_packet_count = (uint64_t)rtp.packetCountVideo + rtp.packetCountFec;
+    state->rtp_fec_recovered = rtp.packetCountFecRecovered;
+    state->rtp_fec_failed = rtp.packetCountFecFailed;
+    state->rtp_invalid = (uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid;
+    state->recent_fec_recovered.update(network_enqueue_us, state->rtp_fec_recovered);
+    state->recent_fec_failed.update(network_enqueue_us, state->rtp_fec_failed);
+    state->recent_invalid.update(network_enqueue_us, state->rtp_invalid);
+    state->recent_frames_lost.update(network_enqueue_us, state->drops.network);
+    const uint64_t frames_seen =
+        (uint64_t)state->access_units + state->drops.network + state->drops.decoder;
+    state->recent_frames_seen.update(network_enqueue_us, frames_seen);
+    state->decoder_drop_share.update(network_enqueue_us, state->drops.decoder, frames_seen);
+    state->packet_rate.update(network_enqueue_us, state->rtp_packet_count);
     if (!state->access_units || rate_updated)
         state->rtt_valid = LiGetEstimatedRttInfo(&state->rtt_ms, &state->rtt_variance_ms);
     if (decode_unit->frameHostProcessingLatency)
@@ -2776,13 +2857,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
 
         if (PROSPEROLIGHT_PERFORMANCE_DETAIL)
             state->host_timing.add(static_cast<uint64_t>(latency) * 100u);
-
-        if (!state->host_latency_frames || latency < state->host_latency_min_tenths_ms)
-            state->host_latency_min_tenths_ms = latency;
-        if (latency > state->host_latency_max_tenths_ms)
-            state->host_latency_max_tenths_ms = latency;
-        state->host_latency_total_tenths_ms += latency;
-        ++state->host_latency_frames;
+        state->host_latency.add(network_enqueue_us, latency);
     }
     if (state->catchup.update(arrival_us, pending_video, PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES,
                               CATCHUP_HOLD_US))
@@ -2871,6 +2946,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         state->decode_max_us = elapsed;
     ++state->decode_calls;
     ++state->access_units;
+    state->received_rate.update(network_enqueue_us, state->access_units);
     state->fragments += fragment_count;
     state->stream_bytes += copied;
     state->au_size.add(copied);
@@ -3256,6 +3332,17 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
     hud.pacing_mode = stream_presentation_mode;
     hud.vrr_api_active = native_agc_vrr_active();
     hud.pacing_reserve_us = stream_pacer.stats.reserve_us;
+    state->present_wait_total_us += waited;
+    ++state->present_wait_calls;
+    if (waited > state->present_wait_max_us)
+        state->present_wait_max_us = waited;
+    state->present_wait_window.add(started, waited);
+    // The last one-second window, like decode and queue, so the latency estimate
+    // and the Present row follow current conditions rather than the session.
+    hud.render_average_us = state->present_window.last_mean_us;
+    hud.render_max_us = state->present_window.last_max_us;
+    hud.present_wait_average_us = state->present_wait_window.last_mean_us;
+    hud.present_wait_max_us = state->present_wait_window.last_max_us;
     if (prosperolight_debug_enabled() == 1)
     {
         // The numbers of the statistics overlay, once a second, on this (presentation) thread.
@@ -3299,6 +3386,7 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
     const uint64_t finished = monotonic_us();
     const uint64_t elapsed = finished - started;
     state->present_total_us += elapsed;
+    state->present_window.add(finished, elapsed);
     if (PROSPEROLIGHT_PERFORMANCE_DETAIL)
         state->present_call_timing.add(elapsed);
     if (elapsed > state->present_max_us)
@@ -3401,9 +3489,8 @@ static void *video_present_thread(void *context)
     } decision_lifetime(state, &decisions);
     moonlight::VrrRepeatPolicy vrr_repeats;
     vrr_repeats.reset(state->stream_fps);
-    uint32_t vrr_width = 0, vrr_height = 0, vrr_refresh = 0;
-    native_agc_output_status(&vrr_width, &vrr_height, &vrr_refresh);
-    vrr_repeats.configure(stream_vrr_profile, vrr_refresh);
+    // The VRR ceiling is the configured mode: 59.94 Hz for VRR up to 60 FPS.
+    vrr_repeats.configure(stream_vrr_profile, native_agc_configured_refresh_x100());
     vrr_repeats.set_repeat_near_floor(stream_presentation_mode == 2 &&
                                       moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));
     unsigned cadence_rate = state->stream_fps, cadence_copies = vrr_repeats.repeat_factor();
@@ -3591,6 +3678,12 @@ static void *video_present_thread(void *context)
             state->frames.release(current.slot);
             pthread_mutex_unlock(&state->lock);
             return nullptr;
+        }
+        current.hud.vrr_profile = stream_vrr_profile + 1u;
+        if (native_agc_vrr_active())
+        {
+            current.hud.vrr_repeat_factor = vrr_repeats.repeat_factor();
+            current.hud.vrr_target_x100 = vrr_repeats.target_refresh_x100();
         }
         if (submit_presentation(state, current) == 0)
         {
@@ -4051,10 +4144,132 @@ static int ps5_controller_open(ps5_controller_state_t *state)
     return state->handle;
 }
 
+/* ---- Stream panel: menu, ABNT2 keyboard, shortcuts, settings, shortcut editor ----
+ * Owned by the controller thread; stream_panel publishes it to the presenter. */
+namespace
+{
+constexpr uint64_t kPanelRepeatDelayUs = 350000;
+constexpr uint64_t kPanelRepeatIntervalUs = 70000;
+constexpr uint32_t kPanelDirections =
+    PS5_PAD_BUTTON_UP | PS5_PAD_BUTTON_DOWN | PS5_PAD_BUTTON_LEFT | PS5_PAD_BUTTON_RIGHT;
+
+struct StreamPanelModel
+{
+    stream_panel::Snapshot s{};
+    prosperolight::shortcuts::CustomList custom{};
+    uint32_t keyboard_selected = 60; // "a" in every layout
+    uint32_t menu_selected = stream_panel::MenuKeyboard;
+    uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
+    uint8_t right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
+    bool keyboard_from_menu = false;
+    bool quit_armed = false;
+    // Set by the in-game settings; the file is written once when they close.
+    bool extras_dirty = false;
+    uint32_t repeat_button = 0;
+    uint64_t repeat_at = 0;
+    // -1: what the PC's preferences say; 0: leave the game running; 1: quit it.
+    int quit_request = -1;
+};
+StreamPanelModel panel_model;
+
+std::string panel_shortcuts_path()
+{
+    return storage::setting_file("prosperolight-shortcuts.txt");
+}
+
+std::string panel_extras_path()
+{
+    return storage::setting_file("prosperolight-stream-extras.bin");
+}
+
+void panel_load_extras()
+{
+    panel_model.mouse_speed = stream_panel::kMouseSpeedDefault;
+    panel_model.right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
+    // Until the player picks one, the keyboard follows the launcher language.
+    const char *code = i18n::languages[i18n::active.load() % std::size(i18n::languages)].code;
+    panel_model.s.layout =
+        strcmp(code, "pt_BR") == 0 ? MOONLIGHT_KEYBOARD_ABNT2 : MOONLIGHT_KEYBOARD_US;
+    uint8_t style = stream_panel::StatisticsDetailed;
+    uint8_t size = stream_panel::StatisticsSmall;
+    if (FILE *file = fopen(panel_extras_path().c_str(), "rb"))
+    {
+        // Mouse speed, keyboard layout, statistics style and size, and what the
+        // right stick does in mouse mode; older files stop after the layout or
+        // the statistics size.
+        unsigned char bytes[9]{};
+        const size_t length = fread(bytes, 1, sizeof(bytes), file);
+        if (length >= 6 && bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
+        {
+            if (bytes[4] < stream_panel::kMouseSpeedCount)
+                panel_model.mouse_speed = bytes[4];
+            if (bytes[5] < MOONLIGHT_KEYBOARD_LAYOUT_COUNT)
+                panel_model.s.layout = bytes[5];
+            if (length >= 8 && bytes[6] < stream_panel::StatisticsStyleCount &&
+                bytes[7] < stream_panel::StatisticsSizeCount)
+            {
+                style = bytes[6];
+                size = bytes[7];
+            }
+            if (length >= 9 && bytes[8] < MOONLIGHT_RIGHT_STICK_MODE_COUNT)
+                panel_model.right_stick = bytes[8];
+        }
+        fclose(file);
+    }
+    stream_panel::set_statistics_layout(style, size);
+}
+
+void panel_save_extras()
+{
+    const std::string path = panel_extras_path(), temporary = path + ".tmp";
+    FILE *file = fopen(temporary.c_str(), "wb");
+    if (!file)
+        return;
+    const unsigned char bytes[] = {'P',
+                                   'L',
+                                   'X',
+                                   1,
+                                   panel_model.mouse_speed,
+                                   panel_model.s.layout,
+                                   stream_panel::statistics_style(),
+                                   stream_panel::statistics_size(),
+                                   panel_model.right_stick};
+    const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
+    if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
+        remove(temporary.c_str());
+}
+
+/* Writes the in-game settings if they changed. Called when the settings page closes
+ * and when the stream ends, not on every press: a held D-pad repeats every 70 ms on
+ * the controller thread. */
+void panel_flush_extras()
+{
+    if (!panel_model.extras_dirty)
+        return;
+    panel_model.extras_dirty = false;
+    panel_save_extras();
+}
+} // namespace
+
+static void panel_reset_for_stream(void)
+{
+    panel_model = StreamPanelModel{};
+    // The launcher's font draws the panel in any of its languages. Loaded on the first
+    // stream and kept; without it the panel falls back to the bitmap font.
+    const std::string font =
+        std::string(storage::paths().app) + "/assets/fonts/inter-regular.huifont";
+    if (!stream_panel_font::load(font.c_str()))
+        (void)lan_http_report_text("ProsperoLight: stream panel font missing; using the HUD font");
+    (void)prosperolight::shortcuts::load(panel_shortcuts_path().c_str(), panel_model.custom);
+    panel_load_extras();
+    stream_panel::hide();
+}
+
 static int ps5_controller_init(ps5_controller_state_t *state)
 {
     int32_t user_id = -1;
 
+    panel_reset_for_stream();
     memset(state, 0, sizeof(*state));
     state->user_id = -1;
     state->handle = -1;
@@ -4456,10 +4671,13 @@ static void ps5_controller_mouse_buttons(ps5_controller_state_t *state, uint32_t
     }
 }
 
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state);
+
 static void ps5_controller_release_mouse_buttons(ps5_controller_state_t *state)
 {
     ps5_controller_mouse_buttons(state, state->mouse_buttons_down, 0);
     state->last_mouse_buttons = 0;
+    ps5_controller_touchpad_reset(state);
 }
 
 static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t previous,
@@ -4483,11 +4701,39 @@ static void ps5_controller_mouse_scroll(ps5_controller_state_t *state, uint32_t 
         ++state->mouse_scroll_events;
 }
 
+/* Unless the setting gives it to the pointer, the right stick scrolls: in
+ * fifths of a notch, so the page moves smoothly, or in whole notches for
+ * programs that ignore anything smaller. */
+static void ps5_controller_stick_scroll(ps5_controller_state_t *state, uint64_t elapsed)
+{
+    const controller_event_t *event = &state->mouse_event;
+    int16_t amount_x, amount_y;
+
+    moonlight_stream_mouse_scroll_step(panel_model.right_stick, event->right_x, event->right_y,
+                                       elapsed, &state->scroll_remainder_x,
+                                       &state->scroll_remainder_y, &amount_x, &amount_y);
+    if (amount_y != 0)
+    {
+        if (LiSendHighResScrollEvent(amount_y) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (amount_x != 0)
+    {
+        if (LiSendHighResHScrollEvent(amount_x) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+}
+
+/* The left stick moves the pointer; the right stick scrolls or, if the
+ * setting says so, moves the pointer too. */
 static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
 {
     const controller_event_t *event = &state->mouse_event;
-    int32_t left_strength, right_strength;
-    int16_t raw_x, raw_y, delta_x, delta_y;
+    int16_t delta_x, delta_y, stick_x, stick_y;
     uint64_t now = monotonic_us();
 
     if (now < state->next_mouse_motion_us)
@@ -4495,20 +4741,16 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
     const uint64_t elapsed = now - state->last_mouse_motion_us;
     state->last_mouse_motion_us = now;
     state->next_mouse_motion_us = now + MOONLIGHT_MOUSE_EMULATION_POLL_US;
-    left_strength = abs(event->left_x) + abs(event->left_y);
-    right_strength = abs(event->right_x) + abs(event->right_y);
-    if (left_strength > right_strength)
-    {
-        raw_x = event->left_x;
-        raw_y = (int16_t)-event->left_y;
-    }
-    else
-    {
-        raw_x = event->right_x;
-        raw_y = (int16_t)-event->right_y;
-    }
+    ps5_controller_stick_scroll(state, elapsed);
+    moonlight_stream_mouse_pointer_stick(panel_model.right_stick, event->left_x, event->left_y,
+                                         event->right_x, event->right_y, &stick_x, &stick_y);
     float speed_x, speed_y;
-    moonlight_stream_mouse_stick_speed(raw_x, raw_y, &speed_x, &speed_y);
+    moonlight_stream_mouse_stick_speed(stick_x, stick_y, &speed_x, &speed_y);
+    {
+        const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
+        speed_x *= scale;
+        speed_y *= scale;
+    }
     delta_x = moonlight_stream_mouse_axis_step(speed_x, elapsed, &state->mouse_remainder_x);
     delta_y = moonlight_stream_mouse_axis_step(speed_y, elapsed, &state->mouse_remainder_y);
     if (delta_x == 0 && delta_y == 0)
@@ -4517,6 +4759,68 @@ static void ps5_controller_mouse_motion(ps5_controller_state_t *state)
         ++state->mouse_errors;
     else
         ++state->mouse_motion_events;
+}
+
+static void ps5_controller_touchpad_send(ps5_controller_state_t *state,
+                                         const prosperolight::touchpad_mouse::Output &out)
+{
+    if (out.dx || out.dy)
+    {
+        if (LiSendMouseMoveEvent(out.dx, out.dy) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_motion_events;
+    }
+    if (out.scroll)
+    {
+        if (LiSendHighResScrollEvent(out.scroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    if (out.hscroll)
+    {
+        if (LiSendHighResHScrollEvent(out.hscroll) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_scroll_events;
+    }
+    for (uint8_t index = 0; index < out.button_count; ++index)
+    {
+        const prosperolight::touchpad_mouse::ButtonEvent &event = out.buttons[index];
+        const int button = event.button == prosperolight::touchpad_mouse::Button::left
+                               ? BUTTON_LEFT
+                               : BUTTON_RIGHT;
+        if (LiSendMouseButtonEvent(event.down ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE,
+                                   button) != 0)
+            ++state->mouse_errors;
+        else
+            ++state->mouse_button_events;
+    }
+}
+
+/* Lets go of the touchpad: a left button still held by a tap is released. */
+static void ps5_controller_touchpad_reset(ps5_controller_state_t *state)
+{
+    ps5_controller_touchpad_send(state, state->touchpad.Reset());
+}
+
+static void ps5_controller_touchpad_sample(ps5_controller_state_t *state,
+                                           const ps5_pad_sample_t *sample, uint32_t raw_buttons,
+                                           int neutral)
+{
+    prosperolight::touchpad_mouse::Contact contacts[2];
+    unsigned count = neutral ? 0u : sample->touch_count;
+    if (count > 2)
+        count = 2;
+    for (unsigned index = 0; index < count; ++index)
+        contacts[index] = {sample->touches[index].x, sample->touches[index].y,
+                           sample->touches[index].id};
+    const float scale = (float)stream_panel::kMouseSpeeds[panel_model.mouse_speed] / 100.0f;
+    ps5_controller_touchpad_send(
+        state,
+        state->touchpad.Update(contacts, count, (raw_buttons & PS5_PAD_BUTTON_TOUCH_PAD) != 0,
+                               monotonic_us(), scale));
 }
 
 static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int enabled)
@@ -4535,7 +4839,10 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
             state->last_mouse_motion_us + MOONLIGHT_MOUSE_EMULATION_POLL_US;
         state->mouse_remainder_x = 0.0f;
         state->mouse_remainder_y = 0.0f;
+        state->scroll_remainder_x = 0.0f;
+        state->scroll_remainder_y = 0.0f;
         state->mouse_buttons_down = 0;
+        (void)state->touchpad.Reset();
     }
     else
     {
@@ -4544,74 +4851,11 @@ static void ps5_controller_set_mouse_mode(ps5_controller_state_t *state, int ena
         /* Force the first restored gamepad sample through the deduplicator. */
         state->last_event_us = 0;
     }
-    snprintf(notification.message, sizeof(notification.message),
-             "ProsperoLight: %s mode enabled. Touchpad + Square switches to %s.",
-             state->mouse_mode ? "Mouse" : "Controller",
-             state->mouse_mode ? "controller" : "mouse");
+    snprintf(notification.message, sizeof(notification.message), "%s",
+             stream_text::plain(state->mouse_mode ? stream_text::MouseModeOn
+                                                  : stream_text::ControllerModeOn));
     (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
     (void)lan_http_report_text(notification.message);
-}
-
-static int ps5_send_windows_key(uint16_t virtual_key, int shifted)
-{
-    const short key = (short)(0x8000u | virtual_key);
-    const char modifiers = shifted ? MODIFIER_SHIFT : 0;
-    int result = LiSendKeyboardEvent(key, KEY_ACTION_DOWN, modifiers);
-
-    if (result == 0)
-        result = LiSendKeyboardEvent(key, KEY_ACTION_UP, modifiers);
-    return result;
-}
-
-static void ps5_controller_set_keyboard_mode(ps5_controller_state_t *state, int enabled)
-{
-    static const controller_event_t neutral_event = {};
-
-    state->keyboard_mode = enabled != 0;
-    if (state->keyboard_mode)
-    {
-        if (state->mouse_mode)
-            ps5_controller_set_mouse_mode(state, 0);
-        ps5_controller_send(state, &neutral_event);
-    }
-    else
-        state->last_event_us = 0;
-    native_agc_set_keyboard_state(state->keyboard_mode, state->keyboard_selected,
-                                  state->keyboard_shifted);
-}
-
-static void ps5_controller_activate_keyboard_key(ps5_controller_state_t *state)
-{
-    const moonlight_keyboard_key &key = moonlight_keyboard_keys[state->keyboard_selected];
-    int result = 0;
-
-    switch (key.action)
-    {
-    case moonlight_keyboard_action::shift:
-        state->keyboard_shifted = !state->keyboard_shifted;
-        break;
-    case moonlight_keyboard_action::space:
-    case moonlight_keyboard_action::backspace:
-        result = ps5_send_windows_key(key.virtual_key, 0);
-        break;
-    case moonlight_keyboard_action::enter:
-        result = ps5_send_windows_key(key.virtual_key, 0);
-        ps5_controller_set_keyboard_mode(state, 0);
-        return;
-    case moonlight_keyboard_action::close:
-        ps5_controller_set_keyboard_mode(state, 0);
-        return;
-    case moonlight_keyboard_action::key:
-        result = ps5_send_windows_key(key.virtual_key, state->keyboard_shifted);
-        break;
-    }
-    if (result != 0)
-    {
-        snprintf(notification.message, sizeof(notification.message),
-                 "ProsperoLight: Could not send keyboard input.");
-        (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
-        (void)lan_http_report_text(notification.message);
-    }
 }
 
 static int pressed_edge(uint32_t current, uint32_t previous, uint32_t button)
@@ -4619,42 +4863,606 @@ static int pressed_edge(uint32_t current, uint32_t previous, uint32_t button)
     return (current & button) != 0 && (previous & button) == 0;
 }
 
-static void ps5_controller_keyboard_input(ps5_controller_state_t *state, uint32_t current,
-                                          uint32_t previous)
+static bool panel_open_now(void)
 {
-    uint32_t previous_selected = state->keyboard_selected;
-    int previous_shifted = state->keyboard_shifted;
+    return panel_model.s.kind != stream_panel::Kind::none;
+}
+
+static const char *panel_text(stream_text::Id id)
+{
+    return stream_text::get(id);
+}
+
+static const moonlight_keyboard_layout &panel_layout(void)
+{
+    return moonlight_keyboard_layout_for(panel_model.s.layout);
+}
+
+static void panel_status(const char *text)
+{
+    snprintf(panel_model.s.status, sizeof(panel_model.s.status), "%s", text ? text : "");
+}
+
+static void panel_publish(const ps5_controller_state_t *state)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    s.mouse = state->mouse_mode != 0;
+    s.statistics = native_agc_hud_enabled() != 0;
+    s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
+    s.mouse_speed = panel_model.mouse_speed;
+    s.right_stick = panel_model.right_stick;
+    s.statistics_style = stream_panel::statistics_style();
+    s.statistics_size = stream_panel::statistics_size();
+    s.custom_count = (uint8_t)panel_model.custom.count;
+    stream_panel::publish(s, &panel_model.custom);
+}
+
+static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
+{
+    static const controller_event_t neutral_event = {};
+    stream_panel::Snapshot &s = panel_model.s;
+
+    if (!panel_open_now())
+    {
+        // The game sees a released controller while the panel has the input.
+        ps5_controller_release_mouse_buttons(state);
+        ps5_controller_send(state, &neutral_event);
+    }
+    if (s.kind == stream_panel::Kind::settings && kind != stream_panel::Kind::settings)
+        panel_flush_extras();
+    if (s.kind == stream_panel::Kind::keyboard)
+        panel_model.keyboard_selected = s.selected;
+    else if (s.kind == stream_panel::Kind::menu)
+        panel_model.menu_selected = s.selected;
+    s.kind = kind;
+    s.first_visible = 0;
+    panel_model.quit_armed = false;
+    panel_model.repeat_button = 0;
+    panel_status(nullptr);
+    switch (kind)
+    {
+    case stream_panel::Kind::menu:
+        s.selected = panel_model.menu_selected;
+        break;
+    case stream_panel::Kind::keyboard:
+    case stream_panel::Kind::editor:
+        s.selected = panel_model.keyboard_selected;
+        s.latches = 0;
+        s.shifted = 0;
+        if (kind == stream_panel::Kind::editor)
+            s.chord_count = 0;
+        break;
+    default:
+        s.selected = 0;
+        break;
+    }
+    state->keyboard_mode = 1;
+    panel_publish(state);
+}
+
+static void panel_close(ps5_controller_state_t *state)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+
+    if (s.kind == stream_panel::Kind::keyboard || s.kind == stream_panel::Kind::editor)
+        panel_model.keyboard_selected = s.selected;
+    else if (s.kind == stream_panel::Kind::menu)
+        panel_model.menu_selected = s.selected;
+    panel_flush_extras();
+    s.kind = stream_panel::Kind::none;
+    s.latches = 0;
+    s.shifted = 0;
+    state->keyboard_mode = 0;
+    // Force the first restored gamepad sample through the deduplicator.
+    state->last_event_us = 0;
+    stream_panel::hide();
+}
+
+/* One key event, non-normalized when the ABNT2 layout says so. */
+static int ps5_send_key_event(uint16_t virtual_key, char action, char modifiers)
+{
+    const int index = moonlight_keyboard_find(panel_layout(), virtual_key);
+    const uint8_t flags = index >= 0 ? panel_layout().keys[index].flags : 0;
+    return LiSendKeyboardEvent2((short)(0x8000u | virtual_key), action, modifiers,
+                                (char)((flags & MOONLIGHT_KEYBOARD_NON_NORMALIZED) ? 1 : 0));
+}
+
+static char ps5_modifier_flag(uint16_t virtual_key)
+{
+    switch (virtual_key)
+    {
+    case prosperolight::shortcuts::kShift:
+        return MODIFIER_SHIFT;
+    case prosperolight::shortcuts::kCtrl:
+        return MODIFIER_CTRL;
+    case prosperolight::shortcuts::kAlt:
+    case prosperolight::shortcuts::kAltGr:
+        return MODIFIER_ALT;
+    case prosperolight::shortcuts::kWin:
+        return MODIFIER_META;
+    default:
+        return 0;
+    }
+}
+
+/* Presses the keys in order (modifiers come first) and releases them in reverse. Each
+ * event carries the modifiers held before it, as a real keyboard reports them: a
+ * modifier's own key down and key up do not carry its flag. Win flagged on its own
+ * key down reaches the PC as a second Win press, and Start never opens. */
+static int ps5_send_chord(const uint16_t *keys, int count)
+{
+    char held = 0;
+    int result = 0;
+    int pressed = 0;
+
+    for (; pressed < count && result == 0; ++pressed)
+    {
+        result = ps5_send_key_event(keys[pressed], KEY_ACTION_DOWN, held);
+        held = (char)(held | ps5_modifier_flag(keys[pressed]));
+    }
+    for (int index = pressed - 1; index >= 0; --index)
+    {
+        held = (char)(held & ~ps5_modifier_flag(keys[index]));
+        const int released = ps5_send_key_event(keys[index], KEY_ACTION_UP, held);
+        if (result == 0)
+            result = released;
+    }
+    return result;
+}
+
+static void panel_report_send_error(int result)
+{
+    if (result == 0)
+        return;
+    snprintf(notification.message, sizeof(notification.message), "%s",
+             stream_text::plain(stream_text::KeyboardSendFailed));
+    (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
+    (void)lan_http_report_text(notification.message);
+}
+
+/* Sends one on-screen key with the latched modifiers, then drops the latches. */
+static void panel_type_key(uint16_t virtual_key)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    uint16_t chord[6];
+    int count = 0;
+
+    if (s.latches & MOONLIGHT_KEYBOARD_LATCH_CTRL)
+        chord[count++] = prosperolight::shortcuts::kCtrl;
+    if (s.latches & MOONLIGHT_KEYBOARD_LATCH_SHIFT)
+        chord[count++] = prosperolight::shortcuts::kShift;
+    if (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALT)
+        chord[count++] = prosperolight::shortcuts::kAlt;
+    if (s.latches & MOONLIGHT_KEYBOARD_LATCH_ALTGR)
+        chord[count++] = prosperolight::shortcuts::kAltGr;
+    if (s.latches & MOONLIGHT_KEYBOARD_LATCH_WIN)
+        chord[count++] = prosperolight::shortcuts::kWin;
+    chord[count++] = virtual_key;
+    panel_report_send_error(ps5_send_chord(chord, count));
+    s.latches = 0;
+    s.shifted = 0;
+}
+
+static void panel_leave_keyboard(ps5_controller_state_t *state)
+{
+    if (panel_model.s.kind == stream_panel::Kind::editor)
+        panel_show(state, stream_panel::Kind::shortcuts);
+    else if (panel_model.keyboard_from_menu)
+        panel_show(state, stream_panel::Kind::menu);
+    else
+        panel_close(state);
+}
+
+static void panel_keyboard_activate(ps5_controller_state_t *state)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    const moonlight_keyboard_layout &layout = panel_layout();
+    if (s.selected >= layout.key_count)
+        s.selected = layout.home_key;
+    const moonlight_keyboard_key &key = layout.keys[s.selected];
+
+    if (s.kind == stream_panel::Kind::editor)
+    {
+        if (key.action == moonlight_keyboard_action::close)
+        {
+            panel_leave_keyboard(state);
+            return;
+        }
+        if (!prosperolight::shortcuts::toggle_key(s.chord, s.chord_count, key.virtual_key))
+            panel_status(panel_text(stream_text::AtMostFourKeys));
+        else
+            panel_status(nullptr);
+        return;
+    }
+    const uint8_t latch = moonlight_keyboard_latch(key.action);
+    if (latch)
+    {
+        if ((s.latches & latch) && latch != MOONLIGHT_KEYBOARD_LATCH_SHIFT)
+        {
+            // Pressed again: the modifier on its own (Win opens Start).
+            s.latches &= (uint8_t)~latch;
+            panel_type_key(key.virtual_key);
+            return;
+        }
+        s.latches ^= latch;
+        if (latch == MOONLIGHT_KEYBOARD_LATCH_SHIFT)
+            s.shifted = (s.latches & latch) != 0;
+        return;
+    }
+    switch (key.action)
+    {
+    case moonlight_keyboard_action::close:
+        panel_leave_keyboard(state);
+        return;
+    case moonlight_keyboard_action::caps:
+        panel_report_send_error(ps5_send_chord(&key.virtual_key, 1));
+        s.caps = !s.caps;
+        return;
+    default:
+        panel_type_key(key.virtual_key);
+        return;
+    }
+}
+
+static void panel_editor_save(ps5_controller_state_t *state)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    prosperolight::shortcuts::CustomList &custom = panel_model.custom;
+
+    if (!s.chord_count)
+    {
+        panel_status(panel_text(stream_text::PickAKey));
+        return;
+    }
+    if (custom.count >= prosperolight::shortcuts::kCustomMax)
+    {
+        panel_status(panel_text(stream_text::ShortcutLimit));
+        return;
+    }
+    prosperolight::shortcuts::Shortcut &shortcut = custom.items[custom.count];
+    memset(&shortcut, 0, sizeof(shortcut));
+    memcpy(shortcut.keys, s.chord, sizeof(s.chord[0]) * s.chord_count);
+    shortcut.count = s.chord_count;
+    prosperolight::shortcuts::sort_keys(shortcut);
+    prosperolight::shortcuts::chord_text(panel_layout(), shortcut.keys, shortcut.count,
+                                         shortcut.name, sizeof(shortcut.name));
+    ++custom.count;
+    const bool saved = prosperolight::shortcuts::save(panel_shortcuts_path().c_str(), custom);
+    panel_show(state, stream_panel::Kind::shortcuts);
+    s.selected = (uint32_t)prosperolight::shortcuts::kBuiltinCount + (uint32_t)custom.count - 1u;
+    s.first_visible = stream_panel::scroll_to(0, s.selected, stream_panel::shortcut_row_count(s));
+    panel_status(panel_text(saved ? stream_text::ShortcutSaved : stream_text::ShortcutNotSaved));
+}
+
+static void panel_toggle_statistics(void)
+{
+    native_agc_set_hud_enabled(!native_agc_hud_enabled());
+}
+
+static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+
+    s.selected = item;
+    switch (item)
+    {
+    case stream_panel::MenuKeyboard:
+        panel_model.keyboard_from_menu = true;
+        panel_show(state, stream_panel::Kind::keyboard);
+        break;
+    case stream_panel::MenuMouse:
+        panel_close(state);
+        ps5_controller_set_mouse_mode(state, !state->mouse_mode);
+        break;
+    case stream_panel::MenuShortcuts:
+        panel_show(state, stream_panel::Kind::shortcuts);
+        break;
+    case stream_panel::MenuStatistics:
+        panel_toggle_statistics();
+        panel_close(state);
+        break;
+    case stream_panel::MenuSettings:
+        panel_show(state, stream_panel::Kind::settings);
+        break;
+    case stream_panel::MenuResume:
+        panel_close(state);
+        break;
+    case stream_panel::MenuDisconnect:
+        panel_model.quit_request = 0;
+        panel_close(state);
+        state->requested_stop = 1;
+        break;
+    case stream_panel::MenuQuitGame:
+        if (!panel_model.quit_armed)
+        {
+            panel_model.quit_armed = true;
+            panel_status(panel_text(stream_text::QuitArmed));
+            break;
+        }
+        panel_model.quit_request = 1;
+        panel_close(state);
+        state->requested_stop = 1;
+        break;
+    default:
+        break;
+    }
+}
+
+static void panel_settings_change(ps5_controller_state_t *state, int direction)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+
+    switch (s.selected)
+    {
+    case stream_panel::SettingStatistics:
+        panel_toggle_statistics();
+        break;
+    case stream_panel::SettingStatisticsAtStart:
+    {
+        prosperolight::ClientPreferences preferences = prosperolight::client_preferences();
+        preferences.show_statistics_at_start = !preferences.show_statistics_at_start;
+        panel_status(panel_text(prosperolight::client_preferences_save(preferences)
+                                    ? stream_text::Saved
+                                    : stream_text::NotSaved));
+        break;
+    }
+    case stream_panel::SettingMouseMode:
+        ps5_controller_set_mouse_mode(state, !state->mouse_mode);
+        break;
+    case stream_panel::SettingMouseSpeed:
+    {
+        int speed = (int)panel_model.mouse_speed + (direction ? direction : 1);
+        if (direction == 0 && speed >= (int)stream_panel::kMouseSpeedCount)
+            speed = 0;
+        if (speed < 0)
+            speed = 0;
+        if (speed >= (int)stream_panel::kMouseSpeedCount)
+            speed = stream_panel::kMouseSpeedCount - 1;
+        panel_model.mouse_speed = (uint8_t)speed;
+        panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingRightStick:
+    {
+        const int count = (int)MOONLIGHT_RIGHT_STICK_MODE_COUNT;
+        const int step = direction ? direction : 1;
+        panel_model.right_stick =
+            (uint8_t)((((int)panel_model.right_stick + step) % count + count) % count);
+        panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingStatisticsStyle:
+        stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
+                                                    stream_panel::StatisticsCompact
+                                                ? stream_panel::StatisticsDetailed
+                                                : stream_panel::StatisticsCompact,
+                                            stream_panel::statistics_size());
+        panel_model.extras_dirty = true;
+        break;
+    case stream_panel::SettingStatisticsSize:
+    {
+        int size = (int)stream_panel::statistics_size() + (direction ? direction : 1);
+        if (direction == 0 && size >= (int)stream_panel::StatisticsSizeCount)
+            size = 0;
+        if (size < 0)
+            size = 0;
+        if (size >= (int)stream_panel::StatisticsSizeCount)
+            size = stream_panel::StatisticsSizeCount - 1;
+        stream_panel::set_statistics_layout(stream_panel::statistics_style(), (uint8_t)size);
+        panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingKeyboardLayout:
+    {
+        const int count = (int)MOONLIGHT_KEYBOARD_LAYOUT_COUNT;
+        const int step = direction ? direction : 1;
+        s.layout = (uint8_t)((((int)s.layout + step) % count + count) % count);
+        panel_model.extras_dirty = true;
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+/* The direction a D-pad press, or its auto-repeat, asks for: 0 for none. */
+static uint32_t panel_direction(uint32_t current, uint32_t previous, uint64_t now)
+{
+    const uint32_t pressed = (current & ~previous) & kPanelDirections;
+    if (pressed)
+    {
+        // The newest direction wins and repeats while held.
+        panel_model.repeat_button = pressed & (0u - pressed);
+        panel_model.repeat_at = now + kPanelRepeatDelayUs;
+        return panel_model.repeat_button;
+    }
+    if (panel_model.repeat_button && (current & panel_model.repeat_button) &&
+        now >= panel_model.repeat_at)
+    {
+        panel_model.repeat_at = now + kPanelRepeatIntervalUs;
+        return panel_model.repeat_button;
+    }
+    if (!(current & panel_model.repeat_button))
+        panel_model.repeat_button = 0;
+    return 0;
+}
+
+static void panel_move(uint32_t direction)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    const int horizontal = direction == PS5_PAD_BUTTON_LEFT    ? -1
+                           : direction == PS5_PAD_BUTTON_RIGHT ? 1
+                                                               : 0;
+    const int vertical = direction == PS5_PAD_BUTTON_UP     ? -1
+                         : direction == PS5_PAD_BUTTON_DOWN ? 1
+                                                            : 0;
+    switch (s.kind)
+    {
+    case stream_panel::Kind::keyboard:
+    case stream_panel::Kind::editor:
+        s.selected = moonlight_keyboard_move(panel_layout(), s.selected, horizontal, vertical);
+        break;
+    case stream_panel::Kind::menu:
+    {
+        s.selected = stream_panel::menu_move(s.selected, horizontal, vertical);
+        panel_model.quit_armed = false;
+        panel_status(nullptr);
+        break;
+    }
+    case stream_panel::Kind::shortcuts:
+    case stream_panel::Kind::settings:
+    {
+        const uint32_t rows = s.kind == stream_panel::Kind::shortcuts
+                                  ? stream_panel::shortcut_row_count(s)
+                                  : (uint32_t)stream_panel::SettingItemCount;
+        if (vertical)
+            s.selected = (s.selected + rows + (uint32_t)(vertical + (int)rows)) % rows;
+        s.first_visible = stream_panel::scroll_to(s.first_visible, s.selected, rows);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+/* Every button the panel reads while it is open. Returns after closing it. */
+static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t current,
+                                       uint32_t previous)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    const stream_panel::Snapshot before = s;
+    const auto pressed = [&](uint32_t button) { return pressed_edge(current, previous, button); };
 
     if (current & PS5_PAD_BUTTON_TOUCH_PAD)
         return;
-    if (pressed_edge(current, previous, PS5_PAD_BUTTON_LEFT))
-        state->keyboard_selected = moonlight_keyboard_move(state->keyboard_selected, -1, 0);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_RIGHT))
-        state->keyboard_selected = moonlight_keyboard_move(state->keyboard_selected, 1, 0);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_UP))
-        state->keyboard_selected = moonlight_keyboard_move(state->keyboard_selected, 0, -1);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_DOWN))
-        state->keyboard_selected = moonlight_keyboard_move(state->keyboard_selected, 0, 1);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_CROSS))
-        ps5_controller_activate_keyboard_key(state);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_SQUARE))
-        (void)ps5_send_windows_key(0x08, 0);
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_TRIANGLE))
-        state->keyboard_shifted = !state->keyboard_shifted;
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_OPTIONS))
+    const uint32_t direction = panel_direction(current, previous, monotonic_us());
+    if (direction)
     {
-        (void)ps5_send_windows_key(0x0d, 0);
-        ps5_controller_set_keyboard_mode(state, 0);
-        return;
+        if (s.kind == stream_panel::Kind::settings &&
+            (s.selected == stream_panel::SettingMouseSpeed ||
+             s.selected == stream_panel::SettingRightStick ||
+             s.selected == stream_panel::SettingStatisticsStyle ||
+             s.selected == stream_panel::SettingStatisticsSize ||
+             s.selected == stream_panel::SettingKeyboardLayout) &&
+            (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
+            panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
+        else
+            panel_move(direction);
     }
-    else if (pressed_edge(current, previous, PS5_PAD_BUTTON_CIRCLE))
-    {
-        ps5_controller_set_keyboard_mode(state, 0);
-        return;
-    }
-    if (state->keyboard_mode && (state->keyboard_selected != previous_selected ||
-                                 state->keyboard_shifted != previous_shifted))
-        native_agc_set_keyboard_state(1, state->keyboard_selected, state->keyboard_shifted);
+    else
+        switch (s.kind)
+        {
+        case stream_panel::Kind::menu:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_menu_activate(state, s.selected);
+            else if (pressed(PS5_PAD_BUTTON_TRIANGLE))
+                panel_menu_activate(state, stream_panel::MenuKeyboard);
+            else if (pressed(PS5_PAD_BUTTON_SQUARE))
+                panel_menu_activate(state, stream_panel::MenuMouse);
+            else if (pressed(PS5_PAD_BUTTON_L1))
+                panel_menu_activate(state, stream_panel::MenuShortcuts);
+            else if (pressed(PS5_PAD_BUTTON_R1))
+                panel_menu_activate(state, stream_panel::MenuStatistics);
+            else if (pressed(PS5_PAD_BUTTON_OPTIONS))
+                panel_menu_activate(state, stream_panel::MenuSettings);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_close(state);
+            break;
+        case stream_panel::Kind::keyboard:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_keyboard_activate(state);
+            else if (pressed(PS5_PAD_BUTTON_SQUARE))
+                panel_type_key(0x08);
+            else if (pressed(PS5_PAD_BUTTON_L1))
+                panel_type_key(0x20);
+            else if (pressed(PS5_PAD_BUTTON_TRIANGLE))
+            {
+                s.latches ^= MOONLIGHT_KEYBOARD_LATCH_SHIFT;
+                s.shifted = (s.latches & MOONLIGHT_KEYBOARD_LATCH_SHIFT) != 0;
+            }
+            else if (pressed(PS5_PAD_BUTTON_OPTIONS))
+                panel_type_key(0x0d);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_leave_keyboard(state);
+            break;
+        case stream_panel::Kind::editor:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_keyboard_activate(state);
+            else if (pressed(PS5_PAD_BUTTON_SQUARE))
+            {
+                s.chord_count = 0;
+                panel_status(nullptr);
+            }
+            else if (pressed(PS5_PAD_BUTTON_OPTIONS))
+                panel_editor_save(state);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_leave_keyboard(state);
+            break;
+        case stream_panel::Kind::shortcuts:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+            {
+                const prosperolight::shortcuts::Shortcut *shortcut =
+                    stream_panel::shortcut_row(panel_model.custom, s.selected);
+                if (!shortcut)
+                    panel_show(state, stream_panel::Kind::editor);
+                else
+                {
+                    const int result = ps5_send_chord(shortcut->keys, shortcut->count);
+                    panel_close(state);
+                    panel_report_send_error(result);
+                }
+            }
+            else if (pressed(PS5_PAD_BUTTON_SQUARE))
+            {
+                const uint32_t builtins = (uint32_t)prosperolight::shortcuts::kBuiltinCount;
+                prosperolight::shortcuts::CustomList &custom = panel_model.custom;
+                if (s.selected >= builtins && s.selected < builtins + (uint32_t)custom.count)
+                {
+                    const uint32_t index = s.selected - builtins;
+                    for (uint32_t i = index + 1; i < (uint32_t)custom.count; ++i)
+                        custom.items[i - 1] = custom.items[i];
+                    --custom.count;
+                    const bool saved =
+                        prosperolight::shortcuts::save(panel_shortcuts_path().c_str(), custom);
+                    s.custom_count = (uint8_t)custom.count;
+                    if (s.selected >= stream_panel::shortcut_row_count(s))
+                        s.selected = stream_panel::shortcut_row_count(s) - 1u;
+                    s.first_visible = stream_panel::scroll_to(s.first_visible, s.selected,
+                                                              stream_panel::shortcut_row_count(s));
+                    panel_status(panel_text(saved ? stream_text::ShortcutDeleted
+                                                  : stream_text::ShortcutDeleteNotSaved));
+                }
+                else
+                    panel_status(panel_text(stream_text::BuiltinNotDeletable));
+            }
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_show(state, stream_panel::Kind::menu);
+            break;
+        case stream_panel::Kind::settings:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_settings_change(state, 0);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_show(state, stream_panel::Kind::menu);
+            break;
+        case stream_panel::Kind::none:
+            break;
+        }
+    if (panel_open_now() && memcmp(&before, &s, sizeof(s)) != 0)
+        panel_publish(state);
+    else if (panel_open_now() && (before.mouse != (state->mouse_mode != 0) ||
+                                  before.statistics != (native_agc_hud_enabled() != 0) ||
+                                  before.statistics_style != stream_panel::statistics_style() ||
+                                  before.statistics_size != stream_panel::statistics_size() ||
+                                  before.mouse_speed != panel_model.mouse_speed ||
+                                  before.right_stick != panel_model.right_stick))
+        panel_publish(state);
+}
+
+/* Auto-repeat for a held D-pad direction when the pad reports no new sample. */
+static void ps5_controller_panel_repeat(ps5_controller_state_t *state)
+{
+    if (panel_open_now() && panel_model.repeat_button)
+        ps5_controller_panel_input(state, state->last_raw_buttons, state->last_raw_buttons);
 }
 
 static void ps5_controller_poll(ps5_controller_state_t *state)
@@ -4662,6 +5470,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
     static const uint32_t hud_chord = PS5_PAD_BUTTON_TOUCH_PAD | PS5_PAD_BUTTON_R1;
     static const uint32_t keyboard_chord = PS5_PAD_BUTTON_TOUCH_PAD | PS5_PAD_BUTTON_TRIANGLE;
     static const uint32_t mouse_chord = PS5_PAD_BUTTON_TOUCH_PAD | PS5_PAD_BUTTON_SQUARE;
+    static const uint32_t menu_chord = PS5_PAD_BUTTON_TOUCH_PAD | PS5_PAD_BUTTON_OPTIONS;
     static const controller_event_t neutral_event = {};
     int count;
 
@@ -4677,9 +5486,15 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
     if (count == 0)
     {
         ++state->empty_reads;
-        if (state->mouse_mode)
+        if (state->keyboard_mode)
+        {
+            ps5_controller_panel_repeat(state);
+            ps5_controller_send(state, &neutral_event);
+        }
+        else if (state->mouse_mode)
         {
             ps5_controller_mouse_motion(state);
+            ps5_controller_touchpad_send(state, state->touchpad.Tick(monotonic_us()));
             ps5_controller_send(state, &neutral_event);
         }
         else
@@ -4700,6 +5515,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         uint32_t mouse_buttons;
         int mouse_toggle;
         int keyboard_toggle;
+        int menu_toggle;
         int intercepted = (raw_buttons & PS5_PAD_BUTTON_INTERCEPTED) != 0;
         int neutral = !sample->connected || intercepted;
 
@@ -4719,6 +5535,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             *sample, neutral || state->mouse_mode || state->keyboard_mode ||
                          moonlight_stream_mouse_toggle_requested(raw_buttons) ||
                          moonlight_stream_keyboard_requested(raw_buttons) ||
+                         moonlight_stream_menu_requested(raw_buttons) ||
                          moonlight_stream_hud_toggle_requested(raw_buttons));
         if (neutral)
             raw_buttons = 0;
@@ -4726,6 +5543,8 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
                        !moonlight_stream_mouse_toggle_requested(state->last_raw_buttons);
         keyboard_toggle = moonlight_stream_keyboard_requested(raw_buttons) &&
                           !moonlight_stream_keyboard_requested(state->last_raw_buttons);
+        menu_toggle = moonlight_stream_menu_requested(raw_buttons) &&
+                      !moonlight_stream_menu_requested(state->last_raw_buttons);
 
         if (moonlight_stream_disconnect_requested(raw_buttons))
         {
@@ -4738,7 +5557,24 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         if (moonlight_stream_hud_toggle_requested(raw_buttons))
             sample->buttons &= ~hud_chord;
         if (keyboard_toggle)
-            ps5_controller_set_keyboard_mode(state, !state->keyboard_mode);
+        {
+            if (panel_model.s.kind == stream_panel::Kind::keyboard)
+                panel_close(state);
+            else
+            {
+                panel_model.keyboard_from_menu = false;
+                panel_show(state, stream_panel::Kind::keyboard);
+            }
+        }
+        else if (menu_toggle)
+        {
+            if (panel_open_now())
+                panel_close(state);
+            else
+                panel_show(state, stream_panel::Kind::menu);
+        }
+        if (moonlight_stream_menu_requested(raw_buttons))
+            sample->buttons &= ~menu_chord;
         if (moonlight_stream_keyboard_requested(raw_buttons))
             sample->buttons &= ~keyboard_chord;
         if (moonlight_stream_mouse_toggle_requested(raw_buttons))
@@ -4746,13 +5582,19 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
 
         if (state->keyboard_mode)
         {
-            if (!keyboard_toggle)
-                ps5_controller_keyboard_input(state, raw_buttons, state->last_raw_buttons);
+            // The panel has the controller: the touchpad lets go of the PC.
+            ps5_controller_touchpad_reset(state);
+            if (!keyboard_toggle && !menu_toggle)
+                ps5_controller_panel_input(state, raw_buttons, state->last_raw_buttons);
+            if (!state->keyboard_mode)
+                state->panel_held = raw_buttons;
             state->last_raw_buttons = raw_buttons;
             ps5_controller_send(state, &neutral_event);
             continue;
         }
 
+        state->panel_held &= raw_buttons;
+        sample->buttons &= ~state->panel_held;
         event = ps5_controller_map_sample(sample, neutral);
         if (!neutral)
             event.buttons =
@@ -4775,6 +5617,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             {
                 ps5_controller_mouse_buttons(state, state->last_mouse_buttons, mouse_buttons);
                 ps5_controller_mouse_scroll(state, state->last_mouse_buttons, mouse_buttons);
+                ps5_controller_touchpad_sample(state, sample, raw_buttons, neutral);
                 state->last_mouse_buttons = mouse_buttons;
                 state->mouse_event = event;
                 ps5_controller_mouse_motion(state);
@@ -4805,8 +5648,9 @@ static void ps5_controller_stop(ps5_controller_state_t *state)
 
 static void ps5_controller_shutdown(ps5_controller_state_t *state)
 {
+    prosperolight::battery::Stop();
     prosperolight::dualsense::Shutdown();
-    native_agc_set_keyboard_state(0, 0, 0);
+    stream_panel::hide();
     if (state->handle >= 0)
     {
         (void)scePadClose(state->handle);
@@ -4937,6 +5781,7 @@ static void connection_set_hdr_mode(bool enabled)
     (void)lan_http_report_text(receipt);
 }
 
+static ConnListenerControllerSpeakerPcm moonlight_speaker_callback = nullptr;
 static CONNECTION_LISTENER_CALLBACKS moonlight_connection_callbacks = {
     .stageStarting = connection_stage_starting,
     .stageComplete = connection_stage_complete,
@@ -5250,9 +6095,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         options ? options->stream_resolution : MOONLIGHT_STREAM_RESOLUTION_1080P;
     const unsigned stream_width = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 3840
                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 2560
+                                  : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 1280
                                                                                     : 1920;
     const unsigned stream_height = resolution == MOONLIGHT_STREAM_RESOLUTION_2160P   ? 2160
                                    : resolution == MOONLIGHT_STREAM_RESOLUTION_1440P ? 1440
+                                   : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 720
                                                                                      : 1080;
     const native_video_mode_t *mode =
         use_pyrowave ? nullptr : find_video_mode(profile.codec, resolution, profile.hdr);
@@ -5287,6 +6134,17 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     physical_input.mouse_close_result = -1;
     native_agc_set_tv_safe_area(!options ||
                                 options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE);
+    {
+        // Both presenters read the picture calibration when they set up.
+        const auto calibration = prosperolight::calibration::load();
+        native_agc_set_calibration(calibration.brightness, calibration.contrast,
+                                   calibration.saturation, calibration.temperature);
+        prosperolight_debug_line("stream",
+                                 "calibration brightness=%d contrast=%d saturation=%d "
+                                 "temperature=%d",
+                                 calibration.brightness, calibration.contrast,
+                                 calibration.saturation, calibration.temperature);
+    }
     // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
     // unless the player chose 1080p or 1440p, or asked to match the stream.
     {
@@ -5499,14 +6357,26 @@ configure_stream:
     stream_config.colorRange = COLOR_RANGE_LIMITED;
     stream_config.pyrowaveCompression = 0;
     stream_config.encryptionFlags = ENCFLG_NONE;
+    prosperolight::speaker::SetVolume(prosperolight::speaker_volume());
     controller_result = ps5_controller_init(&controller);
 #if PROSPEROLIGHT_TEST_LAB
     test_probe.controller_initialized.store(true, std::memory_order_release);
 #endif
     controller_ready = controller_result == 0;
+    {
+        // The battery helper is sent to the payload loader now, so its first
+        // reading is usually there before the controllers are announced.
+        static const std::string battery_helper =
+            std::string(storage::paths().app) + "/ps5-hid-service.elf";
+        prosperolight::battery::Start(prosperolight::battery_to_pc_enabled(),
+                                      battery_helper.c_str());
+    }
     prosperolight::dualsense::Init(controller.user_id, controller.handle);
     moonlight_connection_callbacks.controllerHaptics =
         prosperolight::waveform::AnyReady() ? prosperolight::dualsense::Haptics : nullptr;
+    // Advertise controller speaker PCM only when a pad speaker port is open.
+    moonlight_speaker_callback =
+        prosperolight::speaker::AnyReady() ? prosperolight::dualsense::Speaker : nullptr;
     if (controller_ready && controller.user_id >= 0)
         physical_input_ready = ps5_physical_input_init(&physical_input, controller.user_id) == 0;
     // Discovery in Init() has already populated the connected controller mask.
@@ -5624,14 +6494,14 @@ configure_stream:
         main_mask_changed = renderer.main_placement_result == 0;
     }
     renderer.delivery_session_floor_us = PltGetMicroseconds();
-    connection_result = LiStartConnection(
+    connection_result = LiStartConnectionWithSpeakerPcm(
         &gs_server.server_info, &stream_config, &moonlight_connection_callbacks,
 #if PROSPEROLIGHT_PYROWAVE
         use_pyrowave ? prosperolight::pyrowave::callbacks() : &moonlight_video_callbacks,
 #else
         &moonlight_video_callbacks,
 #endif
-        &moonlight_audio_callbacks, &renderer, 0, NULL, 0);
+        &moonlight_audio_callbacks, &renderer, 0, NULL, 0, moonlight_speaker_callback);
     std::atomic_store_explicit(&loading.connection_pending, 0, std::memory_order_release);
     stop_connection_loading();
     if (connection_result != 0)
@@ -5820,7 +6690,8 @@ configure_stream:
             snprintf(notification.message, sizeof(notification.message),
                      "Moonlight live pipeline: depth=%u drain=%u drains=%u drain_faults=%u "
                      "recreations=%u refreshes=%u overflows=%u decoded=%u not_displayed=%u "
-                     "network_gaps=%llu decoder_gaps=%llu present_errors=%u placed=%u/%u "
+                     "network_gaps=%llu decoder_gaps=%llu fec_recovered=%llu fec_failed=%llu "
+                     "invalid_packets=%llu present_errors=%u placed=%u/%u "
                      "receive=%llx decode=%d present=%d main=%d vsync=%d flip_events=%d",
                      renderer.pipeline_depth, renderer.drain_enabled ? 1u : 0u,
                      renderer.drain_calls, renderer.drain_faults, renderer.decoder_recreations,
@@ -5828,7 +6699,10 @@ configure_stream:
                      std::atomic_load_explicit(&video_queue_overflows, std::memory_order_relaxed),
                      renderer.decoded, renderer.not_displayed.load(),
                      (unsigned long long)renderer.drops.network,
-                     (unsigned long long)renderer.drops.decoder, renderer.present_errors,
+                     (unsigned long long)renderer.drops.decoder,
+                     (unsigned long long)renderer.rtp_fec_recovered,
+                     (unsigned long long)renderer.rtp_fec_failed,
+                     (unsigned long long)renderer.rtp_invalid, renderer.present_errors,
                      placed.applied, placed.applied + placed.failed,
                      (unsigned long long)placed.receive_verified, renderer.decode_placement_result,
                      renderer.present_placement_result, renderer.main_placement_result,
@@ -6018,12 +6892,16 @@ done:
              (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
+    // The stream can end with the settings page still open.
+    panel_flush_extras();
     bool lab_owns_session = false;
 #if PROSPEROLIGHT_TEST_LAB
     lab_owns_session = prosperolight::test_lab::active();
 #endif
-    if (moonlight::should_quit_host(session_started, host_exit, session_preferences.quit_host,
-                                    lab_owns_session))
+    // The stream menu's "Disconnect" and "Quit game" override the PC's preference.
+    const bool quit_host = panel_model.quit_request >= 0 ? panel_model.quit_request == 1
+                                                         : session_preferences.quit_host;
+    if (moonlight::should_quit_host(session_started, host_exit, quit_host, lab_owns_session))
     {
         http_set_timeout_ms(2000);
         int quit_result = gs_quit_app(&gs_server);

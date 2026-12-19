@@ -5,11 +5,17 @@
  */
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "ps5_speaker.hpp"
+#include "ps5_battery.hpp"
 #include <unistd.h>
 #include "lan_http_report.hpp"
 #include <Limelight.h>
 #include <ControllerHaptics.h>
+#include <ControllerSpeakerPcm.h>
 #include <pthread.h>
+#include <algorithm>
+#include <bit>
+#include <bitset>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -29,6 +35,7 @@ extern "C"
     int32_t scePadSetAngularVelocityDeadbandState(int32_t handle, bool enabled);
     int32_t scePadGetControllerInformation(int32_t handle, void *info);
     int32_t scePadSetTriggerEffect(int32_t handle, const void *param);
+    int32_t scePadGetDeviceId(int32_t handle, int32_t *device_id);
     uint64_t PltGetMicroseconds(void);
 }
 namespace prosperolight::dualsense
@@ -84,6 +91,8 @@ struct Slot
     uint8_t rumble[2]{}, color[3]{};
     bool rumble_dirty = false, led_dirty = false, trigger_dirty = false;
     TriggerParam triggers{};
+    std::bitset<256> reported_trigger_types[2];
+    std::bitset<256> reported_approximations[2];
     bool sensor_enabled = false, sensor_dirty = false;
     bool native_active = false;
     VibrationMode vibration_mode = VibrationMode::Unknown;
@@ -123,6 +132,22 @@ struct Lock
 uint64_t Now()
 {
     return PltGetMicroseconds();
+}
+// The pad's HID device id, which the battery helper is asked about. It changes
+// when the controller reconnects.
+void TrackBattery(unsigned index)
+{
+    int32_t device_id = -1;
+    if (scePadGetDeviceId(slots[index].handle, &device_id) >= 0 && device_id != -1)
+        battery::Track(index, static_cast<uint32_t>(device_id));
+    else
+        battery::Forget(index);
+}
+void SendBattery(unsigned index, bool force)
+{
+    battery::Report report;
+    if (battery::Take(index, report, force))
+        LiSendControllerBatteryEvent(index, report.state, report.percentage);
 }
 void OutputResult(Slot &slot, const char *operation, int result)
 {
@@ -192,6 +217,8 @@ int Disconnect(unsigned index)
             ++statistics.send_errors;
     }
     waveform::Disable(index);
+    speaker::Disable(index);
+    battery::Forget(index);
     ResetOutput(slot);
     slot.connected = slot.announced = slot.sent_valid = false;
     slot.last_input = 0;
@@ -214,6 +241,10 @@ void SetConnection(unsigned index, const PadSample &sample)
     if (!slot.connected)
     {
         slot.connected = true;
+        for (auto &types : slot.reported_trigger_types)
+            types.reset();
+        for (auto &types : slot.reported_approximations)
+            types.reset();
         // Public duaLib constants: haptics mode 1, legacy motor emulation 2.
         const int mode = scePadSetVibrationMode(slot.handle, 1);
         OutputResult(slot, "prepare native haptics mode", mode);
@@ -222,6 +253,8 @@ void SetConnection(unsigned index, const PadSample &sample)
             waveform::Configure(index, slot.user);
         else
             waveform::Disable(index);
+        speaker::Configure(index, slot.user);
+        TrackBattery(index);
         slot.native_pending_until = Now() + 50000;
         active_mask |= 1u << index;
         const unsigned count = __builtin_popcount(active_mask);
@@ -249,20 +282,30 @@ int Announce(unsigned index)
         return -1;
     if (slot.announced)
         return 0;
-    if (!waveform::Ready(index) && waveform::GetStatistics(index).open_result == 0 &&
-        Now() < slot.native_pending_until)
+    const bool haptics_pending =
+        !waveform::Ready(index) && waveform::GetStatistics(index).open_result == 0;
+    if ((haptics_pending || speaker::Pending(index)) && Now() < slot.native_pending_until)
         return -1;
-    const int result = LiSendControllerArrivalEvent(
-        index, WireMask() | (1u << index), LI_CTYPE_PS, SupportedButtons(),
-        Capabilities | (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0));
+    // Battery reporting is advertised only once the helper has given a reading;
+    // the arrival is never held back waiting for one.
+    const uint16_t capabilities = Capabilities |
+                                  (waveform::Ready(index) ? LI_CCAP_HAPTICS_PCM : 0) |
+                                  (battery::Known(index) ? LI_CCAP_BATTERY_STATE : 0);
+    // The speaker owner binds this allocation; the library drops the capability
+    // when the connection did not register a speaker callback.
+    const int result =
+        speaker::Ready(index)
+            ? LiSendControllerSpeakerArrivalEvent(
+                  index, WireMask() | (1u << index), LI_CTYPE_PS, SupportedButtons(),
+                  capabilities | LI_CCAP_PS_SPEAKER_PCM, speaker::Bind(index))
+            : LiSendControllerArrivalEvent(index, WireMask() | (1u << index), LI_CTYPE_PS,
+                                           SupportedButtons(), capabilities);
     if (result == 0)
     {
         slot.announced = true;
         ++statistics.arrivals;
-        // Public scePad data has no verified battery field. Never invent a
-        // percentage, and don't advertise battery reporting as a capability.
-        LiSendControllerBatteryEvent(index, LI_BATTERY_STATE_UNKNOWN,
-                                     LI_BATTERY_PERCENTAGE_UNKNOWN);
+        // What the battery helper last read, or unknown: never an invented level.
+        SendBattery(index, true);
     }
     if (result != 0)
         ++statistics.send_errors;
@@ -508,11 +551,56 @@ void Discover()
         }
     }
 }
-bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
+constexpr uint8_t Bow = 0x22, Galloping = 0x23, Machine = 0x27;
+
+bool IsCompositeEffect(uint8_t type)
+{
+    return type == Bow || type == Galloping || type == Machine;
+}
+
+// These HID effects have no direct native mode. Use only the requested travel range.
+const char *DecodeCompositeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
+{
+    const unsigned zones = data[0] | (static_cast<unsigned>(data[1]) << 8);
+    if ((zones >> 10) || std::popcount(zones) != 2)
+        return "invalid_composite_zones";
+    const unsigned start = std::countr_zero(zones);
+    const unsigned end = std::bit_width(zones) - 1;
+    const unsigned low = data[2] & 7;
+    const unsigned high = (data[2] >> 3) & 7;
+
+    if (type == Bow)
+    {
+        if (end > 8)
+            return "invalid_composite_zones";
+        // Apply draw resistance, then release at the end zone. The native API
+        // cannot independently apply the HID snap-back force.
+        command.mode = 4;
+        std::fill(command.data + start, command.data + end, low + 1);
+        return nullptr;
+    }
+    // Gallop encodes two foot timings (high first, low second) but no amplitude.
+    // Use a gentle pulse. Machine alternates two amplitudes; use their mean.
+    if (type == Galloping && high >= low)
+        return "invalid_gallop_timing";
+    const unsigned amplitude = type == Galloping ? 2 : (low + high + 1) / 2;
+    if (data[3] && amplitude)
+    {
+        command.mode = 6;
+        command.data[0] = data[3];
+        std::fill(command.data + 1 + start, command.data + 2 + end, amplitude);
+    }
+    return nullptr;
+}
+
+// Return the rejection reason, or nullptr when the command is ready to send.
+const char *DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
 {
     command = {};
     if (type == 0 || type == 5)
-        return true;
+        return nullptr;
+    if (IsCompositeEffect(type))
+        return DecodeCompositeTrigger(command, type, data);
     if (type == 0x21 || type == 0x26)
     {
         const uint16_t zones = data[0] | (static_cast<uint16_t>(data[1]) << 8);
@@ -526,7 +614,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         for (unsigned zone = 0; zone < 10; ++zone)
             command.data[offset + zone] =
                 (zones & (1u << zone)) ? ((strengths >> (3 * zone)) & 7) + 1 : 0;
-        return true;
+        return nullptr;
     }
     if (type == 0x25)
     {
@@ -541,12 +629,12 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
                 ++count;
             }
         if (count != 2 || start < 2 || start > 7 || end > 8)
-            return false;
+            return "invalid_weapon_zones";
         command.mode = 2;
         command.data[0] = start;
         command.data[1] = end;
         command.data[2] = (data[2] & 7) + 1;
-        return true;
+        return nullptr;
     }
     // Legacy HID effects are converted conservatively into native commands.
     if (type == 1 || type == 0x11)
@@ -554,7 +642,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         command.mode = 1;
         command.data[0] = data[0] * 10u / 256;
         command.data[1] = data[1] ? 1 + data[1] * 7u / 255 : 0;
-        return true;
+        return nullptr;
     }
     if (type == 6)
     {
@@ -562,7 +650,7 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         command.data[0] = data[2] * 10u / 256;
         command.data[1] = data[1] ? 1 + data[1] * 7u / 255 : 0;
         command.data[2] = data[0];
-        return true;
+        return nullptr;
     }
     if (type == 2 || type == 0x12)
     {
@@ -573,9 +661,43 @@ bool DecodeTrigger(TriggerCommand &command, uint8_t type, const uint8_t *data)
         if (command.data[1] > 8)
             command.data[1] = 8;
         command.data[2] = data[2] ? 1 + data[2] * 7u / 255 : 0;
-        return true;
+        return nullptr;
     }
-    return false;
+    return "unknown_effect_type";
+}
+void ApplyTriggerEffect(unsigned index, unsigned side, uint8_t type, const uint8_t *data)
+{
+    Slot &slot = slots[index];
+    slot.triggers.mask |= 1u << side;
+    const char *reason = DecodeTrigger(slot.triggers.commands[side], type, data);
+    if (!reason && (!IsCompositeEffect(type) || !slot.triggers.commands[side].mode))
+        return;
+    auto &reported =
+        reason ? slot.reported_trigger_types[side] : slot.reported_approximations[side];
+    if (reported[type])
+        return;
+    reported[type] = true;
+
+    constexpr char hex[] = "0123456789abcdef";
+    char payload[2 * DS_EFFECT_PAYLOAD_SIZE + 1]{};
+    for (size_t i = 0; i < DS_EFFECT_PAYLOAD_SIZE; ++i)
+    {
+        payload[2 * i] = hex[data[i] >> 4];
+        payload[2 * i + 1] = hex[data[i] & 0xf];
+    }
+    char line[160];
+    const char *side_name = side == 0 ? "left" : "right";
+    if (reason)
+        snprintf(line, sizeof(line),
+                 "DualSense unsupported %s trigger effect: reset to off "
+                 "slot=%u type=0x%02x payload=%s reason=%s",
+                 side_name, index, type, payload, reason);
+    else
+        snprintf(line, sizeof(line),
+                 "DualSense approximated %s trigger effect: slot=%u type=0x%02x payload=%s "
+                 "native_mode=%u",
+                 side_name, index, type, payload, slot.triggers.commands[side].mode);
+    lan_http_report_text(line);
 }
 } // namespace
 int RemoteShortcuts(uint32_t raw, int mapped)
@@ -591,6 +713,7 @@ int RemoteShortcuts(uint32_t raw, int mapped)
 void Init(int32_t user, int32_t handle)
 {
     waveform::DisableAll();
+    speaker::DisableAll();
     Lock lock;
     for (Slot &slot : slots)
         slot = Slot{};
@@ -608,7 +731,7 @@ void Init(int32_t user, int32_t handle)
     next_discovery = Now() + 1000000;
     next_report = 0;
     // Open is asynchronous; cap startup cost at 50ms, never delay network callbacks.
-    for (unsigned wait = 0; wait < 25 && !waveform::AnyReady(); ++wait)
+    for (unsigned wait = 0; wait < 25 && !(waveform::AnyReady() && speaker::AnyReady()); ++wait)
         usleep(2000);
 }
 uint16_t ActiveMask()
@@ -694,6 +817,18 @@ void Poll()
                      (unsigned long long)pcm.starvation_frames,
                      (unsigned long long)pcm.ignored_silent_frames);
             lan_http_report_text(line);
+            const auto spk = speaker::GetStatistics(i);
+            snprintf(line, sizeof(line),
+                     "DualSense speaker slot=%u ready=%d playing=%d open=%08x rx=%llu "
+                     "rejected=%llu duplicate=%llu gaps=%llu filled=%llu trimmed=%llu "
+                     "underrun=%llu resets=%llu outputs=%llu errors=%llu output=%08x",
+                     i, spk.ready, spk.playing, spk.open_result, (unsigned long long)spk.received,
+                     (unsigned long long)spk.rejected, (unsigned long long)spk.duplicate,
+                     (unsigned long long)spk.gaps, (unsigned long long)spk.filled,
+                     (unsigned long long)spk.trimmed, (unsigned long long)spk.underruns,
+                     (unsigned long long)spk.resets, (unsigned long long)spk.output_calls,
+                     (unsigned long long)spk.output_errors, spk.output_result);
+            lan_http_report_text(line);
             snprintf(line, sizeof(line),
                      "DualSense waveform policy slot=%u profile=%d frames=%u min_us=%llu "
                      "fragment_us=%llu "
@@ -732,6 +867,10 @@ void Poll()
         Slot &slot = slots[i];
         if (slot.handle < 0)
             continue;
+        if (slot.connected && battery::Stale(i))
+            TrackBattery(i);
+        if (slot.announced)
+            SendBattery(i, false);
         if (i)
         {
             PadSample samples[64];
@@ -819,6 +958,7 @@ int Stop()
     if (!initialized)
         return 0;
     waveform::DisableAll();
+    speaker::DisableAll();
     // Bounded grace for ordinary grain completion, never join a stalled AudioOut.
     for (unsigned wait = 0; wait < 5; ++wait)
     {
@@ -849,6 +989,7 @@ int Stop()
 void Shutdown()
 {
     waveform::DisableAll();
+    speaker::DisableAll();
     Lock lock;
     if (!initialized)
         return;
@@ -926,17 +1067,9 @@ void AdaptiveTriggers(uint16_t index, uint8_t flags, uint8_t left_type, uint8_t 
     Slot &slot = slots[index];
     ++slot.trigger_requests;
     if ((flags & DS_EFFECT_LEFT_TRIGGER) && left)
-    {
-        slot.triggers.mask |= 1;
-        if (!DecodeTrigger(slot.triggers.commands[0], left_type, left))
-            lan_http_report_text("DualSense unsupported left trigger effect: reset to off");
-    }
+        ApplyTriggerEffect(index, 0, left_type, left);
     if ((flags & DS_EFFECT_RIGHT_TRIGGER) && right)
-    {
-        slot.triggers.mask |= 2;
-        if (!DecodeTrigger(slot.triggers.commands[1], right_type, right))
-            lan_http_report_text("DualSense unsupported right trigger effect: reset to off");
-    }
+        ApplyTriggerEffect(index, 1, right_type, right);
     slot.trigger_dirty = slot.triggers.mask != 0;
 }
 void Haptics(uint16_t index, uint32_t sequence, const uint8_t *pcm, uint16_t frames)
@@ -946,5 +1079,13 @@ void Haptics(uint16_t index, uint32_t sequence, const uint8_t *pcm, uint16_t fra
     // Native readiness/epochs already gate disconnect, suppression and shutdown.
     // Do not contend with pad polling or diagnostics on the receive thread.
     waveform::Push(index, sequence, pcm, frames);
+}
+void Speaker(uint16_t index, uint64_t owner, uint32_t generation, uint32_t sequence,
+             uint64_t position, uint16_t flags, const uint8_t *pcm, uint16_t frames)
+{
+    if (index >= MaxControllers || !pcm || !frames || frames > ML_SPEAKER_PCM_MAX_FRAMES)
+        return;
+    // Owner and readiness gate stale allocations; never touch pad state here.
+    speaker::Push(index, owner, generation, sequence, position, flags, pcm, frames);
 }
 } // namespace prosperolight::dualsense

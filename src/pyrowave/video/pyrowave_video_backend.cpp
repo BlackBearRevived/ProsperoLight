@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "pyrowave_video_backend.hpp"
 #include "ps5_presentation_stats.hpp"
+#include "video_calibration.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
 #endif
@@ -25,8 +26,11 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
 {
     ps5_stream_output_policy(pacing);
     const bool request_vrr = pacing == 2;
-    const bool prefer_high_refresh = fps > 60 || request_vrr;
-    const int output_flags = (fps > 60 || request_vrr ? 1 : 0) | (request_vrr ? 2 : 0) |
+    // 120 Hz only for streams above 60 FPS. VRR up to 60 FPS runs at 59.94 Hz: asking for
+    // 120 Hz sends 1440p to a TV without a 4K120 mode. The driver also tries VRR at
+    // 59.94 Hz when 120 Hz is refused (radv/0010-vrr-at-standard-rate.patch).
+    const bool prefer_high_refresh = fps > 60;
+    const int output_flags = (prefer_high_refresh ? 1 : 0) | (request_vrr ? 2 : 0) |
                              (request_vrr && immediate_vrr_flips ? 4 : 0);
     // Paced+VRR follows the V-Sync setting, as the native path does: Off
     // flips at once (HSYNC) and may tear; On waits for the vblank, or flips at
@@ -160,6 +164,25 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     conversion.range[1] = hdr ? 1023.0f / 876.0f : 255.0f / 219.0f;
     conversion.range[2] = hdr ? 1023.0f / 896.0f : 255.0f / 224.0f;
     conversion.range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
+    if (!hdr)
+    {
+        // Picture calibration (SDR only): contrast scales luma, contrast and saturation
+        // the colour difference; the shader adds the bias and applies the gains.
+        int values[4] = {};
+        native_agc_calibration(values);
+        const auto t =
+            prosperolight::calibration::transform({values[0], values[1], values[2], values[3]});
+        const float chroma = t.contrast * t.saturation;
+        conversion.red_green[0] *= chroma;
+        conversion.red_green[1] *= chroma;
+        conversion.red_green[2] *= chroma;
+        conversion.blue_extent[0] *= chroma;
+        conversion.range[1] *= t.contrast;
+        conversion.adjust[0] = t.gain[0];
+        conversion.adjust[1] = t.gain[1];
+        conversion.adjust[2] = t.gain[2];
+        conversion.adjust[3] = t.bias;
+    }
     renderer_.initialize(c_, *output_, sc.imageFormat, views_, out_width, out_height);
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())

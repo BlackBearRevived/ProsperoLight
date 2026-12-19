@@ -71,6 +71,12 @@ A deliberate port change treats the endpoint as a different Sunshine instance an
 
 Up to four PS5 controllers can join the same streaming session. Turn on another controller and select a separate PS5 user when prompted, before or during the stream. The first controller controls the on-screen keyboard and mouse-mode toggle; **Touchpad + L1** and **Touchpad + R1** work on every controller. The host and individual games determine whether PlayStation-specific feedback is available.
 
+### Controller battery
+
+With **Settings → Controller → Send battery to PC** on (the default), the PC sees each DualSense's battery level and whether it is charging. On Windows with Sunshine or Vibepollo, programs that read PlayStation controllers, such as Steam, show it; Windows' own Bluetooth settings do not, because the host's virtual controller is a USB device, which Steam also shows as connected by USB.
+
+An app on the PS5 cannot read the controller battery, so when a stream starts ProsperoLight sends a small helper, [ps5-hid-service](https://github.com/BlackBearRevived/ps5-hid-service), to the payload loader on port 9021. The helper answers only the console itself and exits a minute after the stream stops asking. ProsperoLight asks it every 30 seconds, so a new level or a plugged-in cable can take up to half a minute to show. If the helper cannot be sent (no payload loader on port 9021), stops answering, or answers with invalid data, every controller goes back to an unknown battery and the stream carries on unaffected. Settings then shows **Send battery to PC** grayed out with "Battery helper not working"; the next stream tries the helper again, and the setting returns once it works. With **Diagnostic logs** on, `[battery]` lines in `logs/debug-trace.txt` record the helper being sent and each battery update.
+
 ## Controls
 
 The **touchpad button** is a click: press the touchpad down while using the second button. Create and PS remain console-owned; the special Back and Guide shortcuts send host-side actions.
@@ -95,12 +101,19 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | **Touchpad + L1** | End stream and return to launcher |
 | **Touchpad + R1** | Toggle performance statistics |
 | **Touchpad + Square** | Toggle controller/mouse mode (first controller) |
+| **Touchpad + Options** | Open/close the stream menu (first controller) |
 | **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
 | **Touchpad + L3** | Send Back to host |
 | **Touchpad + R3** | Send Guide to host |
 | USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host |
 
-In mouse mode, either stick moves the pointer; Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and D-pad to scrolling. In the on-screen keyboard, D-pad navigates, Cross types, Triangle toggles Shift, Square deletes, Options enters, and Circle closes it. The **ESC** key sends Escape to the host. The virtual keyboard supports standard printable US-ASCII characters; it is not a general Unicode input method.
+In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
+
+The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main block, the navigation cluster, arrows and the numeric keypad. It comes in two layouts, **US** and Brazilian **ABNT2** (with Ç and the ´ ~ ^ ` ¨ dead keys); pick the one the PC uses in the stream menu's Settings (the default follows the launcher language). Keys are sent by physical position, so the PC's Windows keyboard layout decides the character, as with a USB keyboard. D-pad navigates (hold to repeat), Cross types, Square deletes, L1 types a space, Triangle latches Shift, Options sends Enter, and Circle closes it. Ctrl, Alt, AltGr and Win latch for the next key, so Ctrl then C sends Ctrl+C; pressing a latched modifier again sends it on its own (Win opens Start). Caps Lock toggles on the PC.
+
+The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
+
+**Settings** in the menu change the performance statistics, their style (detailed, with every counter and the frame graph, or compact, a single line) and size (small, medium or large, for players far from the TV), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
 
 See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, rumble and adaptive-trigger forwarding and its host-side limitations.
 
@@ -109,7 +122,7 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | Setting | Meaning |
 | --- | --- |
 | **Resolution / FPS** | 1080p, 1440p, 4K; 30/60/90/120 FPS or Custom 30–120 FPS |
-| **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host) |
+| **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
@@ -118,6 +131,9 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **V-Sync** | Saved independently and applies in every pacing mode, Paced+VRR included. Off shows each frame at once, with lower latency and possible tearing |
 | **Display area / audio** | Full image or TV-safe; stereo, 5.1 or 7.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
+| **Controller speaker volume** | 0–200% of the PC's level for Vibepollo sound on the DualSense speaker; 100% by default |
+| **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
+| **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
 | **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |

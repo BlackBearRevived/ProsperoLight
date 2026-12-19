@@ -469,8 +469,10 @@ void moonlight_output_size(uint32_t output_resolution, uint32_t stream_resolutio
 {
     uint32_t w = 3840, h = 2160;
 
+    /* A 720p stream is shown at 1080p: the console has no 720p output mode here. */
     if (output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
-        output_resolution = stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P
+        output_resolution = stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P ||
+                                    stream_resolution == MOONLIGHT_STREAM_RESOLUTION_720P
                                 ? MOONLIGHT_OUTPUT_RESOLUTION_1080P
                             : stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1440P
                                 ? MOONLIGHT_OUTPUT_RESOLUTION_1440P
@@ -652,7 +654,7 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->display_area = MOONLIGHT_DISPLAY_AREA_FULL;
     if (config->video_codec > MOONLIGHT_VIDEO_CODEC_PYROWAVE)
         config->video_codec = MOONLIGHT_VIDEO_CODEC_H264;
-    if (config->stream_resolution > MOONLIGHT_STREAM_RESOLUTION_2160P)
+    if (config->stream_resolution > MOONLIGHT_STREAM_RESOLUTION_720P)
         config->stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
     if (config->output_resolution > MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
         config->output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
@@ -750,25 +752,87 @@ bool moonlight_config_parse_port(const char *text, uint16_t *http_port)
     return true;
 }
 
+// A dotted IPv4 address, written back without leading zeros. NULL when `text`
+// does not start with one.
+static const char *parse_ipv4(const char *text, char address[MOONLIGHT_CONFIG_ADDRESS_SIZE])
+{
+    unsigned octets[4] = {0, 0, 0, 0};
+    const char *cursor = text;
+
+    for (unsigned index = 0; index < 4; ++index)
+    {
+        if (index && *cursor++ != '.')
+            return NULL;
+        cursor = parse_number(cursor, 255, &octets[index]);
+        if (!cursor)
+            return NULL;
+    }
+    snprintf(address, MOONLIGHT_CONFIG_ADDRESS_SIZE, "%u.%u.%u.%u", octets[0], octets[1], octets[2],
+             octets[3]);
+    return cursor;
+}
+
+static bool is_letter_or_digit(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+// A DNS name such as "my-pc.dyndns.org", written back in lower case so one
+// PC is saved once. Labels are 1-63 letters, digits or '-', with no '-' at
+// either end, and the last label is not all digits, so a mistyped IPv4
+// address such as "192.168.1" is not taken for a name. NULL when `text` does
+// not start with one that fits.
+static const char *parse_hostname(const char *text, char address[MOONLIGHT_CONFIG_ADDRESS_SIZE])
+{
+    const char *cursor = text;
+    size_t length = 0;
+    size_t label = 0;
+    bool label_numeric = true;
+
+    for (;; ++cursor)
+    {
+        const char c = *cursor;
+        if (is_letter_or_digit(c) || c == '-')
+        {
+            if (c == '-' && label == 0)
+                return NULL;
+            if (++label > 63 || length + 1 >= MOONLIGHT_CONFIG_ADDRESS_SIZE)
+                return NULL;
+            label_numeric = label_numeric && c >= '0' && c <= '9';
+            address[length++] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            continue;
+        }
+        if (label == 0 || cursor[-1] == '-')
+            return NULL;
+        if (c != '.')
+            break;
+        if (length + 1 >= MOONLIGHT_CONFIG_ADDRESS_SIZE)
+            return NULL;
+        address[length++] = '.';
+        label = 0;
+        label_numeric = true;
+    }
+    if (label_numeric)
+        return NULL;
+    address[length] = 0;
+    return cursor;
+}
+
 bool moonlight_config_parse_endpoint(const char *text, char address[MOONLIGHT_CONFIG_ADDRESS_SIZE],
                                      uint16_t *http_port)
 {
-    unsigned octets[4] = {0, 0, 0, 0};
+    char parsed[MOONLIGHT_CONFIG_ADDRESS_SIZE] = {};
     unsigned port = 0;
-    unsigned index;
     const char *cursor;
 
     if (!text || !address || !http_port)
         return false;
-    cursor = skip_spaces(text);
-    for (index = 0; index < 4; ++index)
-    {
-        if (index && *cursor++ != '.')
-            return false;
-        cursor = parse_number(cursor, 255, &octets[index]);
-        if (!cursor)
-            return false;
-    }
+    text = skip_spaces(text);
+    cursor = parse_ipv4(text, parsed);
+    if (!cursor || (*cursor != ':' && *skip_spaces(cursor)))
+        cursor = parse_hostname(text, parsed);
+    if (!cursor)
+        return false;
     if (*cursor == ':')
     {
         cursor = parse_number(cursor + 1, UINT16_MAX, &port);
@@ -777,8 +841,7 @@ bool moonlight_config_parse_endpoint(const char *text, char address[MOONLIGHT_CO
     }
     if (*skip_spaces(cursor))
         return false;
-    snprintf(address, MOONLIGHT_CONFIG_ADDRESS_SIZE, "%u.%u.%u.%u", octets[0], octets[1], octets[2],
-             octets[3]);
+    memcpy(address, parsed, MOONLIGHT_CONFIG_ADDRESS_SIZE);
     *http_port = (uint16_t)port;
     return true;
 }

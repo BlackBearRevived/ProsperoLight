@@ -32,6 +32,9 @@ extern "C"
 #define MOONLIGHT_STREAM_RESOLUTION_1080P 0U
 #define MOONLIGHT_STREAM_RESOLUTION_1440P 1U
 #define MOONLIGHT_STREAM_RESOLUTION_2160P 2U
+/* Saved values are stored as-is, so 720p takes the next free number rather
+   than renumbering the others. PS4 hosts stream 720p only. */
+#define MOONLIGHT_STREAM_RESOLUTION_720P 3U
 /* Size of the picture the console sends to the TV. 4K stays the default so
    nothing changes for existing profiles. AUTO follows the stream resolution. */
 #define MOONLIGHT_OUTPUT_RESOLUTION_2160P 0U
@@ -117,7 +120,8 @@ extern "C"
     int moonlight_config_set_host_port(moonlight_config_t *config, uint32_t index,
                                        uint16_t http_port);
     uint16_t moonlight_config_host_port(const moonlight_config_host_t *host);
-    /* "192.168.1.50" or "192.168.1.50:48989"; without a port, *http_port is 0. */
+    /* "192.168.1.50", "my-pc.example.org" or either with ":48989"; without a
+       port, *http_port is 0. Names come back in lower case. */
     bool moonlight_config_parse_endpoint(const char *text,
                                          char address[MOONLIGHT_CONFIG_ADDRESS_SIZE],
                                          uint16_t *http_port);

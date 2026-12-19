@@ -93,6 +93,16 @@ static void set_network_mode(STREAM_CONFIGURATION &config, NetworkMode mode)
     config.packetSize = mode == NetworkMode::Remote ? 1024 : 1392;
 }
 
+uint32_t apply_pyrowave_link(STREAM_CONFIGURATION &config)
+{
+    // Over the internet the console's port is not the bottleneck worth announcing.
+    if (!(config.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) ||
+        config.streamingRemotely == STREAM_CFG_REMOTE)
+        return 0;
+    config.pyrowaveLinkMbps = static_cast<int>(kConsoleLinkMbps);
+    return kConsoleLinkMbps;
+}
+
 StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, NetworkMode requested,
                                                const char *host, uint16_t port)
 {
@@ -104,6 +114,8 @@ StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, Net
         probe = mode == NetworkMode::Auto ? "unknown" : network_mode_name(mode);
     }
     set_network_mode(config, mode);
+    if (const uint32_t link_mbps = apply_pyrowave_link(config))
+        prosperolight_debug_line("network", "pyrowave announced link=%u Mbps", link_mbps);
     StreamNetworkProposal proposal{network_mode_name(requested), probe, config.packetSize};
     prosperolight_debug_line(
         "network", "pre-handshake requested=%s route_probe=%s proposed_video_packet_size=%d bytes",

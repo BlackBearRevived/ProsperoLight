@@ -1,0 +1,318 @@
+diff --git a/src/Connection.c b/src/Connection.c
+index c07b7b0..55beb82 100644
+--- a/src/Connection.c
++++ b/src/Connection.c
+@@ -14,6 +14,7 @@ SOCKADDR_LEN AddrLen;
+ int AppVersionQuad[4];
+ STREAM_CONFIGURATION StreamConfig;
+ CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
++ConnListenerControllerSpeakerPcm ControllerSpeakerPcmCallback;
+ DECODER_RENDERER_CALLBACKS VideoCallbacks;
+ AUDIO_RENDERER_CALLBACKS AudioCallbacks;
+ int NegotiatedVideoFormat;
+@@ -210,11 +211,13 @@ static bool parseRtspPortNumberFromUrl(const char* rtspSessionUrl, uint16_t* por
+ }
+ 
+ // Starts the connection to the streaming machine
+-int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig, PCONNECTION_LISTENER_CALLBACKS clCallbacks,
++static int LiStartConnectionInternal(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig, PCONNECTION_LISTENER_CALLBACKS clCallbacks,
+     PDECODER_RENDERER_CALLBACKS drCallbacks, PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags,
+-    void* audioContext, int arFlags) {
++    void* audioContext, int arFlags, ConnListenerControllerSpeakerPcm speakerPcmCallback) {
+     int err;
+ 
++    ControllerSpeakerPcmCallback = speakerPcmCallback;
++
+     if (drCallbacks != NULL && (drCallbacks->capabilities & CAPABILITY_PULL_RENDERER) && drCallbacks->submitDecodeUnit) {
+         Limelog("CAPABILITY_PULL_RENDERER cannot be set with a submitDecodeUnit callback\n");
+         LC_ASSERT(false);
+@@ -551,6 +554,21 @@ Cleanup:
+     return err;
+ }
+ 
++int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig, PCONNECTION_LISTENER_CALLBACKS clCallbacks,
++    PDECODER_RENDERER_CALLBACKS drCallbacks, PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags,
++    void* audioContext, int arFlags) {
++    return LiStartConnectionInternal(serverInfo, streamConfig, clCallbacks, drCallbacks, arCallbacks, renderContext,
++        drFlags, audioContext, arFlags, NULL);
++}
++
++int LiStartConnectionWithSpeakerPcm(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig,
++    PCONNECTION_LISTENER_CALLBACKS clCallbacks, PDECODER_RENDERER_CALLBACKS drCallbacks,
++    PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags, void* audioContext, int arFlags,
++    ConnListenerControllerSpeakerPcm speakerPcmCallback) {
++    return LiStartConnectionInternal(serverInfo, streamConfig, clCallbacks, drCallbacks, arCallbacks, renderContext,
++        drFlags, audioContext, arFlags, speakerPcmCallback);
++}
++
+ const char* LiGetLaunchUrlQueryParameters(void) {
+     // v0 = Video encryption and control stream encryption v2
+     // v1 = RTSP encryption
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+index c91c035..8682af2 100644
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -1,5 +1,6 @@
+ #include "Limelight-internal.h"
+ #include "ControllerHaptics.h"
++#include "ControllerSpeakerPcm.h"
+ 
+ // This is a private header, but it just contains some time macros
+ #include <enet/time.h>
+@@ -1522,6 +1523,17 @@ static void controlReceiveThreadFunc(void* context) {
+                         MlHapticsRead16(payload + 8));
+                 }
+             }
++            else if (ctlHdr->type == ML_SPEAKER_PCM_PACKET_TYPE) {
++                const uint8_t* payload = (const uint8_t*)(ctlHdr + 1);
++                ConnListenerControllerSpeakerPcm speaker = ControllerSpeakerPcmCallback;
++                if (packetLength >= (int)sizeof(*ctlHdr) &&
++                    MlSpeakerPcmValidate(payload, packetLength - sizeof(*ctlHdr)) && speaker) {
++                    speaker(MlSpeakerRead16(payload + 2), MlSpeakerRead64(payload + 24),
++                        MlSpeakerRead32(payload + 4), MlSpeakerRead32(payload + 8),
++                        MlSpeakerRead64(payload + 12), MlSpeakerRead16(payload + 22),
++                        payload + ML_SPEAKER_PCM_HEADER_SIZE, MlSpeakerRead16(payload + 20));
++                }
++            }
+             else if (needsAsyncCallback(ctlHdr->type)) {
+                 queueAsyncCallback(ctlHdr, packetLength);
+             }
+diff --git a/src/ControllerSpeakerPcm.h b/src/ControllerSpeakerPcm.h
+new file mode 100644
+index 0000000..051c1e7
+--- /dev/null
++++ b/src/ControllerSpeakerPcm.h
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Vibepollo controller speaker extension, following Nonary/moonlight-common-c
++// PR #2. All multibyte fields and samples are little endian.
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++
++#define ML_SPEAKER_PCM_PACKET_TYPE 0x5602
++#define ML_SPEAKER_PCM_HEADER_SIZE 32
++#define ML_SPEAKER_BIND_MAGIC 0x55000009
++#define ML_SPEAKER_BIND_SIZE 20
++#define ML_SPEAKER_PCM_MAX_FRAMES 240
++#define ML_SPEAKER_PCM_FRAME_BYTES 4
++#define ML_SPEAKER_PCM_FLAG_DISCONTINUITY 0x0001
++// Type-scoped: valid only for LI_CTYPE_PS controllers.
++#define LI_CCAP_PS_SPEAKER_PCM 0x4000
++#define ML_FF_CONTROLLER_SPEAKER_PCM 0x08
++
++static inline uint16_t MlSpeakerRead16(const uint8_t* p) {
++    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
++}
++static inline uint32_t MlSpeakerRead32(const uint8_t* p) {
++    return (uint32_t)MlSpeakerRead16(p) | ((uint32_t)MlSpeakerRead16(p + 2) << 16);
++}
++static inline uint64_t MlSpeakerRead64(const uint8_t* p) {
++    return (uint64_t)MlSpeakerRead32(p) | ((uint64_t)MlSpeakerRead32(p + 4) << 32);
++}
++static inline void MlSpeakerWrite16(uint8_t* p, uint16_t n) {
++    p[0] = (uint8_t)n; p[1] = (uint8_t)(n >> 8);
++}
++static inline void MlSpeakerWrite32(uint8_t* p, uint32_t n) {
++    MlSpeakerWrite16(p, (uint16_t)n); MlSpeakerWrite16(p + 2, (uint16_t)(n >> 16));
++}
++static inline void MlSpeakerWrite64(uint8_t* p, uint64_t n) {
++    MlSpeakerWrite32(p, (uint32_t)n); MlSpeakerWrite32(p + 4, (uint32_t)(n >> 32));
++}
++
++// Payload: version=2, format=1 (48 kHz S16LE stereo), controller16, generation32,
++// sequence32, sample-position64, frame-count16, flags16, nonzero owner64, samples.
++static inline int MlSpeakerPcmValidate(const uint8_t* p, size_t size) {
++    if (!p || size < ML_SPEAKER_PCM_HEADER_SIZE || p[0] != 2 || p[1] != 1 ||
++        MlSpeakerRead16(p + 2) >= 16 || MlSpeakerRead32(p + 4) == 0 || MlSpeakerRead64(p + 24) == 0 ||
++        (MlSpeakerRead16(p + 22) & ~ML_SPEAKER_PCM_FLAG_DISCONTINUITY) != 0) {
++        return 0;
++    }
++    uint16_t frames = MlSpeakerRead16(p + 20);
++    return frames > 0 && frames <= ML_SPEAKER_PCM_MAX_FRAMES &&
++        MlSpeakerRead64(p + 12) <= UINT64_MAX - frames &&
++        size == ML_SPEAKER_PCM_HEADER_SIZE + (size_t)frames * ML_SPEAKER_PCM_FRAME_BYTES;
++}
++
++// Reliable input packet sent immediately before the controller arrival on the
++// same channel: BE32 size16, LE32 magic, LE16 slot, LE16 version1, LE64 owner.
++static inline int MlSpeakerPcmBuildBinding(uint8_t* p, size_t size, uint16_t controller, uint64_t owner) {
++    if (!p || size != ML_SPEAKER_BIND_SIZE || controller >= 16 || !owner) return 0;
++    p[0] = p[1] = p[2] = 0; p[3] = ML_SPEAKER_BIND_SIZE - 4;
++    MlSpeakerWrite32(p + 4, ML_SPEAKER_BIND_MAGIC);
++    MlSpeakerWrite16(p + 8, controller);
++    MlSpeakerWrite16(p + 10, 1);
++    MlSpeakerWrite64(p + 12, owner);
++    return 1;
++}
+diff --git a/src/InputStream.c b/src/InputStream.c
+index 9205598..3c83fa3 100644
+--- a/src/InputStream.c
++++ b/src/InputStream.c
+@@ -1,4 +1,5 @@
+ #include "Limelight-internal.h"
++#include "ControllerSpeakerPcm.h"
+ 
+ static SOCKET inputSock = INVALID_SOCKET;
+ static unsigned char currentAesIv[16];
+@@ -52,6 +53,8 @@ typedef struct _PACKET_HOLDER {
+     LINKED_BLOCKING_QUEUE_ENTRY entry;
+     uint32_t enetPacketFlags;
+     uint8_t channelId;
++    // Optional speaker binding sent just before this controller arrival.
++    uint64_t speakerOwner;
+ 
+     int relMouseDeltaX;
+     int relMouseDeltaY;
+@@ -73,6 +76,7 @@ typedef struct _PACKET_HOLDER {
+         SS_TOUCH_PACKET touch;
+         SS_PEN_PACKET pen;
+         SS_CONTROLLER_ARRIVAL_PACKET controllerArrival;
++        uint8_t controllerSpeakerBinding[ML_SPEAKER_BIND_SIZE];
+         SS_CONTROLLER_TOUCH_PACKET controllerTouch;
+         SS_CONTROLLER_MOTION_PACKET controllerMotion;
+         SS_CONTROLLER_BATTERY_PACKET controllerBattery;
+@@ -644,6 +648,21 @@ static void inputSendThreadProc(void* context) {
+             continue;
+         }
+ 
++        // The optional speaker binding precedes its arrival on the same reliable
++        // channel. A failed prefix stops sending, exactly like any other packet.
++        if (holder->packet.header.magic == LE32(SS_CONTROLLER_ARRIVAL_MAGIC) && holder->speakerOwner) {
++            PACKET_HOLDER binding;
++            memset(&binding, 0, sizeof(binding));
++            binding.channelId = holder->channelId;
++            binding.enetPacketFlags = holder->enetPacketFlags;
++            MlSpeakerPcmBuildBinding(binding.packet.controllerSpeakerBinding, ML_SPEAKER_BIND_SIZE,
++                                     holder->packet.controllerArrival.controllerNumber, holder->speakerOwner);
++            if (!sendInputPacket(&binding, true)) {
++                freePacketHolder(holder);
++                return;
++            }
++        }
++
+         // Encrypt and send the input packet (sendInputPacket checks packetQueue for batching)
+         if (!sendInputPacket(holder, false)) {
+             freePacketHolder(holder);
+@@ -1518,8 +1537,8 @@ int LiSendPenEvent(uint8_t eventType, uint8_t toolType, uint8_t penButtons,
+     return err;
+ }
+ 
+-int LiSendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
+-                                 uint32_t supportedButtonFlags, uint16_t capabilities) {
++static int sendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
++                                      uint32_t supportedButtonFlags, uint16_t capabilities, uint64_t speakerOwner) {
+     PPACKET_HOLDER holder;
+     int err;
+ 
+@@ -1552,6 +1571,7 @@ int LiSendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepa
+         holder->packet.controllerArrival.type = type;
+         holder->packet.controllerArrival.capabilities = LE16(capabilities);
+         holder->packet.controllerArrival.supportedButtonFlags = LE32(supportedButtonFlags);
++        holder->speakerOwner = speakerOwner;
+ 
+         err = LbqOfferQueueItem(&packetQueue, holder, &holder->entry);
+         if (err != LBQ_SUCCESS) {
+@@ -1566,6 +1586,28 @@ int LiSendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepa
+     return LiSendMultiControllerEvent(controllerNumber, activeGamepadMask, 0, 0, 0, 0, 0, 0, 0);
+ }
+ 
++int LiSendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
++                                 uint32_t supportedButtonFlags, uint16_t capabilities) {
++    if (type == LI_CTYPE_PS) {
++        capabilities &= ~LI_CCAP_PS_SPEAKER_PCM;
++    }
++    return sendControllerArrivalEvent(controllerNumber, activeGamepadMask, type, supportedButtonFlags,
++                                      capabilities, 0);
++}
++
++int LiSendControllerSpeakerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
++                                        uint32_t supportedButtonFlags, uint16_t capabilities, uint64_t speakerOwner) {
++    if (!(IS_SUNSHINE() && ControllerSpeakerPcmCallback && speakerOwner && type == LI_CTYPE_PS &&
++          controllerNumber < MAX_GAMEPADS && (capabilities & LI_CCAP_PS_SPEAKER_PCM))) {
++        speakerOwner = 0;
++        if (type == LI_CTYPE_PS) {
++            capabilities &= ~LI_CCAP_PS_SPEAKER_PCM;
++        }
++    }
++    return sendControllerArrivalEvent(controllerNumber, activeGamepadMask, type, supportedButtonFlags,
++                                      capabilities, speakerOwner);
++}
++
+ int LiSendControllerTouchEvent2(uint8_t controllerNumber, uint8_t eventType, uint8_t touchpadIndex, uint32_t pointerId, float x, float y, float pressure) {
+     PPACKET_HOLDER holder;
+     int err;
+diff --git a/src/Limelight-internal.h b/src/Limelight-internal.h
+index 653737d..4758902 100644
+--- a/src/Limelight-internal.h
++++ b/src/Limelight-internal.h
+@@ -22,6 +22,7 @@ extern SOCKADDR_LEN AddrLen;
+ extern int AppVersionQuad[4];
+ extern STREAM_CONFIGURATION StreamConfig;
+ extern CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
++extern ConnListenerControllerSpeakerPcm ControllerSpeakerPcmCallback;
+ extern DECODER_RENDERER_CALLBACKS VideoCallbacks;
+ extern AUDIO_RENDERER_CALLBACKS AudioCallbacks;
+ extern int NegotiatedVideoFormat;
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 663a0a4..7cdb2bd 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -533,6 +533,12 @@ typedef void(*ConnListenerSetControllerLED)(uint16_t controllerNumber, uint8_t r
+ // Bounded Vibepollo PCM callback; receive thread must not block.
+ typedef void(*ConnListenerControllerHaptics)(uint16_t controllerNumber, uint32_t sequence, const uint8_t* pcm, uint16_t frames);
+ 
++// Bounded controller speaker PCM callback (Vibepollo 0x5602). The callback must
++// copy the borrowed samples and must not block the control receive thread.
++typedef void(*ConnListenerControllerSpeakerPcm)(uint16_t controllerNumber, uint64_t speakerOwner,
++    uint32_t generation, uint32_t sequence, uint64_t samplePosition, uint16_t flags,
++    const uint8_t* pcm, uint16_t frames);
++
+ typedef struct _CONNECTION_LISTENER_CALLBACKS {
+     ConnListenerStageStarting stageStarting;
+     ConnListenerStageComplete stageComplete;
+@@ -608,6 +614,13 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
+     PDECODER_RENDERER_CALLBACKS drCallbacks, PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags,
+     void* audioContext, int arFlags);
+ 
++// Like LiStartConnection(), also advertising controller speaker PCM when the
++// callback is not NULL.
++int LiStartConnectionWithSpeakerPcm(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig,
++    PCONNECTION_LISTENER_CALLBACKS clCallbacks, PDECODER_RENDERER_CALLBACKS drCallbacks,
++    PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags, void* audioContext, int arFlags,
++    ConnListenerControllerSpeakerPcm speakerPcmCallback);
++
+ // This function stops streaming. This function is not thread-safe.
+ void LiStopConnection(void);
+ 
+@@ -847,6 +860,11 @@ int LiSendMultiControllerEvent(uint8_t controllerNumber, uint16_t activeGamepadM
+ int LiSendControllerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
+                                  uint32_t supportedButtonFlags, uint16_t capabilities);
+ 
++// Arrival preceded by a speaker owner binding. The speaker capability (0x4000,
++// PlayStation controllers only) is dropped when the binding cannot be used.
++int LiSendControllerSpeakerArrivalEvent(uint8_t controllerNumber, uint16_t activeGamepadMask, uint8_t type,
++                                        uint32_t supportedButtonFlags, uint16_t capabilities, uint64_t speakerOwner);
++
+ // This function is similar to LiSendTouchEvent(), but the touch events are associated with a
+ // touchpad device present on a game controller instead of a touchscreen.
+ //
+diff --git a/src/SdpGenerator.c b/src/SdpGenerator.c
+index e0831b4..9eb3870 100644
+--- a/src/SdpGenerator.c
++++ b/src/SdpGenerator.c
+@@ -1,5 +1,6 @@
+ #include "Limelight-internal.h"
+ #include "ControllerHaptics.h"
++#include "ControllerSpeakerPcm.h"
+ #include <inttypes.h>
+ 
+ #define MAX_OPTION_NAME_LEN 128
+@@ -272,6 +273,7 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
+         // Send client feature flags to Sunshine hosts
+         uint32_t moonlightFeatureFlags = ML_FF_FEC_STATUS | ML_FF_SESSION_ID_V1;
+         if (ListenerCallbacks.controllerHaptics) moonlightFeatureFlags |= ML_FF_HAPTICS_PCM;
++        if (ControllerSpeakerPcmCallback) moonlightFeatureFlags |= ML_FF_CONTROLLER_SPEAKER_PCM;
+         snprintf(payloadStr, sizeof(payloadStr), "%" PRIu32, moonlightFeatureFlags);
+         err |= addAttributeString(&optionHead, "x-ml-general.featureFlags", payloadStr);
+ 

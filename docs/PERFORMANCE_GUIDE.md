@@ -37,7 +37,27 @@ For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120*
 
 ## PyroWave network guidance
 
-PyroWave offers a higher bitrate control range (up to 1000 Mbps). In documented local 4K120 SDR/HDR tests, 500–600 Mbps worked on one wired setup, while 700–800 Mbps sometimes encountered network loss. These observations are **not general quality or latency guarantees**. Start conservatively and monitor received packets, stale pictures, GPU decode time and flip errors. Avoid treating high bandwidth as useful when the source quality does not benefit.
+PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
+
+**Above about 600 Mbps, the PC's network adapter is usually what loses packets, not the PS5.** The host sends each frame as a burst. When the adapter's transmit queue is full for more than 2 ms, Vibepollo drops the rest of the frame, and the PS5 sees it as lost packets. Two Windows adapter settings made the difference in testing ([#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)):
+
+| Adapter setting | Windows default | Recommended |
+|---|---|---|
+| Transmit Buffers | 512 | 2048 (or the largest offered) |
+| Energy Efficient Ethernet | On | Off |
+
+With an Intel I211 at 4K120 and 800 Mbps, the defaults lost 0.2% of packets and 155 frames in about three minutes; the recommended settings lost 0.008% and 9 frames, and a later run lost none. Both settings were changed together, so it isn't known which one matters more.
+
+To change them on the PC, run PowerShell as administrator (the network connection drops for a few seconds):
+
+```powershell
+Set-NetAdapterAdvancedProperty -Name Ethernet -RegistryKeyword "*TransmitBuffers" -RegistryValue 2048
+Set-NetAdapterAdvancedProperty -Name Ethernet -RegistryKeyword "EEELinkAdvertisement" -RegistryValue 0
+```
+
+Replace `Ethernet` with the adapter's name if it differs. Setting names vary by adapter and driver: `Get-NetAdapterAdvancedProperty -Name Ethernet` lists them, and the same settings appear in Device Manager under the adapter's **Advanced** tab (sometimes as *Green Ethernet* or *Power Saving Mode*).
+
+These results are from one PC and one network, **not general quality or latency guarantees**. Raise the bitrate in steps and watch the overlay's **Loss 60s** and **Drops** rows. Avoid treating high bandwidth as useful when the source quality does not benefit.
 
 ## Frame pacing modes
 
@@ -71,10 +91,33 @@ Actual transitions involve hysteresis, source timestamp fitting, repeat admissio
 
 Implementation and measurement details: [Configuration](CONFIGURATION.md#source-clock-frame-pacing), [frame-pacing measurements](frame-pacing-measurements.md) and the [repeatable test matrix](PACING_TEST_MATRIX.md).
 
+## Reading the statistics overlay
+
+**Touchpad + R1** toggles the overlay. Rows are grouped from the host to the screen:
+
+| Row | Shows |
+| --- | --- |
+| **Stream** | Stream size (and output size if scaled), codec with 4:4:4 and bit depth as Moonlight names them (`HEVC 10-bit HDR`, `PyroWave 4:4:4 10-bit HDR`), host send rate including frames lost on the network; slices for H.264/HEVC. |
+| **Output** | Refresh rate; for PyroWave the measured rate plus the HDMI mode when they differ, e.g. `60.78 Hz (mode 119.88)`. Pacing, VRR timing profile, and under active VRR the repeat factor and scheduler target (`3x 90.00 Hz`). `(VRR refused)` marks a fixed-refresh fallback. |
+| **Frames** | Rates that arrived from the network, decoded and newly displayed; PyroWave adds flips per second including VRR repeats. A `net` rate below the Stream row's host rate means frames are being lost on the way. |
+| **Net** | Round-trip time, 10-second average and peak bitrate, packets per second. |
+| **Loss 60s** | Over the last 60 seconds: lost packets (PyroWave) or the share of frames lost (H.264/HEVC), packets FEC recovered (`fixed`) and could not recover, invalid packets. A burst leaves the row a minute later, so a number here means recent loss. Session totals are in the end-of-stream log lines. |
+| **Decode** | Decoder, average decode time (plus p95 for H.264/HEVC) and load. |
+| **Drops** | Share of the last second's frames never shown, like Moonlight's frames dropped due to network jitter (H.264/HEVC: decoded frames superseded before display; PyroWave: arrived frames dropped). H.264/HEVC add the share of the same second's frames the decoder backlog discarded. PyroWave adds rejected and partial frames and failed flips (`bad flips`) counted over the last 60 seconds, like the Loss row. Session totals stay in the logs. |
+| **Host** | Host processing time reported in each frame: average, minimum and maximum over the last second. |
+| **Arrive** | Time from a frame's first packet to its last; at high bitrates this is often the largest delay. |
+| **Queue** | Decoded frames waiting and how long they waited. |
+| **Present** | Render or submit time and the wait before submission (average/maximum over the last second), and the pacing reserve. |
+| **Latency** | Sum of Host, half the RTT, Arrive, Decode, Queue, wait and render averages over the last second. It is an estimate that excludes controller input and the TV's own processing. |
+
+Decode, Drops shares, Host, Arrive, Queue and Present cover the last second, so a spike leaves them a second later. Counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
+
+The compact style keeps one line for the couch: displayed frame rate, resolution and codec, the Net row's bitrate, the Latency row's total with the host's processing time (`enc`), the decode average (`dec`) and the RTT, then frame loss. For example `120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 dec 0.3 RTT 1  loss 0.00%`. `enc` and `RTT` read `N/A` until the host and the network have reported them, and the total leaves them out until then.
+
 ## Practical tuning sequence
 
 1. First get a stable **1080p60 or 1440p60 HEVC** stream with a moderate bitrate and a wired LAN.
-2. Use the performance overlay (**Touchpad + R1**) to watch received/displayed FPS, decode time/load, decoder backlog and network loss separately.
+2. Use the performance overlay (**Touchpad + R1**) to watch received/displayed FPS, stream bitrate, decode time/load, packet recovery/loss, decoder backlog and presentation wait separately.
 3. Increase resolution or FPS **one at a time**, and reduce bitrate if the decoder stops keeping up. Avoid H.264 4K120 as a baseline pacing test because decoder load can obscure presentation behavior.
 4. If you have a suitable TV, test **Paced+VRR** and compare low-motion, static and return-to-motion scenes. Use Balanced first; select Low Latency when responsiveness matters most, or Smooth if repeatable client-side readiness jitter is visible.
 5. When something stutters, record whether it was caused by network packet loss, decode pressure, dropped/late pictures, or TV refresh variation. Do not treat the VideoOut software counter as a physical HDMI timestamp.

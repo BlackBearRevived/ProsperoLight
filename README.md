@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.300 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.300) for smoother PyroWave pacing with Paced+VRR, VRR without the PS5's "Apply to Unsupported Games" setting, and the restored decoder settings.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.350 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.350) for the redesigned stream menu, keyboard and statistics, picture calibration, the DualSense battery on the PC, touchpad and right-stick scrolling in mouse mode, and a 720p resolution.
 
 ## Project foundation
 
@@ -62,6 +62,7 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![R1](docs/images/buttons/r1.svg) | Toggle performance overlay |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Square](docs/images/buttons/square.svg) | Toggle controller/mouse mode |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Triangle](docs/images/buttons/triangle.svg) | Open/close the on-screen keyboard |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + Options | Open/close the stream menu: keyboard, mouse, shortcuts, statistics, settings, disconnect, quit game |
 
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 
@@ -69,7 +70,7 @@ Touchpad means pressing the touchpad **until it clicks**. See the [complete cont
 
 ### Bitrate limits
 
-**H.264/HEVC decoding and PyroWave have different performance characteristics.** In measured native 4K HEVC sessions, bitrates above roughly 80 Mbps at 120 FPS can exceed the PS5 decoder's real-time budget. Increasing bitrate is not always an improvement. PyroWave has different host and network requirements.
+**H.264/HEVC decoding and PyroWave have different performance characteristics.** In measured native 4K HEVC sessions, bitrates above roughly 80 Mbps at 120 FPS can exceed the PS5 decoder's real-time budget. Increasing bitrate is not always an improvement. PyroWave has different host and network requirements: above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off ([PyroWave network guidance](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance)).
 
 ### VRR and frame timing
 
@@ -113,11 +114,13 @@ ProsperoLight’s creator and current maintainer is BlackBearReloaded ([@BlackBe
 
 ### Thanks to our contributors
 
-- **[Nikita Dybov](https://github.com/LedyBacer)**: PyroWave, extended DualSense support and waveform haptics, frame pacing, VRR and 120 Hz output, localization, per-PC settings, decoder recovery and the Test Lab.
-- **[KrisEnigma](https://github.com/KrisEnigma)**: V-Sync frame submission, the six-picture decoder slot, punktfunk PyroWave support and JPEG/WebP box art.
-- **[Marcelo Cerqueira Jr.](https://github.com/jmarcelocjr)**: native decoder keyframe recovery, split-slice handling and the moonlight-common-c update.
-- **[Brian Valente](https://github.com/BrianValente)**: native adaptive trigger effects.
-- **[anthonymelendez650](https://github.com/anthonymelendez650)**: Wake-on-LAN for offline PCs.
+- [Nikita Dybov](https://github.com/LedyBacer)
+- [KrisEnigma](https://github.com/KrisEnigma)
+- [Marcelo Cerqueira Jr.](https://github.com/jmarcelocjr)
+- [Brian Valente](https://github.com/BrianValente)
+- [anthonymelendez650](https://github.com/anthonymelendez650)
+- [GuiDev1994](https://github.com/GuiDev1994)
+- [solidv](https://github.com/solidv)
 
 And thanks to everyone who has tested builds, reported issues and shared feedback.
 

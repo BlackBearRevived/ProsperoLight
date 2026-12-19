@@ -22,6 +22,7 @@ int main(int argc,char **argv) {
  assert(!p.extensions && p.vrr==0 && p.display==0 && p.scale==100 && p.optimize && p.mute_host && !p.quit_host);
  using prosperolight::NetworkMode;
  assert(p.network_mode==NetworkMode::Auto);
+ assert(!p.match_ps5_display && p.fractional_refresh==0);
  const unsigned char legacy[]={'P','L','H',1,1,2,1,80,0,1,1};
  auto path1=prosperolight::host_preferences_path(a);
  FILE *old=fopen(path1.c_str(),"wb");assert(old);
@@ -29,11 +30,20 @@ int main(int argc,char **argv) {
  p=prosperolight::host_preferences(&a);
  assert(p.network_mode==NetworkMode::Auto && p.extensions && p.vrr==2 && p.display==1 &&
         p.scale==80 && !p.optimize && p.mute_host && p.quit_host);
- p.network_mode=NetworkMode::Remote;
+ assert(!p.match_ps5_display && p.fractional_refresh==0);
+ const unsigned char v2[]={'P','L','H',2,1,2,1,80,0,1,1,2};
+ old=fopen(path1.c_str(),"wb");assert(old);
+ assert(fwrite(v2,1,sizeof(v2),old)==sizeof(v2));fclose(old);
+ p=prosperolight::host_preferences(&a);
+ assert(p.network_mode==NetworkMode::Remote && !p.match_ps5_display && p.fractional_refresh==0);
+ p.match_ps5_display=true;p.fractional_refresh=3;
+ assert(!prosperolight::host_preferences_save(a,p));
+ p.fractional_refresh=2;
  p.extensions=true;p.vrr=2;p.display=2;p.scale=75;p.quit_host=true;
  assert(prosperolight::host_preferences_save(a,p));
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Remote);
  assert(prosperolight::host_preferences(&b).network_mode==NetworkMode::Auto);
+ assert(!prosperolight::host_preferences(&b).match_ps5_display);
  b=a;b.http_port=48989;assert(!prosperolight::host_preferences(&b).extensions);
  strcpy(a.unique_id,"stable-host");
  const auto migrated=prosperolight::host_preferences_path(a);
@@ -42,9 +52,13 @@ int main(int argc,char **argv) {
  assert(prosperolight::host_preferences(&a).scale==75);
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Remote);
  p.network_mode=NetworkMode::Lan;
+ assert(prosperolight::host_preferences(&a).match_ps5_display);
+ assert(prosperolight::host_preferences(&a).fractional_refresh==2);
+ p.fractional_refresh=1;
  assert(prosperolight::host_preferences_save(a,p));strcpy(a.address,"192.168.1.99");a.http_port=48989;
  assert(prosperolight::host_preferences(&a).scale==75);
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Lan);
+ assert(prosperolight::host_preferences(&a).fractional_refresh==1);
  char query[160];gs_host_options_t options{false,1,1,75,15};
  gs_host_query(query,sizeof(query),&options,5);assert(query[0]==0);
  options.extensions=true;gs_host_query(query,sizeof(query),&options,5);

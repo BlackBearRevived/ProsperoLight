@@ -181,7 +181,10 @@ class ToolTests(unittest.TestCase):
         stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         modes = stream[stream.index("static const native_video_mode_t video_modes[]") :]
         modes = modes[: modes.index("static_assert")]
-        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 3)
+        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 4)
+        self.assertIn("MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10", modes)
+        # NVENC codes HEVC 720p as 736 lines and crops 16: every 720p mode accepts both.
+        self.assertEqual(modes.count("1280, 736, 1280, 720, 736, 1280, 1280, 720"), 3)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10", modes)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10", modes)
 
@@ -192,12 +195,36 @@ class ToolTests(unittest.TestCase):
 
     def test_hdr_overlay_identifies_hdr_on_the_first_line(self):
         source = (ROOT / "include/stream_overlay.hpp").read_text(encoding="utf-8")
-        first_line = source[source.index('"Video stream: %ux%u %u.%02u FPS (Codec: %s%s)') :]
-        first_line = first_line[: first_line.index("hud_line(luma, 0,")]
+        first_line = source[source.index('"Stream  %ux%u%s %s%s%s%s | host %u.%02u fps%s"') :]
+        first_line = first_line[: first_line.index("snprintf(lines[1]")]
         first_line = " ".join(first_line.split())
         self.assertIn('metrics->video_codec ? "HEVC" : "H.264"', first_line)
         self.assertIn('"PyroWave"', first_line)
-        self.assertIn('hdr ? " / HDR" : ""', first_line)
+        self.assertIn('hdr ? " HDR" : ""', first_line)
+        self.assertIn('metrics->chroma_444 ? " 4:4:4" : ""', first_line)
+
+    def test_overlay_reports_bandwidth_packet_and_presentation_metrics(self):
+        source = (ROOT / "include/stream_overlay.hpp").read_text(encoding="utf-8")
+        overlay = " ".join(source.split())
+        self.assertIn('"Net %s | %u.%u Mbps (peak %u.%u) | %u.%02uK pkt/s"', overlay)
+        self.assertIn('"Loss 60s %s | FEC fixed %s failed %s | invalid %s"', overlay)
+        self.assertIn(
+            '"Present %s %s/%s ms | wait %s/%s ms (avg/max) | reserve %s ms"', overlay
+        )
+        self.assertIn('"Arrive reassembly %s ms avg | %s max"', overlay)
+        self.assertIn('"Arrive reassembly N/A"', overlay)
+        self.assertIn('"Queue %u frames | %s ms avg | %s max"', overlay)
+        self.assertIn("hud_pipeline_estimate_us(metrics)", overlay)
+        self.assertIn(
+            '"Drops never shown %u.%02u%% | 60s rejected %s partial %s bad flips %s"', overlay
+        )
+        self.assertIn('"Drops never shown %u.%02u%% | decoder backlog %u.%02u%%"', overlay)
+        self.assertIn("metrics->received_fps_x100 / 100u", overlay)
+        self.assertNotIn("delay: N/A", overlay)
+        self.assertIn("if (!pyrowave)", overlay)
+        self.assertIn("hud_line(luma, row, text_luma, lines[row]);", overlay)
+        self.assertIn("#define HUD_LINE_COUNT 12u", overlay)
+        self.assertIn("!metrics->host_latency_samples", overlay)
 
     def test_selectable_frame_rate_reaches_sunshine_and_decoder(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
@@ -229,7 +256,7 @@ class ToolTests(unittest.TestCase):
         negotiation = stream.index("stream_config.clientRefreshRateX100 =")
         self.assertLess(stream.index("result = connecting_screen_begin("), negotiation)
         self.assertLess(negotiation, stream.index("result = prepare_native_session("))
-        self.assertLess(negotiation, stream.index("connection_result = LiStartConnection("))
+        self.assertLess(negotiation, stream.index("connection_result = LiStartConnectionWithSpeakerPcm("))
         begin = stream[stream.index("static int connecting_screen_begin("):]
         self.assertLess(begin.index("native_agc_output_status("), begin.index("pthread_create("))
         self.assertIn("redraw_rate != (int)state->stream_fps", stream)
@@ -240,7 +267,7 @@ class ToolTests(unittest.TestCase):
         self.assertLess(prepare.index("network_proposal = prosperolight::configure_stream_network("),
                         prepare.index("result = gs_start_app("))
         run = source[source.index("int moonlight_stream_run("):]
-        self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnection("))
+        self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnectionWithSpeakerPcm("))
 
     def test_selectable_surround_audio_reaches_sunshine_and_ps5_audioout(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
@@ -509,18 +536,18 @@ class ToolTests(unittest.TestCase):
             "&presenter.hud_pixel_shader, presenter.shader_memory + 0x1000,", source
         )
 
-    def test_hdr_overlay_uses_distinct_sdr_conversion_resources(self):
+    def test_overlay_uses_its_own_uncalibrated_sdr_conversion(self):
         source = (ROOT / "src/native_agc_present.cpp").read_text(encoding="utf-8")
 
-        self.assertIn("#define HDR_HUD_RESOURCES_OFFSET 0xf000u", source)
+        # In SDR and HDR alike the overlay has its own resources, prepared without the
+        # picture calibration, and the standard SDR matrix.
+        self.assertIn("#define HUD_RESOURCES_OFFSET 0xf000u", source)
         self.assertIn(
-            "prepare_resources(presenter.shader_memory + HDR_HUD_RESOURCES_OFFSET, 0)",
+            "prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0)",
             source,
         )
-        self.assertIn(
-            "uint8_t *hud_resources = hdr ? memory + HDR_HUD_RESOURCES_OFFSET : resources;",
-            source,
-        )
+        self.assertIn("uint8_t *hud_resources = memory + HUD_RESOURCES_OFFSET;", source)
+        self.assertIn("const uint32_t *pixel_constants = kSdrPixelConstants;", source)
         self.assertIn("bind_pixel_source(&command, hud_resources,", source)
 
     def test_4k_videoout_follows_the_hardware_accepted_registration_path(self):
@@ -664,7 +691,7 @@ class ToolTests(unittest.TestCase):
         run = source[source.index("int moonlight_stream_run(") :]
         self.assertLess(
             run.index("prepare_video_callbacks(stream_slices, mode->codec_type == 1u);"),
-            run.index("connection_result = LiStartConnection("),
+            run.index("connection_result = LiStartConnectionWithSpeakerPcm("),
         )
         prepare = source[source.index("static void prepare_video_callbacks(") :]
         prepare = prepare[: prepare.index("static int moonlight_renderer_setup(")]
@@ -706,8 +733,8 @@ class ToolTests(unittest.TestCase):
         steps = [run.index(f"connecting_screen_stage({step}") for step in
                  ("connecting_screen.progress, 0.45f", "0.45f, 0.70f", "0.70f, 0.88f", "0.88f, 0.97f")]
         self.assertEqual(steps, sorted(steps))
-        self.assertLess(steps[2], run.index("connection_result = LiStartConnection("))
-        self.assertLess(run.index("connection_result = LiStartConnection("), steps[3])
+        self.assertLess(steps[2], run.index("connection_result = LiStartConnectionWithSpeakerPcm("))
+        self.assertLess(run.index("connection_result = LiStartConnectionWithSpeakerPcm("), steps[3])
         # It leaves when the first picture is about to be shown, on the thread
         # that shows it, and never later than the stream's own teardown.
         present = stream[stream.index("static void *video_present_thread(") :]
@@ -1086,8 +1113,9 @@ class ToolTests(unittest.TestCase):
             self.assertIsNone(old_name.search(text), name)
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(len(old_name.findall(changelog)), 1)
-        stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
-        self.assertIn("Touchpad + Square switches to %s.", stream)
+        panel_text = (ROOT / "include/stream_text.hpp").read_text(encoding="utf-8")
+        self.assertIn("Touchpad + Square switches back to the controller.", panel_text)
+        self.assertIn("Touchpad + Square switches to the mouse.", panel_text)
 
     def test_buttons_are_shown_as_icons(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -1123,7 +1151,7 @@ class ToolTests(unittest.TestCase):
         for text in ("Powered by Moonlight", "moonlight-stream.org", "Sunshine developers",
                      "Original creator: BlackBearReloaded",
                      "Nikita Dybov, KrisEnigma, Marcelo Cerqueira Jr., Brian Valente, "
-                     "anthonymelendez650.", "made with ElevenLabs",
+                     "anthonymelendez650, GuiDev1994, solidv.", "made with ElevenLabs",
                      "files_.draw(canvas);"):
             self.assertCodeContains(text, about)
         header = view[view.index("void View::draw_header("):].split("\n}", 1)[0]

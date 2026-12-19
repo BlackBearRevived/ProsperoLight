@@ -7,7 +7,12 @@ struct PlaneConversion
     float red_green[4] = {1.5748f, -0.187324f, -0.468124f, 512.0f / 1023.0f};
     float blue_extent[4] = {1.8556f, 3840.0f, 2160.0f, 0};
     float range[4] = {16.0f / 255.0f, 255.0f / 219.0f, 255.0f / 224.0f, 1.0f};
+    float adjust[4] = {1.0f, 1.0f, 1.0f, 0.0f}; // calibration gains (R, G, B) and bias
 };
+static_assert(sizeof(PlaneConversion) == 64, "yuv.frag push constant layout");
+// The overlay buffer starts with width, height, kind, alpha (thousandths), x, y, scale and
+// a spare word (yuv.frag), then the NV12 surface.
+inline constexpr unsigned kHudHeaderWords = 8;
 // Consumes decoded planes; has no compressed-frame, file or VideoOut logic.
 class PyroWaveRenderer
 {
@@ -37,8 +42,7 @@ class PyroWaveRenderer
     bool hud_coherent_ = false;
     native_agc_metrics_t hud_metrics_{};
     unsigned overlay_tick_ = 0;
-    uint32_t last_key_ = UINT32_MAX;
-    int last_shift_ = -1;
+    uint32_t last_panel_generation_ = UINT32_MAX;
     unsigned overlay_kind_ = 0;
     VkRenderPass pass_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;

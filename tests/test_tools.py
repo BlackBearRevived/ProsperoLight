@@ -1132,7 +1132,9 @@ class ToolTests(unittest.TestCase):
 
         # The launcher draws the buttons' glyphs and names none of them in text.
         view = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")
-        self.assertEqual(view.count("ui::Button::touchpad"), 4)
+        settings = (ROOT / "src/launcher/launcher_settings.cpp").read_text(encoding="utf-8")
+        self.assertEqual((view + settings).count("ui::Button::touchpad"), 4)
+        self.assertIn("ui::Button::options", settings)
         self.assertCodeContains("ui::draw_hints(list, canvas.fonts, glyphs(paint), hints, count, kRight, true);",
                       view)
         for text in re.findall(r'"((?:[^"\\]|\\.)*)"', view):
@@ -1162,7 +1164,9 @@ class ToolTests(unittest.TestCase):
         # The original creator maintains the project again.
         self.assertNotIn("Current maintainer", about)
         self.assertIn("view.set_storage(StorageFolders());", platform)
-        self.assertCodeContains('form_.add_header("Diagnostics");', view)
+        self.assertCodeContains('menu_.finish(SettingsMenu::diagnostics, "Diagnostics", form_);', view)
+        self.assertEqual(view.count("menu_.finish(SettingsMenu::"), 9)
+        self.assertNotIn("form_.add_header(", view)
 
     def test_every_sunshine_request_uses_the_port_saved_for_that_pc(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")

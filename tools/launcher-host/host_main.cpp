@@ -22,6 +22,8 @@
 #include "client_preferences.hpp"
 #include "host_preferences.hpp"
 #include "battery_preferences.hpp"
+#include "video_calibration.hpp"
+#include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
 #include "launcher/launcher_model.hpp"
 #include "launcher/launcher_view.hpp"
@@ -1166,6 +1168,11 @@ int main(int argc, char **argv)
         fake::world() = initial_world;
     }
 
+    const Step up{8, 0, Direction::up}, down{8, 0, Direction::down};
+    const Step left{8, 0, Direction::left}, right{8, 0, Direction::right};
+    const Step enter{12, confirm}, leave{12, back}, settings{30, options};
+    const auto picture = [](const char *name) { return Step{30, 0, Direction::none, name}; };
+
     if (std::getenv("PROSPEROLIGHT_LAYOUT_CHECK"))
     {
         fake::erase_saved_file();
@@ -1191,37 +1198,61 @@ int main(int argc, char **argv)
         {
             locale = i18n::languages[lang].code;
             expect(i18n::select(static_cast<int>(lang) + 1), "layout locale selection");
-            std::vector<Step> script = {{30, options},
-                                        {30, 0, Direction::none, "settings"},
-                                        {10, confirm},
-                                        {30, 0, Direction::none, "languages"},
-                                        {10, back}};
-            std::array<std::string, 32> captures;
-            for (int row = 0; row < 32; ++row)
+            moonlight_config_t layout{};
+            expect(moonlight_config_load(&layout) && layout.host_count, "layout has a PC");
+            layout.stream_fps = 60;
+            auto preferences = prosperolight::client_preferences();
+            preferences.custom_fps = true;
+            expect(prosperolight::client_preferences_save(preferences), "layout Custom selection");
+            expect(moonlight::save_presentation_mode(2), "layout Paced+VRR selection");
+            auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
+            host.extensions = true;
+            host.match_ps5_display = false;
+            expect(prosperolight::host_preferences_save(layout.hosts[layout.selected_host], host),
+                   "layout Vibepollo selection");
+
+            std::vector<Step> script = {settings, picture("settings")};
+            // Walk each row with all conditional controls revealed. These captures
+            // audit the draw list even when no PNG is needed.
+            const auto visit = [&](int rows, bool reset = false)
             {
-                captures[row] = "row-" + std::to_string(row);
-                script.push_back({10, 0, Direction::down});
-                script.push_back({20, 0, Direction::none, captures[row].c_str()});
-            }
-            session(("layout-" + locale).c_str(), script, "");
-            moonlight_config_t custom_layout{};
-            moonlight_config_load(&custom_layout);
-            custom_layout.stream_fps = 60;
-            auto custom_preferences = prosperolight::client_preferences();
-            custom_preferences.custom_fps = true;
-            expect(prosperolight::client_preferences_save(custom_preferences),
-                   "layout Custom selection");
-            session(("layout-custom-" + locale).c_str(),
-                    {{30, options},
-                     {10, 0, Direction::down},
-                     {10, 0, Direction::down},
-                     {20, 0, Direction::none, "custom-choice"},
-                     {10, 0, Direction::down},
-                     {20, 0, Direction::none, "custom-slider"}},
-                    "", &custom_layout);
-            custom_preferences.custom_fps = false;
-            expect(prosperolight::client_preferences_save(custom_preferences),
-                   "layout preset selection");
+                script.push_back(enter);
+                for (int row = 0; row < rows; ++row)
+                {
+                    if (row)
+                        script.push_back(down);
+                    script.push_back({15, 0, Direction::none, "row-detail"});
+                }
+                if (reset)
+                    script.insert(script.end(), {enter, picture("row-reset"), leave});
+                script.push_back(leave);
+            };
+            visit(7); // Stream, with custom FPS
+            script.push_back(right);
+            visit(9); // Display, with VRR
+            script.push_back(right);
+            visit(5, true); // Picture
+            script.push_back(down);
+            visit(10, true); // PC, with Vibepollo and manual display controls
+            // Reopen at Reset, return to Match PS5 display and reveal fractional rates.
+            script.insert(script.end(),
+                          {enter, up, up, up, up, enter, down, picture("row-matched"), leave});
+            script.push_back(left);
+            visit(2); // Controller
+            script.push_back(left);
+            visit(2); // Audio
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+            script.push_back(down);
+            visit(MOONLIGHT_DECODER_CORES_SELECTABLE ? 4 : 3);
+            script.push_back(right);
+#else
+            script.insert(script.end(), {right, down});
+#endif
+            visit(2); // Diagnostics
+            script.insert(script.end(), {right, enter, picture("languages"), leave});
+            session(("layout-" + locale).c_str(), script, "", &layout);
+            preferences.custom_fps = false;
+            expect(prosperolight::client_preferences_save(preferences), "layout preset selection");
             session(("layout-pcs-" + locale).c_str(),
                     {{90, 0, Direction::none, "pcs"},
                      {20, 0, Direction::right},
@@ -1244,6 +1275,24 @@ int main(int argc, char **argv)
         glDeleteTextures(1, &app_icon);
         return failures ? 1 : 0;
     }
+
+    // The only action on an empty PC page must return to the PC list.
+    fake::erase_saved_file();
+    fake::world().clear();
+    session("no-pc-settings",
+            {settings,
+             down,
+             right,
+             right,
+             enter,
+             {30, confirm, Direction::none, "empty", 0, nullptr,
+              [](launcher::Model &model, launcher::View &view)
+              {
+                  expect(!model.selected_host() && view.screen() == 0,
+                         "PC settings with no selection offers a route to PCs");
+              }}},
+            "");
+    fake::world() = initial_world;
 
     // ---- first start: nothing saved, the network is searched ----
     fake::erase_saved_file();
@@ -1486,46 +1535,63 @@ int main(int argc, char **argv)
     // ---- back from a stream that failed ----
     session("games", {{80, 0, Direction::none, "stream-error"}}, "Sunshine closed the connection");
 
-    // Language is a modal, scrolling Select rather than a cycling choice.
+    // The cursor and the saved check mark move independently. Committing a
+    // language rebuilds the UI in place, including the entry tab and tile.
     session("language",
-            {{30, options},
-             {10, confirm},
-             {30, 0, Direction::none, "dropdown"},
-             {10, 0, Direction::down},
-             {10, back},
-             {20, 0}},
+            {settings, right, right, down, down, enter, picture("picker"), right, down,
+             picture("highlight"), leave, leave},
             "");
-    expect(i18n::selected() == 0, "closing the language dropdown preserves Automatic");
+    expect(i18n::selected() == 0, "leaving the language picker preserves Automatic");
+    session(
+        "language-commit",
+        {{30, next},
+         settings,
+         right,
+         right,
+         down,
+         down,
+         enter,
+         right,
+         down,
+         enter,
+         {30, 0, Direction::none, "german", 0, nullptr,
+          [](launcher::Model &, launcher::View &view) {
+              expect(i18n::selected() == 5 && view.screen() == 2,
+                     "language rebuild stays in Settings");
+          }},
+         up,
+         left,
+         enter,
+         leave,
+         {30, back, Direction::none, "grid", 0, nullptr, [](launcher::Model &, launcher::View &view)
+          { expect(view.screen() == 1, "Back from the grid returns to Games"); }}},
+        "");
+    expect(i18n::selected() == 0, "Automatic can be restored without reopening the picker");
+
+    // An unwritable temporary path exercises the actual save failure. The
+    // picker must still show the previous language and keep answering Back.
+    const auto blocked = storage::setting_file("prosperolight-language.json.tmp");
+    hui::save::ensure_directory(blocked);
+    session("language-failure",
+            {settings, right, right, down, down, enter, right, enter, picture("unchanged"), leave,
+             leave},
+            "");
+    expect(i18n::selected() == 0, "failed language save preserves the active catalog");
+    expect(rmdir(blocked.c_str()) == 0, "remove the simulated write failure");
 
     moonlight_config_t custom_settings{};
     moonlight_config_load(&custom_settings);
     custom_settings.stream_fps = 60;
     session("custom-fps",
-            {{30, options},
-             {10, 0, Direction::down},
-             {10, 0, Direction::down},
-             {10, 0, Direction::down}, // Resolution, Output resolution, Frame rate
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {30, 0, Direction::none, "shown"},
-             {10, 0, Direction::down},
-             {10, 0, Direction::left},
-             {30, 0, Direction::none, "119-fps"}},
+            {settings, enter, down, right, right, right, picture("shown"), down, left,
+             picture("119-fps")},
             "", &custom_settings);
     moonlight_config_t custom_saved{};
     moonlight_config_load(&custom_saved);
     expect(custom_saved.stream_fps == 119 && prosperolight::client_preferences().custom_fps,
            "Custom retains the chosen integer FPS and its independent mode");
     session("custom-fps-reopen",
-            {{30, options},
-             {10, 0, Direction::down},
-             {10, 0, Direction::down},
-             {10, 0, Direction::down},
-             {30, 0, Direction::none, "restored"},
-             {10, 0, Direction::left},
-             {30, 0, Direction::none, "hidden"}},
-            "");
+            {settings, enter, down, picture("restored"), left, picture("hidden")}, "");
     moonlight_config_load(&custom_saved);
     expect(custom_saved.stream_fps == 120 && !prosperolight::client_preferences().custom_fps,
            "Choosing a preset leaves Custom and hides its slider");
@@ -1541,87 +1607,104 @@ int main(int argc, char **argv)
     initial_settings.bitrate_mbps = 600;
     // As after a stream whose battery helper did not work.
     prosperolight::battery_helper_state = prosperolight::BatteryHelperState::Failed;
-    session(
-        "settings",
-        {
-            {30, options},
-            {10, 0, Direction::down},
-            {30, 0, Direction::none, "pyrowave-hdr"},
-            {10, 0, Direction::down}, // Output resolution sits between Resolution and Frame rate.
-            {10, 0, Direction::down},
-            {20, 0, Direction::left},
-            {40, 0, Direction::none, "fps-preset"},
-            {10, 0, Direction::down},
-            {20, 0, Direction::right},
-            {30, 0, Direction::none, "h264"},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {20, 0, Direction::left},
-            {40, 0, Direction::none, "bitrate-slider"},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down}, // Controller speaker volume
-            {10, 0, Direction::down}, // Send battery to PC, under its Controller header
-            {10, confirm},            // grayed out: the failed helper refuses the change
-            {30, 0, Direction::none, "battery-helper-failed"},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, confirm},
-            {40, 0, Direction::none, "host-quit-on"},
-            {10, 0, Direction::down}, // Network mode adds a selectable PC setting.
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::down},
-            {10, 0, Direction::right},
-            {10, 0},
-            {10, 0, Direction::right},
-            {40, 0, Direction::none, "paced-vrr"},
-            // VRR timing is selectable once Paced+VRR enables it.
-            {10, 0, Direction::down},
-            {40, 0, Direction::none, "vrr-timing"},
-            // VRR switches: re-flip and immediate flips are PyroWave only,
-            // so they refuse input with H.264; the floor switch turns on.
-            {10, 0, Direction::down},
-            {10, confirm},
-            {10, 0, Direction::down}, // VRR immediate flips
-            {10, confirm},
-            {10, 0, Direction::down},
-            {10, confirm},
-            {40, 0, Direction::none, "vrr-near-floor"},
-            {10, 0, Direction::down}, // Ask PC for VRR
-            {10, 0, Direction::down}, // Brightness: the panel shows the test pattern
-            {40, 0, Direction::none, "calibration-pattern"},
-            {10, 0, Direction::down}, // Contrast
-            {10, 0, Direction::down}, // Saturation
-            {10, 0, Direction::down}, // Color temperature
-            {10, 0, Direction::down}, // Reset picture
+    session("settings",
+            {
+                settings,
+                up,
+                left,
+                picture("hub"),
+                enter,
+                picture("pyrowave-hdr"),
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
-            {10, 0, Direction::down}, // Pipeline
+                leave,
+                down,
+                down,
+                enter,
+                right,
+                picture("decoder-locked"),
+                leave,
+                up,
+                up,
+                enter,
 #endif
+                down,
+                left,
+                picture("fps-preset"),
+                down,
+                right,
+                picture("h264"),
+                down,
+                left,
+                picture("bitrate-slider"),
+                leave,
+                down,
+                right,
+                enter,
+                down,
+                enter,
+                picture("battery-helper-failed"),
+                leave,
+                right,
+                enter,
+                down,
+                down,
+                down,
+                enter,
+                picture("host-quit-on"),
+                leave,
+                up,
+                left,
+                enter,
+                down,
+                down,
+                right,
+                right,
+                picture("paced-vrr"),
+                down,
+                down,
+                picture("vrr-timing"),
+                down,
+                enter,
+                picture("vrr-near-floor"),
+                down,
+                down,
+                enter,
+                down,
+                enter, // Native codecs refuse both PyroWave switches.
+                leave,
+                right,
+                enter,
+                picture("calibration-pattern"),
+                leave,
+                down,
+                left,
+                left,
+                enter,
+                picture("audio"),
+                leave,
+#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
+                down,
+                enter,
+                picture("decoder"),
 #if MOONLIGHT_DECODER_CORES_SELECTABLE
-            {10, 0, Direction::down}, // CPU cores
+                down,
 #endif
-#if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
-            {10, 0, Direction::down}, // Size decoder for frame rate
-            {10, confirm},
-            {10, 0, Direction::down}, // Reserve four decoder pictures
+                down,
+                enter,
+                leave,
+                right,
+#else
+                right,
+                down,
 #endif
-            {10, 0, Direction::down},
-            {10, confirm},
-            {40, 0, Direction::none, "logs-off"},
-            {10, 0, Direction::down},
-            {10, confirm},
-            {120, 0},
-        },
-        "", &initial_settings);
+                enter,
+                enter,
+                down,
+                enter,
+                picture("logs-off"),
+                {120, 0},
+            },
+            "", &initial_settings);
     {
         moonlight_config_t saved{};
         (void)moonlight_config_load(&saved);
@@ -1652,25 +1735,45 @@ int main(int argc, char **argv)
 
     session("per-pc-settings",
             {{30, 0},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, confirm},
-             {20, 0, Direction::right},
-             {10, 0, Direction::down},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, 0, Direction::down},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {10, 0, Direction::down},
-             {10, 0, Direction::left},
-             {30, 0, Direction::none, "advanced"},
-             {10, 0, Direction::down},
-             {10, 0, Direction::right},
-             {10, 0, Direction::right},
-             {30, 0, Direction::none, "remote-network"}},
+             right,
+             right,
+             right,
+             right,
+             enter,
+             picture("direct"),
+             right,
+             right,
+             picture("remote-network"),
+             down,
+             down,
+             down,
+             down,
+             right, // Vibepollo
+             down,  // Match PS5 display stays off. Fractional rates are hidden.
+             down,
+             right,
+             right,
+             down,
+             right,
+             right,
+             down,
+             left,
+             picture("advanced"),
+             up,
+             up,
+             up,
+             enter, // Match PS5 display hides the manual display and scale.
+             down,
+             right,
+             picture("match-display"),
+             down,
+             down,
+             enter,
+             picture("reset"),
+             enter, // Cancel is the safe default.
+             {20, back, Direction::none, nullptr, 0, nullptr,
+              [](launcher::Model &, launcher::View &view)
+              { expect(view.screen() == 0, "direct PC settings goes straight back to PCs"); }}},
             "");
     moonlight_config_t per_pc_config{};
     moonlight_config_load(&per_pc_config);
@@ -1680,6 +1783,122 @@ int main(int argc, char **argv)
            "PC settings action saves the selected host's extension choices");
     expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,
            "PC settings saves Remote for the selected host");
+    expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
+           "PC settings save display matching and Always without losing the manual mode");
+    // Reopen a topic from its own tile. The last adjustment row and a
+    // dismissed question must both leave the stored picture intact.
+    session("picture-reset",
+            {settings,
+             right,
+             right,
+             enter,
+             right,
+             leave,
+             enter,
+             right,
+             down,
+             down,
+             down,
+             down,
+             enter,
+             picture("prompt"),
+             leave,
+             enter,
+             enter, // Cancel
+             {24, 0, Direction::none, "cancelled", 0, nullptr,
+              [](launcher::Model &, launcher::View &)
+              {
+                  expect(prosperolight::calibration::load().brightness == 2,
+                         "both ways of cancelling keep the calibrated picture");
+              }},
+             enter,
+             right,
+             enter,
+             picture("confirmed")},
+            "");
+    expect(prosperolight::calibration::neutral(prosperolight::calibration::load()),
+           "confirmed picture reset restores only the SDR adjustments");
+
+    // Select a different PC between opening the question and confirming.
+    // Neither the original target nor the new selection may be reset.
+    expect(per_pc_config.host_count >= 2, "two saved PCs for the reset check");
+    const unsigned alternate = per_pc_config.selected_host == 0 ? 1 : 0;
+    auto other = prosperolight::host_preferences(&per_pc_config.hosts[alternate]);
+    other.network_mode = prosperolight::NetworkMode::Lan;
+    expect(prosperolight::host_preferences_save(per_pc_config.hosts[alternate], other),
+           "the second PC has a distinct network preference");
+    session("reset-pc-changed",
+            {settings,
+             down,
+             right,
+             right,
+             enter,
+             down,
+             down,
+             down,
+             down,
+             down,
+             down,
+             down,
+             down,
+             enter,
+             {20, 0, Direction::right, nullptr, 0, nullptr,
+              [](launcher::Model &model, launcher::View &)
+              {
+                  const auto &config = model.config();
+                  model.SelectHost(config.selected_host == 0 ? 1 : 0);
+              }},
+             enter,
+             {60, 0}},
+            "");
+    expect(prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host])
+                   .extensions &&
+               prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
+                   prosperolight::NetworkMode::Lan,
+           "host changes invalidate pending reset requests");
+    expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
+
+    session("reset-pc",
+            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
+             enter, right, enter, picture("confirmed")},
+            "");
+    const auto reset_pc =
+        prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
+    expect(!reset_pc.extensions && reset_pc.scale == 100 && !reset_pc.quit_host &&
+               !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
+               reset_pc.network_mode == prosperolight::NetworkMode::Auto,
+           "confirmed PC reset restores this PC's defaults");
+    expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
+               prosperolight::NetworkMode::Lan,
+           "PC reset leaves other PCs alone");
+    expect(moonlight::presentation_mode() == 2u &&
+               prosperolight::client_preferences().show_statistics_at_start,
+           "PC reset leaves global display and diagnostics preferences alone");
+
+    session(
+        "settings-return",
+        {{30, previous},
+         settings,
+         down,
+         enter,
+         down,
+         leave,
+         enter,
+         enter,
+         leave,
+         leave,
+         {30, 0, Direction::none, nullptr, 0, nullptr, [](launcher::Model &, launcher::View &view)
+          { expect(view.screen() == 3, "Back from the grid returns to About"); }}},
+        "");
+    expect(!prosperolight::ui_sound_enabled(), "Audio restores focus to the last edited row");
+    (void)prosperolight::ui_sound_set_enabled(true);
+
+    session("hdr", {settings, enter, down, down, down, down, enter, {100, 0}}, "");
+    moonlight_config_t hdr{};
+    expect(moonlight_config_load(&hdr) && hdr.hdr_enabled &&
+               hdr.video_codec == MOONLIGHT_VIDEO_CODEC_HEVC,
+           "enabling HDR with H.264 picks HEVC");
+
     // ---- a newer version in the catalog: one notice, for ten seconds ----
     offer_update = true;
     session("update",

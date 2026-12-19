@@ -1,0 +1,60 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -372,6 +372,21 @@
+    return intervals[VIDEOOUT_PERIOD_INTERVALS / 2];
+ }
+ 
++/* The 59.94 Hz output: variable when VRR was asked for, as PS5 games run 4K60 VRR
++ * on a TV without a 4K120 mode; otherwise, or when VideoOut refuses, fixed. */
++static void
++videoout_settle_standard_rate_locked(struct wsi_videoout_output *out)
++{
++   if (out->prefer_vrr) {
++      const int vrr = sceVideoOutVrrUnpegFromFixedRate(out->handle);
++      fprintf(stderr, "wsi/videoout: 59.94 Hz VRR request rc=%08x\n", (unsigned)vrr);
++      if (vrr == 0)
++         return;
++   }
++   const int peg = sceVideoOutVrrPegToFixedRate(out->handle, 0, 0);
++   fprintf(stderr, "wsi/videoout: fixed 59.94 Hz peg=%08x\n", (unsigned)peg);
++}
++
+ /* Opens VideoOut once per process, in the high-frame-rate mode where the
+  * application asks for it and VideoOut grants it. Under lock.
+  *
+@@ -433,19 +448,17 @@
+       } else {
+          const int fallback = sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE,
+                                                          NULL, NULL, NULL);
+-         const int peg = sceVideoOutVrrPegToFixedRate(out->handle, 0, 0);
+-         fprintf(stderr, "wsi/videoout: 119.88 Hz %s (%d); fixed fallback=%08x peg=%08x\n",
+-                 supported > 0 ? "refused" : "not supported", configured,
+-                 (unsigned)fallback, (unsigned)peg);
++         fprintf(stderr, "wsi/videoout: 119.88 Hz %s (%d); 59.94 Hz fallback=%08x\n",
++                 supported > 0 ? "refused" : "not supported", configured, (unsigned)fallback);
++         videoout_settle_standard_rate_locked(out);
+       }
+    } else {
+       /* Do not inherit a previous native/RADV session's HDMI mode. A low-rate
+-       * fixed stream still needs an explicit mode and refresh-policy request. */
++       * stream still needs an explicit mode and refresh-policy request. */
+       const int configured = sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE,
+                                                         NULL, NULL, NULL);
+-      const int peg = sceVideoOutVrrPegToFixedRate(out->handle, 0, 0);
+-      fprintf(stderr, "wsi/videoout: fixed 59.94 Hz preset=%08x peg=%08x\n",
+-              (unsigned)configured, (unsigned)peg);
++      fprintf(stderr, "wsi/videoout: 59.94 Hz preset=%08x\n", (unsigned)configured);
++      videoout_settle_standard_rate_locked(out);
+    }
+    return true;
+ }
+@@ -1475,7 +1488,8 @@
+       return -1;
+    }
+    out->hdr = hdr != 0;
+-   out->prefer_high_refresh = high_refresh != 0;
++   /* Bit 1: 119.88 Hz. Bit 2 (VRR) alone keeps the 59.94 Hz output. */
++   out->prefer_high_refresh = (high_refresh & 1) != 0;
+    out->prefer_vrr = (high_refresh & 2) != 0;
+    out->flip_mode = vsync ? 1u : 2u;
+    /* Bit 4: immediate flips while a variable-refresh display is idle. */

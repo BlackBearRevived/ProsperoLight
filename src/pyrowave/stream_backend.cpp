@@ -899,10 +899,14 @@ void *worker(void *)
                         error_callback(-1);
                     return nullptr;
                 }
+                // The control stream's smoothed RTT, as the native presenter logs it.
+                uint32_t rtt_ms = 0, rtt_variance_ms = 0;
+                const bool rtt_valid = LiGetEstimatedRttInfo(&rtt_ms, &rtt_variance_ms);
                 log_line("PyroWave live: in=%.2f decoded=%.2f shown=%.2f vblank=%.2f "
                          "Mbps=%.2f GPU "
                          "decode=%.3f render=%.3f ms queue=%zu/%zu stale=%llu partial=%llu "
-                         "rejected=%llu lost_packets=%llu flip_errors=%llu",
+                         "rejected=%llu lost_packets=%llu flip_errors=%llu "
+                         "rtt=%u+-%u ms valid=%u",
                          (s.incoming.load() - incoming) / seconds,
                          (s.decoded.load() - decoded) / seconds, (s.shown.load() - shown) / seconds,
                          observed_refresh_hz, (s.bytes.load() - bytes) * 8.0 / elapsed,
@@ -910,7 +914,8 @@ void *worker(void *)
                          depth, high, (unsigned long long)s.stale.load(),
                          (unsigned long long)s.partial.load(),
                          (unsigned long long)s.rejected.load(), (unsigned long long)s.losses.load(),
-                         (unsigned long long)counters.failed);
+                         (unsigned long long)counters.failed, rtt_ms, rtt_variance_ms,
+                         rtt_valid ? 1u : 0u);
                 if (immediate_flips && ++flip_mode_windows % 10 == 1)
                 {
                     uint64_t immediate = 0, latched = 0;
@@ -984,7 +989,9 @@ void *worker(void *)
                 hud.rejected_frames = unsigned(recent_rejected.total());
                 hud.network_drop_percent_x100 =
                     unsigned(s.rejected.load() * 10000 / std::max<uint64_t>(1, s.incoming.load()));
-                hud.rtt_valid = LiGetEstimatedRttInfo(&hud.rtt_ms, &hud.rtt_variance_ms);
+                hud.rtt_ms = rtt_ms;
+                hud.rtt_variance_ms = rtt_variance_ms;
+                hud.rtt_valid = rtt_valid ? 1u : 0u;
                 hud.vsync_enabled = selected_vsync;
                 hud.pacing_mode = mode;
                 hud.vrr_api_active = ps5_vrr_output_active();

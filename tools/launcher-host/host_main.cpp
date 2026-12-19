@@ -1617,6 +1617,10 @@ int main(int argc, char **argv)
             {10, 0, Direction::down},
             {10, confirm},
             {40, 0, Direction::none, "logs-off"},
+            {10, 0, Direction::down}, // Statistics graphs
+            {10, confirm},
+            {10, 0, Direction::down}, // Graph window
+            {10, 0, Direction::right},
             {10, 0, Direction::down},
             {10, confirm},
             {120, 0},
@@ -1641,6 +1645,9 @@ int main(int argc, char **argv)
         expect(prosperolight::battery_to_pc_enabled(),
                "Send battery to PC is grayed out and unchanged while the helper is not working");
         prosperolight::battery_helper_state = prosperolight::BatteryHelperState::NotTried;
+        expect(!prosperolight::client_preferences().statistics_graphs &&
+                   prosperolight::client_preferences().graph_seconds == 10,
+               "disabling the graphs page and selecting ten seconds persist independently");
         expect(prosperolight::client_preferences().show_statistics_at_start,
                "enabling stream-start statistics in Diagnostics saves the preference");
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE

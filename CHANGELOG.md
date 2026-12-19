@@ -8,6 +8,8 @@
 
 ### Diagnostics
 
+- **Statistics graphs (#179).** Use Touchpad + R1 or Statistics in the stream menu to plot frame time, network jitter, decode time and estimated latency. Settings → Diagnostics lets you skip the page or select 2, 5 or 10 seconds of history.
+
 - **Round-trip time in PyroWave logs.** The once-a-second `PyroWave live` line in the diagnostic log now ends with the round-trip time to the PC and its variance (`rtt=2+-1 ms valid=1`), as the H.264/HEVC line already did. Before, PyroWave showed it only on the overlay.
 
 ## 1.000.350

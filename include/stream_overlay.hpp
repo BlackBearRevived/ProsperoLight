@@ -18,6 +18,7 @@
 #include "stream_panel.hpp"
 #include "stream_panel_font.hpp"
 #include "frame_pacing.hpp"
+#include "statistics_graphs.hpp"
 #include <array>
 #include <algorithm>
 #include <cstdio>
@@ -148,7 +149,7 @@ inline constexpr float kPanelAlpha = 0.9f, kHudAlpha = 0.85f, kHudBarAlpha = 0.7
 
 /* ---- Statistics ---- */
 
-/* The statistics come in two styles, detailed and compact, at three sizes. They are
+/* Detailed and compact statistics come in three sizes. They are
  * drawn at the chosen size into a surface sized to fit them, so they stay sharp; both
  * presenters read the surface's layout with every frame. */
 inline constexpr uint32_t kHudDetailedGlyph[stream_panel::StatisticsSizeCount] = {10u, 12u, 15u};
@@ -684,6 +685,75 @@ inline void hud_draw_detailed(uint8_t *surface, const native_agc_metrics_t *metr
     hud_card(&canvas, metrics, hdr, kHudScale[level], (float)width);
 }
 
+inline void draw_graphs(uint8_t *surface, int hdr)
+{
+    using namespace statistics_graphs;
+    const auto start = clock_us();
+    const uint64_t span = uint64_t(history.seconds) * 1000000;
+    hud.width = 544;
+    hud.height = 516;
+    hud.anchor = Anchor::top_left;
+    hud.alpha = kHudAlpha;
+    hud.graph = true;
+    hud.lines = 0;
+    Canvas canvas(surface, hud.width, hud.height, hdr != 0);
+    canvas.clear(palette::hud);
+    char label[112];
+    snprintf(label, sizeof(label), "Graphs   %u s     Budget %.2f ms     Draw %llu us",
+             history.seconds, history.budget / 1000.0, (unsigned long long)history.cost);
+    canvas.text(label, 16, 14, 13, palette::text, 512);
+    canvas.text("Repeat", 16, 40, 12, palette::fair, 80);
+    canvas.text("Drop / loss", 115, 40, 12, palette::bad, 120);
+    canvas.text("FEC recovery", 252, 40, 12, palette::good, 150);
+    canvas.text("Target", 446, 40, 12, palette::dim, 80);
+    auto plot = [&](const Plot &series, const char *name, float y, unsigned ceiling, bool target)
+    {
+        constexpr unsigned width = 512;
+        // Preserve the tallest spike in each pixel column even at 120 Hz / 10 s.
+        struct Column
+        {
+            unsigned height, marks;
+        };
+        std::array<Column, width> bars{};
+        auto stats = series.window(
+            start, span, history.scratch,
+            [&](const Sample &s)
+            {
+                auto &bar = bars[width - 1 - (start - s.at) * (width - 1) / span];
+                bar.height = std::max(
+                    bar.height, 1u + unsigned(uint64_t(std::min(s.us, ceiling)) * 69 / ceiling));
+                bar.marks |= s.marks;
+            });
+        canvas.text(name, 16, y, 13, palette::text, 156);
+        if (stats.n)
+        {
+            snprintf(label, sizeof(label), "min %.2f   avg %.2f   p99 %.2f ms",
+                     stats.minimum / 1000.0, stats.average / 1000.0, stats.p99 / 1000.0);
+            canvas.text_right(label, 528, y, 12, palette::dim, 350);
+        }
+        const float base = y + 94;
+        canvas.fill_rect(16, base - 70, width, 70, palette::hud_box);
+        for (unsigned i = 0; i < width; ++i)
+        {
+            const auto &bar = bars[i];
+            if (bar.height)
+                canvas.fill_rect(16 + i, base - bar.height, 1, bar.height, palette::accent);
+            if (bar.marks & Drop)
+                canvas.fill_rect(16 + i, base - 70, 2, 9, palette::bad);
+            if (bar.marks & (Repeat | Recovery))
+                canvas.fill_rect(16 + i, base - 60, 2, 8,
+                                 bar.marks & Repeat ? palette::fair : palette::good);
+        }
+        if (target)
+            canvas.fill_rect(16, base - 70.0f * history.budget / ceiling, width, 1, palette::dim);
+    };
+    plot(history.frame, "Frame time", 66, history.budget * 3, true);
+    plot(history.jitter, "Network jitter", 176, history.budget * 2, false);
+    plot(history.decode, "Decode time", 286, history.budget * 3, true);
+    plot(history.latency, "Latency estimate", 396, 100000, false);
+    history.cost = clock_us() - start;
+}
+
 inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *metrics,
                                 uint32_t video_width, uint32_t video_height, uint32_t output_width,
                                 uint32_t output_height, uint32_t output_refresh_x100, int hdr,
@@ -693,6 +763,12 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
     const uint8_t text_luma = hdr ? 143u : 255u;
     HudLines lines;
 
+    if (statistics_graphs::history.enabled &&
+        stream_panel::statistics_style() == stream_panel::StatisticsGraphs)
+    {
+        draw_graphs(surface, hdr);
+        return;
+    }
     if (stream_panel::statistics_style() == stream_panel::StatisticsCompact)
     {
         refresh_compact_hud(surface, metrics, video_height, hdr, text_luma, tv_safe);
@@ -1260,8 +1336,10 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
                                             s.mouse,      -1, -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
-        text(s.statistics_style == StatisticsCompact ? stream_text::StatisticsCompact
-                                                     : stream_text::StatisticsDetailed),
+        s.statistics_style == StatisticsGraphs
+            ? text(stream_text::StatisticsGraphs)
+            : text(s.statistics_style == StatisticsCompact ? stream_text::StatisticsCompact
+                                                           : stream_text::StatisticsDetailed),
         text(sizes[s.statistics_size < StatisticsSizeCount ? s.statistics_size : 0]),
         nullptr,
         nullptr,

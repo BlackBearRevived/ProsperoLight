@@ -5,6 +5,7 @@
  */
 
 #include "moonlight_backend.hpp"
+#include "console_name.h"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_profile.hpp"
 #endif
@@ -46,6 +47,7 @@ typedef struct pairing_job
     volatile int state;
     char host[128];
     uint16_t http_port;
+    char console_name[CONSOLE_NAME_MAX_LENGTH + 1];
     char pin[5];
     moonlight_backend_snapshot_t snapshot;
     client_identity_t identity;
@@ -180,7 +182,7 @@ static void *pairing_thread(void *unused)
                  ((unsigned)random[0] << 8 | random[1]) % 10000u);
         __atomic_store_n(&pairing_job.state, MOONLIGHT_BACKEND_PAIR_WAITING, __ATOMIC_RELEASE);
         http_set_timeout_ms(MOONLIGHT_BACKEND_PAIR_TIMEOUT_SECONDS * 1000);
-        result = gs_pair(server, pairing_job.pin);
+        result = gs_pair(server, pairing_job.pin, pairing_job.console_name);
     }
     http_set_timeout_ms(0);
 
@@ -203,19 +205,20 @@ done:
     return NULL;
 }
 
-int moonlight_backend_pair_start(const char *host, uint16_t http_port)
+int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name)
 {
     void *thread = NULL;
     int create_result;
     const int state = __atomic_load_n(&pairing_job.state, __ATOMIC_ACQUIRE);
 
-    if (!host || !host[0])
+    if (!host || !host[0] || !console_name_valid(console_name))
         return GS_INVALID;
     if (state == MOONLIGHT_BACKEND_PAIR_PREPARING || state == MOONLIGHT_BACKEND_PAIR_WAITING)
         return GS_WRONG_STATE;
 
     pairing_job = {};
     snprintf(pairing_job.host, sizeof(pairing_job.host), "%s", host);
+    snprintf(pairing_job.console_name, sizeof(pairing_job.console_name), "%s", console_name);
     pairing_job.http_port = http_port;
     snprintf(pairing_job.snapshot.host, sizeof(pairing_job.snapshot.host), "%s", host);
     pairing_job.snapshot.http_port = http_port;

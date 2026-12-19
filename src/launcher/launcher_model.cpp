@@ -7,6 +7,7 @@
 #include "forwarder_catalog.hpp"
 #include "i18n.hpp"
 #include "launcher/launcher_model.hpp"
+#include "console_name_preferences.hpp"
 #include "host_preferences.hpp"
 #include "stream_profile.hpp"
 #include "stream_selection.hpp"
@@ -58,6 +59,19 @@ void Model::Initialize(std::uint64_t now_ms)
     i18n::initialize(std::string(storage::paths().app) + "/assets/locales");
     now_ms_ = now_ms;
     (void)moonlight_config_load(&config_);
+    const bool readable = prosperolight::read_console_name(console_name_);
+    console_name_pending_ = false;
+    if (console_name_.empty())
+    {
+        console_name_ = prosperolight::new_console_name();
+        if (!session_only_)
+        {
+            console_name_pending_ = readable && !prosperolight::save_console_name(console_name());
+            if (!readable || console_name_pending_)
+                Notify(NoticeKind::error, i18n::tr("Settings were not saved"),
+                       i18n::tr("The console refused the file."));
+        }
+    }
     if (!session_only_)
         prosperolight::forwarder_catalog::prune(config_);
     ResetSelected();
@@ -188,6 +202,16 @@ void Model::SettingsChanged()
 {
     save_pending_ = true;
     save_due_ms_ = now_ms_ + kSaveDelayMs;
+}
+
+bool Model::SetConsoleName(const char *name)
+{
+    if (session_only_ || !prosperolight::save_console_name(name))
+        return false;
+    if (console_name_ != name)
+        console_name_ = name;
+    console_name_pending_ = false;
+    return true;
 }
 
 bool Model::IsSelected(const char *host, std::uint16_t port) const
@@ -322,6 +346,10 @@ void Model::StartPairing()
                i18n::tr("Stop it on the device that started it, then search again."));
         return;
     }
+    // A failed first save must not change the name shown before pairing.
+    if (console_name_pending_ && !SetConsoleName(console_name()))
+        Notify(NoticeKind::error, i18n::tr("Settings were not saved"),
+               i18n::tr("The console refused the file."));
     pairing_requested_ = true;
     pairing_pin_[0] = '\0';
 }
@@ -843,7 +871,8 @@ void Model::Poll(std::uint64_t now_ms)
         pairing_requested_ = false;
         const moonlight_config_host_t *host = selected_host();
         const int result =
-            host ? moonlight_backend_pair_start(host->address, moonlight_config_host_port(host))
+            host ? moonlight_backend_pair_start(host->address, moonlight_config_host_port(host),
+                                                console_name())
                  : -1;
         if (result != 0)
         {

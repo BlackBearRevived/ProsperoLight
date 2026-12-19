@@ -7,6 +7,7 @@
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
 #include "client.h"
+#include "../../include/console_name.h"
 #include "../../include/server_endpoint.h"
 #include "gs_errors.h"
 #include "gs_http.h"
@@ -275,9 +276,33 @@ static int valid_pin(const char pin[4])
            pin[2] >= '0' && pin[2] <= '9' && pin[3] >= '0' && pin[3] <= '9' && pin[4] == '\0';
 }
 
-int gs_pair(gs_server_t *server, const char pin[4])
+// Of the characters allowed in a console name, only space is not unreserved
+// in a URL. Encode once for the entire handshake, including HTTPS confirmation.
+static bool encode_console_name(const char *name, char encoded[3 * CONSOLE_NAME_MAX_LENGTH + 1])
+{
+    if (!console_name_valid(name))
+        return false;
+    while (*name)
+    {
+        if (*name == ' ')
+        {
+            memcpy(encoded, "%20", 3);
+            encoded += 3;
+        }
+        else
+            *encoded++ = *name;
+        ++name;
+    }
+    *encoded = '\0';
+    return true;
+}
+
+#define PAIR_PATH "/pair?uniqueid=" GS_UNIQUE_ID "&uuid=%s&devicename=%s&updateState=1"
+
+int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
 {
     char uuid[37];
+    char encoded_name[3 * CONSOLE_NAME_MAX_LENGTH + 1];
     http_response_t response = {0};
     char *field = NULL;
     client_identity_t *identity = server->identity;
@@ -295,6 +320,11 @@ int gs_pair(gs_server_t *server, const char pin[4])
         gs_error = "Pairing PIN must contain exactly four digits";
         return GS_INVALID;
     }
+    if (!encode_console_name(console_name, encoded_name))
+    {
+        gs_error = "Invalid console name";
+        return GS_INVALID;
+    }
     if (server->paired)
     {
         gs_error = "Client is already paired";
@@ -310,10 +340,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
     bytes_to_hex(salt, salt_hex, sizeof(salt));
     uuid_v4(identity, uuid);
     LOGI("pair phase 1: waiting for Sunshine PIN entry");
-    result = api_get(server, 0, &response,
-                     "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                     "&phrase=getservercert&salt=%s&clientcert=%s",
-                     GS_UNIQUE_ID, uuid, salt_hex, identity->cert_hex);
+    result = api_get(server, 0, &response, PAIR_PATH "&phrase=getservercert&salt=%s&clientcert=%s",
+                     uuid, encoded_name, salt_hex, identity->cert_hex);
     if (result != GS_OK)
         return result;
     if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -380,10 +408,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
         bytes_to_hex(encrypted, challenge_hex, sizeof(encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 2: client challenge");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&clientchallenge=%s",
-                         GS_UNIQUE_ID, uuid, challenge_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientchallenge=%s", uuid, encoded_name,
+                         challenge_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -435,10 +461,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
         bytes_to_hex(proof_encrypted, proof_hex, sizeof(proof_encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 3: server challenge response");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&serverchallengeresp=%s",
-                         GS_UNIQUE_ID, uuid, proof_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&serverchallengeresp=%s", uuid,
+                         encoded_name, proof_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -483,20 +507,15 @@ int gs_pair(gs_server_t *server, const char pin[4])
                      sizeof(client_pairing_secret));
         uuid_v4(identity, uuid);
         LOGI("pair phase 4: signed client secret");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&clientpairingsecret=%s",
-                         GS_UNIQUE_ID, uuid, client_pairing_secret_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientpairingsecret=%s", uuid,
+                         encoded_name, client_pairing_secret_hex);
         if (result != GS_OK || check_paired(&response) != GS_OK)
             goto pairing_failed;
     }
 
     uuid_v4(identity, uuid);
     LOGI("pair confirmation: HTTPS client certificate");
-    result = api_get(server, 1, &response,
-                     "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                     "&phrase=pairchallenge",
-                     GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, PAIR_PATH "&phrase=pairchallenge", uuid, encoded_name);
     if (result != GS_OK || check_paired(&response) != GS_OK)
         goto pairing_failed;
     result = host_pin_save(server->pin_path, server->server_certificate_pem);

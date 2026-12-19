@@ -6,6 +6,7 @@
 
 #include "forwarder_catalog.hpp"
 #include "app_storage.hpp"
+#include "console_name_preferences.hpp"
 #include "core/version.hpp"
 #include "lan_http_report.hpp"
 
@@ -55,6 +56,7 @@ char g_kept_config[256 * 1024];
 char g_kept_certificate[16 * 1024];
 char g_kept_key[16 * 1024];
 char g_kept_preferences[4][16];
+char g_kept_console_name[CONSOLE_NAME_MAX_LENGTH];
 Kept g_kept[] = {
     {"/download0/prosperolight-config.bin", "config", "prosperolight-config.bin", g_kept_config,
      sizeof(g_kept_config), 0},
@@ -69,6 +71,8 @@ Kept g_kept[] = {
      g_kept_preferences[2], sizeof(g_kept_preferences[2]), 0},
     {"/download0/prosperolight-host-quit.bin", "config", "prosperolight-host-quit.bin",
      g_kept_preferences[3], sizeof(g_kept_preferences[3]), 0},
+    {"/download0/prosperolight-console-name.txt", "config", prosperolight::kConsoleNameFile,
+     g_kept_console_name, sizeof(g_kept_console_name), 0},
 };
 
 bool is_file(const char *path)

@@ -142,6 +142,20 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 
 Under **PCs → PC settings** or **Host session**, host-specific choices include mute host speakers, optimize game/display settings, quit host app after streaming, and optional Vibepollo extensions. Extensions are **off by default** for ordinary Sunshine compatibility. Host-side VRR options are not the same as the PS5 television's VRR state. FPS, codec, bitrate and PS5 presentation settings are client-wide, not per-PC.
 
+#### Match the PC display to the PS5
+
+Turn on **PC settings → Host session → Match PS5 display** for the PC you want to change. It starts **Off**. On launch or resume, the PC receives the stream resolution if **Output resolution** is **Match stream**, or the PS5 output size otherwise. The request uses the refresh rate reported during connection and asks for HDR only with HDR output and a 10-bit stream. Your stream FPS setting stays unchanged.
+
+On Apollo or Vibepollo hosts that advertise virtual display support, matching requests a virtual display automatically. Make sure its driver is ready. Matching ignores the saved **Host display** and **Host resolution scale** until you switch it off.
+
+Choose **Fractional refresh rates** for this PC.
+
+- **Auto** (default) sends rates such as 59.94 and 119.88 Hz in millihertz to hosts advertising virtual display support. Sunshine gets whole numbers because its protocol version does not identify support for fractional rates.
+- **Always** sends fractional rates in millihertz even without that signal. Use it if you have confirmed your Sunshine build accepts them.
+- **Never** rounds to whole Hz, such as 60 or 120.
+
+Open detailed statistics to check the request. For example, **Host mode: 2560x1440 @ 119.88 (matched)** means the client requested that mode. Check the PC's display settings to verify the applied mode. If the PS5 reports no refresh rate, the client uses the stream FPS.
+
 **Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 
 With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode and final packet size.

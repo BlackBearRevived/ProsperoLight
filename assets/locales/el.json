@@ -323,7 +323,7 @@
   "What's new": "Ενημέρωση",
   "Your PCs": "Υπολογιστές",
   "ends the stream and returns here": "Έξοδος από τη ροή",
-  "left": "…",
+  "left": "απομένουν",
   "the PC": "Υπολογιστές",
   "this PC": "Υπολογιστές",
   "Wake PC": "Ξύπνημα PC",
@@ -474,5 +474,8 @@
   "Profiles": "Προφίλ",
   "Restart ProsperoLight to apply.": "Επανεκκινήστε το ProsperoLight για εφαρμογή.",
   "Shared": "Κοινή",
-  "Shared profile": "Κοινό προφίλ"
+  "Shared profile": "Κοινό προφίλ",
+  "Console name": "Όνομα κονσόλας",
+  "Sent to the PC the next time you pair.": "Θα σταλεί στον υπολογιστή στην επόμενη σύζευξη.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Χρησιμοποιήστε 1–32 χαρακτήρες (A–Z, a–z, 0–9, διάστημα, - ή _)."
 }

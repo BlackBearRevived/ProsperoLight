@@ -47,6 +47,8 @@ int main() {
     assert(moonlight_config_save(&c));
     const char *side = "prosperolight-client.bin";
     assert(detail::write(storage::setting_file(side), "shared"));
+    std::string label;
+    assert(prosperolight::save_console_name("Living room"));
     assert(set_enabled(true) && !active());
     assert(!launch(-1));
     assert(launch(11) && active() && !using_own_identity());
@@ -59,7 +61,12 @@ int main() {
     c.bitrate_mbps = 45;
     assert(moonlight_config_save(&c));
     assert(set_own_identity(true) && !using_own_identity());
+    assert(prosperolight::read_console_name(label) && label=="Living room");
+    assert(launch(11) && using_own_identity());
+    assert(prosperolight::read_console_name(label) && label.empty());
+    assert(prosperolight::save_console_name("Player A"));
     assert(launch(22) && !using_own_identity());
+    assert(prosperolight::read_console_name(label) && label=="Living room");
     assert(moonlight_config_load(&c) && c.bitrate_mbps==30);
     assert(prosperolight::forwarded_host(c,"Den")==-1);
     assert(sources().size()==2 && sources()[1].name=="A");
@@ -72,6 +79,8 @@ int main() {
     assert(launch(11) && using_own_identity());
     assert(std::string(storage::paths().pairing)=="./users/11/pairing");
     assert(moonlight_config_load(&c) && prosperolight::forwarded_host(c,"Den")==0);
+    assert(copy_settings("") && launch(11));
+    assert(prosperolight::read_console_name(label) && label=="Player A");
     assert(set_enabled(false));
     assert(launch(11) && !active() && moonlight_config_load(&c) && c.bitrate_mbps==30);
     assert(detail::read(storage::setting_file(side)) == "shared");

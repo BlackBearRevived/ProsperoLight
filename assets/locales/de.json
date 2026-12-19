@@ -323,7 +323,7 @@
   "What's new": "Aktualisierung",
   "Your PCs": "Computer",
   "ends the stream and returns here": "Stream verlassen",
-  "left": "…",
+  "left": "übrig",
   "the PC": "Computer",
   "this PC": "Computer",
   "Wake PC": "PC aufwecken",
@@ -474,5 +474,8 @@
   "Profiles": "Profile",
   "Restart ProsperoLight to apply.": "Zum Anwenden ProsperoLight neu starten.",
   "Shared": "Gemeinsam",
-  "Shared profile": "Gemeinsames Profil"
+  "Shared profile": "Gemeinsames Profil",
+  "Console name": "Konsolenname",
+  "Sent to the PC the next time you pair.": "Wird beim nächsten Koppeln an den PC gesendet.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Gib 1–32 Zeichen ein (A–Z, a–z, 0–9, Leerzeichen, - oder _)."
 }

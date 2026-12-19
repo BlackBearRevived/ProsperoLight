@@ -49,7 +49,7 @@ extern "C"
 
     int gs_init(gs_server_t *server, client_identity_t *identity, const char *address,
                 unsigned short http_port);
-    int gs_pair(gs_server_t *server, const char pin[4]);
+    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name);
     int gs_unpair(gs_server_t *server);
     int gs_unpair_selected_host(gs_server_t *server);
     int gs_applist(gs_server_t *server, app_entry_t **list);

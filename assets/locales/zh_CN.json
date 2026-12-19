@@ -323,7 +323,7 @@
   "What's new": "更新中",
   "Your PCs": "计算机",
   "ends the stream and returns here": "退出串流",
-  "left": "…",
+  "left": "剩余",
   "the PC": "计算机",
   "this PC": "计算机",
   "Wake PC": "唤醒目标计算机",
@@ -474,5 +474,8 @@
   "Profiles": "配置文件",
   "Restart ProsperoLight to apply.": "重启 ProsperoLight 以应用更改。",
   "Shared": "共享",
-  "Shared profile": "共享配置文件"
+  "Shared profile": "共享配置文件",
+  "Console name": "主机名称",
+  "Sent to the PC the next time you pair.": "下次配对时会将此名称发送到电脑。",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "请输入 1–32 个字符（A–Z、a–z、0–9、空格、- 或 _）。"
 }

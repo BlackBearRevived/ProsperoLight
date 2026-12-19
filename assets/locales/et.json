@@ -323,7 +323,7 @@
   "What's new": "Uuendamine",
   "Your PCs": "Arvutid",
   "ends the stream and returns here": "Lõpeta voog",
-  "left": "…",
+  "left": "jäänud",
   "the PC": "Arvutid",
   "this PC": "Arvutid",
   "Wake PC": "Ärata arvuti",
@@ -474,5 +474,8 @@
   "Profiles": "Profiilid",
   "Restart ProsperoLight to apply.": "Rakendamiseks taaskäivita ProsperoLight.",
   "Shared": "Ühine",
-  "Shared profile": "Ühine profiil"
+  "Shared profile": "Ühine profiil",
+  "Console name": "Konsooli nimi",
+  "Sent to the PC the next time you pair.": "Saadetakse arvutisse järgmisel sidumisel.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Kasuta 1–32 märki (A–Z, a–z, 0–9, tühik, - või _)."
 }

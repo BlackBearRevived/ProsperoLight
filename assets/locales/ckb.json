@@ -323,7 +323,7 @@
   "What's new": "نوێکردنەوە",
   "Your PCs": "کۆمپیوتەرەکان",
   "ends the stream and returns here": "دەرچوون لە ڕەوت",
-  "left": "…",
+  "left": "ماوە",
   "the PC": "کۆمپیوتەرەکان",
   "this PC": "کۆمپیوتەرەکان",
   "Wake PC": "PC بە ئاگا بهێنەوە",
@@ -474,5 +474,8 @@
   "Profiles": "پرۆفایلەکان",
   "Restart ProsperoLight to apply.": "بۆ جێبەجێکردن ProsperoLight دووبارە پێبکەرەوە.",
   "Shared": "هاوبەش",
-  "Shared profile": "پرۆفایلی هاوبەش"
+  "Shared profile": "پرۆفایلی هاوبەش",
+  "Console name": "ناوی کۆنسۆڵ",
+  "Sent to the PC the next time you pair.": "لە جووتکردنی داهاتوودا بۆ کۆمپیوتەر دەنێردرێت.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "لە 1 تا 32 کاراکتەر بەکاربهێنە (A–Z, a–z, 0–9، بۆشایی، - یان _)."
 }

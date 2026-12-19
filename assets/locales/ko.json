@@ -323,7 +323,7 @@
   "What's new": "업데이트 중",
   "Your PCs": "컴퓨터",
   "ends the stream and returns here": "스트리밍 종료",
-  "left": "…",
+  "left": "남음",
   "the PC": "컴퓨터",
   "this PC": "컴퓨터",
   "Wake PC": "PC 켜기",
@@ -474,5 +474,8 @@
   "Profiles": "프로필",
   "Restart ProsperoLight to apply.": "적용하려면 ProsperoLight를 다시 시작하세요.",
   "Shared": "공유",
-  "Shared profile": "공유 프로필"
+  "Shared profile": "공유 프로필",
+  "Console name": "콘솔 이름",
+  "Sent to the PC the next time you pair.": "다음 페어링 시 이 이름을 PC로 보냅니다.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1~32자로 입력하세요(A–Z, a–z, 0–9, 공백, -, _)."
 }

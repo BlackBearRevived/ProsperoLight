@@ -323,7 +323,7 @@
   "What's new": "புதுப்பிக்கிறது",
   "Your PCs": "கணினிகள்",
   "ends the stream and returns here": "ஸ்ட்ரீமை விட்டு வெளியேறு",
-  "left": "…",
+  "left": "மீதம்",
   "the PC": "கணினிகள்",
   "this PC": "கணினிகள்",
   "Wake PC": "எழுந்த பிசி",
@@ -474,5 +474,8 @@
   "Profiles": "சுயவிவரங்கள்",
   "Restart ProsperoLight to apply.": "பயன்படுத்த ProsperoLight ஐ மீண்டும் தொடங்கவும்.",
   "Shared": "பொது",
-  "Shared profile": "பொது சுயவிவரம்"
+  "Shared profile": "பொது சுயவிவரம்",
+  "Console name": "கன்சோலின் பெயர்",
+  "Sent to the PC the next time you pair.": "அடுத்த முறை இணைக்கும்போது இந்தப் பெயர் கணினிக்கு அனுப்பப்படும்.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 முதல் 32 எழுத்துகளைப் பயன்படுத்தவும் (A–Z, a–z, 0–9, இடைவெளி, - அல்லது _)."
 }

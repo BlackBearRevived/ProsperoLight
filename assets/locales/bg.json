@@ -323,7 +323,7 @@
   "What's new": "Обновяване",
   "Your PCs": "Компютри",
   "ends the stream and returns here": "Напускане на потока",
-  "left": "…",
+  "left": "остават",
   "the PC": "Компютри",
   "this PC": "Компютри",
   "Wake PC": "Събуждане на компютъра",
@@ -474,5 +474,8 @@
   "Profiles": "Профили",
   "Restart ProsperoLight to apply.": "Рестартирайте ProsperoLight за прилагане.",
   "Shared": "Обща",
-  "Shared profile": "Общ профил"
+  "Shared profile": "Общ профил",
+  "Console name": "Име на конзолата",
+  "Sent to the PC the next time you pair.": "Изпраща се на компютъра при следващото сдвояване.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Въведете 1–32 знака (A–Z, a–z, 0–9, интервал, - или _)."
 }

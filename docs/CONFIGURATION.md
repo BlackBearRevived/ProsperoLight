@@ -162,6 +162,22 @@ to adjust values. **Circle** returns to the same tile. The direct **PC settings*
 shortcut returns to the selected PC. Changes save automatically, and the two
 reset actions require confirmation.
 
+### Console name
+
+The launcher stores the name used for pairing in
+`config/prosperolight-console-name.txt` alongside the main configuration.
+Profiles that share the console identity use this name. With **Own identity**,
+the name lives in `users/<id>/config/` directory. Copying preferences
+leaves the name unchanged.
+The sandbox path is `/download0/prosperolight-console-name.txt`. The file holds
+1–32 ASCII letters, digits, spaces, hyphens or underscores with no trailing
+newline. At least one character must be visible.
+
+On a normal launch, a missing or invalid name gets a new `PS5-XXXX` default
+with four random hexadecimal digits. Changing the name leaves the client
+certificate and existing pairings intact. See [Naming your console](USER_GUIDE.md#naming-your-console)
+for the keyboard controls and how the host uses the name.
+
 ### Custom server port
 
 Use **Add PC** and enter `IPv4:HTTP-port`, for example `192.168.1.5:48000`.

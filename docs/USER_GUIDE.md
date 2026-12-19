@@ -41,7 +41,7 @@ Settings and pairing data are normally stored outside the application folder and
 
 **Settings → General → Profiles** starts at **One for everyone**. With filesystem access, choose **One per PS5 user**, then fully close ProsperoLight and reopen it under your account. Each user gets a one-time copy of the shared PCs and preferences on first launch. The launcher keeps the account it opened with for the entire session. Close it before another person launches it, including from a forwarder.
 
-- **Client identity** defaults to **Shared with the console**. Anyone using that identity can use the console's existing pairings. Choose **Own identity**, restart and pair each PC again to give this user separate credentials. Switching back restores the console identity.
+- **Client identity** defaults to **Shared with the console**. Anyone using that identity can use the console's existing pairings. Choose **Own identity**, restart and pair each PC again to give this user separate credentials. Each identity has its own console name. Switching back restores the console identity and its name.
 - **Copy settings from** imports saved preferences from the shared profile or another user who has opened a profile. It keeps your PCs, per-PC overrides and pairing credentials. The import runs on your next launch.
 - Choose **One for everyone** and restart to return to the original shared data. The individual profiles stay on disk for later use.
 
@@ -49,15 +49,23 @@ Profiles organize a household's settings. They do not lock other users out of sh
 
 ## Connect to a PC
 
+Before pairing, open **Settings → General → Console name** to choose how your PS5 appears on the PC. ProsperoLight picks a name such as `PS5-3F9A` once and saves it with your settings. Use **About** to check which console you are managing on the PC.
+
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
 2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IPv4 address.
-3. Select **Pair this PC**. Enter the displayed PIN in Sunshine's **PIN** page before the pairing prompt expires (approximately two minutes).
+3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
 
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+
+### Naming your console
+
+Choose a name such as `Living Room PS5` that you can recognize in the PC's paired clients list. Use 1–32 characters from `A–Z`, `a–z`, `0–9`, spaces, `-` and `_`. A name cannot consist entirely of spaces. In the on-screen keyboard, **Triangle** switches case, **L1** inserts a space, **Square** deletes a character, **Options** saves and **Circle** cancels.
+
+ProsperoLight sends this name the next time you pair with a PC. Sunshine and Vibepollo may use the name entered on the PC instead. Changing the name on the PS5 leaves existing pairings and their permissions alone. To change an existing entry, rename it on the PC if the host offers that option.
 
 ### Sunshine on a non-default port
 
@@ -137,9 +145,9 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 | --- | --- | --- |
 | **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
 | **Audio** · Channels and menu sounds | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, host options and Vibepollo |
-| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **General** · Profiles and language, or **Language** alone when profile storage is unavailable |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **General** · Language, console name and profiles (when available) |
 
-Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. In Language, only **Cross** applies a choice. A check mark shows the saved language.
+Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. Open **General → Language** to follow the console language or select one of 31 languages. A check mark shows the saved choice. Press **Cross** to apply a change or **Circle** to return to General without changing it.
 
 ![Stream quality with settings on the left and decoder load and help on the right](images/settings-stream.png)
 
@@ -149,6 +157,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 | Setting | Meaning |
 | --- | --- |
+| **Console name** | The name sent when pairing with any PC. See [Naming your console](#naming-your-console). |
 | **Stream resolution / Frame rate** | Choose 720p, 1080p, 1440p or 4K and 30, 60, 90 or 120 FPS. Select Custom to reveal a 30–120 FPS slider |
 | **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
 | **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
@@ -209,7 +218,7 @@ With filesystem access, data is stored under `/data/prosperolight/`:
 
 | Location | Contents |
 | --- | --- |
-| `config/` | Shared saved hosts, settings, and learned MACs |
+| `config/` | Shared saved hosts, settings, console name (`prosperolight-console-name.txt`) and learned MACs |
 | `users/<id>/` | Per-user `config/`, forwarder catalog and optional private `pairing/` |
 | `pairing/` | The PS5 client’s certificate and private key. Builds after 1.000.200 also store a certificate pin for each paired PC endpoint here. |
 | `logs/debug-trace.txt` | Current diagnostic event trace; previous run in `debug-trace.prev.txt` |

@@ -323,7 +323,7 @@
   "What's new": "Оновлення",
   "Your PCs": "Комп’ютери",
   "ends the stream and returns here": "Вийти з трансляції",
-  "left": "…",
+  "left": "залишилось",
   "the PC": "Комп’ютери",
   "this PC": "Комп’ютери",
   "Wake PC": "Розбудити ПК",
@@ -474,5 +474,8 @@
   "Profiles": "Профілі",
   "Restart ProsperoLight to apply.": "Перезапустіть ProsperoLight для застосування.",
   "Shared": "Спільний",
-  "Shared profile": "Спільний профіль"
+  "Shared profile": "Спільний профіль",
+  "Console name": "Назва консолі",
+  "Sent to the PC the next time you pair.": "Під час наступного сполучення назву буде надіслано на ПК.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введіть від 1 до 32 символів (A–Z, a–z, 0–9, пробіл, - або _)."
 }

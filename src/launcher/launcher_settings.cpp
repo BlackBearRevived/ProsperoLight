@@ -122,9 +122,7 @@ void View::open_topic(int tile, bool direct)
     menu_.tile = tile;
     menu_.detail = true;
     menu_.direct = direct;
-    // Without a usable PS5 profile, keep direct access to the language grid.
-    menu_.language_picker = tile == SettingsMenu::language && !form_.row(kProfiles);
-    menu_.language_cursor = menu_.saved_language;
+    menu_.language_picker = false;
     if (direct)
         menu_.pages[tile].last_id = kHostNetworkMode;
     menu_.filter(form_, true);
@@ -157,7 +155,7 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     if (input.is_pressed(Action::back))
     {
         feedback.play(audio::Cue::back);
-        if (menu_.language_picker && form_.row(kProfiles))
+        if (menu_.language_picker)
         {
             menu_.language_picker = false;
             menu_.filter(form_, true);
@@ -242,15 +240,18 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
         menu_.pages[menu_.tile].last_id = form_.focus_id();
     if (event == ui::Event::changed)
         apply_setting(form_.changed_id());
-    if (event == ui::Event::activated &&
-        (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset))
-        confirm_reset(feedback);
-    if (event == ui::Event::activated && form_.changed_id() == kLanguage)
+    if (event != ui::Event::activated)
+        return;
+    if (form_.changed_id() == kLanguage)
     {
-        menu_.language_picker = true;
         menu_.language_cursor = menu_.saved_language;
+        menu_.language_picker = true;
     }
-    if (event == ui::Event::activated && form_.changed_id() == kCopyFrom)
+    else if (form_.changed_id() == kConsoleName)
+        console_name_prompt_.open(feedback, model_.console_name());
+    else if (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset)
+        confirm_reset(feedback);
+    else if (form_.changed_id() == kCopyFrom)
     {
         // Start on Cancel so opening the picker never commits a copy.
         std::vector<ui::SelectOption> options{{i18n::tr("Cancel")}};
@@ -264,7 +265,7 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
         copy_from_.set_options(std::move(options));
         copy_from_.set_index(0);
         copy_from_.set_bounds(
-            {kLeft + form_.bounds().w - 440.0f, kTop + 3.0f * 92.0f, 440.0f, 82.0f});
+            {kLeft + form_.bounds().w - 440.0f, kTop + 4.0f * 92.0f, 440.0f, 82.0f});
         copy_from_.open(feedback);
     }
 }
@@ -378,7 +379,7 @@ void icon(gfx::DrawList &list, int topic, float x, float y, Color ink)
         line(7, 6, 7, -8);
         line(16, 6, 16, -18);
         break;
-    case SettingsMenu::language:
+    case SettingsMenu::general:
         list.ring(x, y, 22, 3.5f, ink);
         box(-10, -22, 20, 44, 10);
         line(-18, -9, 18, -9);
@@ -433,7 +434,7 @@ std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bo
     case SettingsMenu::diagnostics:
         return std::string(i18n::tr("Statistics")) + " " + toggle(kStatisticsAtStart) + sep +
                i18n::tr("Logs") + " " + toggle(kLogging);
-    case SettingsMenu::language:
+    case SettingsMenu::general:
         if (form.row(kProfiles))
             return form.row(kLanguage)->text + sep + form.choice_text(kProfiles);
         return (menu.saved_language == 0 ? i18n::tr("Auto") + sep : "") + form.row(kLanguage)->text;
@@ -487,7 +488,6 @@ void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
     auto &list = canvas.list;
     const auto &t = theme_;
     const auto &page = menu_.pages[menu_.tile];
-    const char *title = menu_.language_picker ? i18n::tr("Language") : page.title;
     const char *settings = i18n::tr("Settings");
     const float prefix = std::min(342.0f, paint.heading_width(settings, 38.0f));
     paint.bounded_heading(settings, kLeft, 205.0f, 38.0f, t.text_muted, prefix);
@@ -495,8 +495,10 @@ void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
     list.line(x, 182.0f, x + 10.0f, 192.0f, 3.0f, t.text_muted);
     list.line(x + 10.0f, 192.0f, x, 202.0f, 3.0f, t.text_muted);
     const bool per_pc = menu_.tile == SettingsMenu::pc;
-    const bool language = menu_.tile == SettingsMenu::language;
-    const bool local = menu_.tile == SettingsMenu::controller ||
+    const bool language = menu_.language_picker;
+    const char *title = language ? i18n::tr("Language") : page.title;
+    const bool local = menu_.tile == SettingsMenu::general ||
+                       menu_.tile == SettingsMenu::controller ||
                        menu_.tile == SettingsMenu::audio || menu_.tile == SettingsMenu::diagnostics;
     const std::string scope = per_pc     ? form_.row(kHostIdentity)->text
                               : language ? form_.row(kLanguage)->text
@@ -511,7 +513,7 @@ void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
     const float glyph_x = kLeft + kWidth - scope_width - 32.0f;
     list.push_transform(0.60f, glyph_x, 192.0f, 0, 0);
     icon(list,
-         language ? SettingsMenu::language
+         language ? SettingsMenu::general
          : local  ? SettingsMenu::controller
                   : SettingsMenu::pc,
          glyph_x, 192.0f, t.primary);
@@ -571,8 +573,7 @@ void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
         if (row.kind == ui::FormRowKind::action)
         {
             paint.bounded_label(row.label, left, cy + 10.0f, 27.0f,
-                                (focus || row.id == kLanguage || row.id == kCopyFrom) ? label
-                                                                                      : t.warning,
+                                focus || menu_.tile == SettingsMenu::general ? label : t.warning,
                                 box.w - 108.0f);
             if (!locked)
                 ui::draw_button(list, canvas.fonts, glyphs(paint), ui::Button::cross, right - 14.0f,
@@ -711,6 +712,27 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
 
     switch (menu_.tile)
     {
+    case SettingsMenu::general:
+        if (form_.row(kProfiles))
+        {
+            caption(i18n::tr("Profiles"));
+            heading(user_name_);
+            fact(kLanguage, 150.0f, form_.row(kLanguage)->text);
+            fact(kConsoleName, 210.0f, model_.console_name());
+            fact(kProfiles, 270.0f, form_.choice_text(kProfiles));
+            if (form_.row(kClientIdentity))
+                fact(kClientIdentity, 330.0f, form_.choice_text(kClientIdentity));
+            break;
+        }
+        caption(i18n::tr("Language"));
+        heading(form_.row(kLanguage)->text);
+        if (!menu_.saved_language)
+            note(128.0f, i18n::tr("Automatic (console language)"));
+        divider(230.0f);
+        paint.bounded_label(ui::upper(i18n::tr("Console name")), left, top + 300.0f, 21.0f,
+                            t.primary, width);
+        paint.bounded_body(model_.console_name(), left, top + 355.0f, 28.0f, t.text, width);
+        return;
     case SettingsMenu::display:
     {
         caption(i18n::tr("TV output"));
@@ -791,14 +813,6 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         }
         break;
     }
-    case SettingsMenu::language:
-        caption(i18n::tr("Profiles"));
-        heading(user_name_);
-        fact(kLanguage, 150.0f, form_.row(kLanguage)->text);
-        fact(kProfiles, 210.0f, form_.choice_text(kProfiles));
-        if (form_.row(kClientIdentity))
-            fact(kClientIdentity, 270.0f, form_.choice_text(kClientIdentity));
-        break;
     case SettingsMenu::diagnostics:
         caption(i18n::tr("During a stream"));
         heading(i18n::tr("Performance statistics"));

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "app_storage.hpp"
+#include "console_name_preferences.hpp"
 #include "moonlight_config.hpp"
 #include "user_profiles.hpp"
 #include <cerrno>
@@ -60,7 +61,8 @@ inline bool copy_config(const std::string &from, const std::string &to, bool fir
         }
         const std::string name = entry->d_name;
         if (name.find("prosperolight-") != 0 || name == "prosperolight-logging.bin" ||
-            name.find(".tmp") != std::string::npos || name.find(".part") != std::string::npos)
+            name == prosperolight::kConsoleNameFile || name.find(".tmp") != std::string::npos ||
+            name.find(".part") != std::string::npos)
             continue;
         const auto path = from + "/" + name;
         if (!first && name == "prosperolight-config.bin")

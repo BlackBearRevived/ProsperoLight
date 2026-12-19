@@ -21,6 +21,7 @@
 #include "connecting_plate.hpp"
 #include "i18n.hpp"
 #include "client_preferences.hpp"
+#include "console_name.h"
 #include "host_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "video_calibration.hpp"
@@ -1174,6 +1175,50 @@ int main(int argc, char **argv)
     const Step enter{12, confirm}, leave{12, back}, settings{30, options};
     const auto picture = [](const char *name) { return Step{30, 0, Direction::none, name}; };
 
+    // No PCs yet. Check that the keyboard stays open for empty and blank names,
+    // then fill it with the widest possible name for the layout checks.
+    fake::world().clear();
+    fake::erase_saved_file();
+    {
+        std::vector<Step> script = {
+            settings,
+            right,
+            right,
+            down,
+            down,
+            enter,
+            down,
+            enter,
+            {30, square, Direction::none, "keyboard"},
+            {220, 0, Direction::none, nullptr, square}, // hold to clear
+            {5, options},
+            {5, previous}, // L1 inserts a space while the keyboard is open
+            {5, options},
+            {30, square, Direction::none, "blank"},
+            {5, 0, Direction::up}, // G to T, then left to W
+            {5, 0, Direction::left},
+            {5, 0, Direction::left},
+            {5, 0, Direction::left},
+            {5, triangle},
+            {5, triangle}, // lock Shift
+        };
+        for (int i = 0; i < CONSOLE_NAME_MAX_LENGTH; ++i)
+            script.push_back({1, confirm});
+        script.push_back({5, confirm}); // one beyond the limit
+        script.push_back({30, options, Direction::none, "full", 0, nullptr,
+                          [](launcher::Model &model, launcher::View &)
+                          {
+                              expect(model.config().host_count == 0 &&
+                                         model.console_name() ==
+                                             std::string(CONSOLE_NAME_MAX_LENGTH, 'W'),
+                                     "a full console name can be saved before adding a PC");
+                          }});
+        script.push_back({30, next, Direction::none, "settings"});
+        script.push_back({30, 0, Direction::none, "about"});
+        session("console-name", script, "");
+    }
+    fake::world() = initial_world;
+
     if (std::getenv("PROSPEROLIGHT_LAYOUT_CHECK"))
     {
         fake::erase_saved_file();
@@ -1251,7 +1296,9 @@ int main(int argc, char **argv)
             script.insert(script.end(), {right, down});
 #endif
             visit(4); // Diagnostics
-            script.insert(script.end(), {right, enter, picture("languages"), leave});
+            script.insert(script.end(), {right, enter, picture("general"), enter,
+                                         picture("languages"), leave, down, picture("row-detail"),
+                                         enter, picture("console-name"), leave, leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
             layout_preferences.custom_fps = false;
             expect(prosperolight::client_preferences_save(layout_preferences),
@@ -1275,6 +1322,8 @@ int main(int argc, char **argv)
                      enter,
                      picture("profile-language"),
                      leave,
+                     down,
+                     picture("row-console-name"),
                      down,
                      picture("row-profiles"),
                      down,
@@ -1300,6 +1349,17 @@ int main(int argc, char **argv)
                      {20, 0, Direction::right},
                      {20, confirm, Direction::none, "dialog"},
                      {20, back}},
+                    "");
+            session(("layout-pairing-" + locale).c_str(),
+                    {{60, 0, Direction::down}, // Office-PC is not paired
+                     {60, confirm},
+                     {45, 0, Direction::none, "pin", 0, nullptr,
+                      [](launcher::Model &model, launcher::View &)
+                      {
+                          expect(model.pairing_pin()[0], "the layout capture shows a pairing PIN");
+                          fake::finish_pairing(false);
+                      }},
+                     {20, 0, Direction::up}}, // back to Gaming-PC for the next language
                     "");
             session(("layout-error-" + locale).c_str(), {{80, 0, Direction::none, "error"}},
                     i18n::tr("Could not connect to Sunshine"));
@@ -1332,6 +1392,55 @@ int main(int argc, char **argv)
               }}},
             "");
     fake::world() = initial_world;
+
+    // Edit the prefilled name, retry a failed save without losing the text,
+    // and cancel a second edit. The next session will pair with this name.
+    {
+        static const std::string config_path = storage::paths().config;
+        session("console-name-edit",
+                {settings,
+                 right,
+                 right,
+                 down,
+                 down,
+                 enter,
+                 down,
+                 enter,
+                 {15, square},
+                 {220, 0, Direction::none, nullptr, square},
+                 {5, triangle},
+                 {5, confirm}, // G
+                 {5, confirm}, // g
+                 {5, previous},
+                 {5, 0, Direction::up},
+                 {5, 0, Direction::up},
+                 {5, confirm}, // 5
+                 {0, options, Direction::none, nullptr, 0,
+                  []
+                  {
+                      std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config),
+                                    "%s/missing/config.bin", config_path.c_str());
+                  },
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s",
+                                    config_path.c_str());
+                      expect(model.console_name() == std::string(CONSOLE_NAME_MAX_LENGTH, 'W'),
+                             "a failed save keeps the previous console name");
+                  }},
+                 {30, options, Direction::none, "failed-save"},
+                 {15, confirm},
+                 {15, square},
+                 {10, back},
+                 {30, next, Direction::none, "saved"},
+                 {30, 0, Direction::none, "about", 0, nullptr,
+                  [](launcher::Model &model, launcher::View &view)
+                  {
+                      expect(view.screen() == 3 && std::strcmp(model.console_name(), "Gg 5") == 0,
+                             "retry saves the name and cancelling the next edit preserves it");
+                  }}},
+                "");
+    }
 
     // ---- first start: nothing saved, the network is searched ----
     fake::erase_saved_file();
@@ -1399,6 +1508,8 @@ int main(int argc, char **argv)
         (void)moonlight_config_load(&saved);
         expect(saved.host_count == 3, "three PCs stay saved");
         expect(fake::world()[1].paired, "the PIN pairs Office-PC");
+        expect(fake::world()[1].paired_console_name == "Gg 5",
+               "pairing after a restart sends the saved console name");
     }
 
     // ---- Games: posters, stopping the running app, starting a stream ----
@@ -1577,8 +1688,8 @@ int main(int argc, char **argv)
     // The cursor and the saved check mark move independently. Committing a
     // language rebuilds the UI in place, including the entry tab and tile.
     session("language",
-            {settings, right, right, down, down, enter, picture("picker"), right, down,
-             picture("highlight"), leave, leave},
+            {settings, right, right, down, down, enter, enter, picture("picker"), right, down,
+             picture("highlight"), leave, leave, leave},
             "");
     expect(i18n::selected() == 0, "leaving the language picker preserves Automatic");
     session(
@@ -1589,6 +1700,7 @@ int main(int argc, char **argv)
          right,
          down,
          down,
+         enter,
          enter,
          right,
          down,
@@ -1601,6 +1713,7 @@ int main(int argc, char **argv)
          up,
          left,
          enter,
+         leave,
          leave,
          {30, back, Direction::none, "grid", 0, nullptr, [](launcher::Model &, launcher::View &view)
           { expect(view.screen() == 1, "Back from the grid returns to Games"); }}},
@@ -1640,6 +1753,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              enter,
              picture("sources"),
              leave,
@@ -1659,8 +1773,8 @@ int main(int argc, char **argv)
     const auto blocked = storage::setting_file("prosperolight-language.json.tmp");
     hui::save::ensure_directory(blocked);
     session("language-failure",
-            {settings, right, right, down, down, enter, right, enter, picture("unchanged"), leave,
-             leave},
+            {settings, right, right, down, down, enter, enter, right, enter, picture("unchanged"),
+             leave, leave, leave},
             "");
     expect(i18n::selected() == 0, "failed language save preserves the active catalog");
     expect(rmdir(blocked.c_str()) == 0, "remove the simulated write failure");

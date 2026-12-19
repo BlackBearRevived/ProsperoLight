@@ -40,6 +40,7 @@ struct Pc
     std::uint8_t mac[MOONLIGHT_WOL_MAC_BYTES] = {};
     bool mac_valid = false;
     std::vector<App> apps;
+    std::string paired_console_name;
 };
 
 std::vector<Pc> &world();

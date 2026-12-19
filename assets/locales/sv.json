@@ -323,7 +323,7 @@
   "What's new": "Uppdaterar",
   "Your PCs": "Datorer",
   "ends the stream and returns here": "Lämna strömmen",
-  "left": "…",
+  "left": "kvar",
   "the PC": "Datorer",
   "this PC": "Datorer",
   "Wake PC": "Väck PC",
@@ -474,5 +474,8 @@
   "Profiles": "Profiler",
   "Restart ProsperoLight to apply.": "Starta om ProsperoLight för att tillämpa.",
   "Shared": "Delad",
-  "Shared profile": "Delad profil"
+  "Shared profile": "Delad profil",
+  "Console name": "Konsolnamn",
+  "Sent to the PC the next time you pair.": "Skickas till datorn vid nästa parkoppling.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Använd 1–32 tecken (A–Z, a–z, 0–9, blanksteg, - eller _)."
 }

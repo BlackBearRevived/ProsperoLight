@@ -308,6 +308,7 @@ class View
     bool pair_timer_started_ = false;
     hui::ui::InputPrompt port_prompt_;
     hui::ui::InputPrompt host_prompt_;
+    hui::ui::InputPrompt console_name_prompt_;
     hui::ui::Dialog unpair_dialog_;
     hui::ui::Dialog switch_dialog_;
     std::string launch_host_;

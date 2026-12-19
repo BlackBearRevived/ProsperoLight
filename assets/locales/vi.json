@@ -323,7 +323,7 @@
   "What's new": "Đang cập nhật",
   "Your PCs": "Máy tính",
   "ends the stream and returns here": "Thoát luồng",
-  "left": "…",
+  "left": "còn lại",
   "the PC": "Máy tính",
   "this PC": "Máy tính",
   "Wake PC": "Đánh thức PC",
@@ -474,5 +474,8 @@
   "Profiles": "Hồ sơ",
   "Restart ProsperoLight to apply.": "Khởi động lại ProsperoLight để áp dụng.",
   "Shared": "Dùng chung",
-  "Shared profile": "Hồ sơ chung"
+  "Shared profile": "Hồ sơ chung",
+  "Console name": "Tên máy chơi game",
+  "Sent to the PC the next time you pair.": "Tên này sẽ được gửi đến PC khi ghép đôi lần tới.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Dùng 1–32 ký tự (A–Z, a–z, 0–9, dấu cách, - hoặc _)."
 }

@@ -323,7 +323,7 @@
   "What's new": "עדכון",
   "Your PCs": "מחשבים",
   "ends the stream and returns here": "יציאה מהשידור",
-  "left": "…",
+  "left": "נותרו",
   "the PC": "מחשבים",
   "this PC": "מחשבים",
   "Wake PC": "העיר מחשב",
@@ -474,5 +474,8 @@
   "Profiles": "פרופילים",
   "Restart ProsperoLight to apply.": "כדי להחיל יש להפעיל מחדש את ProsperoLight.",
   "Shared": "משותפת",
-  "Shared profile": "פרופיל משותף"
+  "Shared profile": "פרופיל משותף",
+  "Console name": "שם הקונסולה",
+  "Sent to the PC the next time you pair.": "השם יישלח למחשב בצימוד הבא.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "יש להזין בין 1 ל-32 תווים (A–Z, a–z, 0–9, רווח, - או _)."
 }

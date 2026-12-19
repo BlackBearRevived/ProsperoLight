@@ -68,6 +68,7 @@ enum FormId
     kBatteryToPc,
     kMicPassthrough,
     kMicVolume,
+    kConsoleName,
 };
 
 // A page is a range of rows in the same form. The language picker uses its
@@ -84,7 +85,7 @@ struct SettingsMenu
         pc,
         decoder,
         diagnostics,
-        language,
+        general,
         count
     };
     struct Page

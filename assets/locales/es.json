@@ -323,7 +323,7 @@
   "What's new": "Actualizando",
   "Your PCs": "Ordenadores",
   "ends the stream and returns here": "Salir de la transmisión",
-  "left": "…",
+  "left": "quedan",
   "the PC": "Ordenadores",
   "this PC": "Ordenadores",
   "Wake PC": "Despertar PC",
@@ -474,5 +474,8 @@
   "Profiles": "Perfiles",
   "Restart ProsperoLight to apply.": "Reinicia ProsperoLight para aplicar los cambios.",
   "Shared": "Compartida",
-  "Shared profile": "Perfil compartido"
+  "Shared profile": "Perfil compartido",
+  "Console name": "Nombre de la consola",
+  "Sent to the PC the next time you pair.": "Se enviará al PC en el próximo emparejamiento.",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Usa entre 1 y 32 caracteres (A–Z, a–z, 0–9, espacio, - o _)."
 }

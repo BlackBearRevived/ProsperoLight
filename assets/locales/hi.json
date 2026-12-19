@@ -323,7 +323,7 @@
   "What's new": "अपडेट",
   "Your PCs": "कंप्यूटर",
   "ends the stream and returns here": "स्ट्रीम छोड़ें",
-  "left": "…",
+  "left": "शेष",
   "the PC": "कंप्यूटर",
   "this PC": "कंप्यूटर",
   "Wake PC": "PC जगाएं",
@@ -474,5 +474,8 @@
   "Profiles": "प्रोफ़ाइल",
   "Restart ProsperoLight to apply.": "लागू करने के लिए ProsperoLight फिर शुरू करें।",
   "Shared": "साझा",
-  "Shared profile": "साझा प्रोफ़ाइल"
+  "Shared profile": "साझा प्रोफ़ाइल",
+  "Console name": "कंसोल का नाम",
+  "Sent to the PC the next time you pair.": "अगली बार पेयर करने पर यह नाम कंप्यूटर को भेजा जाएगा।",
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 से 32 वर्ण लिखें (A–Z, a–z, 0–9, स्पेस, - या _)।"
 }

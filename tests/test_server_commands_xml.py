@@ -1,4 +1,4 @@
-# ProsperoLight - Apollo server command list parsing tests.
+# ps5-native-app-boilerplate - Apollo server command list parsing tests.
 # Copyright (C) 2026 BlackBearReloaded and contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 

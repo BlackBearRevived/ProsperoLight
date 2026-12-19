@@ -55,6 +55,7 @@
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
+#include "statistics_graphs.hpp"
 #include "stream_panel_font.hpp"
 #include "i18n.hpp"
 #include <string>
@@ -3263,6 +3264,8 @@ static void *video_decode_thread(void *context)
                 sceKernelUsleep(1000);
             continue;
         }
+        const auto graph_arrival = decode_unit->enqueueTimeUs;
+        const auto graph_number = uint32_t(decode_unit->frameNumber);
         const int status = decode_access_unit(state, decode_unit, &busy_us);
         LiCompleteVideoFrame(handle, status);
         if (status == DR_NEED_IDR)
@@ -3277,6 +3280,10 @@ static void *video_decode_thread(void *context)
             fallback_to_classic_decoder(state, state->last_result);
         const uint64_t now = monotonic_us();
         state->decode_window.add(now, busy_us);
+        if (statistics_graphs::history.enabled)
+            statistics_graphs::history.incoming.push(
+                {statistics_graphs::clock_us(), graph_arrival, state->rtp_fec_recovered,
+                 state->rtp_fec_failed, busy_us, graph_number});
         observe_pipeline(state, now);
     }
     return nullptr;
@@ -3595,6 +3602,7 @@ static void *video_present_thread(void *context)
                 last_scanout_us = monotonic_us();
                 if (result == 0)
                 {
+                    statistics_graphs::history.repeated = true;
                     vrr_repeats.repeated(repeat_submitted);
                     repeat_retry.succeeded();
                 }
@@ -4240,6 +4248,9 @@ void panel_load_extras()
         }
         fclose(file);
     }
+    if (style == stream_panel::StatisticsGraphs &&
+        !prosperolight::client_preferences().statistics_graphs)
+        style = stream_panel::StatisticsDetailed;
     stream_panel::set_statistics_layout(style, size);
 }
 
@@ -5177,7 +5188,20 @@ static void panel_editor_save(ps5_controller_state_t *state)
 
 static void panel_toggle_statistics(void)
 {
-    native_agc_set_hud_enabled(!native_agc_hud_enabled());
+    using namespace stream_panel;
+    const auto style = statistics_style();
+    if (!native_agc_hud_enabled())
+        set_statistics_layout(StatisticsCompact, statistics_size());
+    else if (style == StatisticsCompact)
+        set_statistics_layout(StatisticsDetailed, statistics_size());
+    else if (style == StatisticsDetailed && prosperolight::client_preferences().statistics_graphs)
+        set_statistics_layout(StatisticsGraphs, statistics_size());
+    else
+    {
+        native_agc_set_hud_enabled(0);
+        return;
+    }
+    native_agc_set_hud_enabled(1);
 }
 
 static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
@@ -5236,7 +5260,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
     switch (s.selected)
     {
     case stream_panel::SettingStatistics:
-        panel_toggle_statistics();
+        native_agc_set_hud_enabled(!native_agc_hud_enabled());
         break;
     case stream_panel::SettingStatisticsAtStart:
     {
@@ -5273,13 +5297,17 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         break;
     }
     case stream_panel::SettingStatisticsStyle:
-        stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
-                                                    stream_panel::StatisticsCompact
-                                                ? stream_panel::StatisticsDetailed
-                                                : stream_panel::StatisticsCompact,
-                                            stream_panel::statistics_size());
+    {
+        using namespace stream_panel;
+        const int count = prosperolight::client_preferences().statistics_graphs
+                              ? StatisticsStyleCount
+                              : StatisticsGraphs;
+        set_statistics_layout(
+            uint8_t((int(statistics_style()) + count + (direction < 0 ? -1 : 1)) % count),
+            statistics_size());
         panel_model.extras_dirty = true;
         break;
+    }
     case stream_panel::SettingStatisticsSize:
     {
         int size = (int)stream_panel::statistics_size() + (direction ? direction : 1);
@@ -5629,7 +5657,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         }
         if (moonlight_stream_hud_toggle_requested(raw_buttons) &&
             !moonlight_stream_hud_toggle_requested(state->last_raw_buttons))
-            native_agc_set_hud_enabled(!native_agc_hud_enabled());
+            panel_toggle_statistics();
         if (moonlight_stream_hud_toggle_requested(raw_buttons))
             sample->buttons &= ~hud_chord;
         if (keyboard_toggle)
@@ -6274,6 +6302,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         prosperolight::pyrowave::clear_error();
 #endif
     lan_http_report_set_host(host);
+    {
+        const auto &graph_preferences = prosperolight::client_preferences();
+        statistics_graphs::history.reset(graph_preferences.statistics_graphs,
+                                         graph_preferences.graph_seconds, stream_fps);
+    }
     apply_stream_statistics_preference();
     // The loading renderer opens VideoOut before decoder/connection setup.
     // Apply this session's policy before that first open, not after negotiation.
@@ -6692,7 +6725,7 @@ configure_stream:
             }
         const unsigned pad_actions = prosperolight::dualsense::TakeLocalActions();
         if (pad_actions & prosperolight::dualsense::ToggleStatistics)
-            native_agc_set_hud_enabled(!native_agc_hud_enabled());
+            panel_toggle_statistics();
         if (pad_actions & prosperolight::dualsense::StopStream)
             controller.requested_stop = 1;
         if (physical_input_ready)

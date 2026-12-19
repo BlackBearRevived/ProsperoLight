@@ -329,6 +329,8 @@
   "Wake PC": "Pažadinti kompiuterį",
   "Wake packet sent": "Pažadinimo paketas išsiųstas",
   "Wake packet was not sent": "Pažadinimo paketas neišsiųstas",
+  "Statistics graphs": "Statistikos grafikai",
+  "Graph window": "Grafiko laikotarpis",
   "Show statistics at stream start": "Rodyti statistiką pradedant transliaciją",
   "Stream menu": "Transliacijos meniu",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Kryžiukas: pasirinkti   Apskritimas: grįžti į žaidimą   Touchpad + Options: atidaryti ir uždaryti meniu",

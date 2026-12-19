@@ -329,6 +329,8 @@
   "Wake PC": "PC 켜기",
   "Wake packet sent": "웨이크 패킷 전송됨",
   "Wake packet was not sent": "웨이크 패킷이 전송되지 않음",
+  "Statistics graphs": "통계 그래프",
+  "Graph window": "그래프 표시 시간",
   "Show statistics at stream start": "스트리밍 시작 시 통계",
   "Stream menu": "스트림 메뉴",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "엑스: 선택   동그라미: 게임으로 돌아가기   Touchpad + Options: 이 메뉴 열기/닫기",

@@ -329,6 +329,8 @@
   "Wake PC": "PC'yi uyandır",
   "Wake packet sent": "Uyandırma paketi gönderildi",
   "Wake packet was not sent": "Uyandırma paketi gönderilmedi",
+  "Statistics graphs": "İstatistik grafikleri",
+  "Graph window": "Grafik süresi",
   "Show statistics at stream start": "Yayın başlarken istatistikleri göster",
   "Stream menu": "Yayın menüsü",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Çarpı: seç   Daire: oyuna dön   Touchpad + Options: bu menüyü aç ve kapat",

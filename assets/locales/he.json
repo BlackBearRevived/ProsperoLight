@@ -329,6 +329,8 @@
   "Wake PC": "העיר מחשב",
   "Wake packet sent": "חבילת ההערה נשלחה",
   "Wake packet was not sent": "חבילת ההערה לא נשלחה",
+  "Statistics graphs": "גרפים של נתונים",
+  "Graph window": "טווח זמן",
   "Show statistics at stream start": "הצגת סטטיסטיקה בתחילת השידור",
   "Stream menu": "תפריט הזרמה",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "איקס: בחירה   עיגול: חזרה למשחק   Touchpad + Options: פתיחה וסגירה של התפריט",

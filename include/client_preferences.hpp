@@ -20,6 +20,8 @@ struct ClientPreferences
     // Reserve at least four decoder pictures, as 01.000.090 did, instead of the stream's
     // minimum plus one.
     bool decoder_four_pictures = false;
+    bool statistics_graphs = true;
+    unsigned char graph_seconds = 5;
 };
 inline ClientPreferences &client_preferences()
 {
@@ -32,11 +34,16 @@ inline ClientPreferences &client_preferences()
             if (std::fread(b, 1, 7, f) == 7 && b[0] == 'P' && b[1] == 'L' && b[2] == 'C' &&
                 b[3] == 1 && b[4] <= 1 && b[5] <= 1 && b[6] <= 1)
             {
-                // Optional trailing bytes are absent in older preferences (all off).
+                // Optional trailing bytes are absent in older preferences.
                 const bool statistics = std::fgetc(f) == 1;
                 const bool level = std::fgetc(f) == 1;
                 const bool pictures = std::fgetc(f) == 1;
                 p = {b[4] != 0, b[5] != 0, b[6] != 0, statistics, level, pictures};
+                // Only an explicit zero disables graphs. EOF keeps the default.
+                p.statistics_graphs = std::fgetc(f) != 0;
+                const int seconds = std::fgetc(f);
+                if (seconds == 2 || seconds == 10)
+                    p.graph_seconds = static_cast<unsigned char>(seconds);
             }
             std::fclose(f);
         }
@@ -59,7 +66,9 @@ inline bool client_preferences_save(ClientPreferences p)
                                static_cast<unsigned char>(p.mute_host),
                                static_cast<unsigned char>(p.show_statistics_at_start),
                                static_cast<unsigned char>(p.decoder_level_for_fps),
-                               static_cast<unsigned char>(p.decoder_four_pictures)};
+                               static_cast<unsigned char>(p.decoder_four_pictures),
+                               static_cast<unsigned char>(p.statistics_graphs),
+                               p.graph_seconds};
     const bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     const int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

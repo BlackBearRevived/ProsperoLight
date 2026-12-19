@@ -329,6 +329,8 @@
   "Wake PC": "Despertar PC",
   "Wake packet sent": "Paquete de activación enviado",
   "Wake packet was not sent": "Paquete de activación no enviado",
+  "Statistics graphs": "Gráficos de estadísticas",
+  "Graph window": "Intervalo del gráfico",
   "Show statistics at stream start": "Mostrar estadísticas al iniciar la transmisión",
   "Stream menu": "Menú de la transmisión",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Cruz: elegir   Círculo: volver al juego   Touchpad + Options: abrir y cerrar este menú",

@@ -329,6 +329,8 @@
   "Wake PC": "Számítógép felébresztése",
   "Wake packet sent": "Ébresztőcsomag elküldve",
   "Wake packet was not sent": "Ébresztőcsomag nem elküldve",
+  "Statistics graphs": "Statisztikai grafikonok",
+  "Graph window": "Időablak",
   "Show statistics at stream start": "Statisztikák megjelenítése a közvetítés elején",
   "Stream menu": "Közvetítés menü",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Kereszt: választás   Kör: vissza a játékhoz   Touchpad + Options: menü megnyitása és bezárása",

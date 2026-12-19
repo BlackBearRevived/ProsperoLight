@@ -1250,7 +1250,7 @@ int main(int argc, char **argv)
 #else
             script.insert(script.end(), {right, down});
 #endif
-            visit(2); // Diagnostics
+            visit(4); // Diagnostics
             script.insert(script.end(), {right, enter, picture("languages"), leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
             layout_preferences.custom_fps = false;
@@ -1788,6 +1788,10 @@ int main(int argc, char **argv)
                 down,
                 enter,
                 picture("logs-off"),
+                down, // Statistics graphs
+                enter,
+                down, // Graph window
+                right,
                 {120, 0},
             },
             "", &initial_settings);
@@ -1810,6 +1814,9 @@ int main(int argc, char **argv)
         expect(prosperolight::battery_to_pc_enabled(),
                "Send battery to PC is grayed out and unchanged while the helper is not working");
         prosperolight::battery_helper_state = prosperolight::BatteryHelperState::NotTried;
+        expect(!prosperolight::client_preferences().statistics_graphs &&
+                   prosperolight::client_preferences().graph_seconds == 10,
+               "disabling the graphs page and selecting ten seconds persist independently");
         expect(prosperolight::client_preferences().show_statistics_at_start,
                "enabling stream-start statistics in Diagnostics saves the preference");
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE

@@ -133,12 +133,13 @@ enum MicrophoneMode : uint8_t
     MicrophoneModeCount,
 };
 
-/* Statistics overlay: detailed (every counter and the frame graph) or compact (one
+/* Statistics overlay: graphs, detailed (all counters and the frame graph) or compact (one
  * line), at three sizes for players far from the TV. */
 enum StatisticsStyle : uint8_t
 {
     StatisticsDetailed,
     StatisticsCompact,
+    StatisticsGraphs,
     StatisticsStyleCount,
 };
 enum StatisticsSize : uint8_t

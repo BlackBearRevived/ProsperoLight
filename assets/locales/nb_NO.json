@@ -329,6 +329,8 @@
   "Wake PC": "Vekk PC",
   "Wake packet sent": "Vekkepakke sendt",
   "Wake packet was not sent": "Vekkepakke ikke sendt",
+  "Statistics graphs": "Statistikkgrafer",
+  "Graph window": "Tidsvindu",
   "Show statistics at stream start": "Vis statistikk ved strømmestart",
   "Stream menu": "Strømmemeny",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Kryss: velg   Sirkel: tilbake til spillet   Touchpad + Options: åpne og lukke menyen",

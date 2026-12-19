@@ -432,6 +432,7 @@ void *worker(void *)
     moonlight::RecentCount recent_lost, recent_fec_recovered, recent_fec_failed, recent_invalid;
     // The Drops row's PyroWave counts cover the same minute.
     moonlight::RecentCount recent_partial, recent_rejected, recent_flip_errors;
+    uint64_t graph_latency_us = 0;
     native_agc_metrics_t initial_hud{};
     initial_hud.video_codec = 2;
     initial_hud.output_refresh_x100 = selected_refresh_x100;
@@ -578,6 +579,7 @@ void *worker(void *)
                             s.decisions.record(0, 0, submit_us, repeat_deadline, "repeat-flip");
                             vrr_repeats.repeated(submit_us);
                             repeating = true;
+                            statistics_graphs::history.repeated = true;
                             ++repeated;
                             if (repeated == 1 || repeated % 600 == 0)
                                 log_line("PyroWave scanout re-flip: count=%llu interval_us=%llu "
@@ -656,6 +658,7 @@ void *worker(void *)
                     vrr_repeats.repeated(repeat_wait.submit_us ? repeat_wait.submit_us
                                                                : last_scanout_us);
                     repeating = true;
+                    statistics_graphs::history.repeated = true;
                     ++repeated;
                     if (repeated == 1 || repeated % 600 == 0)
                         log_line("PyroWave scanout repeat: count=%llu delay_us=%llu vrr_api=%d "
@@ -819,6 +822,9 @@ void *worker(void *)
             repeat_retry.succeeded();
             ++unique_presented;
             const uint64_t actual_submit = wait.submit_us ? wait.submit_us : finished;
+            statistics_graphs::history.present(
+                actual_submit, s.stale.load(std::memory_order_relaxed),
+                uint64_t(std::max(0.0, double(timing.decode_ms)) * 1000), graph_latency_us);
             stream_overlay::graph.record(native_agc_hud_enabled() != 0 && s.backend->hud_visible(),
                                          actual_submit);
             vrr_repeats.presented(actual_submit);
@@ -1039,6 +1045,7 @@ void *worker(void *)
                 hud.scanout_fps_x100 = uint32_t((s.shown.load() - shown) * 100 / seconds);
                 hud.flip_errors = recent_flip_errors.total();
                 hud.decoder_drop_percent_x100 = 0;
+                graph_latency_us = stream_overlay::hud_pipeline_estimate_us(&hud);
                 s.backend->update_hud(&hud, native_agc_hud_enabled() != 0);
                 prior_unique_presented = unique_presented;
                 last = now;
@@ -1185,6 +1192,10 @@ int submit(PDECODE_UNIT unit)
     LiGetRTPVideoStats(&rtp);
     session->rtp_packets.store((uint64_t)rtp.packetCountVideo + rtp.packetCountFec,
                                std::memory_order_relaxed);
+    if (statistics_graphs::history.enabled)
+        statistics_graphs::history.incoming.push(
+            {statistics_graphs::clock_us(), frame.enqueue_us, rtp.packetCountFecRecovered,
+             rtp.packetCountFecFailed, 0, uint32_t(frame.number)});
     session->fec_recovered.store(rtp.packetCountFecRecovered, std::memory_order_relaxed);
     session->fec_failed.store(rtp.packetCountFecFailed, std::memory_order_relaxed);
     session->invalid_packets.store((uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid,

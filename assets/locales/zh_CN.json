@@ -329,6 +329,8 @@
   "Wake PC": "唤醒目标计算机",
   "Wake packet sent": "唤醒数据包已发送",
   "Wake packet was not sent": "唤醒数据包未发送",
+  "Statistics graphs": "统计图表",
+  "Graph window": "图表时间范围",
   "Show statistics at stream start": "串流开始时显示统计",
   "Stream menu": "串流菜单",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "叉键：选择   圆圈键：返回游戏   Touchpad + Options：打开或关闭此菜单",

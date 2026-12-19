@@ -329,6 +329,8 @@
   "Wake PC": "Wake PC",
   "Wake packet sent": "Wake packet sent",
   "Wake packet was not sent": "Wake packet was not sent",
+  "Statistics graphs": "Statistics graphs",
+  "Graph window": "Graph window",
   "Show statistics at stream start": "Show statistics at stream start",
   "Stream menu": "Stream menu",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu",

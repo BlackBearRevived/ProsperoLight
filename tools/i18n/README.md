@@ -65,7 +65,7 @@ order. The runtime also validates printf signatures before accepting a value.
 
 `make launcher-layout-check` runs the actual launcher with software OpenGL and
 real baked font metrics for all 31 languages. It visits every settings row,
-the language dropdown, PC actions, connection errors, and About, and fails on
+the language grid, both reset dialogs, PC actions, connection errors, and About, and fails on
 horizontal text escaping the canvas/current clip without readable scrolling.
 It also rejects drawn truncation markers (`...` and the ellipsis glyph).
 Screenshots are written to `build/layout-pictures`. Animated offscreen content

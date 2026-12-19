@@ -107,7 +107,8 @@ comparison. Balanced reduced software call-start age in the matched smoke; Low
 latency recorded resumed-stream starvation. Balanced/profile 1 is now the production default; baseline/profile 0 remains
 available as an explicit compile-time override.
 
-Microphone input is not implemented. Ordinary stereo/5.1/7.1 Opus output is unchanged.
+Microphone input is described in [Microphone passthrough](#microphone-passthrough).
+Ordinary stereo/5.1/7.1 Opus output is unchanged.
 
 ## Controller speaker
 
@@ -133,6 +134,40 @@ ProsperoLight opens AudioOut's pad speaker port (type 4, index 0, 256-frame grai
 
 References: [Vibepollo controller speaker contract](https://github.com/Nonary/Vibepollo/blob/master/docs/controller_speaker_pcm.md),
 [Nonary/moonlight-common-c PR #2](https://github.com/Nonary/moonlight-common-c/pull/2).
+
+## Microphone passthrough
+
+Settings → Audio → **Microphone passthrough** (off by default) sends the player's
+microphone to the PC, where the host plays it on its virtual DualSense's microphone
+(USB endpoint `0x82`), as with a DualSense plugged into the PC. It needs a host with
+Vibepollo's controller microphone support
+([Nonary/Vibepollo PR #783](https://github.com/Nonary/Vibepollo/pull/783), not merged
+yet) and the `usbip_ds5` virtual DualSense, the same path as the controller speaker.
+
+- Capture uses AudioIn for the signed-in player (`sceAudioInOpen(user, 1, 0, 256,
+  16000, 0)`: purpose "general", 256-frame blocks, 16 kHz S16 mono) on its own thread,
+  started once the connection is up. AudioIn follows the console's selected input
+  device: the controller's microphone, or a headset on the controller's jack or
+  connected to the console. One device is captured at a time; nothing is mixed.
+- Blocks are gathered into 20 ms frames, scaled by **Microphone volume** (0–200%,
+  default 100%; above the knee at 75% of full scale a soft limiter bends peaks
+  instead of clipping) and encoded as Opus VOIP at 32 kbps.
+- Each frame goes out as control packet `0x5603` (version 1, codec 1 Opus 48 kHz
+  mono, `sampleCount` 960 in 48 kHz samples), unsequenced on the controller's gamepad
+  channel of the encrypted control stream. The session advertises feature `0x20` in
+  `x-ml-general.featureFlags` only when the setting is on.
+- The stream menu's Settings have **Microphone** (Off / On / Muted) and **Microphone
+  volume**. Muted closes the input and sends the DualSense audio status packet
+  (`0x5500000A`) with the mute flag; the host then plays silence. A mute lasts one
+  stream. Off and On are saved; turning it on during a stream that started without it
+  applies from the next stream, because the host learns of it at connection time.
+- An input failure closes AudioIn and retries every second. The settings are saved in
+  `prosperolight-microphone.bin`, and the stream's counters are logged as one
+  `Microphone passthrough result` row when it ends.
+
+PS5 party voice chat is not involved and is out of scope. References:
+[Nonary/moonlight-common-c PR #5](https://github.com/Nonary/moonlight-common-c/pull/5)
+(the client side, carried as `patches/moonlight-common-c/0006-vibepollo-controller-mic.patch`).
 
 ## Battery
 

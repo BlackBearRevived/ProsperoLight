@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "ตรงกับหน้าจอ PS5",
+  "Fractional refresh rates": "อัตรารีเฟรชแบบทศนิยม",
+  "Auto": "อัตโนมัติ",
+  "Always": "เสมอ",
+  "Never": "ไม่ใช้",
+  "Host mode: %dx%d @ %s (matched)": "โหมดโฮสต์: %dx%d @ %s (ตรงกัน)",
+  "Request the PS5 output mode and HDR state.": "ขอโหมดเอาต์พุตและสถานะ HDR ของ PS5",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "อัตโนมัติจะใช้อัตราทศนิยมบนโฮสต์ที่รองรับ เลือกไม่ใช้เพื่อใช้ Hz จำนวนเต็ม"
 }

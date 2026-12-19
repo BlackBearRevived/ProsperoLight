@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "Как на экране PS5",
+  "Fractional refresh rates": "Дробные частоты",
+  "Auto": "Авто",
+  "Always": "Всегда",
+  "Never": "Никогда",
+  "Host mode: %dx%d @ %s (matched)": "Режим хоста: %dx%d @ %s (совпадает)",
+  "Request the PS5 output mode and HDR state.": "Запрашивает режим вывода и состояние HDR на PS5.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Авто применяет дробные частоты при поддержке хостом. Для целых Гц выберите «Никогда»."
 }

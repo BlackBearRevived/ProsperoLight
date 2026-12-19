@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "Όπως η οθόνη PS5",
+  "Fractional refresh rates": "Κλασματικοί ρυθμοί",
+  "Auto": "Αυτόματα",
+  "Always": "Πάντα",
+  "Never": "Ποτέ",
+  "Host mode: %dx%d @ %s (matched)": "Λειτουργία υπολογιστή: %dx%d @ %s (ταιριάζει)",
+  "Request the PS5 output mode and HDR state.": "Ζητά τη λειτουργία εξόδου και το HDR του PS5.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Η αυτόματη επιλογή χρησιμοποιεί κλασματικούς ρυθμούς όπου υποστηρίζονται. Για ακέραια Hz επιλέξτε «Ποτέ»."
 }

@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "PS5 ekraani järgi",
+  "Fractional refresh rates": "Murdarvulised sagedused",
+  "Auto": "Automaatne",
+  "Always": "Alati",
+  "Never": "Mitte kunagi",
+  "Host mode: %dx%d @ %s (matched)": "Hosti režiim: %dx%d @ %s (vastavuses)",
+  "Request the PS5 output mode and HDR state.": "Taotleb PS5 väljundrežiimi ja HDR-olekut.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Automaatne kasutab toetatud hostidel murdarvulisi sagedusi. Täisarvuliste Hz jaoks vali „Mitte kunagi“."
 }

@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "PS5 திரையுடன் பொருத்து",
+  "Fractional refresh rates": "பின்ன புதுப்பிப்பு வீதங்கள்",
+  "Auto": "தானாக",
+  "Always": "எப்போதும்",
+  "Never": "ஒருபோதும் இல்லை",
+  "Host mode: %dx%d @ %s (matched)": "புரவலன் முறை: %dx%d @ %s (பொருந்தியது)",
+  "Request the PS5 output mode and HDR state.": "PS5 வெளியீட்டு முறையையும் HDR நிலையையும் கோரும்.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "ஆதரவு இருந்தால் பின்ன வீதங்களைத் தானாகப் பயன்படுத்தும். முழு Hz பெற ஒருபோதும் இல்லை என்பதைத் தேர்வுசெய்யவும்."
 }

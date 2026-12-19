@@ -415,5 +415,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "PS5 स्क्रीन से मिलाएँ",
+  "Fractional refresh rates": "भिन्नात्मक रिफ़्रेश दरें",
+  "Auto": "स्वतः",
+  "Always": "हमेशा",
+  "Never": "कभी नहीं",
+  "Host mode: %dx%d @ %s (matched)": "होस्ट मोड: %dx%d @ %s (मिलान हुआ)",
+  "Request the PS5 output mode and HDR state.": "PS5 का आउटपुट मोड और HDR स्थिति माँगें।",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "स्वतः में समर्थित होस्ट पर भिन्नात्मक दरें लगती हैं। पूर्ण Hz के लिए कभी नहीं चुनें।"
 }

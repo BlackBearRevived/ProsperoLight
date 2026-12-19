@@ -3,6 +3,7 @@
  * DualSense backend. Copyright (C) 2026 BlackBearReloaded SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "../src/ps5_dualsense.cpp"
+#include "ps5_mic.hpp"
 #include <cassert>
 #include <algorithm>
 #include <iterator>
@@ -98,6 +99,49 @@ Statistics GetStatistics(unsigned)
     return s;
 }
 } // namespace prosperolight::speaker
+// The microphone worker needs AudioIn and a connection; the stream panel only
+// drives its state here.
+namespace prosperolight::mic
+{
+bool mock_active = false, mock_muted = false;
+unsigned mock_volume = VolumeDefault;
+void Start(int32_t, uint8_t)
+{
+    mock_active = true;
+}
+void Stop()
+{
+    mock_active = false;
+}
+bool Active()
+{
+    return mock_active;
+}
+void SetMuted(bool muted)
+{
+    mock_muted = muted;
+}
+bool Muted()
+{
+    return mock_muted;
+}
+void SetVolume(unsigned percent)
+{
+    mock_volume = percent > VolumeMax ? VolumeMax : percent;
+}
+unsigned Volume()
+{
+    return mock_volume;
+}
+Statistics GetStatistics()
+{
+    return Statistics{};
+}
+const char *StateName(State)
+{
+    return "off";
+}
+} // namespace prosperolight::mic
 // The battery worker talks to the helper over the network; here a slot's report is set directly.
 namespace prosperolight::battery
 {

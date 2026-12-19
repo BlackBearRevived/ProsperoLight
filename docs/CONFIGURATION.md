@@ -154,11 +154,13 @@ Native SaveData initialization is not part of this baseline; see
 The packaged `lapy.elf` is built from the pinned upstream Lapy revision for
 title `PPSA99002`. A resident service remains compatible, but is optional.
 
-### Settings list navigation
+### Settings navigation
 
-The settings page scrolls vertically as the selected row moves out of view. Use
-Up / Down to select a setting and Cross to change it. The scrollbar shows your
-position; stream shortcuts and the footer stay visible outside the list.
+Press **Options** to open the [nine settings topics](USER_GUIDE.md#settings-overview).
+Use **Cross** to open one, **Up/Down** to move between its rows and **Left/Right**
+to adjust values. **Circle** returns to the same tile. The direct **PC settings**
+shortcut returns to the selected PC. Changes save automatically, and the two
+reset actions require confirmation.
 
 ### Console name
 

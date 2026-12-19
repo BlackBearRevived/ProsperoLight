@@ -93,7 +93,22 @@ Implementation and measurement details: [Configuration](CONFIGURATION.md#source-
 
 ## Reading the statistics overlay
 
-**Touchpad + R1** toggles the overlay. Rows are grouped from the host to the screen:
+Press **Touchpad + R1** or choose **Statistics** in the stream menu to cycle through Compact → Detailed → Graphs → Off. Under **Settings → Diagnostics**, turn off **Statistics graphs** to skip Graphs or change **Graph window** from 5 seconds to 2 or 10 seconds.
+
+### Graphs
+
+Read left to right, newest samples on the right. The numbers are minimum, average and 99th percentile in milliseconds. A single spike may exceed the 99th percentile. Bars stop at the top of the chart but summaries use full values.
+
+- **Frame time** measures the interval between unique frame submissions on the CPU. The line marks one frame at the requested stream rate (8.33 ms at 120 fps). Yellow ticks indicate repeats and red ticks indicate pictures discarded before display. The chart spans three frame intervals.
+- **Network jitter** shows the absolute difference between successive network frame enqueue intervals and the requested frame interval. Red ticks flag gaps or failed recovery and green ticks flag FEC recovery. Host pacing also affects spacing. The chart spans two intervals.
+- **Decode time** shows native decoder work or PyroWave decode time against the same one-frame budget. The chart spans three intervals.
+- **Latency estimate** samples the Detailed view's estimate on each presented picture. The chart spans 100 ms. One-second averages smooth short stalls.
+
+**Draw** reports the previous graph redraw's CPU cost in microseconds, excluding GPU blending. To check pacing, compare the same stream with Graphs hidden and visible in each pacing mode. After a brief network interruption, look for a gap followed by tall frame and jitter bars when pictures resume.
+
+### Detailed
+
+Rows are grouped from the host to the screen:
 
 | Row | Shows |
 | --- | --- |

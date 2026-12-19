@@ -1277,15 +1277,20 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
                                                    stream_text::RightStickPointer};
     static const stream_text::Id sizes[StatisticsSizeCount] = {
         stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
+    static const stream_text::Id microphones[MicrophoneModeCount] = {
+        stream_text::Off, stream_text::On, stream_text::MicrophoneMuted};
+    char mic_volume[24];
+    snprintf(mic_volume, sizeof(mic_volume), "%u%%", (unsigned)s.mic_volume);
     const stream_text::Id names[SettingItemCount] = {
         stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
         stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
         stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
         stream_text::SettingRightStick,     stream_text::SettingKeyboardLayout,
+        stream_text::SettingMicrophone,     stream_text::SettingMicrophoneVolume,
     };
     // A switch for each on/off setting; the others step through values.
-    const int switches[SettingItemCount] = {s.statistics, -1, -1, s.statistics_at_start,
-                                            s.mouse,      -1, -1, -1};
+    const int switches[SettingItemCount] = {
+        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
         text(s.statistics_style == StatisticsCompact ? stream_text::StatisticsCompact
@@ -1296,6 +1301,8 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         speed,
         text(right_sticks[s.right_stick < std::size(right_sticks) ? s.right_stick : 0]),
         layout(s).name,
+        text(microphones[s.microphone < MicrophoneModeCount ? s.microphone : 0]),
+        mic_volume,
     };
 
     char footer[3][256];

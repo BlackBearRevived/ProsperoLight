@@ -88,6 +88,7 @@ def main(binary, root):
                         assert fields["uniqueid"] == ["0123456789ABCDEF"]
                         assert fields["devicename"] == [name]
                         assert "devicename=" + quote(name) in request.query.split("&")
+                        assert bytes.fromhex(fields["clientcert"][0]) == identity[0].ljust(4095, b"\n")
                     for http_status, xml_status, outcome in (
                             (500, 500, "reject"), (404, 404, "forget"),
                             (200, 404, "forget"), (200, 200, "forget")):

@@ -36,6 +36,12 @@ int main(int argc, char **argv)
         http_init(&identity, 0);
         http_set_timeout_ms(2000);
         assert(gs_pair(&server, "1234", "Den&updateState=0") == GS_INVALID);
+        // Exercise the largest supported PEM together with an escaped name.
+        // Padding only the in-memory copy leaves the saved identity untouched.
+        size_t length = strlen(identity.cert_pem);
+        memset(identity.cert_pem + length, '\n', sizeof(identity.cert_pem) - 1 - length);
+        bytes_to_hex((const unsigned char *)identity.cert_pem, identity.cert_hex,
+                     sizeof(identity.cert_pem) - 1);
         // The test host records the initial request and declines the PIN.
         assert(gs_pair(&server, "1234", argv[4]) == GS_NOT_AUTHORIZED);
         assert(!server.paired);

@@ -90,7 +90,8 @@ static bool verify_signature(const unsigned char *data, size_t data_length,
 __attribute__((format(printf, 4, 5))) static int
 api_get(gs_server_t *server, int https, http_response_t *response, const char *format, ...)
 {
-    char path[8192];
+    // Leave room for the full hex certificate, escaped name and other /pair fields.
+    char path[sizeof(server->identity->cert_hex) + 512];
     va_list arguments;
     int length;
 

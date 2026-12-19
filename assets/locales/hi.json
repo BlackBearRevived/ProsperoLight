@@ -329,6 +329,8 @@
   "Wake PC": "PC जगाएं",
   "Wake packet sent": "वेक पैकेट भेजा गया",
   "Wake packet was not sent": "वेक पैकेट नहीं भेजा गया",
+  "Statistics graphs": "आँकड़ों के ग्राफ़",
+  "Graph window": "ग्राफ़ की अवधि",
   "Show statistics at stream start": "स्ट्रीम शुरू होने पर आँकड़े दिखाएँ",
   "Stream menu": "स्ट्रीम मेनू",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "क्रॉस: चुनें   सर्कल: गेम पर लौटें   Touchpad + Options: यह मेनू खोलें और बंद करें",

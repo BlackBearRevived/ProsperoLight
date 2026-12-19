@@ -1722,8 +1722,13 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     {
         if (metrics)
         {
+            const auto submitted = present_now_us();
+            if (statistics_graphs::history.enabled)
+                statistics_graphs::history.present(
+                    submitted, metrics->not_displayed, 0,
+                    stream_overlay::hud_pipeline_estimate_us(metrics));
             if (draw_hud)
-                graph.record(true, present_now_us());
+                graph.record(true, submitted);
             else
                 graph.record(false, 0);
         }

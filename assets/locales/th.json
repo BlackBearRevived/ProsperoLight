@@ -329,6 +329,8 @@
   "Wake PC": "ปลุกคอมพิวเตอร์",
   "Wake packet sent": "ส่งแพ็กเก็ตปลุกแล้ว",
   "Wake packet was not sent": "ไม่ได้ส่งแพ็กเก็ตปลุก",
+  "Statistics graphs": "กราฟสถิติ",
+  "Graph window": "ช่วงเวลาของกราฟ",
   "Show statistics at stream start": "แสดงสถิติตอนเริ่มสตรีม",
   "Stream menu": "เมนูสตรีม",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "กากบาท: เลือก   วงกลม: กลับไปที่เกม   Touchpad + Options: เปิดและปิดเมนูนี้",

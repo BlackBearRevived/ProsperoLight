@@ -329,6 +329,8 @@
   "Wake PC": "Розбудити ПК",
   "Wake packet sent": "Пакет пробудження надіслано",
   "Wake packet was not sent": "Пакет пробудження не надіслано",
+  "Statistics graphs": "Графіки статистики",
+  "Graph window": "Інтервал графіка",
   "Show statistics at stream start": "Показувати статистику на початку трансляції",
   "Stream menu": "Меню трансляції",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "Хрестик: вибрати   Коло: повернутися в гру   Touchpad + Options: відкрити й закрити меню",

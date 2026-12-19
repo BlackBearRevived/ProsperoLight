@@ -76,6 +76,19 @@ void test_primary_batch()
     assert(!hud_enabled);
     ps5_controller_poll(&state);
     assert(hud_enabled && !state.requested_stop && state.intercepted_samples == 1);
+    assert(stream_panel::statistics_style() == stream_panel::StatisticsCompact);
+    panel_menu_activate(&state, stream_panel::MenuStatistics);
+    assert(hud_enabled && stream_panel::statistics_style() == stream_panel::StatisticsDetailed);
+    panel_toggle_statistics();
+    assert(hud_enabled && stream_panel::statistics_style() == stream_panel::StatisticsGraphs);
+    panel_toggle_statistics();
+    assert(!hud_enabled);
+    preferences.statistics_graphs = false;
+    panel_toggle_statistics();
+    panel_toggle_statistics();
+    panel_toggle_statistics();
+    assert(!hud_enabled);
+    preferences.statistics_graphs = true;
     apply_stream_statistics_preference();
     assert(!hud_enabled);
 

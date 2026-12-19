@@ -1830,6 +1830,51 @@ TEST(StreamPanel, TextIsTheEnglishSourceUntilACatalogTranslatesIt)
         ASSERT_TRUE(stream_text::kSource[id] && stream_text::kSource[id][0]) << id;
 }
 
+TEST(StatisticsGraphs, WindowExpiresWrapsAndKeepsSpikes)
+{
+    using namespace statistics_graphs;
+    Plot plot{};
+    for (unsigned i = 0; i < Plot::capacity + 100; ++i)
+        plot.add(i, i);
+    unsigned scratch[Plot::capacity];
+    auto stats = plot.window(Plot::capacity + 99, 99, scratch, [](Sample) {});
+    EXPECT_EQ(stats.n, 100u);
+    EXPECT_EQ(stats.minimum, Plot::capacity);
+    EXPECT_EQ(stats.average, Plot::capacity + 49);
+    EXPECT_EQ(stats.p99, Plot::capacity + 98);
+    EXPECT_EQ(plot.window(10000, 99, scratch, [](Sample) {}).n, 0u);
+}
+
+TEST(StatisticsGraphs, StallAndRecoveryReachTheSurface)
+{
+    using namespace statistics_graphs;
+    history.reset(true, 5, 120);
+    const auto now = clock_us();
+    history.incoming.push({now, 10000, 0, 0, 3000, 1});
+    history.present(10000, 0);
+    history.repeated = true;
+    history.incoming.push({now, 110000, 2, 1, 11000, 4});
+    history.present(110000, 1, 0, 7000);
+    ASSERT_EQ(history.frame.count, 1u);
+    EXPECT_EQ(history.frame.samples[0].us, 100000u);
+    EXPECT_EQ(history.frame.samples[0].marks, Drop | Repeat);
+    EXPECT_EQ(history.jitter.samples[0].us, 100000u - 8333u);
+    EXPECT_EQ(history.jitter.samples[0].marks, Drop | Recovery);
+    EXPECT_EQ(history.decode.count, 2u);
+    native_agc_metrics_t metrics{};
+    metrics.decode_average_us = 7000;
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES + 16, 0xab);
+    stream_panel::set_statistics_layout(stream_panel::StatisticsGraphs, 0);
+    stream_overlay::refresh_hud_surface(surface.data(), &metrics, 1920, 1080, 1920, 1080, 12000, 0);
+    EXPECT_EQ(history.latency.samples[0].us, 7000u);
+    EXPECT_NE(surface.front(), 0xab);
+    EXPECT_EQ(surface[OVERLAY_SURFACE_BYTES], 0xab);
+    history.reset(false, 5, 60);
+    history.present(200000, 1);
+    EXPECT_EQ(history.frame.count, 0u);
+    stream_panel::set_statistics_layout(stream_panel::StatisticsDetailed, 0);
+}
+
 TEST(StreamPanel, StatisticsLayoutClampsUnknownValues)
 {
     stream_panel::set_statistics_layout(stream_panel::StatisticsCompact,

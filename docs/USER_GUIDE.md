@@ -99,7 +99,7 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | Input | Action |
 | --- | --- |
 | **Touchpad + L1** | End stream and return to launcher |
-| **Touchpad + R1** | Toggle performance statistics |
+| **Touchpad + R1** | Cycle Compact → Detailed → Graphs → Off |
 | **Touchpad + Square** | Toggle controller/mouse mode (first controller) |
 | **Touchpad + Options** | Open/close the stream menu (first controller) |
 | **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
@@ -113,7 +113,7 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (detailed, with every counter and the frame graph, or compact, a single line) and size (small, medium or large, for players far from the TV), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
 
 See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, rumble and adaptive-trigger forwarding and its host-side limitations.
 
@@ -156,7 +156,9 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
 | **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
-| **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |
+| **Show statistics at stream start** | Off by default. Touchpad + R1 cycles statistics for the current stream. |
+| **Statistics graphs** | On by default. Adds the [Graphs page](PERFORMANCE_GUIDE.md#graphs) to the statistics cycle. |
+| **Graph window** | Show the last 2, 5 (default) or 10 seconds. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |
 
 ### Settings for each PC

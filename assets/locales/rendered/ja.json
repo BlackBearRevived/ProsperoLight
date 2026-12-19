@@ -329,6 +329,8 @@
   "Wake PC": "PCを起動",
   "Wake packet sent": "ウェイクパケットを送信しました",
   "Wake packet was not sent": "ウェイクパケットを送信できませんでした",
+  "Statistics graphs": "統計グラフ",
+  "Graph window": "グラフの表示期間",
   "Show statistics at stream start": "配信開始時の統計",
   "Stream menu": "ストリームメニュー",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "バツ: 選択   マル: ゲームに戻る   Touchpad + Options: このメニューを開閉",

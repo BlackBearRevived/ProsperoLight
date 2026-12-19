@@ -329,6 +329,8 @@
   "Wake PC": "PC بە ئاگا بهێنەوە",
   "Wake packet sent": "پاکێتی بەئاگادارکردن نێررا",
   "Wake packet was not sent": "پاکێتی بەئاگادارکردن نێرنەکرا",
+  "Statistics graphs": "هێڵکاری ئامار",
+  "Graph window": "ماوەی هێڵکاری",
   "Show statistics at stream start": "پیشاندانی ئامار لە دەستپێکی ستریم",
   "Stream menu": "لیستی پەخش",
   "Cross: choose   Circle: back to game   Touchpad + Options: open and close this menu": "خاچ: هەڵبژاردن   بازنە: گەڕانەوە بۆ یاری   Touchpad + Options: کردنەوە و داخستنی لیست",

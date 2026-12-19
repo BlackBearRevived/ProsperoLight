@@ -47,6 +47,8 @@ enum FormId
     kHostReset,
     kHostNetworkMode,
     kStatisticsAtStart,
+    kStatisticsGraphs,
+    kGraphWindow,
     kVrrReflip,
     kVrrNearFloor,
     kVrrHostRequest,

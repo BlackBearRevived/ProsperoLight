@@ -9,6 +9,7 @@
 
 #include "host_quit_preferences.hpp"
 #include "client_preferences.hpp"
+#include "console_name.h"
 #include "host_preferences.hpp"
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
@@ -49,7 +50,7 @@ constexpr int kScreens = 4;
 // Posters kept as textures (about 1.2 MB each): ten rows around the selection.
 // A large library frees the ones farthest away and fetches them again on return.
 constexpr std::size_t kPostersKept = 70;
-constexpr Rect kPairPanel{960.0f - 440.0f, 250.0f, 880.0f, 560.0f};
+constexpr Rect kPairPanel{960.0f - 440.0f, 205.0f, 880.0f, 650.0f};
 constexpr Rect kUpdatePanel{960.0f - 440.0f, 230.0f, 880.0f, 600.0f};
 constexpr Rect kNotesPanel{960.0f - 560.0f, 120.0f, 1120.0f, 840.0f};
 constexpr int kColumns = 7;
@@ -120,6 +121,7 @@ enum FormId
     kTemperature,
     kPictureReset,
     kBatteryToPc,
+    kConsoleName,
 };
 
 bool is_calibration_row(int id)
@@ -283,20 +285,20 @@ ui::StatusKind toast_kind(NoticeKind kind)
     }
 }
 
-// A number pad that also types an address: digits, a dot and a colon.
+ui::KeyboardKey control_key(ui::KeyKind kind, int span)
+{
+    ui::KeyboardKey key;
+    key.kind = kind;
+    key.span = span;
+    return key;
+}
+
 // The last row of an address layout: switch layouts, erase, done.
 std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, int done_span)
 {
-    ui::KeyboardKey layout;
-    layout.kind = ui::KeyKind::layout;
-    layout.span = layout_span;
-    ui::KeyboardKey erase;
-    erase.kind = ui::KeyKind::backspace;
-    erase.span = erase_span;
-    ui::KeyboardKey done;
-    done.kind = ui::KeyKind::done;
-    done.span = done_span;
-    return {layout, erase, done};
+    return {control_key(ui::KeyKind::layout, layout_span),
+            control_key(ui::KeyKind::backspace, erase_span),
+            control_key(ui::KeyKind::done, done_span)};
 }
 
 // An IP address is typed on the number pad. The letters are for a PC with a
@@ -315,6 +317,25 @@ std::vector<ui::KeyboardLayout> address_layouts()
     letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
     letters.add_row(address_controls(3, 3, 4));
     return {digits, letters};
+}
+
+// The keyboard offers only characters the host can receive. Shift changes the
+// case of letters, leaving both punctuation keys available.
+ui::KeyboardLayout console_name_layout()
+{
+    ui::KeyboardLayout keys;
+    keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm_");
+    keys.add_row({control_key(ui::KeyKind::shift, 2), control_key(ui::KeyKind::space, 4),
+                  control_key(ui::KeyKind::backspace, 2), control_key(ui::KeyKind::done, 2)});
+    return keys;
+}
+
+void draw_console_name(ui::Painter &paint, const char *name, float x, float y, float width,
+                       gfx::Align align)
+{
+    paint.bounded_label(ui::upper(i18n::tr("Console name")), x, y, 19.0f, paint.theme().text_muted,
+                        width, align);
+    paint.bounded_body(name, x, y + 34.0f, 23.0f, paint.theme().text, width, align);
 }
 
 } // namespace
@@ -603,11 +624,16 @@ void View::build()
     language_.style.popover_width = 640.0f;
     language_.set_limits({kMargin, 160.0f, kRight - kMargin, 770.0f});
     // ---- Settings ----
+    form_.add_header(i18n::tr("General"));
     form_.add_action(kLanguage, i18n::tr("Language")).text =
         i18n::selected() == 0 ? i18n::tr("Automatic (console language)")
                               : i18n::tr(i18n::languages[i18n::selected() - 1].name);
     form_.row(kLanguage)->description =
         i18n::tr("Language changes immediately. Automatic follows the console language.");
+    form_.add_action(kConsoleName, i18n::tr("Console name")).description =
+        i18n::tr("Sent to the PC the next time you pair.");
+    form_.set_value_text(kConsoleName, model_.console_name());
+    form_.set_disabled(kConsoleName, model_.session_only());
     form_.add_header(i18n::tr("Video"));
     form_
         .add_choice(
@@ -806,7 +832,7 @@ void View::build()
     files_.style.padding = 4.0f;
     files_.style.label_share = 0.2f;
     const Rect start = start_panel_.content_rect(kStartPanel).inset(14.0f);
-    files_.set_bounds({start.x, start.y + 398.0f, start.w, 170.0f});
+    files_.set_bounds({start.x, start.y + 458.0f, start.w, 150.0f});
 
     // ---- overlays ----
     pin_.style.length = 4;
@@ -823,7 +849,7 @@ void View::build()
     pair_timer_.style.thickness = 8.0f;
     pair_timer_.style.on_panel = true;
     pair_timer_.label = i18n::tr("left");
-    pair_timer_.set_bounds({kPairPanel.cx() - 60.0f, kPairPanel.y + 368.0f, 120.0f, 120.0f});
+    pair_timer_.set_bounds({kPairPanel.cx() - 60.0f, kPairPanel.y + 458.0f, 120.0f, 120.0f});
 
     port_prompt_.style.width = 560.0f;
     port_prompt_.style.max_length = 5;
@@ -847,6 +873,28 @@ void View::build()
     host_prompt_.field.set_helper(
         i18n::tr("For example 192.168.1.50 or my-pc.example.org, with :48989 for another port"));
     host_prompt_.keyboard.set_layouts(address_layouts());
+
+    console_name_prompt_.style.width = 1020.0f;
+    console_name_prompt_.style.max_length = CONSOLE_NAME_MAX_LENGTH;
+    console_name_prompt_.style.auto_capital = false;
+    console_name_prompt_.style.trim = false;
+    console_name_prompt_.style.buttons = false;
+    console_name_prompt_.style.empty_error =
+        i18n::tr("Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).");
+    console_name_prompt_.set_title(i18n::tr("Console name"));
+    console_name_prompt_.field.set_label(i18n::tr("Sent to the PC the next time you pair."));
+    console_name_prompt_.field.set_helper(console_name_prompt_.style.empty_error);
+    console_name_prompt_.keyboard.set_layouts({console_name_layout()});
+    console_name_prompt_.keyboard.style.space_label = i18n::tr("Space");
+    console_name_prompt_.keyboard.style.done_label.clear();
+    // The launcher's glass sound bank has short steps but no typing recordings.
+    console_name_prompt_.keyboard.style.type = audio::Cue::slider;
+    console_name_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    // The same shortcuts as the in-stream keyboard.
+    console_name_prompt_.keyboard.style.bindings = {.backspace = Action::west,
+                                                    .space = Action::page_prev,
+                                                    .shift = Action::north,
+                                                    .done = Action::menu};
 
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
@@ -926,6 +974,7 @@ void View::restyle()
     pair_timer_.style.theme = t;
     port_prompt_.style.theme = t;
     host_prompt_.style.theme = t;
+    console_name_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
     switch_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
@@ -1719,8 +1768,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
     if (update_ui_ == UpdateUi::hidden && !launching_ && !pairing && age_ > 0.8f &&
-        !host_prompt_.is_open() && !port_prompt_.is_open() && !unpair_dialog_.is_open() &&
-        !switch_dialog_.is_open() && model_.TakeUpdateOffer(&offered))
+        !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+        !unpair_dialog_.is_open() && !switch_dialog_.is_open() && model_.TakeUpdateOffer(&offered))
     {
         update_offer_ = offered;
         // The notes as an article: list items, callouts, headings and text.
@@ -1801,6 +1850,30 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
                 port_prompt_.field.set_error(error);
             }
         }
+    }
+    else if (console_name_prompt_.is_open())
+    {
+        const auto event = console_name_prompt_.handle(input, feedback);
+        if (event == ui::Event::activated)
+        {
+            const std::string text = console_name_prompt_.text();
+            const bool valid = console_name_valid(text.c_str());
+            if (valid && model_.SetConsoleName(text.c_str()))
+            {
+                form_.set_value_text(kConsoleName, model_.console_name());
+                feedback.play(audio::Cue::saved);
+            }
+            else
+            {
+                console_name_prompt_.open(feedback, text);
+                console_name_prompt_.field.set_error(
+                    valid ? i18n::tr("Could not save client settings")
+                          : console_name_prompt_.style.empty_error);
+            }
+        }
+        else if (event == ui::Event::refused && console_name_prompt_.field.full() &&
+                 input.nav == Direction::none)
+            console_name_prompt_.field.set_error(console_name_prompt_.style.empty_error);
     }
     else if (switch_dialog_.is_open())
     {
@@ -1910,6 +1983,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     pair_timer_.update(dt);
     port_prompt_.update(dt);
     host_prompt_.update(dt);
+    console_name_prompt_.update(dt);
     unpair_dialog_.update(dt);
     switch_dialog_.update(dt);
     update_dialog_.update(dt);
@@ -2302,7 +2376,7 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
                 set_storage(storage_);
                 sync();
                 tabs_.set_active(screen_, true);
-                form_.set_focus(0, true);
+                form_.focus_row(kLanguage, true);
             }
             else
             {
@@ -2323,6 +2397,8 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
         language_.set_bounds({row.x + row.w - 440.0f, row.y, 440.0f, row.h});
         language_.open(feedback);
     }
+    if (event == ui::Event::activated && form_.changed_id() == kConsoleName)
+        console_name_prompt_.open(feedback, model_.console_name());
 }
 
 // ---- drawing -------------------------------------------------------------
@@ -2383,6 +2459,7 @@ void View::draw(Frame &frame) const
     draw_pairing(above);
     port_prompt_.draw(above);
     host_prompt_.draw(above);
+    console_name_prompt_.draw(above);
     unpair_dialog_.draw(above);
     switch_dialog_.draw(above);
     draw_update(above);
@@ -2441,7 +2518,8 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
 bool View::can_hold_to_exit() const
 {
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
-           !host_prompt_.is_open() && !port_prompt_.is_open() && !unpair_dialog_.is_open();
+           !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+           !unpair_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -2921,8 +2999,10 @@ void View::draw_about(ui::Canvas &canvas, ui::Painter &paint) const
         paint.label(kSteps[i].title, right.x + 60.0f, y, 25.0f, t.text);
         paint.body(kSteps[i].body, right.x + 60.0f, y + 30.0f, 22.0f, t.text_muted);
     }
-    list.rounded_rect({right.x, right.y + 350.0f, right.w, 1.0f}, 0.0f, rule);
-    paint.label(ui::upper(i18n::tr("Files on this PS5")), right.x, right.y + 386.0f, 19.0f,
+    draw_console_name(paint, model_.console_name(), right.x, right.y + 358.0f, right.w,
+                      gfx::Align::left);
+    list.rounded_rect({right.x, right.y + 410.0f, right.w, 1.0f}, 0.0f, rule);
+    paint.label(ui::upper(i18n::tr("Files on this PS5")), right.x, right.y + 446.0f, 19.0f,
                 t.text_muted);
     files_.draw(canvas);
     paint.body(storage_access_
@@ -2955,6 +3035,8 @@ void View::draw_pairing(ui::Canvas &canvas) const
                      : i18n::tr("Asking Sunshine for a pairing request."),
                panel.cx(), panel.y + 168.0f, 24.0f, t.text_muted, gfx::Align::center);
     pin_.draw(canvas);
+    draw_console_name(paint, model_.console_name(), panel.cx(), panel.y + 388.0f, panel.w - 80.0f,
+                      gfx::Align::center);
     pair_timer_.draw(canvas);
     paint.body(i18n::tr("This closes by itself when Sunshine accepts the PIN."), panel.cx(),
                panel.y + panel.h - 36.0f, 21.0f, t.text_muted, gfx::Align::center);

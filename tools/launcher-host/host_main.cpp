@@ -20,6 +20,7 @@
 #include "connecting_plate.hpp"
 #include "i18n.hpp"
 #include "client_preferences.hpp"
+#include "console_name.h"
 #include "host_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
@@ -1166,6 +1167,45 @@ int main(int argc, char **argv)
         fake::world() = initial_world;
     }
 
+    // No PCs yet. Check that the keyboard stays open for empty and blank names,
+    // then fill it with the widest possible name for the layout checks.
+    fake::world().clear();
+    fake::erase_saved_file();
+    {
+        std::vector<Step> script = {
+            {30, options},
+            {10, 0, Direction::down},
+            {20, confirm},
+            {30, square, Direction::none, "keyboard"},
+            {220, 0, Direction::none, nullptr, square}, // hold to clear
+            {5, options},
+            {5, previous}, // L1 inserts a space while the keyboard is open
+            {5, options},
+            {30, square, Direction::none, "blank"},
+            {5, 0, Direction::up}, // G to T, then left to W
+            {5, 0, Direction::left},
+            {5, 0, Direction::left},
+            {5, 0, Direction::left},
+            {5, triangle},
+            {5, triangle}, // lock Shift
+        };
+        for (int i = 0; i < CONSOLE_NAME_MAX_LENGTH; ++i)
+            script.push_back({1, confirm});
+        script.push_back({5, confirm}); // one beyond the limit
+        script.push_back({30, options, Direction::none, "full", 0, nullptr,
+                          [](launcher::Model &model, launcher::View &)
+                          {
+                              expect(model.config().host_count == 0 &&
+                                         model.console_name() ==
+                                             std::string(CONSOLE_NAME_MAX_LENGTH, 'W'),
+                                     "a full console name can be saved before adding a PC");
+                          }});
+        script.push_back({30, next, Direction::none, "settings"});
+        script.push_back({30, 0, Direction::none, "about"});
+        session("console-name", script, "");
+    }
+    fake::world() = initial_world;
+
     if (std::getenv("PROSPEROLIGHT_LAYOUT_CHECK"))
     {
         fake::erase_saved_file();
@@ -1191,11 +1231,10 @@ int main(int argc, char **argv)
         {
             locale = i18n::languages[lang].code;
             expect(i18n::select(static_cast<int>(lang) + 1), "layout locale selection");
-            std::vector<Step> script = {{30, options},
-                                        {30, 0, Direction::none, "settings"},
-                                        {10, confirm},
-                                        {30, 0, Direction::none, "languages"},
-                                        {10, back}};
+            std::vector<Step> script = {{30, options}, {30, 0, Direction::none, "settings"},
+                                        {10, confirm}, {30, 0, Direction::none, "languages"},
+                                        {10, back},    {10, 0, Direction::down},
+                                        {10, confirm}, {30, back, Direction::none, "console-name"}};
             std::array<std::string, 32> captures;
             for (int row = 0; row < 32; ++row)
             {
@@ -1213,6 +1252,8 @@ int main(int argc, char **argv)
                    "layout Custom selection");
             session(("layout-custom-" + locale).c_str(),
                     {{30, options},
+                     {10, 0, Direction::down}, // Console name
+                     {10, 0, Direction::down}, // Resolution
                      {10, 0, Direction::down},
                      {10, 0, Direction::down},
                      {20, 0, Direction::none, "custom-choice"},
@@ -1231,6 +1272,17 @@ int main(int argc, char **argv)
                      {20, confirm, Direction::none, "dialog"},
                      {20, back}},
                     "");
+            session(("layout-pairing-" + locale).c_str(),
+                    {{60, 0, Direction::down}, // Office-PC is not paired
+                     {60, confirm},
+                     {45, 0, Direction::none, "pin", 0, nullptr,
+                      [](launcher::Model &model, launcher::View &)
+                      {
+                          expect(model.pairing_pin()[0], "the layout capture shows a pairing PIN");
+                          fake::finish_pairing(false);
+                      }},
+                     {20, 0, Direction::up}}, // back to Gaming-PC for the next language
+                    "");
             session(("layout-error-" + locale).c_str(), {{80, 0, Direction::none, "error"}},
                     i18n::tr("Could not connect to Sunshine"));
             session(("layout-about-" + locale).c_str(),
@@ -1243,6 +1295,50 @@ int main(int argc, char **argv)
         expect(violations.empty(), "all locales fit screen/clips or use readable scrolling");
         glDeleteTextures(1, &app_icon);
         return failures ? 1 : 0;
+    }
+
+    // Edit the prefilled name, retry a failed save without losing the text,
+    // and cancel a second edit. The next session will pair with this name.
+    {
+        static const std::string config_path = storage::paths().config;
+        session("console-name-edit",
+                {{30, options},
+                 {10, 0, Direction::down},
+                 {10, confirm},
+                 {15, square},
+                 {220, 0, Direction::none, nullptr, square},
+                 {5, triangle},
+                 {5, confirm}, // G
+                 {5, confirm}, // g
+                 {5, previous},
+                 {5, 0, Direction::up},
+                 {5, 0, Direction::up},
+                 {5, confirm}, // 5
+                 {0, options, Direction::none, nullptr, 0,
+                  []
+                  {
+                      std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config),
+                                    "%s/missing/config.bin", config_path.c_str());
+                  },
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s",
+                                    config_path.c_str());
+                      expect(model.console_name() == std::string(CONSOLE_NAME_MAX_LENGTH, 'W'),
+                             "a failed save keeps the previous console name");
+                  }},
+                 {30, options, Direction::none, "failed-save"},
+                 {15, confirm},
+                 {15, square},
+                 {10, back},
+                 {30, next, Direction::none, "saved"},
+                 {30, 0, Direction::none, "about", 0, nullptr,
+                  [](launcher::Model &model, launcher::View &view)
+                  {
+                      expect(view.screen() == 3 && std::strcmp(model.console_name(), "Gg 5") == 0,
+                             "retry saves the name and cancelling the next edit preserves it");
+                  }}},
+                "");
     }
 
     // ---- first start: nothing saved, the network is searched ----
@@ -1311,6 +1407,8 @@ int main(int argc, char **argv)
         (void)moonlight_config_load(&saved);
         expect(saved.host_count == 3, "three PCs stay saved");
         expect(fake::world()[1].paired, "the PIN pairs Office-PC");
+        expect(fake::world()[1].paired_console_name == "Gg 5",
+               "pairing after a restart sends the saved console name");
     }
 
     // ---- Games: posters, stopping the running app, starting a stream ----
@@ -1502,6 +1600,7 @@ int main(int argc, char **argv)
     custom_settings.stream_fps = 60;
     session("custom-fps",
             {{30, options},
+             {10, 0, Direction::down}, // Console name
              {10, 0, Direction::down},
              {10, 0, Direction::down},
              {10, 0, Direction::down}, // Resolution, Output resolution, Frame rate
@@ -1519,6 +1618,7 @@ int main(int argc, char **argv)
            "Custom retains the chosen integer FPS and its independent mode");
     session("custom-fps-reopen",
             {{30, options},
+             {10, 0, Direction::down}, // Console name
              {10, 0, Direction::down},
              {10, 0, Direction::down},
              {10, 0, Direction::down},
@@ -1545,6 +1645,7 @@ int main(int argc, char **argv)
         "settings",
         {
             {30, options},
+            {10, 0, Direction::down}, // Console name
             {10, 0, Direction::down},
             {30, 0, Direction::none, "pyrowave-hdr"},
             {10, 0, Direction::down}, // Output resolution sits between Resolution and Frame rate.

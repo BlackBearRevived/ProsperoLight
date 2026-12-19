@@ -676,8 +676,7 @@ void View::build()
         .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
         .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
     form_.add_toggle(kMatchPs5Display, i18n::tr("Match PS5 display"), false).description =
-        i18n::tr("Request the PS5 output mode and HDR state. Host extensions enable a virtual "
-                 "display.");
+        i18n::tr("Request the PS5 output mode and HDR state.");
     form_
         .add_choice(kFractionalRefresh, i18n::tr("Fractional refresh rates"),
                     {i18n::tr("Auto"), i18n::tr("Always"), i18n::tr("Never")}, 0)

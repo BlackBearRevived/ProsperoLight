@@ -34,6 +34,7 @@ extern "C"
         int server_codec_mode_support;
         bool is_nvidia_software;
         unsigned host_capabilities;
+        gs_host_mode_t requested_mode;
         uint8_t mac[MOONLIGHT_WOL_MAC_BYTES];
         bool mac_valid;
         char hostname[64];

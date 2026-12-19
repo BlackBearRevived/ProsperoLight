@@ -444,5 +444,16 @@
   "Українська": "Українська",
   "Tiếng Việt": "Tiếng Việt",
   "简体中文": "简体中文",
-  "繁體中文": "繁體中文"
+  "繁體中文": "繁體中文",
+  "A separate identity requires pairing again.": "Isiklik identiteet nõuab uut sidumist.",
+  "Client identity": "Kliendi identiteet",
+  "Copy settings from": "Kopeeri seaded profiilist",
+  "General": "Üldine",
+  "One for everyone": "Üks kõigile",
+  "One per PS5 user": "Igal PS5 kasutajal oma",
+  "Own identity": "Isiklik",
+  "Profiles": "Profiilid",
+  "Restart ProsperoLight to apply.": "Rakendamiseks taaskäivita ProsperoLight.",
+  "Shared": "Ühine",
+  "Shared profile": "Ühine profiil"
 }

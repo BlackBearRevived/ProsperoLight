@@ -413,5 +413,16 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "A separate identity requires pairing again.": "Saját azonosító esetén újra kell párosítani.",
+  "Client identity": "Kliensazonosító",
+  "Copy settings from": "Beállítások másolása innen",
+  "General": "Általános",
+  "One for everyone": "Egy közös",
+  "One per PS5 user": "PS5-felhasználónként",
+  "Own identity": "Saját",
+  "Profiles": "Profilok",
+  "Restart ProsperoLight to apply.": "Az alkalmazáshoz indítsd újra a ProsperoLightot.",
+  "Shared": "Közös",
+  "Shared profile": "Közös profil"
 }

@@ -87,7 +87,7 @@ extern "C" const char *prosperolight_self_update_path(int which)
 {
     static const std::string helper = std::string(storage::paths().app) + "/self-updater.elf";
     static const std::string param = std::string(storage::paths().app) + "/sce_sys/param.json";
-    static const std::string sequence = storage::setting_file("self-update-sequence");
+    static const std::string sequence = storage::console_setting_file("self-update-sequence");
     return which == 0 ? helper.c_str() : which == 1 ? param.c_str() : sequence.c_str();
 }
 

@@ -19,6 +19,7 @@
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
 #include "video_calibration.hpp"
+#include "user_profiles.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -120,6 +121,9 @@ enum FormId
     kTemperature,
     kPictureReset,
     kBatteryToPc,
+    kProfiles,
+    kClientIdentity,
+    kCopyFrom,
 };
 
 bool is_calibration_row(int id)
@@ -504,7 +508,13 @@ void View::build()
     profile_.style.align = gfx::Align::right;
     profile_.style.height = 38.0f;
     profile_.style.text_size = 19.0f;
-    profile_.set_bounds({kRight - 500.0f, 69.0f, 320.0f, 38.0f});
+    user_name_ = profiles::user_name();
+    // Keep the first UTF-8 code point intact for the account badge.
+    std::size_t end = 1;
+    while (end < user_name_.size() && (user_name_[end] & 0xc0) == 0x80)
+        ++end;
+    user_initial_ = user_name_.substr(0, end);
+    profile_.set_bounds({kRight - 500.0f, user_name_.empty() ? 69.0f : 50.0f, 320.0f, 38.0f});
 
     // ---- PCs ----
     hosts_.style.cards = true;
@@ -603,11 +613,32 @@ void View::build()
     language_.style.popover_width = 640.0f;
     language_.set_limits({kMargin, 160.0f, kRight - kMargin, 770.0f});
     // ---- Settings ----
+    if (profiles::available())
+        form_.add_header(i18n::tr("General"));
     form_.add_action(kLanguage, i18n::tr("Language")).text =
         i18n::selected() == 0 ? i18n::tr("Automatic (console language)")
                               : i18n::tr(i18n::languages[i18n::selected() - 1].name);
     form_.row(kLanguage)->description =
         i18n::tr("Language changes immediately. Automatic follows the console language.");
+    if (profiles::available())
+        form_
+            .add_choice(kProfiles, i18n::tr("Profiles"),
+                        {i18n::tr("One for everyone"), i18n::tr("One per PS5 user")},
+                        profiles::enabled() ? 1 : 0)
+            .description = i18n::tr("Restart ProsperoLight to apply.");
+    if (profiles::active())
+    {
+        form_
+            .add_choice(kClientIdentity, i18n::tr("Client identity"),
+                        {i18n::tr("Shared"), i18n::tr("Own identity")},
+                        profiles::own_identity() ? 1 : 0)
+            .description = i18n::tr("A separate identity requires pairing again.");
+        form_.add_action(kCopyFrom, i18n::tr("Copy settings from")).description =
+            i18n::tr("Restart ProsperoLight to apply.");
+        copy_from_.set_label(i18n::tr("Copy settings from"));
+        copy_from_.style = language_.style;
+        copy_from_.set_limits({kMargin, 160.0f, kRight - kMargin, 770.0f});
+    }
     form_.add_header(i18n::tr("Video"));
     form_
         .add_choice(
@@ -914,6 +945,7 @@ void View::restyle()
     loading_apps_.style.theme = t;
     form_.style.theme = t;
     language_.style.theme = t;
+    copy_from_.style.theme = t;
     profile_panel_.style.theme = t;
     headroom_.style.theme = t;
     profile_details_.style.theme = t;
@@ -1434,6 +1466,15 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kProfiles:
+        profile_result(profiles::set_enabled(form_.choice_index(id) != 0), i18n::tr("Profiles"));
+        form_.set_choice(id, profiles::enabled() ? 1 : 0);
+        return;
+    case kClientIdentity:
+        profile_result(profiles::set_own_identity(form_.choice_index(id) != 0),
+                       i18n::tr("Client identity"));
+        form_.set_choice(id, profiles::own_identity() ? 1 : 0);
+        return;
     case kUiSound:
         if (!prosperolight::ui_sound_set_enabled(form_.toggle_value(kUiSound)))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save menu sounds"),
@@ -1836,7 +1877,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         // Sunshine holds the request until the PIN is typed or it times out.
     }
-    else if (language_.is_open())
+    else if (language_.is_open() || copy_from_.is_open())
     {
         update_settings(input, feedback);
     }
@@ -1902,6 +1943,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     loading_apps_.update(dt);
     form_.update(dt);
     language_.update(dt);
+    copy_from_.update(dt);
     files_.update(dt);
     headroom_.update(dt);
     profile_details_.update(dt);
@@ -2289,8 +2331,24 @@ void View::begin_stream(ui::Feedback &feedback)
     launch_age_ = 0.0f;
 }
 
+void View::profile_result(bool saved, const char *label)
+{
+    if (saved)
+        toasts_.push(ui::StatusKind::success, label, i18n::tr("Restart ProsperoLight to apply."));
+    else
+        toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                     i18n::tr("Try again."));
+}
+
 void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
 {
+    if (copy_from_.is_open())
+    {
+        if (copy_from_.handle(input, feedback) == ui::Event::changed && copy_from_.index() > 0)
+            profile_result(profiles::copy_settings(source_ids_[copy_from_.index() - 1]),
+                           i18n::tr("Copy settings from"));
+        return;
+    }
     if (language_.is_open())
     {
         if (language_.handle(input, feedback) == ui::Event::changed)
@@ -2317,6 +2375,23 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     if (event == ui::Event::changed ||
         (event == ui::Event::activated && form_.changed_id() == kHostReset))
         apply_setting(form_.changed_id());
+    if (event == ui::Event::activated && form_.changed_id() == kCopyFrom)
+    {
+        // Start on Cancel so opening the picker never commits a copy.
+        std::vector<ui::SelectOption> options{{i18n::tr("Cancel")}};
+        source_ids_.clear();
+        for (const auto &source : profiles::sources())
+        {
+            options.emplace_back(source.id.empty() ? i18n::tr("Shared profile") : source.name,
+                                 source.id);
+            source_ids_.push_back(source.id);
+        }
+        copy_from_.set_options(std::move(options));
+        copy_from_.set_index(0);
+        const auto row = form_.row_rect(form_.focus());
+        copy_from_.set_bounds({row.x + row.w - 440.0f, row.y, 440.0f, row.h});
+        copy_from_.open(feedback);
+    }
     if (event == ui::Event::activated && form_.changed_id() == kLanguage)
     {
         const auto row = form_.row_rect(form_.focus());
@@ -2389,6 +2464,7 @@ void View::draw(Frame &frame) const
     draw_update_notes(above);
     update_dialog_.draw(above);
     language_.draw_popover(above);
+    copy_from_.draw_popover(above);
     // A forwarded launch: black under the connecting screen, never the launcher. The picture
     // the stream keeps showing is taken the same way, or its pages would show through it.
     if (forwarding_)
@@ -2435,6 +2511,15 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
                     32.0f);
 
     profile_.draw(canvas);
+    if (!user_name_.empty())
+    {
+        const float x = kRight - 196.0f;
+        list.circle(x, 108.0f, 15.0f, theme_.primary.with_alpha(0.25f));
+        paint.bounded_body(user_initial_, x, 114.0f, 18.0f, paint.page_text(), 26.0f,
+                           gfx::Align::center);
+        paint.bounded_body(user_name_, x - 24.0f, 115.0f, 20.0f, paint.page_text(), 220.0f,
+                           gfx::Align::right);
+    }
     status_.draw(canvas);
 }
 

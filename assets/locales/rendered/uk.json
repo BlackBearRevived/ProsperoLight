@@ -444,5 +444,16 @@
   "Українська": "Українська",
   "Tiếng Việt": "Tiếng Việt",
   "简体中文": "简体中文",
-  "繁體中文": "繁體中文"
+  "繁體中文": "繁體中文",
+  "A separate identity requires pairing again.": "Власний ідентифікатор потребує повторного сполучення.",
+  "Client identity": "Ідентифікатор клієнта",
+  "Copy settings from": "Копіювати налаштування з",
+  "General": "Загальні",
+  "One for everyone": "Один для всіх",
+  "One per PS5 user": "Для кожного користувача PS5",
+  "Own identity": "Власний",
+  "Profiles": "Профілі",
+  "Restart ProsperoLight to apply.": "Перезапустіть ProsperoLight для застосування.",
+  "Shared": "Спільний",
+  "Shared profile": "Спільний профіль"
 }

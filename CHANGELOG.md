@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### PS5 user profiles
+
+- **Separate PCs and preferences for each player (#185).** Choose **Settings → General → Profiles** and restart to use the foreground PS5 account for the launcher and forwarders. Each account starts with the shared settings and PCs. You can copy saved settings or pair separately with **Own identity**. Shared mode remains the default.
+
 ### Launcher
 
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Video codec** row and the bitrate warning above 500 Mbps recommend setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. Above about 600 Mbps, the adapter's defaults are what usually loses packets. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.

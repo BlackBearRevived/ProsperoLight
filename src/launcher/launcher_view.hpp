@@ -275,6 +275,10 @@ class View
     // Settings
     hui::ui::Form form_;
     hui::ui::Select language_;
+    hui::ui::Select copy_from_;
+    std::vector<std::string> source_ids_;
+    std::string user_name_, user_initial_;
+    void profile_result(bool saved, const char *label);
     hui::ui::Panel profile_panel_;
     hui::ui::Meter headroom_;
     hui::ui::DetailList profile_details_;

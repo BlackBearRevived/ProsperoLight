@@ -48,6 +48,10 @@ The launcher appears with a notice, and nothing is streamed, when:
 A stream that fails or is cut off opens the launcher with the reason, with or without
 `--exit-after-stream`.
 
+## PS5 user profiles
+
+Close ProsperoLight before switching users. The foreground PS5 user at startup selects the profile before the tile's PC and app are resolved. A tile cannot select another account. In per-user mode, tools should read `/data/prosperolight/users/<decimal user id>/forwarder` for that account. The catalog layout is the same as for the shared profile below.
+
 ## What a forwarder tool can read
 
 So that a tool can offer a choice instead of asking for names, ProsperoLight keeps the saved

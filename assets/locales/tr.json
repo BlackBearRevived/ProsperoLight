@@ -413,5 +413,16 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "A separate identity requires pairing again.": "Kişisel kimlik yeniden eşleştirme gerektirir.",
+  "Client identity": "İstemci kimliği",
+  "Copy settings from": "Ayarları şuradan kopyala",
+  "General": "Genel",
+  "One for everyone": "Herkes için tek",
+  "One per PS5 user": "PS5 kullanıcısı başına",
+  "Own identity": "Kişisel",
+  "Profiles": "Profiller",
+  "Restart ProsperoLight to apply.": "Uygulamak için ProsperoLight'ı yeniden başlatın.",
+  "Shared": "Ortak",
+  "Shared profile": "Ortak profil"
 }

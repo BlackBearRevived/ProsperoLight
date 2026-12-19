@@ -13,6 +13,7 @@
 
 #include "fake_world.hpp"
 #include "app_storage.hpp"
+#include "user_profiles.hpp"
 #include "presentation_preferences.hpp"
 #include "host_quit_preferences.hpp"
 #include "stream_profile.hpp"
@@ -1204,6 +1205,31 @@ int main(int argc, char **argv)
                 script.push_back({20, 0, Direction::none, captures[row].c_str()});
             }
             session(("layout-" + locale).c_str(), script, "");
+
+            // Exercise General with a signed-in user and actually queue a copy.
+            profiles::session.root = preferences;
+            profiles::session.folder = preferences;
+            profiles::session.id = "1";
+            profiles::session.name = "Player One";
+            profiles::session.requested = true;
+            profiles::session.selected = true;
+            std::remove((preferences + "/copy-from").c_str());
+            session(("layout-profile-" + locale).c_str(),
+                    {{30, options},
+                     {10, 0, Direction::down},
+                     {20, 0, Direction::none, "row-profiles"},
+                     {10, 0, Direction::down},
+                     {20, 0, Direction::none, "row-identity"},
+                     {10, 0, Direction::down},
+                     {10, confirm},
+                     {20, 0, Direction::none, "copy-from"},
+                     {10, 0, Direction::down},
+                     {10, confirm}},
+                    "");
+            expect(profiles::detail::read(preferences + "/copy-from") == "shared",
+                   "profile picker queues a copy of shared settings");
+            profiles::session = {};
+
             moonlight_config_t custom_layout{};
             moonlight_config_load(&custom_layout);
             custom_layout.stream_fps = 60;

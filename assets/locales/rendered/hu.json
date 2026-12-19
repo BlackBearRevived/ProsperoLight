@@ -444,5 +444,16 @@
   "Українська": "Українська",
   "Tiếng Việt": "Tiếng Việt",
   "简体中文": "简体中文",
-  "繁體中文": "繁體中文"
+  "繁體中文": "繁體中文",
+  "A separate identity requires pairing again.": "Saját azonosító esetén újra kell párosítani.",
+  "Client identity": "Kliensazonosító",
+  "Copy settings from": "Beállítások másolása innen",
+  "General": "Általános",
+  "One for everyone": "Egy közös",
+  "One per PS5 user": "PS5-felhasználónként",
+  "Own identity": "Saját",
+  "Profiles": "Profilok",
+  "Restart ProsperoLight to apply.": "Az alkalmazáshoz indítsd újra a ProsperoLightot.",
+  "Shared": "Közös",
+  "Shared profile": "Közös profil"
 }

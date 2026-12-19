@@ -6,6 +6,7 @@
 
 #include "forwarder_catalog.hpp"
 #include "app_storage.hpp"
+#include "profile_storage.hpp"
 #include "core/version.hpp"
 #include "lan_http_report.hpp"
 
@@ -21,6 +22,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+extern "C" int sceUserServiceInitialize(void *);
+extern "C" int sceUserServiceGetForegroundUser(int *);
+extern "C" int sceUserServiceGetUserName(int, char *, std::size_t);
+extern "C" int sceUserServiceTerminate();
 extern "C" int sceKernelDebugOutText(int channel, const char *text);
 
 namespace
@@ -243,6 +248,18 @@ int storage::log_descriptor()
 void storage::Initialize()
 {
     Paths &paths = g_paths;
+    // Capture the foreground account once, before leaving the title sandbox.
+    // The initial user may be a different member of the household.
+    int user = -1;
+    char name[64]{};
+    const int initialized = sceUserServiceInitialize(nullptr);
+    if (sceUserServiceGetForegroundUser(&user) < 0)
+        user = -1;
+    if (user > 0 && sceUserServiceGetUserName(user, name, sizeof(name)) < 0)
+        name[0] = 0;
+    name[sizeof(name) - 1] = 0;
+    if (initialized == 0)
+        (void)sceUserServiceTerminate();
     for (Kept &kept : g_kept)
         remember(kept);
 
@@ -278,6 +295,12 @@ void storage::Initialize()
         std::snprintf(paths.performance, sizeof(paths.performance), "%s/%s", base,
                       data_ready ? "logs" : "");
     }
+    // A missing logs or pairing directory must not silently switch a
+    // configured profile back to sandbox storage.
+    if (granted && !data_ready &&
+        profiles::detail::read(std::string(kDataDir) + "/profile-mode", "shared") != "shared")
+        paths.profile_error = true;
+
     // Preferences must arrive before the log switch is read for the first time.
     if (data_ready)
         for (std::size_t i = 3; i < sizeof(g_kept) / sizeof(g_kept[0]); ++i)
@@ -287,6 +310,41 @@ void storage::Initialize()
             if (g_kept[i].size && !is_file(destination))
                 (void)write_new(destination, g_kept[i]);
         }
+    if (data_ready)
+    {
+        // First start with filesystem access: the saved PCs, the settings and the
+        // pairing come along. The sandbox's copies stay where they are.
+        char path[176];
+        Kept &config = g_kept[0];
+        kept_path(path, sizeof(path), config);
+        if (config.size != 0 && !is_file(path) && write_new(path, config))
+            say("[PL] storage: brought over the saved PCs and settings\n");
+        // A certificate and its key belong together: both, or neither.
+        Kept &certificate = g_kept[1];
+        Kept &key = g_kept[2];
+        char key_path[176];
+        kept_path(path, sizeof(path), certificate);
+        kept_path(key_path, sizeof(key_path), key);
+        if (certificate.size != 0 && key.size != 0 && !is_file(path) && !is_file(key_path))
+        {
+            if (write_new(key_path, key) && write_new(path, certificate))
+            {
+                say("[PL] storage: brought over the pairing\n");
+            }
+            else
+            {
+                std::remove(path);
+                std::remove(key_path);
+                say("[PL] storage: the pairing could not be brought over\n");
+            }
+        }
+        // The key does not stay in memory longer than it is needed.
+        std::memset(g_kept_key, 0, sizeof(g_kept_key));
+
+        paths.profile_error = !profiles::detail::select_profile(kDataDir, user, name);
+        if (paths.profile_error)
+            say("[PL] storage: cannot open PS5 user profile, aborting launch\n");
+    }
     // A packaged install cannot read /app0/sce_sys (EACCES): the build copies
     // param.json into assets/. A folder from an older build has only sce_sys/.
     paths.app_version =
@@ -299,7 +357,9 @@ void storage::Initialize()
 
     // What forwarder tools read: the saved PCs, their apps and box art.
     if (data_ready)
-        prosperolight::forwarder_catalog::set_root((std::string(kDataDir) + "/forwarder").c_str());
+        prosperolight::forwarder_catalog::set_root(
+            ((profiles::active() ? profiles::session.folder : std::string(kDataDir)) + "/forwarder")
+                .c_str());
 
     // The OpenGL runtime keeps the shaders it compiled, so later launches, and
     // the first visit to each screen, skip that work.
@@ -321,35 +381,4 @@ void storage::Initialize()
         static_cast<int>(geteuid()), static_cast<int>(getgid()), static_cast<int>(getegid()),
         group_matched ? 1 : 0, cache_ready ? 1 : 0);
     say(line);
-    if (!data_ready)
-        return;
-
-    // First start with filesystem access: the saved PCs, the settings and the
-    // pairing come along. The sandbox's copies stay where they are.
-    char path[176];
-    Kept &config = g_kept[0];
-    kept_path(path, sizeof(path), config);
-    if (config.size != 0 && !is_file(path) && write_new(path, config))
-        say("[PL] storage: brought over the saved PCs and settings\n");
-    // A certificate and its key belong together: both, or neither.
-    Kept &certificate = g_kept[1];
-    Kept &key = g_kept[2];
-    char key_path[176];
-    kept_path(path, sizeof(path), certificate);
-    kept_path(key_path, sizeof(key_path), key);
-    if (certificate.size != 0 && key.size != 0 && !is_file(path) && !is_file(key_path))
-    {
-        if (write_new(key_path, key) && write_new(path, certificate))
-        {
-            say("[PL] storage: brought over the pairing\n");
-        }
-        else
-        {
-            std::remove(path);
-            std::remove(key_path);
-            say("[PL] storage: the pairing could not be brought over\n");
-        }
-    }
-    // The key does not stay in memory longer than it is needed.
-    std::memset(g_kept_key, 0, sizeof(g_kept_key));
 }

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #ifndef MBEDTLS_CONFIG_FILE
@@ -29,14 +30,16 @@ extern "C"
         mbedtls_entropy_context entropy;
         mbedtls_ctr_drbg_context rng;
         char directory[256];
+        char client_id[17];
         char cert_pem[4096];
         char key_pem[4096];
         char cert_hex[8193];
     } client_identity_t;
 
-    int identity_init(client_identity_t *identity, const char *key_directory);
+    int identity_init(client_identity_t *identity, const char *key_directory, bool own_identity);
     /* Read-only test session: never generates or overwrites pairing material. */
-    int identity_init_existing(client_identity_t *identity, const char *key_directory);
+    int identity_init_existing(client_identity_t *identity, const char *key_directory,
+                               bool own_identity);
     void identity_free(client_identity_t *identity);
     void bytes_to_hex(const unsigned char *input, char *output, size_t length);
     void hex_to_bytes(const char *input, unsigned char *output, size_t *output_length);

@@ -413,5 +413,16 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Solo SDR, per H.264, HEVC e PyroWave, dal prossimo stream.",
   "Brightness: all but the first box just visible": "Luminosità: tutti i riquadri tranne il primo appena visibili",
   "Contrast: all but the last box just visible": "Contrasto: tutti i riquadri tranne l'ultimo appena visibili",
-  "Gray ramp and colors": "Scala di grigi e colori"
+  "Gray ramp and colors": "Scala di grigi e colori",
+  "A separate identity requires pairing again.": "L’identità personale richiede un nuovo abbinamento.",
+  "Client identity": "Identità client",
+  "Copy settings from": "Copia impostazioni da",
+  "General": "Generali",
+  "One for everyone": "Uno per tutti",
+  "One per PS5 user": "Per utente PS5",
+  "Own identity": "Personale",
+  "Profiles": "Profili",
+  "Restart ProsperoLight to apply.": "Riavvia ProsperoLight per applicare.",
+  "Shared": "Condivisa",
+  "Shared profile": "Profilo condiviso"
 }

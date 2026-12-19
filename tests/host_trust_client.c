@@ -27,6 +27,19 @@ int main(int argc, char **argv)
         assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
         assert(host_pin_save(path, pem) == GS_OK);
     }
+    else if (strcmp(argv[3], "pair") == 0)
+    {
+        gs_server_t server = {0};
+        server.identity = &identity;
+        server.http_port = port;
+        strcpy(server.address, "127.0.0.1");
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        assert(gs_pair(&server, "1234", "Den&updateState=0") == GS_INVALID);
+        // The test host records the initial request and declines the PIN.
+        assert(gs_pair(&server, "1234", argv[4]) == GS_NOT_AUTHORIZED);
+        assert(!server.paired);
+    }
     else if (strcmp(argv[3], "unpair") == 0)
     {
         gs_server_t server = {0};

@@ -276,6 +276,11 @@ int main(int argc, char **argv)
         moonlight_native_decoder_warmup(decoder_warmup);
     const long long warmup_ms = since_entry();
     storage::Initialize();
+    if (storage::paths().profile_error)
+    {
+        (void)sceSystemServiceLoadExec("exit", nullptr);
+        KeepProcessAlive();
+    }
 #if PROSPEROLIGHT_LAUNCH_PROOF
     (void)prosperolight::write_launch_proof(argc, argv);
 #endif

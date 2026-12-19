@@ -495,6 +495,11 @@ void moonlight_output_size(uint32_t output_resolution, uint32_t stream_resolutio
 
 bool moonlight_config_load(moonlight_config_t *config)
 {
+    return moonlight_config_load_from(config, CONFIG_PATH);
+}
+
+bool moonlight_config_load_from(moonlight_config_t *config, const char *path)
+{
     config_file_v9_t file;
     config_file_v8_t version_8;
     legacy_file_v7_upstream_t upstream_v7;
@@ -510,7 +515,7 @@ bool moonlight_config_load(moonlight_config_t *config)
     if (!config)
         return false;
     moonlight_config_defaults(config);
-    if (read_exact(CONFIG_PATH, &file, sizeof(file)) && file.magic == CONFIG_MAGIC &&
+    if (read_exact(path, &file, sizeof(file)) && file.magic == CONFIG_MAGIC &&
         file.version == CONFIG_VERSION &&
         file.checksum == checksum(&file.config, sizeof(file.config)) &&
         file.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
@@ -520,8 +525,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         // there (4K), and older builds ignore it.
         config->output_resolution = file.reserved;
     }
-    else if (read_exact(CONFIG_PATH, &version_8, sizeof(version_8)) &&
-             version_8.magic == CONFIG_MAGIC && version_8.version == 8U &&
+    else if (read_exact(path, &version_8, sizeof(version_8)) && version_8.magic == CONFIG_MAGIC &&
+             version_8.version == 8U &&
              version_8.checksum == checksum(&version_8.config, sizeof(version_8.config)) &&
              version_8.config.fields[0] <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -529,7 +534,7 @@ bool moonlight_config_load(moonlight_config_t *config)
                       sizeof(version_8.config.fields) / sizeof(version_8.config.fields[0]));
         copy_port_hosts(config, version_8.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &upstream_v7, sizeof(upstream_v7)) &&
+    else if (read_exact(path, &upstream_v7, sizeof(upstream_v7)) &&
              upstream_v7.magic == CONFIG_MAGIC && upstream_v7.version == 7U &&
              upstream_v7.checksum == checksum(&upstream_v7.config, sizeof(upstream_v7.config)) &&
              upstream_v7.config.fields[0] <= MOONLIGHT_CONFIG_MAX_HOSTS)
@@ -538,7 +543,7 @@ bool moonlight_config_load(moonlight_config_t *config)
                       sizeof(upstream_v7.config.fields) / sizeof(upstream_v7.config.fields[0]));
         copy_port_hosts(config, upstream_v7.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &pyrowave_v7, sizeof(pyrowave_v7)) &&
+    else if (read_exact(path, &pyrowave_v7, sizeof(pyrowave_v7)) &&
              pyrowave_v7.magic == CONFIG_MAGIC && pyrowave_v7.version == 7U &&
              pyrowave_v7.checksum == checksum(&pyrowave_v7.config, sizeof(pyrowave_v7.config)) &&
              pyrowave_v7.config.fields[0] <= MOONLIGHT_CONFIG_MAX_HOSTS)
@@ -547,8 +552,8 @@ bool moonlight_config_load(moonlight_config_t *config)
                       sizeof(pyrowave_v7.config.fields) / sizeof(pyrowave_v7.config.fields[0]));
         copy_legacy_hosts(config, pyrowave_v7.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &legacy_v6, sizeof(legacy_v6)) &&
-             legacy_v6.magic == CONFIG_MAGIC && legacy_v6.version == 6U &&
+    else if (read_exact(path, &legacy_v6, sizeof(legacy_v6)) && legacy_v6.magic == CONFIG_MAGIC &&
+             legacy_v6.version == 6U &&
              legacy_v6.checksum == checksum(&legacy_v6.config, sizeof(legacy_v6.config)) &&
              legacy_v6.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -566,8 +571,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->decoder_cores = legacy_v6.config.decoder_cores;
         copy_legacy_hosts(config, legacy_v6.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &legacy_v5, sizeof(legacy_v5)) &&
-             legacy_v5.magic == CONFIG_MAGIC && legacy_v5.version == 5U &&
+    else if (read_exact(path, &legacy_v5, sizeof(legacy_v5)) && legacy_v5.magic == CONFIG_MAGIC &&
+             legacy_v5.version == 5U &&
              legacy_v5.checksum == checksum(&legacy_v5.config, sizeof(legacy_v5.config)) &&
              legacy_v5.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -582,8 +587,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->audio_configuration = legacy_v5.config.audio_configuration;
         copy_legacy_hosts(config, legacy_v5.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &legacy_v4, sizeof(legacy_v4)) &&
-             legacy_v4.magic == CONFIG_MAGIC && legacy_v4.version == 4U &&
+    else if (read_exact(path, &legacy_v4, sizeof(legacy_v4)) && legacy_v4.magic == CONFIG_MAGIC &&
+             legacy_v4.version == 4U &&
              legacy_v4.checksum == checksum(&legacy_v4.config, sizeof(legacy_v4.config)) &&
              legacy_v4.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -597,8 +602,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->hdr_enabled = legacy_v4.config.hdr_enabled;
         copy_legacy_hosts(config, legacy_v4.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &legacy_v3, sizeof(legacy_v3)) &&
-             legacy_v3.magic == CONFIG_MAGIC && legacy_v3.version == 3U &&
+    else if (read_exact(path, &legacy_v3, sizeof(legacy_v3)) && legacy_v3.magic == CONFIG_MAGIC &&
+             legacy_v3.version == 3U &&
              legacy_v3.checksum == checksum(&legacy_v3.config, sizeof(legacy_v3.config)) &&
              legacy_v3.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -611,8 +616,8 @@ bool moonlight_config_load(moonlight_config_t *config)
         config->hdr_enabled = legacy_v3.config.hdr_enabled;
         copy_legacy_hosts(config, legacy_v3.config.hosts);
     }
-    else if (read_exact(CONFIG_PATH, &legacy_v2, sizeof(legacy_v2)) &&
-             legacy_v2.magic == CONFIG_MAGIC && legacy_v2.version == 2U &&
+    else if (read_exact(path, &legacy_v2, sizeof(legacy_v2)) && legacy_v2.magic == CONFIG_MAGIC &&
+             legacy_v2.version == 2U &&
              legacy_v2.checksum == checksum(&legacy_v2.config, sizeof(legacy_v2.config)) &&
              legacy_v2.config.host_count <= MOONLIGHT_CONFIG_MAX_HOSTS)
     {
@@ -626,7 +631,7 @@ bool moonlight_config_load(moonlight_config_t *config)
     }
     else
     {
-        if (!read_exact(CONFIG_PATH, &legacy, sizeof(legacy)) || legacy.magic != CONFIG_MAGIC ||
+        if (!read_exact(path, &legacy, sizeof(legacy)) || legacy.magic != CONFIG_MAGIC ||
             legacy.version != 1U ||
             legacy.checksum != checksum(&legacy.config, sizeof(legacy.config)) ||
             legacy.config.host_count > MOONLIGHT_CONFIG_MAX_HOSTS)

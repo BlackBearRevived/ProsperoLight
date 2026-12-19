@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "ניסיוני. חזרה רק כדי להישאר מעל סף VRR של הטלוויזיה.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "ניסיוני. בקשת VRR כאשר הגדרת המחשב היא ברירת המחדל.",
   "PyroWave: show each frame at once when the TV is idle.": "כשמסך הטלוויזיה פנוי PyroWave מציג כל תמונה מיד.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "ניסיוני. PyroWave מציג שוב את התמונה בלי לצייר אותה מחדש."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "ניסיוני. PyroWave מציג שוב את התמונה בלי לצייר אותה מחדש.",
+  "A separate identity requires pairing again.": "זהות אישית מחייבת צימוד מחדש.",
+  "Client identity": "זהות הלקוח",
+  "Copy settings from": "העתקת הגדרות מתוך",
+  "General": "כללי",
+  "One for everyone": "אחד לכולם",
+  "One per PS5 user": "אחד לכל משתמש PS5",
+  "Own identity": "אישית",
+  "Profiles": "פרופילים",
+  "Restart ProsperoLight to apply.": "כדי להחיל יש להפעיל מחדש את ProsperoLight.",
+  "Shared": "משותפת",
+  "Shared profile": "פרופיל משותף"
 }

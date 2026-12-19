@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "Experimentální. Opakuje snímky jen pro udržení nad minimem VRR televizoru.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "Experimentální. Požádá o VRR, jen když má VRR hostitele výchozí hodnotu.",
   "PyroWave: show each frame at once when the TV is idle.": "PyroWave zobrazí snímek ihned, pokud je TV volná.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Experimentální. PyroWave zopakuje snímek bez překreslení."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Experimentální. PyroWave zopakuje snímek bez překreslení.",
+  "A separate identity requires pairing again.": "Vlastní identita vyžaduje nové párování.",
+  "Client identity": "Identita klienta",
+  "Copy settings from": "Kopírovat nastavení z",
+  "General": "Obecné",
+  "One for everyone": "Jeden pro všechny",
+  "One per PS5 user": "Pro každého uživatele PS5",
+  "Own identity": "Vlastní",
+  "Profiles": "Profily",
+  "Restart ProsperoLight to apply.": "Změny se projeví po restartu ProsperoLight.",
+  "Shared": "Sdílená",
+  "Shared profile": "Sdílený profil"
 }

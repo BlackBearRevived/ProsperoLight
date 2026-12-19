@@ -13,6 +13,7 @@
 
 #include "fake_world.hpp"
 #include "app_storage.hpp"
+#include "user_profiles.hpp"
 #include "presentation_preferences.hpp"
 #include "host_quit_preferences.hpp"
 #include "stream_profile.hpp"
@@ -1201,9 +1202,10 @@ int main(int argc, char **argv)
             moonlight_config_t layout{};
             expect(moonlight_config_load(&layout) && layout.host_count, "layout has a PC");
             layout.stream_fps = 60;
-            auto preferences = prosperolight::client_preferences();
-            preferences.custom_fps = true;
-            expect(prosperolight::client_preferences_save(preferences), "layout Custom selection");
+            auto layout_preferences = prosperolight::client_preferences();
+            layout_preferences.custom_fps = true;
+            expect(prosperolight::client_preferences_save(layout_preferences),
+                   "layout Custom selection");
             expect(moonlight::save_presentation_mode(2), "layout Paced+VRR selection");
             auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
             host.extensions = true;
@@ -1251,8 +1253,45 @@ int main(int argc, char **argv)
             visit(4); // Diagnostics
             script.insert(script.end(), {right, enter, picture("languages"), leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
-            preferences.custom_fps = false;
-            expect(prosperolight::client_preferences_save(preferences), "layout preset selection");
+            layout_preferences.custom_fps = false;
+            expect(prosperolight::client_preferences_save(layout_preferences),
+                   "layout preset selection");
+            // General opens the language grid one level deeper for a signed-in user.
+            profiles::session.root = preferences;
+            profiles::session.folder = preferences;
+            profiles::session.id = "1";
+            profiles::session.name = "Player One";
+            profiles::session.requested = true;
+            profiles::session.selected = true;
+            std::remove((preferences + "/copy-from").c_str());
+            session(("layout-profile-" + locale).c_str(),
+                    {settings,
+                     right,
+                     right,
+                     down,
+                     down,
+                     enter,
+                     picture("general"),
+                     enter,
+                     picture("profile-language"),
+                     leave,
+                     down,
+                     picture("row-profiles"),
+                     down,
+                     picture("row-identity"),
+                     down,
+                     enter,
+                     picture("copy-from"),
+                     leave,
+                     enter,
+                     down,
+                     enter,
+                     leave,
+                     leave},
+                    "");
+            expect(profiles::detail::read(preferences + "/copy-from") == "shared",
+                   "profile picker queues a copy of shared settings");
+            profiles::session = {};
             session(("layout-pcs-" + locale).c_str(),
                     {{90, 0, Direction::none, "pcs"},
                      {20, 0, Direction::right},
@@ -1567,6 +1606,53 @@ int main(int argc, char **argv)
           { expect(view.screen() == 1, "Back from the grid returns to Games"); }}},
         "");
     expect(i18n::selected() == 0, "Automatic can be restored without reopening the picker");
+
+    profiles::session.root = preferences;
+    profiles::session.folder = preferences;
+    profiles::session.id = "1";
+    profiles::session.name = "Player One";
+    profiles::session.requested = true;
+    profiles::session.selected = true;
+    std::remove((preferences + "/copy-from").c_str());
+    session("profile-language",
+            {settings,
+             right,
+             right,
+             down,
+             down,
+             picture("grid"),
+             enter,
+             picture("general"),
+             enter,
+             right,
+             down,
+             enter,
+             {30, 0, Direction::none, "german", 0, nullptr,
+              [](launcher::Model &, launcher::View &view)
+              {
+                  expect(i18n::selected() == 5 && view.screen() == 2,
+                         "profile language selection stays in Settings");
+              }},
+             up,
+             left,
+             enter,
+             leave,
+             down,
+             down,
+             down,
+             enter,
+             picture("sources"),
+             leave,
+             enter,
+             down,
+             enter,
+             leave,
+             leave},
+            "");
+    expect(i18n::selected() == 0, "profile language returns to Automatic");
+    expect(profiles::detail::read(preferences + "/copy-from") == "shared",
+           "copy picker works after language change");
+    profiles::session = {};
 
     // An unwritable temporary path exercises the actual save failure. The
     // picker must still show the previous language and keep answering Back.

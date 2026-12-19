@@ -15,7 +15,7 @@ static int status_requests, list_requests;
 const char *gs_error = "timeout";
 extern "C"
 {
-    int identity_init(client_identity_t *, const char *)
+    int identity_init(client_identity_t *, const char *, bool)
     {
         return GS_OK;
     }

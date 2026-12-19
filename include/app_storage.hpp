@@ -33,6 +33,8 @@ struct Paths
     // The folder eboot.bin, assets/ and sce_sys/ are in.
     char app[96] = "/app0";
     std::string app_version;
+    std::string console_config;
+    bool profile_error = false;
     char config[128] = "/download0/prosperolight-config.bin";
     char config_temporary[128] = "/download0/prosperolight-config.tmp";
     // The folder the pairing identity is in; the identity code creates it.
@@ -54,6 +56,12 @@ inline std::string setting_file(const char *name)
 {
     const std::string config = paths().config;
     return config.substr(0, config.find_last_of('/') + 1) + name;
+}
+
+inline std::string console_setting_file(const char *name)
+{
+    return paths().console_config.empty() ? setting_file(name)
+                                          : paths().console_config + "/" + name;
 }
 
 // Asks for filesystem access, settles every path, creates the folders, brings

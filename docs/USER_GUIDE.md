@@ -37,6 +37,16 @@ A compatible folder installation can offer **Update now** when an updated releas
 
 Settings and pairing data are normally stored outside the application folder and survive a regular update.
 
+## Sharing a PS5
+
+**Settings → General → Profiles** starts at **One for everyone**. With filesystem access, choose **One per PS5 user**, then fully close ProsperoLight and reopen it under your account. Each user gets a one-time copy of the shared PCs and preferences on first launch. The launcher keeps the account it opened with for the entire session. Close it before another person launches it, including from a forwarder.
+
+- **Client identity** defaults to **Shared with the console**. Anyone using that identity can use the console's existing pairings. Choose **Own identity**, restart and pair each PC again to give this user separate credentials. Switching back restores the console identity.
+- **Copy settings from** imports saved preferences from the shared profile or another user who has opened a profile. It keeps your PCs, per-PC overrides and pairing credentials. The import runs on your next launch.
+- Choose **One for everyone** and restart to return to the original shared data. The individual profiles stay on disk for later use.
+
+Profiles organize a household's settings. They do not lock other users out of shared PCs. Updates, diagnostic logs and shader caches remain console-wide. If the app has filesystem access but cannot identify the foreground user in per-user mode, it exits before opening a PC.
+
 ## Connect to a PC
 
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
@@ -127,7 +137,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 | --- | --- | --- |
 | **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
 | **Audio** · Channels and menu sounds | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, host options and Vibepollo |
-| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **Language** · Automatic or one of 31 languages |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **General** · Profiles and language, or **Language** alone when profile storage is unavailable |
 
 Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. In Language, only **Cross** applies a choice. A check mark shows the saved language.
 
@@ -199,7 +209,8 @@ With filesystem access, data is stored under `/data/prosperolight/`:
 
 | Location | Contents |
 | --- | --- |
-| `config/` | Saved hosts, settings, and learned MACs |
+| `config/` | Shared saved hosts, settings, and learned MACs |
+| `users/<id>/` | Per-user `config/`, forwarder catalog and optional private `pairing/` |
 | `pairing/` | The PS5 client’s certificate and private key. Builds after 1.000.200 also store a certificate pin for each paired PC endpoint here. |
 | `logs/debug-trace.txt` | Current diagnostic event trace; previous run in `debug-trace.prev.txt` |
 | `logs/performance-last.json` | Latest stream performance report |

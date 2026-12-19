@@ -45,6 +45,13 @@ def main(binary, root):
         transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
         # This first client process creates the same persistent identity used by the PS5.
         client("proof", hashlib.sha256(transcript).hexdigest())
+        # Each user generates a distinct identity, stable across subsequent launches.
+        def profile_id(name):
+            return subprocess.check_output([binary, root / name, str(port), "private", "-"],
+                                           timeout=10).splitlines()[-1]
+
+        first = profile_id("first")
+        assert first == profile_id("first") and first != profile_id("second")
         certs = []
         for name in ("first", "second"):
             cert, key = root / (name + ".pem"), root / (name + ".key")

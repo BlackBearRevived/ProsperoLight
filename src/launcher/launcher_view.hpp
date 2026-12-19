@@ -283,6 +283,10 @@ class View
     std::string art_host_;
     // Settings
     hui::ui::Form form_;
+    hui::ui::Select copy_from_;
+    std::vector<std::string> source_ids_;
+    std::string user_name_, user_initial_;
+    void profile_result(bool saved, const char *label);
     SettingsMenu menu_;
     hui::ui::Dialog reset_dialog_;
     hui::ui::Panel profile_panel_;

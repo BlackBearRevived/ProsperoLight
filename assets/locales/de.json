@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "Experimentell. Nur wiederholen, um über dem VRR-Minimum des Fernsehers zu bleiben.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "Experimentell. VRR nur bei der Standardeinstellung für Host-VRR anfordern.",
   "PyroWave: show each frame at once when the TV is idle.": "PyroWave zeigt Bilder sofort an, wenn der Fernseher bereit ist.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Experimentell. PyroWave wiederholt das Bild ohne erneutes Zeichnen."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Experimentell. PyroWave wiederholt das Bild ohne erneutes Zeichnen.",
+  "A separate identity requires pairing again.": "Eine eigene Identität erfordert erneutes Koppeln.",
+  "Client identity": "Client-Identität",
+  "Copy settings from": "Einstellungen kopieren von",
+  "General": "Allgemein",
+  "One for everyone": "Eins für alle",
+  "One per PS5 user": "Je PS5-Benutzer",
+  "Own identity": "Eigene",
+  "Profiles": "Profile",
+  "Restart ProsperoLight to apply.": "Zum Anwenden ProsperoLight neu starten.",
+  "Shared": "Gemeinsam",
+  "Shared profile": "Gemeinsames Profil"
 }

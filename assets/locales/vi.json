@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "Thử nghiệm. Chỉ lặp để duy trì trên mức VRR tối thiểu của TV.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "Thử nghiệm. Yêu cầu VRR khi VRR của máy chủ ở mặc định.",
   "PyroWave: show each frame at once when the TV is idle.": "PyroWave hiển thị ngay từng khung hình khi TV rảnh.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Thử nghiệm. PyroWave lặp lại hình ảnh mà không vẽ lại."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Thử nghiệm. PyroWave lặp lại hình ảnh mà không vẽ lại.",
+  "A separate identity requires pairing again.": "Danh tính riêng cần ghép đôi lại.",
+  "Client identity": "Danh tính máy khách",
+  "Copy settings from": "Sao chép cài đặt từ",
+  "General": "Chung",
+  "One for everyone": "Một cho tất cả",
+  "One per PS5 user": "Theo người dùng PS5",
+  "Own identity": "Riêng",
+  "Profiles": "Hồ sơ",
+  "Restart ProsperoLight to apply.": "Khởi động lại ProsperoLight để áp dụng.",
+  "Shared": "Dùng chung",
+  "Shared profile": "Hồ sơ chung"
 }

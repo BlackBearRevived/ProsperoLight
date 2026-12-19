@@ -34,6 +34,9 @@ enum FormId
     kUiSound,
     kHostQuit,
     kLanguage,
+    kProfiles,
+    kClientIdentity,
+    kCopyFrom,
     kCustomFps,
     kOptimizeHost,
     kMuteHost,
@@ -102,6 +105,7 @@ struct SettingsMenu
     bool detail = false;
     bool direct = false;
     int origin = 0;
+    bool language_picker = false;
     int language_cursor = 0;
     int saved_language = 0;
 

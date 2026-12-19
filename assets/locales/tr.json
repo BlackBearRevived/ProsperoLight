@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "Deneysel. Yalnızca TV'nin VRR alt sınırının üzerinde kalmak için tekrarla.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "Deneysel. Ana PC VRR ayarı varsayılandaysa VRR iste.",
   "PyroWave: show each frame at once when the TV is idle.": "TV hazırsa PyroWave her kareyi hemen gösterir.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Deneysel. PyroWave görüntüyü yeniden çizmeden tekrar gösterir."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Deneysel. PyroWave görüntüyü yeniden çizmeden tekrar gösterir.",
+  "A separate identity requires pairing again.": "Kişisel kimlik yeniden eşleştirme gerektirir.",
+  "Client identity": "İstemci kimliği",
+  "Copy settings from": "Ayarları şuradan kopyala",
+  "General": "Genel",
+  "One for everyone": "Herkes için tek",
+  "One per PS5 user": "PS5 kullanıcısı başına",
+  "Own identity": "Kişisel",
+  "Profiles": "Profiller",
+  "Restart ProsperoLight to apply.": "Uygulamak için ProsperoLight'ı yeniden başlatın.",
+  "Shared": "Ortak",
+  "Shared profile": "Ortak profil"
 }

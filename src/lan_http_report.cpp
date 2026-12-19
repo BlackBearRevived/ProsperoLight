@@ -33,7 +33,7 @@ std::atomic<bool> test_logs_override{false};
 #endif
 std::string log_settings()
 {
-    return storage::setting_file("prosperolight-logging.bin");
+    return storage::console_setting_file("prosperolight-logging.bin");
 }
 void load_logs()
 {

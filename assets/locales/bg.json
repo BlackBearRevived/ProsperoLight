@@ -463,5 +463,16 @@
   "Experimental: repeat only to stay above the TV's VRR minimum.": "Експериментално. Повторение само над долната граница на VRR на телевизора.",
   "Experimental: request host VRR when this PC's Host VRR is left at default.": "Експериментално. Заявка за VRR, ако VRR на хоста е по подразбиране.",
   "PyroWave: show each frame at once when the TV is idle.": "PyroWave показва кадъра веднага, когато телевизорът е свободен.",
-  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Експериментално. PyroWave повтаря картината без ново изчертаване."
+  "Experimental, PyroWave: repeat the shown picture without drawing it again.": "Експериментално. PyroWave повтаря картината без ново изчертаване.",
+  "A separate identity requires pairing again.": "Отделната идентичност изисква ново сдвояване.",
+  "Client identity": "Идентичност на клиента",
+  "Copy settings from": "Копиране на настройки от",
+  "General": "Общи",
+  "One for everyone": "Общ за всички",
+  "One per PS5 user": "За всеки PS5 потребител",
+  "Own identity": "Собствена",
+  "Profiles": "Профили",
+  "Restart ProsperoLight to apply.": "Рестартирайте ProsperoLight за прилагане.",
+  "Shared": "Обща",
+  "Shared profile": "Общ профил"
 }

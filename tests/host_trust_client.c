@@ -17,7 +17,22 @@ int main(int argc, char **argv)
     assert(argc == 5);
     assert(psa_crypto_init() == PSA_SUCCESS);
     client_identity_t identity;
-    assert(identity_init(&identity, argv[1]) == GS_OK);
+    bool own = strcmp(argv[3], "private") == 0;
+    assert(identity_init(&identity, argv[1], own) == GS_OK);
+    if (own)
+    {
+        assert(strlen(identity.client_id) == 16);
+        assert(strcmp(identity.client_id, "0123456789ABCDEF") != 0);
+        char id[17];
+        strcpy(id, identity.client_id);
+        identity_free(&identity);
+        assert(identity_init_existing(&identity, argv[1], true) == GS_OK);
+        assert(strcmp(identity.client_id, id) == 0);
+        puts(id);
+        identity_free(&identity);
+        return 0;
+    }
+    assert(strcmp(identity.client_id, "0123456789ABCDEF") == 0);
     uint16_t port = (uint16_t)strtoul(argv[2], NULL, 10);
     char path[GS_HOST_PIN_PATH], pem[GS_HOST_CERT_CAPACITY];
     assert(host_pin_path(path, argv[1], "127.0.0.1", port) == GS_OK);

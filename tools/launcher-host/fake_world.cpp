@@ -6,6 +6,7 @@
 
 #include "fake_world.hpp"
 
+#include "console_name.h"
 #include "moonlight_backend.hpp"
 #include "moonlight_discovery.hpp"
 
@@ -25,6 +26,7 @@ std::mutex guard;
 std::vector<Pc> pcs;
 std::atomic<int> pair_state{MOONLIGHT_BACKEND_PAIR_IDLE};
 std::string pair_host;
+std::string pair_console_name;
 std::uint16_t pair_port = 0;
 moonlight_backend_snapshot_t pair_snapshot;
 std::vector<unsigned char> saved_file;
@@ -108,7 +110,11 @@ void finish_pairing(bool accepted)
     if (pair_state.load() != MOONLIGHT_BACKEND_PAIR_WAITING)
         return;
     if (Pc *pc = find(pair_host.c_str(), pair_port))
+    {
         pc->paired = accepted;
+        if (accepted)
+            pc->paired_console_name = pair_console_name;
+    }
     (void)describe(pair_host.c_str(), pair_port, &pair_snapshot);
     if (!accepted)
     {
@@ -213,6 +219,14 @@ using namespace fake;
 extern "C"
 {
 
+int ps5_get_random(void *output, std::size_t length)
+{
+    // Reproducible names, different each time a fresh preference is generated.
+    static unsigned char byte = 0x42;
+    std::memset(output, byte++, length);
+    return 0;
+}
+
 int moonlight_backend_refresh(const char *host, uint16_t http_port,
                               moonlight_backend_snapshot_t *snapshot)
 {
@@ -230,10 +244,13 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
     return describe(host, http_port, snapshot, false);
 }
 
-int moonlight_backend_pair_start(const char *host, uint16_t http_port)
+int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name)
 {
+    if (!console_name_valid(console_name))
+        return -1;
     std::lock_guard<std::mutex> lock(guard);
     pair_host = host;
+    pair_console_name = console_name;
     pair_port = http_port;
     pair_state.store(MOONLIGHT_BACKEND_PAIR_WAITING);
     return 0;

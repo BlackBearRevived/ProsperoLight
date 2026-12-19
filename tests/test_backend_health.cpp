@@ -8,14 +8,17 @@
 #include "gamestream/gs_errors.h"
 #include "gamestream/gs_http.h"
 #include <cassert>
+#include <string>
 
-static bool reachable = true, list_available = false;
+static bool reachable = true, list_available = false, paired = true;
 static int status_requests, list_requests;
+static void *(*pair_worker)(void *);
+static std::string paired_name;
 
 const char *gs_error = "timeout";
 extern "C"
 {
-    int identity_init(client_identity_t *, const char *)
+    int identity_init(client_identity_t *, const char *, bool)
     {
         return GS_OK;
     }
@@ -31,8 +34,8 @@ extern "C"
     int gs_init(gs_server_t *server, client_identity_t *, const char *, unsigned short)
     {
         ++status_requests;
-        server->paired = true;
-        server->current_game = 42;
+        server->paired = paired;
+        server->current_game = paired ? 42 : 0;
         return reachable ? GS_OK : GS_IO_ERROR;
     }
     int gs_applist(gs_server_t *, app_entry_t **list)
@@ -43,6 +46,26 @@ extern "C"
     }
     void xml_applist_free(app_entry_t *)
     {
+    }
+    int scePthreadCreate(void **, const void *, void *(*entry)(void *), void *, const char *)
+    {
+        pair_worker = entry;
+        return 0;
+    }
+    int scePthreadDetach(void *)
+    {
+        return 0;
+    }
+    int rng_fill(client_identity_t *, unsigned char *bytes, size_t size)
+    {
+        std::memset(bytes, 0, size);
+        return GS_OK;
+    }
+    int gs_pair(gs_server_t *, const char[4], const char *name)
+    {
+        paired_name = name;
+        paired = true;
+        return GS_OK;
     }
 }
 
@@ -65,4 +88,19 @@ int main()
     reachable = false;
     assert(moonlight_backend_refresh(host, 47989, &state) == GS_IO_ERROR);
     assert(!state.online && !state.library_loaded && list_requests == 2);
+
+    // The worker may start long after the launcher has released its input.
+    reachable = true;
+    paired = false;
+    assert(moonlight_backend_pair_start(host, 47989, "Bad&name") == GS_INVALID);
+    assert(!pair_worker);
+    char name[] = "Living Room_1";
+    assert(moonlight_backend_pair_start(host, 47989, name) == GS_OK);
+    assert(moonlight_backend_pair_start(host, 47989, "Other PC") == GS_WRONG_STATE);
+    name[0] = '\0';
+    assert(pair_worker);
+    pair_worker(nullptr);
+    assert(paired_name == "Living Room_1");
+    assert(moonlight_backend_pair_poll(&state, nullptr) == MOONLIGHT_BACKEND_PAIR_SUCCEEDED);
+    assert(state.paired && state.online);
 }

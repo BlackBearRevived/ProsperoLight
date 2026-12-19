@@ -7,6 +7,7 @@
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
 #include "client.h"
+#include "../../include/console_name.h"
 #include "../../include/server_endpoint.h"
 #include "gs_errors.h"
 #include "gs_http.h"
@@ -90,7 +91,8 @@ static bool verify_signature(const unsigned char *data, size_t data_length,
 __attribute__((format(printf, 4, 5))) static int
 api_get(gs_server_t *server, int https, http_response_t *response, const char *format, ...)
 {
-    char path[8192];
+    // Leave room for the full hex certificate, escaped name and other /pair fields.
+    char path[sizeof(server->identity->cert_hex) + 512];
     va_list arguments;
     int length;
 
@@ -134,8 +136,8 @@ static int load_server_info(gs_server_t *server, bool https)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result =
-        api_get(server, https, &response, "/serverinfo?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, https, &response, "/serverinfo?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     result = GS_INVALID;
@@ -291,9 +293,33 @@ static int valid_pin(const char pin[4])
            pin[2] >= '0' && pin[2] <= '9' && pin[3] >= '0' && pin[3] <= '9' && pin[4] == '\0';
 }
 
-int gs_pair(gs_server_t *server, const char pin[4])
+// Of the characters allowed in a console name, only space is not unreserved
+// in a URL. Encode once for the entire handshake, including HTTPS confirmation.
+static bool encode_console_name(const char *name, char encoded[3 * CONSOLE_NAME_MAX_LENGTH + 1])
+{
+    if (!console_name_valid(name))
+        return false;
+    while (*name)
+    {
+        if (*name == ' ')
+        {
+            memcpy(encoded, "%20", 3);
+            encoded += 3;
+        }
+        else
+            *encoded++ = *name;
+        ++name;
+    }
+    *encoded = '\0';
+    return true;
+}
+
+#define PAIR_PATH "/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1"
+
+int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
 {
     char uuid[37];
+    char encoded_name[3 * CONSOLE_NAME_MAX_LENGTH + 1];
     http_response_t response = {0};
     char *field = NULL;
     client_identity_t *identity = server->identity;
@@ -311,6 +337,11 @@ int gs_pair(gs_server_t *server, const char pin[4])
         gs_error = "Pairing PIN must contain exactly four digits";
         return GS_INVALID;
     }
+    if (!encode_console_name(console_name, encoded_name))
+    {
+        gs_error = "Invalid console name";
+        return GS_INVALID;
+    }
     if (server->paired)
     {
         gs_error = "Client is already paired";
@@ -326,10 +357,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
     bytes_to_hex(salt, salt_hex, sizeof(salt));
     uuid_v4(identity, uuid);
     LOGI("pair phase 1: waiting for Sunshine PIN entry");
-    result = api_get(server, 0, &response,
-                     "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                     "&phrase=getservercert&salt=%s&clientcert=%s",
-                     GS_UNIQUE_ID, uuid, salt_hex, identity->cert_hex);
+    result = api_get(server, 0, &response, PAIR_PATH "&phrase=getservercert&salt=%s&clientcert=%s",
+                     identity->client_id, uuid, encoded_name, salt_hex, identity->cert_hex);
     if (result != GS_OK)
         return result;
     if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -396,10 +425,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
         bytes_to_hex(encrypted, challenge_hex, sizeof(encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 2: client challenge");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&clientchallenge=%s",
-                         GS_UNIQUE_ID, uuid, challenge_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientchallenge=%s", identity->client_id,
+                         uuid, encoded_name, challenge_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -451,10 +478,8 @@ int gs_pair(gs_server_t *server, const char pin[4])
         bytes_to_hex(proof_encrypted, proof_hex, sizeof(proof_encrypted));
         uuid_v4(identity, uuid);
         LOGI("pair phase 3: server challenge response");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&serverchallengeresp=%s",
-                         GS_UNIQUE_ID, uuid, proof_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&serverchallengeresp=%s",
+                         identity->client_id, uuid, encoded_name, proof_hex);
         if (result != GS_OK)
             goto pairing_failed;
         if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
@@ -499,20 +524,16 @@ int gs_pair(gs_server_t *server, const char pin[4])
                      sizeof(client_pairing_secret));
         uuid_v4(identity, uuid);
         LOGI("pair phase 4: signed client secret");
-        result = api_get(server, 0, &response,
-                         "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                         "&clientpairingsecret=%s",
-                         GS_UNIQUE_ID, uuid, client_pairing_secret_hex);
+        result = api_get(server, 0, &response, PAIR_PATH "&clientpairingsecret=%s",
+                         identity->client_id, uuid, encoded_name, client_pairing_secret_hex);
         if (result != GS_OK || check_paired(&response) != GS_OK)
             goto pairing_failed;
     }
 
     uuid_v4(identity, uuid);
     LOGI("pair confirmation: HTTPS client certificate");
-    result = api_get(server, 1, &response,
-                     "/pair?uniqueid=%s&uuid=%s&devicename=roth&updateState=1"
-                     "&phrase=pairchallenge",
-                     GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, PAIR_PATH "&phrase=pairchallenge", identity->client_id,
+                     uuid, encoded_name);
     if (result != GS_OK || check_paired(&response) != GS_OK)
         goto pairing_failed;
     result = host_pin_save(server->pin_path, server->server_certificate_pem);
@@ -541,7 +562,8 @@ int gs_unpair(gs_server_t *server)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 0, &response, "/unpair?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 0, &response, "/unpair?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result == GS_OK)
     {
         status = xml_status(response.body, response.length);
@@ -590,7 +612,8 @@ int gs_applist(gs_server_t *server, app_entry_t **list)
 
     gs_error = "";
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 1, &response, "/applist?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, "/applist?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     if (xml_status(response.body, response.length) != 200)
@@ -645,19 +668,22 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     char key_hex[sizeof(configuration->remoteInputAesKey) * 2 + 1];
     char host_query[160];
     const char *hdr_capabilities;
-    int fps;
+    gs_host_mode_t mode;
     int surround_info;
     int result;
 
     gs_error = "";
     gamepad_mask &= 0xffff;
-    if (options && options->extensions && options->virtual_display == 1 &&
+    if (options &&
+        gs_virtual_display_requested(options->extensions, options->virtual_display == 1,
+                                     options->match_ps5_display, server->host_capabilities) &&
         (server->host_capabilities & 3u) != 3u)
     {
         gs_error = "Host virtual display is unavailable or its driver is not ready";
         return GS_FAILED;
     }
-    gs_host_query(host_query, sizeof(host_query), options, (unsigned)gamepad_mask);
+    gs_launch_query(host_query, sizeof(host_query), options, server->host_capabilities,
+                    (unsigned)gamepad_mask);
     LOGI("Host launch options: gamepads=%x capabilities=%x extensions=%d optional_query=%s",
          (unsigned)gamepad_mask, server->host_capabilities, options && options->extensions,
          host_query[0] ? host_query : "none");
@@ -671,8 +697,12 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     key_id = htonl(key_id);
     bytes_to_hex((unsigned char *)configuration->remoteInputAesKey, key_hex,
                  sizeof(configuration->remoteInputAesKey));
-    fps = server->is_nvidia_software && configuration->fps > 60 ? 0 : configuration->fps;
-    hdr_capabilities = (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT)
+    mode = gs_host_mode_for_launch(
+        options, server->host_capabilities, server->is_nvidia_software, configuration->width,
+        configuration->height, configuration->fps,
+        (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT) != 0);
+    server->requested_mode = mode;
+    hdr_capabilities = mode.hdr
                            ? "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0"
                              "&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1"
                              "&clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0"
@@ -684,8 +714,8 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
                      "&additionalStates=1&sops=%d&rikey=%s&rikeyid=%u"
                      "&localAudioPlayMode=%d&surroundAudioInfo=%d"
                      "&remoteControllersBitmap=%d&gcmap=%d%s%s%s",
-                     server->current_game ? "resume" : "launch", GS_UNIQUE_ID, uuid, app_id,
-                     configuration->width, configuration->height, fps, sops ? 1 : 0, key_hex,
+                     server->current_game ? "resume" : "launch", server->identity->client_id, uuid,
+                     app_id, mode.width, mode.height, mode.fps, sops ? 1 : 0, key_hex,
                      (unsigned)key_id, local_audio ? 1 : 0, surround_info, gamepad_mask,
                      gamepad_mask, hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
     if (result != GS_OK)
@@ -736,7 +766,8 @@ int gs_quit_app(gs_server_t *server)
     int result;
 
     uuid_v4(server->identity, uuid);
-    result = api_get(server, 1, &response, "/cancel?uniqueid=%s&uuid=%s", GS_UNIQUE_ID, uuid);
+    result = api_get(server, 1, &response, "/cancel?uniqueid=%s&uuid=%s",
+                     server->identity->client_id, uuid);
     if (result != GS_OK)
         return result;
     result = response_field(&response, "cancel", &field);

@@ -167,6 +167,10 @@ class Model
     {
         return config_;
     }
+    const char *console_name() const
+    {
+        return console_name_.c_str();
+    }
     const moonlight_config_host_t *selected_host() const;
     // Sunshine's state on the selected PC; valid() is false until it answered.
     const moonlight_backend_snapshot_t &backend() const
@@ -227,6 +231,8 @@ class Model
     // On failure *error says what to type instead.
     bool AddHost(const char *text, std::string *error);
     bool SetPort(const char *text, std::string *error);
+    // Affects the next pairing only. A failed save keeps the previous name.
+    bool SetConsoleName(const char *name);
     void StopApp();
     // Queues one non-blocking wake request for the selected offline PC. Does
     // nothing when can_wake_selected() is false or a wake is already active.
@@ -348,6 +354,8 @@ class Model
     void Save();
 
     moonlight_config_t config_{};
+    std::string console_name_;
+    bool console_name_pending_ = false;
     moonlight_backend_snapshot_t backend_{};
     bool backend_valid_ = false;
     MoonlightHealthState health_{};

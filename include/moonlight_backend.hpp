@@ -99,7 +99,8 @@ extern "C"
                                   moonlight_backend_snapshot_t *snapshot);
     int moonlight_backend_health(const char *host, uint16_t http_port,
                                  moonlight_backend_snapshot_t *snapshot);
-    int moonlight_backend_pair_start(const char *host, uint16_t http_port);
+    int moonlight_backend_pair_start(const char *host, uint16_t http_port,
+                                     const char *console_name);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);
     int moonlight_backend_forget_pin(const char *host, uint16_t http_port);

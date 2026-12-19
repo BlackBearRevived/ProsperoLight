@@ -23,6 +23,7 @@ int main(int argc,char **argv) {
  assert(!p.commands && p.commands_confirm==0);
  using prosperolight::NetworkMode;
  assert(p.network_mode==NetworkMode::Auto);
+ assert(!p.match_ps5_display && p.fractional_refresh==0);
  const unsigned char legacy[]={'P','L','H',1,1,2,1,80,0,1,1};
  auto path1=prosperolight::host_preferences_path(a);
  FILE *old=fopen(path1.c_str(),"wb");assert(old);
@@ -30,11 +31,20 @@ int main(int argc,char **argv) {
  p=prosperolight::host_preferences(&a);
  assert(p.network_mode==NetworkMode::Auto && p.extensions && p.vrr==2 && p.display==1 &&
         p.scale==80 && !p.optimize && p.mute_host && p.quit_host);
- p.network_mode=NetworkMode::Remote;
+ assert(!p.match_ps5_display && p.fractional_refresh==0);
+ const unsigned char v2[]={'P','L','H',2,1,2,1,80,0,1,1,2};
+ old=fopen(path1.c_str(),"wb");assert(old);
+ assert(fwrite(v2,1,sizeof(v2),old)==sizeof(v2));fclose(old);
+ p=prosperolight::host_preferences(&a);
+ assert(p.network_mode==NetworkMode::Remote && !p.match_ps5_display && p.fractional_refresh==0);
+ p.match_ps5_display=true;p.fractional_refresh=3;
+ assert(!prosperolight::host_preferences_save(a,p));
+ p.fractional_refresh=2;
  p.extensions=true;p.vrr=2;p.display=2;p.scale=75;p.quit_host=true;
  assert(prosperolight::host_preferences_save(a,p));
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Remote);
  assert(prosperolight::host_preferences(&b).network_mode==NetworkMode::Auto);
+ assert(!prosperolight::host_preferences(&b).match_ps5_display);
  b=a;b.http_port=48989;assert(!prosperolight::host_preferences(&b).extensions);
  strcpy(a.unique_id,"stable-host");
  const auto migrated=prosperolight::host_preferences_path(a);
@@ -43,9 +53,13 @@ int main(int argc,char **argv) {
  assert(prosperolight::host_preferences(&a).scale==75);
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Remote);
  p.network_mode=NetworkMode::Lan;
+ assert(prosperolight::host_preferences(&a).match_ps5_display);
+ assert(prosperolight::host_preferences(&a).fractional_refresh==2);
+ p.fractional_refresh=1;
  assert(prosperolight::host_preferences_save(a,p));strcpy(a.address,"192.168.1.99");a.http_port=48989;
  assert(prosperolight::host_preferences(&a).scale==75);
  assert(prosperolight::host_preferences(&a).network_mode==NetworkMode::Lan);
+ assert(prosperolight::host_preferences(&a).fractional_refresh==1);
  char query[160];gs_host_options_t options{false,1,1,75,15};
  gs_host_query(query,sizeof(query),&options,5);assert(query[0]==0);
  options.extensions=true;gs_host_query(query,sizeof(query),&options,5);
@@ -56,7 +70,6 @@ int main(int argc,char **argv) {
  options.vrr=0;options.virtual_display=0;gs_host_query(query,sizeof(query),&options,5);
  assert(strcmp(query,"&psmap=5&clientVrrRequested=0&virtualDisplay=0")==0);
  // Version 2 (network mode) still reads, with PC commands off.
- const unsigned char v2[]={'P','L','H',2,1,2,1,80,0,1,1,2};
  FILE *two=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(two);
  assert(fwrite(v2,1,sizeof(v2),two)==sizeof(v2));fclose(two);
  p=prosperolight::host_preferences(&a);
@@ -66,9 +79,15 @@ int main(int argc,char **argv) {
  p=prosperolight::host_preferences(&a);assert(p.commands && p.commands_confirm==2 && p.scale==80);
  p.commands_confirm=3;assert(!prosperolight::host_preferences_save(a,p));
  assert(prosperolight::host_preferences(&a).commands_confirm==2);
- const unsigned char bad[]={'P','L','H',3,1,2,1,80,0,1,1,2,1,3};
+ // Version 3 (display matching) still reads, with PC commands off.
+ const unsigned char v3[]={'P','L','H',3,1,2,1,80,0,1,1,2,1,2};
  FILE *three=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(three);
- assert(fwrite(bad,1,sizeof(bad),three)==sizeof(bad));fclose(three);
+ assert(fwrite(v3,1,sizeof(v3),three)==sizeof(v3));fclose(three);
+ p=prosperolight::host_preferences(&a);
+ assert(p.match_ps5_display && p.fractional_refresh==2 && !p.commands && p.commands_confirm==0);
+ const unsigned char bad[]={'P','L','H',4,1,2,1,80,0,1,1,2,1,2,1,3};
+ FILE *four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(bad,1,sizeof(bad),four)==sizeof(bad));fclose(four);
  assert(!prosperolight::host_preferences(&a).commands);
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);

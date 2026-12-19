@@ -17,6 +17,8 @@
 #endif
 #include "ps5_dualsense.hpp"
 #include "ps5_waveform.hpp"
+#include "mic_preferences.hpp"
+#include "ps5_mic.hpp"
 #include "ps5_speaker.hpp"
 #include "speaker_preferences.hpp"
 #include "ps5_battery.hpp"
@@ -43,6 +45,7 @@
 #include "frame_pacing.hpp"
 #include "presentation_preferences.hpp"
 #include "app_storage.hpp"
+#include "user_profiles.hpp"
 #include "host_quit_preferences.hpp"
 #include "native_modules.hpp"
 #include "connecting_plate.hpp"
@@ -53,6 +56,7 @@
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
+#include "statistics_graphs.hpp"
 #include "stream_panel_font.hpp"
 #include "i18n.hpp"
 #include <string>
@@ -800,6 +804,20 @@ static moonlight::FrameTrace frame_trace;
 #endif
 static bool presentation_faulted;
 
+// One line for the log when a stream with the microphone on ends: counts only.
+static void log_mic_statistics()
+{
+    if (!prosperolight::mic::Active())
+        return;
+    const auto s = prosperolight::mic::GetStatistics();
+    LOGI("Microphone passthrough result: state=%s blocks=%llu frames=%llu sent=%llu bytes=%llu "
+         "send_errors=%llu encode_errors=%llu open=%08x input=%08x send=%d volume=%u",
+         prosperolight::mic::StateName(s.state), (unsigned long long)s.blocks,
+         (unsigned long long)s.frames, (unsigned long long)s.sent, (unsigned long long)s.bytes,
+         (unsigned long long)s.send_errors, (unsigned long long)s.encode_errors,
+         (uint32_t)s.open_result, (uint32_t)s.input_result, s.send_result, s.volume);
+}
+
 // One bounded local summary AFTER workers join. No addresses, host identities,
 // key events or payloads; no per-frame file/network I/O. Failure is nonfatal.
 static void log_performance_summary(const char *report, size_t length, bool new_session = true)
@@ -1531,6 +1549,7 @@ typedef struct connecting_screen_state
     uint32_t output_source_height;
     uint32_t requested_fps;
     uint32_t output_refresh_x100;
+    uint32_t host_width, host_height;
     float progress;
     uint64_t started_us;
     // The bar is at least at the floor, and creeps towards the ceiling while
@@ -1694,8 +1713,8 @@ static int connecting_screen_begin(const moonlight_connecting_picture_t *picture
     // The refresh rate the console really got, read on the thread that
     // presented, before the bar's thread starts presenting.
     {
-        uint32_t width = 0, height = 0;
-        native_agc_output_status(&width, &height, &state->output_refresh_x100);
+        native_agc_output_status(&state->host_width, &state->host_height,
+                                 &state->output_refresh_x100);
     }
     std::atomic_store_explicit(&state->active, 1, std::memory_order_relaxed);
     if (pthread_create(&state->thread, NULL, connecting_screen_thread, state) == 0)
@@ -3246,6 +3265,8 @@ static void *video_decode_thread(void *context)
                 sceKernelUsleep(1000);
             continue;
         }
+        const auto graph_arrival = decode_unit->enqueueTimeUs;
+        const auto graph_number = uint32_t(decode_unit->frameNumber);
         const int status = decode_access_unit(state, decode_unit, &busy_us);
         LiCompleteVideoFrame(handle, status);
         if (status == DR_NEED_IDR)
@@ -3260,6 +3281,10 @@ static void *video_decode_thread(void *context)
             fallback_to_classic_decoder(state, state->last_result);
         const uint64_t now = monotonic_us();
         state->decode_window.add(now, busy_us);
+        if (statistics_graphs::history.enabled)
+            statistics_graphs::history.incoming.push(
+                {statistics_graphs::clock_us(), graph_arrival, state->rtp_fec_recovered,
+                 state->rtp_fec_failed, busy_us, graph_number});
         observe_pipeline(state, now);
     }
     return nullptr;
@@ -3578,6 +3603,7 @@ static void *video_present_thread(void *context)
                 last_scanout_us = monotonic_us();
                 if (result == 0)
                 {
+                    statistics_graphs::history.repeated = true;
                     vrr_repeats.repeated(repeat_submitted);
                     repeat_retry.succeeded();
                 }
@@ -4154,6 +4180,10 @@ constexpr uint64_t kPanelRepeatIntervalUs = 70000;
 constexpr uint32_t kPanelDirections =
     PS5_PAD_BUTTON_UP | PS5_PAD_BUTTON_DOWN | PS5_PAD_BUTTON_LEFT | PS5_PAD_BUTTON_RIGHT;
 
+// Whether this connection told the host about the microphone: only then can the
+// stream menu turn it on mid-stream.
+static std::atomic<bool> mic_advertised{false};
+
 struct StreamPanelModel
 {
     stream_panel::Snapshot s{};
@@ -4166,6 +4196,8 @@ struct StreamPanelModel
     bool quit_armed = false;
     // Set by the in-game settings; the file is written once when they close.
     bool extras_dirty = false;
+    // The microphone volume, written with the extras when the settings close.
+    bool mic_volume_dirty = false;
     uint32_t repeat_button = 0;
     uint64_t repeat_at = 0;
     // -1: what the PC's preferences say; 0: leave the game running; 1: quit it.
@@ -4229,6 +4261,9 @@ void panel_load_extras()
         }
         fclose(file);
     }
+    if (style == stream_panel::StatisticsGraphs &&
+        !prosperolight::client_preferences().statistics_graphs)
+        style = stream_panel::StatisticsDetailed;
     stream_panel::set_statistics_layout(style, size);
 }
 
@@ -4257,6 +4292,13 @@ void panel_save_extras()
  * the controller thread. */
 void panel_flush_extras()
 {
+    if (panel_model.mic_volume_dirty)
+    {
+        panel_model.mic_volume_dirty = false;
+        prosperolight::MicPreferences preferences = prosperolight::mic_preferences();
+        preferences.volume = prosperolight::mic::Volume();
+        (void)prosperolight::mic_preferences_save(preferences);
+    }
     if (!panel_model.extras_dirty)
         return;
     panel_model.extras_dirty = false;
@@ -4305,7 +4347,13 @@ static int ps5_controller_init(ps5_controller_state_t *state)
     state->arrival_result = -1;
     state->removal_result = -1;
     state->user_service_result = sceUserServiceInitialize(NULL);
-    state->user_result = sceUserServiceGetInitialUser(&user_id);
+    if (profiles::active())
+    {
+        user_id = profiles::session.launch_user;
+        state->user_result = 0;
+    }
+    else
+        state->user_result = sceUserServiceGetInitialUser(&user_id);
     state->user_id = user_id;
     if (state->user_result < 0)
         return state->user_result;
@@ -4920,6 +4968,10 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
     s.mouse_speed = panel_model.mouse_speed;
     s.right_stick = panel_model.right_stick;
+    s.microphone = !prosperolight::mic_preferences().enabled ? stream_panel::MicrophoneOff
+                   : prosperolight::mic::Muted()             ? stream_panel::MicrophoneMuted
+                                                             : stream_panel::MicrophoneOn;
+    s.mic_volume = (uint8_t)prosperolight::mic::Volume();
     s.statistics_style = stream_panel::statistics_style();
     s.statistics_size = stream_panel::statistics_size();
     s.custom_count = (uint8_t)panel_model.custom.count;
@@ -5283,7 +5335,20 @@ static void panel_close_command_options(ps5_controller_state_t *state)
 
 static void panel_toggle_statistics(void)
 {
-    native_agc_set_hud_enabled(!native_agc_hud_enabled());
+    using namespace stream_panel;
+    const auto style = statistics_style();
+    if (!native_agc_hud_enabled())
+        set_statistics_layout(StatisticsCompact, statistics_size());
+    else if (style == StatisticsCompact)
+        set_statistics_layout(StatisticsDetailed, statistics_size());
+    else if (style == StatisticsDetailed && prosperolight::client_preferences().statistics_graphs)
+        set_statistics_layout(StatisticsGraphs, statistics_size());
+    else
+    {
+        native_agc_set_hud_enabled(0);
+        return;
+    }
+    native_agc_set_hud_enabled(1);
 }
 
 static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
@@ -5345,7 +5410,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
     switch (s.selected)
     {
     case stream_panel::SettingStatistics:
-        panel_toggle_statistics();
+        native_agc_set_hud_enabled(!native_agc_hud_enabled());
         break;
     case stream_panel::SettingStatisticsAtStart:
     {
@@ -5382,13 +5447,17 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         break;
     }
     case stream_panel::SettingStatisticsStyle:
-        stream_panel::set_statistics_layout(stream_panel::statistics_style() ==
-                                                    stream_panel::StatisticsCompact
-                                                ? stream_panel::StatisticsDetailed
-                                                : stream_panel::StatisticsCompact,
-                                            stream_panel::statistics_size());
+    {
+        using namespace stream_panel;
+        const int count = prosperolight::client_preferences().statistics_graphs
+                              ? StatisticsStyleCount
+                              : StatisticsGraphs;
+        set_statistics_layout(
+            uint8_t((int(statistics_style()) + count + (direction < 0 ? -1 : 1)) % count),
+            statistics_size());
         panel_model.extras_dirty = true;
         break;
+    }
     case stream_panel::SettingStatisticsSize:
     {
         int size = (int)stream_panel::statistics_size() + (direction ? direction : 1);
@@ -5408,6 +5477,39 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         const int step = direction ? direction : 1;
         s.layout = (uint8_t)((((int)s.layout + step) % count + count) % count);
         panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingMicrophone:
+    {
+        const int count = (int)stream_panel::MicrophoneModeCount;
+        const int step = direction ? direction : 1;
+        const int mode = (((int)s.microphone + step) % count + count) % count;
+        prosperolight::MicPreferences preferences = prosperolight::mic_preferences();
+        preferences.enabled = mode != stream_panel::MicrophoneOff;
+        const bool saved = prosperolight::mic_preferences_save(preferences);
+        const bool advertised = mic_advertised.load(std::memory_order_relaxed);
+        if (mode == stream_panel::MicrophoneOff)
+            prosperolight::mic::Stop();
+        else if (advertised && !prosperolight::mic::Active())
+            prosperolight::mic::Start(state->user_id, 0);
+        prosperolight::mic::SetMuted(mode == stream_panel::MicrophoneMuted);
+        // The host learns of the microphone when the stream starts: one turned on
+        // afterwards waits for the next stream.
+        panel_status(panel_text(!saved ? stream_text::NotSaved
+                                : mode != stream_panel::MicrophoneOff && !advertised
+                                    ? stream_text::MicrophoneNextStream
+                                    : stream_text::Saved));
+        break;
+    }
+    case stream_panel::SettingMicrophoneVolume:
+    {
+        int volume = (int)prosperolight::mic::Volume() +
+                     (direction ? direction : 1) * (int)prosperolight::mic::VolumeStep;
+        if (direction == 0 && volume > (int)prosperolight::mic::VolumeMax)
+            volume = 0;
+        volume = std::clamp(volume, 0, (int)prosperolight::mic::VolumeMax);
+        prosperolight::mic::SetVolume((unsigned)volume);
+        panel_model.mic_volume_dirty = true;
         break;
     }
     default:
@@ -5510,7 +5612,9 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                   s.selected == stream_panel::SettingRightStick ||
                   s.selected == stream_panel::SettingStatisticsStyle ||
                   s.selected == stream_panel::SettingStatisticsSize ||
-                  s.selected == stream_panel::SettingKeyboardLayout) &&
+                  s.selected == stream_panel::SettingKeyboardLayout ||
+                  s.selected == stream_panel::SettingMicrophone ||
+                  s.selected == stream_panel::SettingMicrophoneVolume) &&
                  (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
         else
@@ -5772,7 +5876,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         }
         if (moonlight_stream_hud_toggle_requested(raw_buttons) &&
             !moonlight_stream_hud_toggle_requested(state->last_raw_buttons))
-            native_agc_set_hud_enabled(!native_agc_hud_enabled());
+            panel_toggle_statistics();
         if (moonlight_stream_hud_toggle_requested(raw_buttons))
             sample->buttons &= ~hud_chord;
         if (keyboard_toggle)
@@ -6082,9 +6186,11 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
     int result;
 
     gs_log_set_sink(nvhttp_log_sink);
-    result = overrides && overrides->enabled
-                 ? identity_init_existing(identity, MOONLIGHT_IDENTITY_DIRECTORY)
-                 : identity_init(identity, MOONLIGHT_IDENTITY_DIRECTORY);
+    result =
+        overrides && overrides->enabled
+            ? identity_init_existing(identity, MOONLIGHT_IDENTITY_DIRECTORY,
+                                     profiles::using_own_identity())
+            : identity_init(identity, MOONLIGHT_IDENTITY_DIRECTORY, profiles::using_own_identity());
     if (result != GS_OK)
         return result;
     http_init(identity, 1);
@@ -6154,7 +6260,9 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
             preferences = prosperolight::host_preferences(&settings_host);
         network_proposal = prosperolight::configure_stream_network(
             *configuration, preferences.network_mode, server->address, server->http_port);
-        if (preferences.extensions && preferences.display == 2 &&
+        if (gs_virtual_display_requested(preferences.extensions, preferences.display == 2,
+                                         preferences.match_ps5_display,
+                                         server->host_capabilities) &&
             (server->host_capabilities & 3u) != 3u)
         {
             gs_error = "Host virtual display is unavailable or its driver is not ready";
@@ -6199,8 +6307,17 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         host_vrr = 1;
     {
         const gs_host_options_t extension_options{
-            preferences.extensions, host_vrr, static_cast<int>(preferences.display) - 1,
-            preferences.scale, static_cast<uint16_t>(gamepad_mask)};
+            preferences.extensions,
+            host_vrr,
+            static_cast<int>(preferences.display) - 1,
+            preferences.scale,
+            static_cast<uint16_t>(gamepad_mask),
+            preferences.match_ps5_display,
+            static_cast<int>(preferences.fractional_refresh),
+            static_cast<int>(connecting_screen.host_width),
+            static_cast<int>(connecting_screen.host_height),
+            static_cast<int>(connecting_screen.output_refresh_x100 * 10u),
+            connecting_screen.hdr != 0};
         result = gs_start_app(server, configuration, target_id, preferences.optimize,
                               !preferences.mute_host, gamepad_mask, &extension_options);
     }
@@ -6269,6 +6386,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     moonlight::TimingHistogram input_intervals;
     int connection_result = -1;
     int connection_active = 0;
+    prosperolight::MicPreferences mic_settings;
     int stream_started = 0;
     int identity_initialized = 0;
     int session_started = 0;
@@ -6444,6 +6562,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
         prosperolight::pyrowave::clear_error();
 #endif
     lan_http_report_set_host(host);
+    {
+        const auto &graph_preferences = prosperolight::client_preferences();
+        statistics_graphs::history.reset(graph_preferences.statistics_graphs,
+                                         graph_preferences.graph_seconds, stream_fps);
+    }
     apply_stream_statistics_preference();
     // The loading renderer opens VideoOut before decoder/connection setup.
     // Apply this session's policy before that first open, not after negotiation.
@@ -6478,6 +6601,17 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                      stream_width, stream_height, stream_fps, direct_memory_limit);
     if (result != 0)
         goto done;
+    // Match stream keeps even a 720p source that VideoOut scales to 1080p.
+    // PyroWave replaces the connecting presenter with its own output geometry.
+    if (options && options->output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO)
+    {
+        connecting_screen.host_width = stream_width;
+        connecting_screen.host_height = stream_height;
+    }
+    else if (use_pyrowave)
+        moonlight_output_size(
+            options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P, resolution,
+            &connecting_screen.host_width, &connecting_screen.host_height);
     connecting_screen_stage(connecting_screen.progress, 0.45f);
     result = start_connection_loading(&loading, NULL);
     if (result != 0)
@@ -6686,6 +6820,11 @@ configure_stream:
         goto done;
     panel_set_commands(gs_server, session_preferences);
     session_started = 1;
+    {
+        const auto &requested = gs_server.requested_mode;
+        stream_overlay::host_mode = {requested.width, requested.height, requested.fps,
+                                     requested.matched};
+    }
     connecting_screen_stage(0.70f, 0.88f);
     if (std::atomic_load_explicit(&loading.cancel_requested, std::memory_order_relaxed))
     {
@@ -6755,6 +6894,12 @@ configure_stream:
         main_mask_changed = renderer.main_placement_result == 0;
     }
     renderer.delivery_session_floor_us = PltGetMicroseconds();
+    // Microphone passthrough is advertised only when the player turned it on, so a
+    // host never waits for audio the console will not capture.
+    mic_settings = prosperolight::mic_preferences();
+    prosperolight::mic::SetVolume(mic_settings.volume);
+    prosperolight::mic::SetMuted(false); // a mute lasts one stream
+    LiSetControllerMicEnabled(mic_settings.enabled);
     connection_result = LiStartConnectionWithSpeakerPcm(
         &gs_server.server_info, &stream_config, &moonlight_connection_callbacks,
 #if PROSPEROLIGHT_PYROWAVE
@@ -6779,6 +6924,13 @@ configure_stream:
         goto done;
     }
     connection_active = 1;
+    mic_advertised.store(mic_settings.enabled, std::memory_order_relaxed);
+    if (mic_settings.enabled)
+    {
+        // The worker inherits this thread's mask: the stream's "other" cores.
+        prosperolight::mic::Start(controller.user_id, 0);
+        LOGI("Microphone passthrough: on, volume=%u%%", mic_settings.volume);
+    }
 #if PROSPEROLIGHT_TEST_LAB
     test_probe.connected.store(true, std::memory_order_release);
 #endif
@@ -6834,7 +6986,7 @@ configure_stream:
             }
         const unsigned pad_actions = prosperolight::dualsense::TakeLocalActions();
         if (pad_actions & prosperolight::dualsense::ToggleStatistics)
-            native_agc_set_hud_enabled(!native_agc_hud_enabled());
+            panel_toggle_statistics();
         if (pad_actions & prosperolight::dualsense::StopStream)
             controller.requested_stop = 1;
         if (physical_input_ready)
@@ -6865,6 +7017,9 @@ configure_stream:
         ps5_controller_stop(&controller);
     if (physical_input_ready)
         ps5_physical_input_stop(&physical_input);
+    log_mic_statistics();
+    prosperolight::mic::Stop();
+    mic_advertised.store(false, std::memory_order_relaxed);
     LiStopConnection();
     connection_active = 0;
     // Renderer/audio aggregates are single-writer, so snapshot only after join.
@@ -7039,8 +7194,11 @@ done:
             ps5_controller_stop(&controller);
         if (physical_input_ready)
             ps5_physical_input_stop(&physical_input);
+        prosperolight::mic::Stop();
         LiStopConnection();
     }
+    prosperolight::mic::Stop();
+    mic_advertised.store(false, std::memory_order_relaxed);
     stop_connection_loading();
     connecting_screen_stop();
     http_clear_interrupt();

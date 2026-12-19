@@ -37,17 +37,35 @@ A compatible folder installation can offer **Update now** when an updated releas
 
 Settings and pairing data are normally stored outside the application folder and survive a regular update.
 
+## Sharing a PS5
+
+**Settings → General → Profiles** starts at **One for everyone**. With filesystem access, choose **One per PS5 user**, then fully close ProsperoLight and reopen it under your account. Each user gets a one-time copy of the shared PCs and preferences on first launch. The launcher keeps the account it opened with for the entire session. Close it before another person launches it, including from a forwarder.
+
+- **Client identity** defaults to **Shared with the console**. Anyone using that identity can use the console's existing pairings. Choose **Own identity**, restart and pair each PC again to give this user separate credentials. Each identity has its own console name. Switching back restores the console identity and its name.
+- **Copy settings from** imports saved preferences from the shared profile or another user who has opened a profile. It keeps your PCs, per-PC overrides and pairing credentials. The import runs on your next launch.
+- Choose **One for everyone** and restart to return to the original shared data. The individual profiles stay on disk for later use.
+
+Profiles organize a household's settings. They do not lock other users out of shared PCs. Updates, diagnostic logs and shader caches remain console-wide. If the app has filesystem access but cannot identify the foreground user in per-user mode, it exits before opening a PC.
+
 ## Connect to a PC
+
+Before pairing, open **Settings → General → Console name** to choose how your PS5 appears on the PC. ProsperoLight picks a name such as `PS5-3F9A` once and saves it with your settings. Use **About** to check which console you are managing on the PC.
 
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
 2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IPv4 address.
-3. Select **Pair this PC**. Enter the displayed PIN in Sunshine's **PIN** page before the pairing prompt expires (approximately two minutes).
+3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
 
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+
+### Naming your console
+
+Choose a name such as `Living Room PS5` that you can recognize in the PC's paired clients list. Use 1–32 characters from `A–Z`, `a–z`, `0–9`, spaces, `-` and `_`. A name cannot consist entirely of spaces. In the on-screen keyboard, **Triangle** switches case, **L1** inserts a space, **Square** deletes a character, **Options** saves and **Circle** cancels.
+
+ProsperoLight sends this name the next time you pair with a PC. Sunshine and Vibepollo may use the name entered on the PC instead. Changing the name on the PS5 leaves existing pairings and their permissions alone. To change an existing entry, rename it on the PC if the host offers that option.
 
 ### Sunshine on a non-default port
 
@@ -87,19 +105,19 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | --- | --- |
 | D-pad / left stick | Navigate PCs, games and settings |
 | Cross | Select, pair, launch or confirm |
-| Circle | Back / PCs |
+| Circle | Close a prompt or go back one level |
 | Hold Circle for 2 seconds on the PCs page | Close ProsperoLight; release to cancel |
 | Square | Stop the running host application |
 | Triangle | Rediscover Sunshine hosts |
 | L1 / R1 | Switch launcher pages |
-| Options | Open Settings |
+| Options | Open the Settings grid |
 
 ### Streaming
 
 | Input | Action |
 | --- | --- |
 | **Touchpad + L1** | End stream and return to launcher |
-| **Touchpad + R1** | Toggle performance statistics |
+| **Touchpad + R1** | Cycle Compact → Detailed → Graphs → Off |
 | **Touchpad + Square** | Toggle controller/mouse mode (first controller) |
 | **Touchpad + Options** | Open/close the stream menu (first controller) |
 | **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
@@ -113,11 +131,11 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (detailed, with every counter and the frame graph, or compact, a single line) and size (small, medium or large, for players far from the TV), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
 
 ### PC commands (Apollo and Vibepollo)
 
-Apollo and Vibepollo can run commands on the PC that you set up in their web page (**Server Commands**), such as sleep, lock or restarting Steam. ProsperoLight can run them during a stream. It is **off by default** for each PC: turn on **PC commands** under the PC's settings (**Host session**). The stream menu then has a **PC commands** row with the PC's commands, in the PC's order. Stock Sunshine has no commands, and the page says so.
+Apollo and Vibepollo can run commands on the PC that you set up in their web page (**Server Commands**), such as sleep, lock or restarting Steam. ProsperoLight can run them during a stream. It is **off by default** for each PC: turn on **PC commands** under **Settings → PC settings**. The stream menu then has a **PC commands** row with the PC's commands, in the PC's order. Stock Sunshine has no commands, and the page says so.
 
 The PC only lists commands to a client it allows to run them: in Apollo's web page, open the client (this PS5) and allow **Server Commands**. If the PC lists none, the page says whether the PC does not offer commands, does not allow this console or has none set up. The list is read when the stream starts, so changes on the PC show from the next stream.
 
@@ -130,15 +148,36 @@ On the PC commands page, Cross runs the selected command, Square opens its optio
 | **Hide** | Leaves the command out of the list (Triangle shows it again) and out of Shortcuts |
 | **After running** | Stay in the stream (default), Disconnect (the game keeps running on the PC) or Disconnect and close ProsperoLight |
 
-**Ask before PC commands** (Host session) chooses when a command needs Cross pressed twice: **Always** (default), **Marked commands** (only those with Ask before running on) or **Never**. **Reset PC command options** brings hidden commands back and clears every command's options for this PC. The PC does not report whether a command worked: ProsperoLight shows that it was sent. With **Diagnostic logs** on, the session log records the commands the PC listed, the permission it reported and each command sent.
+**Ask before PC commands** (PC settings) chooses when a command needs Cross pressed twice: **Always** (default), **Marked commands** (only those with Ask before running on) or **Never**. **Reset PC command options** brings hidden commands back and clears every command's options for this PC. The PC does not report whether a command worked: ProsperoLight shows that it was sent. With **Diagnostic logs** on, the session log records the commands the PC listed, the permission it reported and each command sent.
 
 See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, rumble and adaptive-trigger forwarding and its host-side limitations.
 
 ## Settings overview
 
+Press **Options** from PCs, Games or About to open Settings. Move with the D-pad or left stick and press **Cross** to open a topic. Each tile shows part of your current setup.
+
+![The nine Settings topics with the current values for a sample PC](images/settings-topics.png)
+
+| Left | Center | Right |
+| --- | --- | --- |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
+| **Audio** · Channels and menu sounds | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, host options and Vibepollo |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **General** · Language, console name and profiles (when available) |
+
+Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. Open **General → Language** to follow the console language or select one of 31 languages. A check mark shows the saved choice. Press **Cross** to apply a change or **Circle** to return to General without changing it.
+
+![Stream quality with settings on the left and decoder load and help on the right](images/settings-stream.png)
+
+**Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture** and **Reset PC settings** both start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
+
+### Setting details
+
 | Setting | Meaning |
 | --- | --- |
-| **Resolution / FPS** | 1080p, 1440p, 4K; 30/60/90/120 FPS or Custom 30–120 FPS |
+| **Console name** | The name sent when pairing with any PC. See [Naming your console](#naming-your-console). |
+| **Stream resolution / Frame rate** | Choose 720p, 1080p, 1440p or 4K and 30, 60, 90 or 120 FPS. Select Custom to reveal a 30–120 FPS slider |
+| **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
+| **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
@@ -149,15 +188,36 @@ See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, ru
 | **Display area / audio** | Full image or TV-safe; stereo, 5.1 or 7.1 surround |
 | **Decoder pipeline / cores** | Native codec tuning; Classic is the baseline, Adaptive is experimental |
 | **Controller speaker volume** | 0–200% of the PC's level for Vibepollo sound on the DualSense speaker; 100% by default |
+| **Microphone passthrough / volume** | Off by default. Sends your microphone (the controller's, or a headset's) to the PC as the DualSense microphone; needs a Vibepollo host with controller microphone support. Volume is 0–200%, 100% by default, limited instead of clipping. The stream menu's Settings can also mute it for that stream |
 | **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
 | **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
-| **Show statistics at stream start** | Off by default. Touchpad + R1 toggles statistics for the current stream. |
+| **Show statistics at stream start** | Off by default. Touchpad + R1 cycles statistics for the current stream. |
+| **Statistics graphs** | On by default. Adds the [Graphs page](PERFORMANCE_GUIDE.md#graphs) to the statistics cycle. |
+| **Graph window** | Show the last 2, 5 (default) or 10 seconds. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |
 
 ### Settings for each PC
 
-Under **PCs → PC settings** or **Host session**, host-specific choices include mute host speakers, optimize game/display settings, quit host app after streaming, optional Vibepollo extensions and [PC commands](#pc-commands-apollo-and-vibepollo) (off by default). Extensions are **off by default** for ordinary Sunshine compatibility. Host-side VRR options are not the same as the PS5 television's VRR state. FPS, codec, bitrate and PS5 presentation settings are client-wide, not per-PC.
+Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
+
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
+
+Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
+
+#### Match the PC display to the PS5
+
+Turn on **PC settings → Host session → Match PS5 display** for the PC you want to change. It starts **Off**. On launch or resume, the PC receives the stream resolution if **Output resolution** is **Match stream**, or the PS5 output size otherwise. The request uses the refresh rate reported during connection and asks for HDR only with HDR output and a 10-bit stream. Your stream FPS setting stays unchanged.
+
+On Apollo or Vibepollo hosts that advertise virtual display support, matching requests a virtual display automatically. Make sure its driver is ready. Matching ignores the saved **Host display** and **Host resolution scale** until you switch it off.
+
+Choose **Fractional refresh rates** for this PC.
+
+- **Auto** (default) sends rates such as 59.94 and 119.88 Hz in millihertz to hosts advertising virtual display support. Sunshine gets whole numbers because its protocol version does not identify support for fractional rates.
+- **Always** sends fractional rates in millihertz even without that signal. Use it if you have confirmed your Sunshine build accepts them.
+- **Never** rounds to whole Hz, such as 60 or 120.
+
+Open detailed statistics to check the request. For example, **Host mode: 2560x1440 @ 119.88 (matched)** means the client requested that mode. Check the PC's display settings to verify the applied mode. If the PS5 reports no refresh rate, the client uses the stream FPS.
 
 **Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 
@@ -175,7 +235,8 @@ With filesystem access, data is stored under `/data/prosperolight/`:
 
 | Location | Contents |
 | --- | --- |
-| `config/` | Saved hosts, settings, and learned MACs |
+| `config/` | Shared saved hosts, settings, console name (`prosperolight-console-name.txt`) and learned MACs |
+| `users/<id>/` | Per-user `config/`, forwarder catalog and optional private `pairing/` |
 | `pairing/` | The PS5 client’s certificate and private key. Builds after 1.000.200 also store a certificate pin for each paired PC endpoint here. |
 | `logs/debug-trace.txt` | Current diagnostic event trace; previous run in `debug-trace.prev.txt` |
 | `logs/performance-last.json` | Latest stream performance report |

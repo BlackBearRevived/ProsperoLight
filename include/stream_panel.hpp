@@ -126,6 +126,8 @@ enum SettingItem : uint8_t
     SettingMouseSpeed,
     SettingRightStick,
     SettingKeyboardLayout,
+    SettingMicrophone,
+    SettingMicrophoneVolume,
     SettingItemCount,
 };
 
@@ -139,12 +141,23 @@ enum CommandOption : uint8_t
     CommandOptionCount,
 };
 
-/* Statistics overlay: detailed (every counter and the frame graph) or compact (one
+/* The stream menu's microphone row. Off and On are the saved passthrough setting;
+ * Muted keeps it on for later streams and silences only this one. */
+enum MicrophoneMode : uint8_t
+{
+    MicrophoneOff,
+    MicrophoneOn,
+    MicrophoneMuted,
+    MicrophoneModeCount,
+};
+
+/* Statistics overlay: graphs, detailed (all counters and the frame graph) or compact (one
  * line), at three sizes for players far from the TV. */
 enum StatisticsStyle : uint8_t
 {
     StatisticsDetailed,
     StatisticsCompact,
+    StatisticsGraphs,
     StatisticsStyleCount,
 };
 enum StatisticsSize : uint8_t
@@ -174,6 +187,8 @@ struct Snapshot
     uint8_t mouse, statistics, statistics_at_start, mouse_speed;
     uint8_t statistics_style, statistics_size;
     uint8_t right_stick; // moonlight_right_stick_mode
+    uint8_t microphone;  // MicrophoneMode
+    uint8_t mic_volume;  // percent, 0..200
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;

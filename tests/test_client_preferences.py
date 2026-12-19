@@ -24,6 +24,19 @@ int main(int argc, char **argv) {
     std::snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s/config.bin", argv[1]);
     auto p = prosperolight::client_preferences();
     const std::string_view mode = argv[2];
+    if (mode == "short") {
+        assert(!p.statistics_graphs && p.graph_seconds == 2);
+        p.statistics_graphs = true;
+        p.graph_seconds = 10;
+        assert(prosperolight::client_preferences_save(p));
+        return 0;
+    }
+    if (mode == "long") {
+        assert(p.statistics_graphs && p.graph_seconds == 10);
+        assert(p.decoder_level_for_fps && p.decoder_four_pictures);
+        return 0;
+    }
+    assert(p.statistics_graphs && p.graph_seconds == 5);
     if (mode == "default") {
         assert(!p.custom_fps && p.optimize && p.mute_host && !p.show_statistics_at_start);
         p = {true, false, false, true};
@@ -40,6 +53,11 @@ int main(int argc, char **argv) {
             assert(p.show_statistics_at_start && !p.decoder_level_for_fps &&
                    !p.decoder_four_pictures);
             p.decoder_level_for_fps = true;
+            assert(prosperolight::client_preferences_save(p));
+        } else if (mode == "graphs") {
+            assert(p.show_statistics_at_start && p.decoder_level_for_fps && p.decoder_four_pictures);
+            p.statistics_graphs = false;
+            p.graph_seconds = 2;
             assert(prosperolight::client_preferences_save(p));
         } else if (mode == "decoder-level") {
             assert(p.show_statistics_at_start && p.decoder_level_for_fps &&
@@ -77,3 +95,12 @@ int main(int argc, char **argv) {
             (folder / "prosperolight-client.bin").write_bytes(b"PLC\x01\x01\x00\x00\x01")
             run("statistics-only")
             run("decoder-level")
+
+            # Settings from before graphs, and a malformed graph window, use 5 seconds.
+            path = folder / "prosperolight-client.bin"
+            legacy = b"PLC\x01\x01\x00\x00\x01\x01\x01"
+            for data in (legacy, legacy + b"\x01\xff"):
+                path.write_bytes(data)
+                run("graphs")
+                run("short")
+                run("long")

@@ -143,7 +143,7 @@ STREAM_ARCHIVES := build/stream-deps/libmoonlight-common-c.a \
 	build/stream-deps/libopus.a build/stream-deps/libmbedtls.a \
 	build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
 STREAM_INPUTS := deps.json $(wildcard patches/moonlight-common-c/*.patch patches/mbedtls/*.patch patches/opus/*.patch) tools/build-stream-deps.sh tools/native-toolchain.sh \
-	$(wildcard src/gamestream/* platform/ps5/*) \
+	include/console_name.h include/server_endpoint.h $(wildcard src/gamestream/* platform/ps5/*) \
 	$(wildcard third_party/moonlight-common-c/src/* third_party/moonlight-common-c/enet/*) \
 	$(wildcard third_party/mbedtls/library/* third_party/mbedtls/include/mbedtls/*) \
 	$(wildcard third_party/opus/src/* third_party/opus/include/*)
@@ -233,6 +233,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/video_calibration.hpp \
 		include/speaker_preferences.hpp include/ps5_speaker.hpp \
 		include/battery_preferences.hpp include/ps5_battery_report.hpp \
+		include/mic_preferences.hpp include/ps5_mic.hpp \
 		tools/setup-test-dependencies.sh | test-deps source-deps
 	@printf '%s\n' '==> [test-unit] Compiling the host-native GoogleTest binary'
 	@mkdir -p -- $(@D)
@@ -244,6 +245,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
 		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
+			-Ithird_party/moonlight-common-c/src \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
 			src/moonlight_wol.cpp src/lan_http_report.cpp src/connecting_plate.cpp \

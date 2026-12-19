@@ -154,11 +154,29 @@ Native SaveData initialization is not part of this baseline; see
 The packaged `lapy.elf` is built from the pinned upstream Lapy revision for
 title `PPSA99002`. A resident service remains compatible, but is optional.
 
-### Settings list navigation
+### Settings navigation
 
-The settings page scrolls vertically as the selected row moves out of view. Use
-Up / Down to select a setting and Cross to change it. The scrollbar shows your
-position; stream shortcuts and the footer stay visible outside the list.
+Press **Options** to open the [nine settings topics](USER_GUIDE.md#settings-overview).
+Use **Cross** to open one, **Up/Down** to move between its rows and **Left/Right**
+to adjust values. **Circle** returns to the same tile. The direct **PC settings**
+shortcut returns to the selected PC. Changes save automatically, and the two
+reset actions require confirmation.
+
+### Console name
+
+The launcher stores the name used for pairing in
+`config/prosperolight-console-name.txt` alongside the main configuration.
+Profiles that share the console identity use this name. With **Own identity**,
+the name lives in `users/<id>/config/` directory. Copying preferences
+leaves the name unchanged.
+The sandbox path is `/download0/prosperolight-console-name.txt`. The file holds
+1–32 ASCII letters, digits, spaces, hyphens or underscores with no trailing
+newline. At least one character must be visible.
+
+On a normal launch, a missing or invalid name gets a new `PS5-XXXX` default
+with four random hexadecimal digits. Changing the name leaves the client
+certificate and existing pairings intact. See [Naming your console](USER_GUIDE.md#naming-your-console)
+for the keyboard controls and how the host uses the name.
 
 ### Custom server port
 

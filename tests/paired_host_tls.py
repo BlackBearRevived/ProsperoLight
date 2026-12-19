@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from urllib.parse import parse_qs, quote, urlsplit
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -24,9 +25,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-class UnpairHandler(Handler):
+class PairingHandler(Handler):
     def do_GET(self):
-        assert self.path.startswith("/unpair?")
+        self.server.paths.append(self.path)
         body = f'<root status_code="{self.server.xml_status}"/>'.encode()
         self.send_response(self.server.http_status)
         self.send_header("Content-Length", str(len(body)))
@@ -45,6 +46,13 @@ def main(binary, root):
         transcript = bytes([1]) + bytes(15) + bytes([3, 4, 5, 2]) + bytes(15)
         # This first client process creates the same persistent identity used by the PS5.
         client("proof", hashlib.sha256(transcript).hexdigest())
+        # Each user generates a distinct identity, stable across subsequent launches.
+        def profile_id(name):
+            return subprocess.check_output([binary, root / name, str(port), "private", "-"],
+                                           timeout=10).splitlines()[-1]
+
+        first = profile_id("first")
+        assert first == profile_id("first") and first != profile_id("second")
         certs = []
         for name in ("first", "second"):
             cert, key = root / (name + ".pem"), root / (name + ".key")
@@ -70,16 +78,40 @@ def main(binary, root):
             assert server.requests == 1
             client("save", certs[0])
             identity = [(root / name).read_bytes() for name in ("cert.pem", "key.pem")]
-            with http.server.HTTPServer(("127.0.0.1", 0), UnpairHandler) as other:
+            with http.server.HTTPServer(("127.0.0.1", 0), PairingHandler) as other:
+                other.paths = []
                 thread = threading.Thread(target=other.serve_forever, daemon=True)
                 thread.start()
                 try:
+                    other.http_status = other.xml_status = 403
+                    for name in ("PS5-3F9A", "Den_2 - TV", "A" + " " * 30 + "Z"):
+                        client("pair", name, other.server_port)
+                        # The rejected input in the client must never reach the host.
+                        assert len(other.paths) == 1
+                        request = urlsplit(other.paths.pop())
+                        assert request.path == "/pair"
+                        fields = parse_qs(request.query, keep_blank_values=True)
+                        assert fields["phrase"] == ["getservercert"]
+                        assert fields["uniqueid"] == ["0123456789ABCDEF"]
+                        assert fields["devicename"] == [name]
+                        assert "devicename=" + quote(name) in request.query.split("&")
+                        assert bytes.fromhex(fields["clientcert"][0]) == identity[0].ljust(4095, b"\n")
+                    subprocess.run([binary, root / "first", str(other.server_port),
+                                    "private-pair", "Player A"], check=True, timeout=10)
+                    assert len(other.paths) == 1
+                    fields = parse_qs(urlsplit(other.paths.pop()).query)
+                    assert fields["uniqueid"] == [first.decode()]
+                    assert fields["devicename"] == ["Player A"]
                     for http_status, xml_status, outcome in (
                             (500, 500, "reject"), (404, 404, "forget"),
                             (200, 404, "forget"), (200, 200, "forget")):
                         other.http_status, other.xml_status = http_status, xml_status
                         client("save", certs[1], other.server_port)
                         client("unpair", outcome, other.server_port)
+                        assert len(other.paths) == 1
+                        request = urlsplit(other.paths.pop())
+                        assert request.path == "/unpair"
+                        assert "devicename" not in parse_qs(request.query, keep_blank_values=True)
                         client("get", "trusted")  # new process, untouched PC and identity
                         assert identity == [(root / name).read_bytes()
                                             for name in ("cert.pem", "key.pem")]

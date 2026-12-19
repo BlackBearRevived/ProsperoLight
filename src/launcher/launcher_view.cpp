@@ -9,17 +9,20 @@
 
 #include "host_quit_preferences.hpp"
 #include "client_preferences.hpp"
+#include "console_name.h"
 #include "host_commands.hpp"
 #include "host_preferences.hpp"
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
+#include "mic_preferences.hpp"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
 #include "video_calibration.hpp"
+#include "user_profiles.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -42,15 +45,14 @@ constexpr float kMargin = 96.0f;
 constexpr float kRight = gfx::kVirtualWidth - kMargin;
 constexpr float kContentTop = 262.0f;
 constexpr Rect kHostPanel{816.0f, kContentTop, kRight - 816.0f, 544.0f};
-constexpr Rect kProfilePanel{1176.0f, kContentTop, kRight - 1176.0f, 436.0f};
-constexpr Rect kShortcutPanel{1176.0f, kContentTop + 456.0f, kRight - 1176.0f, 252.0f};
+constexpr Rect kProfilePanel{1168.0f, kContentTop, kRight - 1168.0f, 708.0f};
 constexpr Rect kCreditsPanel{kMargin, kContentTop, 852.0f, 708.0f};
 constexpr Rect kStartPanel{kMargin + 876.0f, kContentTop, 852.0f, 708.0f};
 constexpr int kScreens = 4;
 // Posters kept as textures (about 1.2 MB each): ten rows around the selection.
 // A large library frees the ones farthest away and fetches them again on return.
 constexpr std::size_t kPostersKept = 70;
-constexpr Rect kPairPanel{960.0f - 440.0f, 250.0f, 880.0f, 560.0f};
+constexpr Rect kPairPanel{960.0f - 440.0f, 205.0f, 880.0f, 650.0f};
 constexpr Rect kUpdatePanel{960.0f - 440.0f, 230.0f, 880.0f, 600.0f};
 constexpr Rect kNotesPanel{960.0f - 560.0f, 120.0f, 1120.0f, 840.0f};
 constexpr int kColumns = 7;
@@ -75,61 +77,6 @@ BitrateLimit limit_for(unsigned fps)
     if (fps >= MOONLIGHT_STREAM_FPS_90)
         return {115.0f, 145.0f};
     return {115.0f, 190.0f};
-}
-
-enum FormId
-{
-    kResolution = 1,
-    kFrameRate,
-    kCodec,
-    kHdr,
-    kBitrate,
-    kAudio,
-    kArea,
-    kVsync,
-    kPipeline,
-    kCores,
-    kChroma,
-    kPacing,
-    kVrrTiming,
-    kLogging,
-    kUiSound,
-    kHostQuit,
-    kLanguage,
-    kCustomFps,
-    kOptimizeHost,
-    kMuteHost,
-    kHostExtensions,
-    kHostVrr,
-    kHostDisplay,
-    kHostScale,
-    kHostIdentity,
-    kHostReset,
-    kHostNetworkMode,
-    kStatisticsAtStart,
-    kVrrReflip,
-    kVrrNearFloor,
-    kVrrHostRequest,
-    kVrrImmediateFlips,
-    kDecoderLevel,
-    kDecoderPictures,
-    kOutput,
-    kSpeakerVolume,
-    kBrightness,
-    kContrast,
-    kSaturation,
-    kTemperature,
-    kPictureReset,
-    kBatteryToPc,
-    kHostCommands,
-    kHostCommandsConfirm,
-    kHostCommandsReset,
-};
-
-bool is_calibration_row(int id)
-{
-    return id == kBrightness || id == kContrast || id == kSaturation || id == kTemperature ||
-           id == kPictureReset;
 }
 
 // "+10", "0", "-10": calibration steps are offsets from the standard picture.
@@ -165,13 +112,13 @@ void draw_calibration_pattern(gfx::DrawList &list, ui::Painter &paint, const ui:
         prosperolight::calibration::apply(transform, rgb);
         return gfx::Color{rgb[0], rgb[1], rgb[2], 1.0f};
     };
-    paint.label(ui::upper(i18n::tr("Picture calibration")), inside.x, inside.y + 20.0f, 19.0f,
-                t.text_muted);
+    paint.bounded_label(ui::upper(i18n::tr("Picture calibration")), inside.x, inside.y + 20.0f,
+                        21.0f, t.primary, inside.w);
     const float gap = 6.0f, label_size = 19.0f;
     float y = inside.y + 44.0f;
     const auto steps = [&](const char *caption, const float *levels, int count)
     {
-        paint.label(caption, inside.x, y + 16.0f, label_size, t.text_muted);
+        paint.bounded_label(caption, inside.x, y + 16.0f, label_size, t.text_muted, inside.w);
         y += 26.0f;
         const float back = levels[0] < 0.5f ? 0.0f : 1.0f;
         list.rounded_rect({inside.x, y, inside.w, 56.0f}, 6.0f, shade(back, back, back));
@@ -185,7 +132,8 @@ void draw_calibration_pattern(gfx::DrawList &list, ui::Painter &paint, const ui:
     static const float kWhites[] = {0.88f, 0.90f, 0.92f, 0.94f, 0.96f, 0.98f, 1.0f};
     steps(i18n::tr("Brightness: all but the first box just visible"), kBlacks, 7);
     steps(i18n::tr("Contrast: all but the last box just visible"), kWhites, 7);
-    paint.label(i18n::tr("Gray ramp and colors"), inside.x, y + 16.0f, label_size, t.text_muted);
+    paint.bounded_label(i18n::tr("Gray ramp and colors"), inside.x, y + 16.0f, label_size,
+                        t.text_muted, inside.w);
     y += 26.0f;
     const float ramp_w = inside.w / 11.0f;
     for (int i = 0; i < 11; ++i)
@@ -287,20 +235,20 @@ ui::StatusKind toast_kind(NoticeKind kind)
     }
 }
 
-// A number pad that also types an address: digits, a dot and a colon.
+ui::KeyboardKey control_key(ui::KeyKind kind, int span)
+{
+    ui::KeyboardKey key;
+    key.kind = kind;
+    key.span = span;
+    return key;
+}
+
 // The last row of an address layout: switch layouts, erase, done.
 std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, int done_span)
 {
-    ui::KeyboardKey layout;
-    layout.kind = ui::KeyKind::layout;
-    layout.span = layout_span;
-    ui::KeyboardKey erase;
-    erase.kind = ui::KeyKind::backspace;
-    erase.span = erase_span;
-    ui::KeyboardKey done;
-    done.kind = ui::KeyKind::done;
-    done.span = done_span;
-    return {layout, erase, done};
+    return {control_key(ui::KeyKind::layout, layout_span),
+            control_key(ui::KeyKind::backspace, erase_span),
+            control_key(ui::KeyKind::done, done_span)};
 }
 
 // An IP address is typed on the number pad. The letters are for a PC with a
@@ -319,6 +267,25 @@ std::vector<ui::KeyboardLayout> address_layouts()
     letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
     letters.add_row(address_controls(3, 3, 4));
     return {digits, letters};
+}
+
+// The keyboard offers only characters the host can receive. Shift changes the
+// case of letters, leaving both punctuation keys available.
+ui::KeyboardLayout console_name_layout()
+{
+    ui::KeyboardLayout keys;
+    keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm_");
+    keys.add_row({control_key(ui::KeyKind::shift, 2), control_key(ui::KeyKind::space, 4),
+                  control_key(ui::KeyKind::backspace, 2), control_key(ui::KeyKind::done, 2)});
+    return keys;
+}
+
+void draw_console_name(ui::Painter &paint, const char *name, float x, float y, float width,
+                       gfx::Align align)
+{
+    paint.bounded_label(ui::upper(i18n::tr("Console name")), x, y, 19.0f, paint.theme().text_muted,
+                        width, align);
+    paint.bounded_body(name, x, y + 34.0f, 23.0f, paint.theme().text, width, align);
 }
 
 } // namespace
@@ -508,7 +475,13 @@ void View::build()
     profile_.style.align = gfx::Align::right;
     profile_.style.height = 38.0f;
     profile_.style.text_size = 19.0f;
-    profile_.set_bounds({kRight - 500.0f, 69.0f, 320.0f, 38.0f});
+    user_name_ = profiles::user_name();
+    // Keep the first UTF-8 code point intact for the account badge.
+    std::size_t end = 1;
+    while (end < user_name_.size() && (user_name_[end] & 0xc0) == 0x80)
+        ++end;
+    user_initial_ = user_name_.substr(0, end);
+    profile_.set_bounds({kRight - 500.0f, user_name_.empty() ? 69.0f : 50.0f, 320.0f, 38.0f});
 
     // ---- PCs ----
     hosts_.style.cards = true;
@@ -596,30 +569,34 @@ void View::build()
     loading_apps_.style.kind = ui::SpinnerKind::arc;
     loading_apps_.set_bounds({930.0f, 500.0f, 60.0f, 60.0f});
 
-    language_.set_label(i18n::tr("Language"));
-    std::vector<ui::SelectOption> language_options{{i18n::tr("Automatic (console language)")}};
-    for (const auto &language : i18n::languages)
-        language_options.emplace_back(i18n::tr(language.name));
-    language_.set_options(std::move(language_options));
-    language_.set_index(i18n::selected());
-    language_.style.label = ui::SelectLabel::none;
-    language_.style.max_rows = 7;
-    language_.style.popover_width = 640.0f;
-    language_.set_limits({kMargin, 160.0f, kRight - kMargin, 770.0f});
-    // ---- Settings ----
-    form_.add_action(kLanguage, i18n::tr("Language")).text =
-        i18n::selected() == 0 ? i18n::tr("Automatic (console language)")
-                              : i18n::tr(i18n::languages[i18n::selected() - 1].name);
-    form_.row(kLanguage)->description =
-        i18n::tr("Language changes immediately. Automatic follows the console language.");
-    form_.add_header(i18n::tr("Video"));
+    // One backing form keeps every preference addressable, including hidden rows.
     form_
         .add_choice(
-            kResolution, i18n::tr("Resolution"),
+            kResolution, i18n::tr("Stream resolution"),
             {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"},
             1)
-        .description = i18n::tr("The picture Sunshine encodes. It is scaled to the output "
-                                "resolution below.");
+        .description =
+        i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR.");
+    form_
+        .add_choice(kFrameRate, i18n::tr("Frame rate"),
+                    {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
+        .description = i18n::tr("30–120 FPS. Custom adjusts one frame at a time.");
+    form_.add_slider(kCustomFps, i18n::tr("Custom frame rate"), 60.0f, 30.0f, 120.0f, 1.0f).unit =
+        " FPS";
+    form_.row(kCustomFps)->description = form_.row(kFrameRate)->description;
+    form_.add_choice(kCodec, i18n::tr("Video codec"), {"H.264", "HEVC", "PyroWave"}, 0)
+        .description = i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN.");
+    ui::FormRow &bitrate = form_.add_slider(kBitrate, i18n::tr("Bitrate"), 20.0f, kBitrateStep,
+                                            kBitrateMax, kBitrateStep);
+    bitrate.unit = " Mbps";
+    bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
+    form_.add_toggle(kHdr, "HDR", false).description =
+        i18n::tr("HDR10 through HEVC Main10 or 10-bit PyroWave, when advertised by the "
+                 "PC.");
+    form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
+        i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
+    menu_.finish(SettingsMenu::stream, i18n::tr("Stream quality"), form_);
+
     form_
         .add_choice(kOutput, i18n::tr("Output resolution"),
                     {i18n::tr("Match stream"), "1920 \xC3\x97 1080", "2560 \xC3\x97 1440",
@@ -629,106 +606,29 @@ void View::build()
                                 "example 1440p for 120 Hz) to avoid scaling twice. Applies from "
                                 "the next stream. 4K keeps the standard behavior.");
     form_
-        .add_choice(kFrameRate, i18n::tr("Frame rate"),
-                    {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
-        .description = i18n::tr("30–120 FPS. Custom adjusts one frame at a time.");
-    form_.add_slider(kCustomFps, i18n::tr("Custom frame rate"), 60.0f, 30.0f, 120.0f, 1.0f).unit =
-        " FPS";
-    form_.add_choice(kCodec, i18n::tr("Video codec"), {"H.264", "HEVC", "PyroWave"}, 0)
-        .description = i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN.");
-    form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
-        i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
-    form_.add_toggle(kHdr, "HDR", false).description =
-        i18n::tr("HDR10 through HEVC Main10 or 10-bit PyroWave, when advertised by the "
-                 "PC.");
-    ui::FormRow &bitrate = form_.add_slider(kBitrate, i18n::tr("Bitrate"), 20.0f, kBitrateStep,
-                                            kBitrateMax, kBitrateStep);
-    bitrate.unit = " Mbps";
-    bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
-    form_.add_header(i18n::tr("Sound"));
-    form_
-        .add_choice(kAudio, i18n::tr("Audio"),
-                    {i18n::tr("Stereo"), i18n::tr("5.1 surround"), i18n::tr("7.1 surround")}, 0)
-        .description = i18n::tr("48 kHz Opus, decoded on the console.");
-    form_.add_toggle(kUiSound, i18n::tr("Menu sounds"), true).description =
-        i18n::tr("Menu navigation and confirmation sounds.");
-    {
-        ui::FormRow &speaker =
-            form_.add_slider(kSpeakerVolume, i18n::tr("Controller speaker volume"),
-                             float(prosperolight::speaker::VolumeDefault), 0.0f,
-                             float(prosperolight::speaker::VolumeMax), 10.0f);
-        speaker.unit = "%";
-        speaker.description = i18n::tr("Vibepollo sound on the DualSense speaker. 100 is the "
-                                       "PC's level, above it amplifies, 0 mutes.");
-    }
-    form_.add_header(i18n::tr("Controller"));
-    form_.add_toggle(kBatteryToPc, i18n::tr("Send battery to PC"), true).description =
-        i18n::tr("DualSense battery level and charging, shown on the PC. Starts a small helper "
-                 "on the console.");
-    form_.add_header(i18n::tr("Host session"));
-    form_.add_value(kHostIdentity, i18n::tr("Selected PC"), "");
-    form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
-        "Stream audio to PS5 without playing it on the PC. Host audio routing must support this.");
-    form_.add_toggle(kOptimizeHost, i18n::tr("Optimize game/display settings"), true).description =
-        i18n::tr("GeForce Experience game settings or Sunshine display policy. Vibepollo may "
-                 "ignore this flag.");
-    form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
-        i18n::tr("Stop the game or app on the PC when leaving the stream.");
-    form_
-        .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
-        .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
-    form_
-        .add_choice(kHostVrr, i18n::tr("Host VRR"),
-                    {i18n::tr("Host default"), i18n::tr("Off"), i18n::tr("On")}, 0)
-        .description = i18n::tr(
-        "Experimental virtual-display capture. Requires a compatible host; TV VRR is separate.");
-    form_
-        .add_choice(
-            kHostDisplay, i18n::tr("Host display"),
-            {i18n::tr("Host default"), i18n::tr("Physical display"), i18n::tr("Virtual display")},
-            0)
-        .description = i18n::tr("Virtual display requires a ready host driver.");
-    form_.add_slider(kHostScale, i18n::tr("Host resolution scale"), 100, 50, 100, 5).unit = "%";
-    form_.row(kHostScale)->description = i18n::tr(
-        "Full scale keeps the requested resolution. Lower values may reduce picture quality.");
-    form_.add_choice(kHostNetworkMode, i18n::tr("Network mode"),
-                     {i18n::tr("Auto"), "LAN", i18n::tr("Remote")}, 0);
-    form_.add_toggle(kHostCommands, i18n::tr("PC commands"), false).description =
-        i18n::tr("Run the PC's Apollo server commands from the stream menu. Apollo or Vibepollo "
-                 "only.");
-    form_
-        .add_choice(kHostCommandsConfirm, i18n::tr("Ask before PC commands"),
-                    {i18n::tr("Always"), i18n::tr("Marked commands"), i18n::tr("Never")}, 0)
-        .description = i18n::tr("Marked: only commands with Ask before running on, set in the "
-                                "stream menu.");
-    form_.add_action(kHostCommandsReset, i18n::tr("Reset PC command options")).description =
-        i18n::tr("Shows hidden commands again and clears every command's options for this PC.");
-    form_.add_action(kHostReset, i18n::tr("Reset PC settings")).description =
-        i18n::tr("Saved for this PC. DS4/DS5 emulation is selected on the host.");
-    form_.add_header(i18n::tr("Display"));
-    form_
         .add_choice(kArea, i18n::tr("Picture size"),
                     {i18n::tr("TV safe"), i18n::tr("Edge to edge")}, 0)
         .description = i18n::tr("TV safe keeps a margin for televisions that crop the picture.");
-    form_.add_toggle(kVsync, i18n::tr("V-Sync"), true).description =
-        i18n::tr("Off shows each frame at once: lower latency, visible tearing.");
     form_
         .add_choice(kPacing, i18n::tr("Frame pacing"),
                     {i18n::tr("Unpaced"), i18n::tr("Paced"), i18n::tr("Paced+VRR")}, 0)
         .description = i18n::tr("Smooth frame timing; VRR uses fixed refresh if unavailable.");
+    form_.add_toggle(kVsync, i18n::tr("V-Sync"), true).description =
+        i18n::tr("Off shows each frame at once: lower latency, visible tearing.");
     form_
         .add_choice(kVrrTiming, i18n::tr("VRR timing"),
                     {i18n::tr("Low Latency"), i18n::tr("Balanced"), i18n::tr("Smooth")}, 1)
         .description = i18n::tr("VRR only: latency or smoothness.");
-    form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
-        i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
-    form_.add_toggle(kVrrImmediateFlips, i18n::tr("VRR immediate flips"), true).description =
-        i18n::tr("PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrNearFloor, i18n::tr("VRR repeat near minimum"), false).description =
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
         i18n::tr("Experimental: request host VRR when this PC's Host VRR is left at default.");
-    form_.add_header(i18n::tr("Picture calibration"));
+    form_.add_toggle(kVrrImmediateFlips, i18n::tr("VRR immediate flips"), true).description =
+        i18n::tr("PyroWave: show each frame at once when the TV is idle.");
+    form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
+        i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
+    menu_.finish(SettingsMenu::display, i18n::tr("Display & VRR"), form_);
+
     {
         using namespace prosperolight::calibration;
         ui::FormRow &brightness =
@@ -756,8 +656,91 @@ void View::build()
         form_.add_action(kPictureReset, i18n::tr("Reset picture")).description =
             i18n::tr("SDR only, for H.264, HEVC and PyroWave, from the next stream.");
     }
+    menu_.finish(SettingsMenu::picture, i18n::tr("Picture calibration"), form_);
+
+    form_
+        .add_choice(kAudio, i18n::tr("Audio"),
+                    {i18n::tr("Stereo"), i18n::tr("5.1 surround"), i18n::tr("7.1 surround")}, 0)
+        .description = i18n::tr("48 kHz Opus, decoded on the console.");
+    form_.add_toggle(kUiSound, i18n::tr("Menu sounds"), true).description =
+        i18n::tr("Menu navigation and confirmation sounds.");
+    form_.add_toggle(kMicPassthrough, i18n::tr("Microphone passthrough"), false).description =
+        i18n::tr("Sends your microphone (the controller's, or a headset's) to the PC as the "
+                 "DualSense microphone. Needs a Vibepollo host.");
+    {
+        ui::FormRow &mic = form_.add_slider(
+            kMicVolume, i18n::tr("Microphone volume"), float(prosperolight::mic::VolumeDefault),
+            0.0f, float(prosperolight::mic::VolumeMax), float(prosperolight::mic::VolumeStep));
+        mic.unit = "%";
+        mic.description = i18n::tr("100 sends the console's level, above it amplifies without "
+                                   "clipping, 0 sends silence.");
+    }
+    menu_.finish(SettingsMenu::audio, i18n::tr("Audio"), form_);
+
+    {
+        ui::FormRow &speaker =
+            form_.add_slider(kSpeakerVolume, i18n::tr("Controller speaker volume"),
+                             float(prosperolight::speaker::VolumeDefault), 0.0f,
+                             float(prosperolight::speaker::VolumeMax), 10.0f);
+        speaker.unit = "%";
+        speaker.description = i18n::tr("Vibepollo sound on the DualSense speaker. 100 is the "
+                                       "PC's level, above it amplifies, 0 mutes.");
+    }
+    form_.add_toggle(kBatteryToPc, i18n::tr("Send battery to PC"), true).description =
+        i18n::tr("DualSense battery level and charging, shown on the PC. Starts a small helper "
+                 "on the console.");
+    menu_.finish(SettingsMenu::controller, i18n::tr("Controller"), form_);
+
+    form_.add_value(kHostIdentity, i18n::tr("Selected PC"), "");
+    form_.add_choice(kHostNetworkMode, i18n::tr("Network mode"),
+                     {i18n::tr("Auto"), "LAN", i18n::tr("Remote")}, 0);
+    form_.row(kHostNetworkMode)->description = i18n::tr("Auto selects LAN or Remote for this PC.");
+    form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
+        "Stream audio to PS5 without playing it on the PC. Host audio routing must support this.");
+    form_.add_toggle(kOptimizeHost, i18n::tr("Optimize game/display settings"), true).description =
+        i18n::tr("GeForce Experience game settings or Sunshine display policy. Vibepollo may "
+                 "ignore this flag.");
+    form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
+        i18n::tr("Stop the game or app on the PC when leaving the stream.");
+    form_
+        .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
+        .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
+    form_.add_toggle(kMatchPs5Display, i18n::tr("Match PS5 display"), false).description =
+        i18n::tr("Request the PS5 output mode and HDR state.");
+    form_
+        .add_choice(kFractionalRefresh, i18n::tr("Fractional refresh rates"),
+                    {i18n::tr("Auto"), i18n::tr("Always"), i18n::tr("Never")}, 0)
+        .description =
+        i18n::tr("Auto uses fractional rates on compatible hosts. Select Never for whole Hz.");
+    form_
+        .add_choice(kHostVrr, i18n::tr("Host VRR"),
+                    {i18n::tr("Host default"), i18n::tr("Off"), i18n::tr("On")}, 0)
+        .description = i18n::tr(
+        "Experimental virtual-display capture. Requires a compatible host; TV VRR is separate.");
+    form_
+        .add_choice(
+            kHostDisplay, i18n::tr("Host display"),
+            {i18n::tr("Host default"), i18n::tr("Physical display"), i18n::tr("Virtual display")},
+            0)
+        .description = i18n::tr("Virtual display requires a ready host driver.");
+    form_.add_slider(kHostScale, i18n::tr("Host resolution scale"), 100, 50, 100, 5).unit = "%";
+    form_.row(kHostScale)->description = i18n::tr(
+        "Full scale keeps the requested resolution. Lower values may reduce picture quality.");
+    form_.add_toggle(kHostCommands, i18n::tr("PC commands"), false).description =
+        i18n::tr("Run the PC's Apollo server commands from the stream menu. Apollo or Vibepollo "
+                 "only.");
+    form_
+        .add_choice(kHostCommandsConfirm, i18n::tr("Ask before PC commands"),
+                    {i18n::tr("Always"), i18n::tr("Marked commands"), i18n::tr("Never")}, 0)
+        .description = i18n::tr("Marked: only commands with Ask before running on, set in the "
+                                "stream menu.");
+    form_.add_action(kHostCommandsReset, i18n::tr("Reset PC command options")).description =
+        i18n::tr("Shows hidden commands again and clears every command's options for this PC.");
+    form_.add_action(kHostReset, i18n::tr("Reset PC settings")).description =
+        i18n::tr("Saved for this PC. DS4/DS5 emulation is selected on the host.");
+    menu_.finish(SettingsMenu::pc, i18n::tr("PC settings"), form_);
+
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
-    form_.add_header(i18n::tr("Decoder"));
     form_
         .add_choice(kPipeline, i18n::tr("Pipeline"),
                     {i18n::tr("Classic"), i18n::tr("Adaptive (experimental)")}, 0)
@@ -777,20 +760,49 @@ void View::build()
     form_.add_toggle(kDecoderPictures, i18n::tr("Reserve four decoder pictures"), false)
         .description = i18n::tr("Keep at least four decoded pictures, as in 01.000.090.");
 #endif
-    form_.add_header(i18n::tr("Diagnostics"));
+    menu_.finish(SettingsMenu::decoder, i18n::tr("Decoder"), form_);
+
+    form_.add_toggle(kStatisticsAtStart, i18n::tr("Show statistics at stream start"), false)
+        .description = i18n::tr("Open the performance overlay whenever a stream starts.");
     form_.add_toggle(kLogging, i18n::tr("Diagnostic logs"), true).description =
         i18n::tr("Bounded logs and output interval traces saved after the stream.");
-    form_.add_toggle(kStatisticsAtStart, i18n::tr("Show statistics at stream start"), false);
-    form_.style.row_height = 66.0f;
-    form_.style.header_height = 54.0f;
-    form_.style.label_size = 26.0f;
-    form_.style.on_text = i18n::tr("On");
-    form_.style.off_text = i18n::tr("Off");
-    form_.style.control_width = 440.0f;
-    // Wide enough for "1000 Mbps", which the PyroWave range reaches.
-    form_.style.number_width = 156.0f;
-    form_.style.highlight.kind = ui::HighlightKind::tint;
-    form_.set_bounds({kMargin - 20.0f, kContentTop - 8.0f, 1060.0f, 720.0f});
+    form_.add_toggle(kStatisticsGraphs, i18n::tr("Statistics graphs"), true);
+    form_.add_choice(kGraphWindow, i18n::tr("Graph window"), {"2 s", "5 s", "10 s"}, 1);
+    menu_.finish(SettingsMenu::diagnostics, i18n::tr("Diagnostics"), form_);
+
+    menu_.saved_language = i18n::selected();
+    form_.add_action(kLanguage, i18n::tr("Language")).text =
+        i18n::tr(i18n::languages[i18n::active.load()].name);
+    form_.row(kLanguage)->description =
+        i18n::tr("Language changes immediately. Automatic follows the console language.");
+    form_.add_action(kConsoleName, i18n::tr("Console name")).description =
+        i18n::tr("Sent to the PC the next time you pair.");
+    if (profiles::available())
+        form_
+            .add_choice(kProfiles, i18n::tr("Profiles"),
+                        {i18n::tr("One for everyone"), i18n::tr("One per PS5 user")},
+                        profiles::enabled() ? 1 : 0)
+            .description = i18n::tr("Restart ProsperoLight to apply.");
+    if (profiles::active())
+    {
+        form_
+            .add_choice(kClientIdentity, i18n::tr("Client identity"),
+                        {i18n::tr("Shared"), i18n::tr("Own identity")},
+                        profiles::own_identity() ? 1 : 0)
+            .description = i18n::tr("A separate identity requires pairing again.");
+        form_.add_action(kCopyFrom, i18n::tr("Copy settings from")).description =
+            i18n::tr("Restart ProsperoLight to apply.");
+        copy_from_.set_label(i18n::tr("Copy settings from"));
+        copy_from_.style.label = ui::SelectLabel::none;
+        copy_from_.style.max_rows = 7;
+        copy_from_.style.popover_width = 640.0f;
+        copy_from_.set_limits({kMargin, 160.0f, kRight - kMargin, 770.0f});
+    }
+    menu_.finish(SettingsMenu::general, i18n::tr("General"), form_);
+
+    form_.style.description_inline = false;
+    form_.set_bounds({kMargin, kContentTop, 1036.0f, 708.0f});
+    reset_dialog_.style.width = 832.0f;
 
     headroom_.label = i18n::tr("Decoder load");
     headroom_.style.shape = ui::MeterShape::linear;
@@ -810,7 +822,7 @@ void View::build()
     const Rect profile = profile_inside();
     headroom_.set_bounds({profile.x, profile.y + 104.0f, profile.w, 74.0f});
     warning_.set_bounds({profile.x, profile.y + 196.0f, profile.w, 0.0f});
-    profile_details_.set_bounds({profile.x, profile.y + 228.0f, profile.w, profile.h - 224.0f});
+    profile_details_.set_bounds({profile.x, profile.y + 228.0f, profile.w, 142.0f});
 
     // ---- About ----
     files_.style.panel = false;
@@ -820,7 +832,7 @@ void View::build()
     files_.style.padding = 4.0f;
     files_.style.label_share = 0.2f;
     const Rect start = start_panel_.content_rect(kStartPanel).inset(14.0f);
-    files_.set_bounds({start.x, start.y + 398.0f, start.w, 170.0f});
+    files_.set_bounds({start.x, start.y + 458.0f, start.w, 150.0f});
 
     // ---- overlays ----
     pin_.style.length = 4;
@@ -837,7 +849,7 @@ void View::build()
     pair_timer_.style.thickness = 8.0f;
     pair_timer_.style.on_panel = true;
     pair_timer_.label = i18n::tr("left");
-    pair_timer_.set_bounds({kPairPanel.cx() - 60.0f, kPairPanel.y + 368.0f, 120.0f, 120.0f});
+    pair_timer_.set_bounds({kPairPanel.cx() - 60.0f, kPairPanel.y + 458.0f, 120.0f, 120.0f});
 
     port_prompt_.style.width = 560.0f;
     port_prompt_.style.max_length = 5;
@@ -861,6 +873,28 @@ void View::build()
     host_prompt_.field.set_helper(
         i18n::tr("For example 192.168.1.50 or my-pc.example.org, with :48989 for another port"));
     host_prompt_.keyboard.set_layouts(address_layouts());
+
+    console_name_prompt_.style.width = 1020.0f;
+    console_name_prompt_.style.max_length = CONSOLE_NAME_MAX_LENGTH;
+    console_name_prompt_.style.auto_capital = false;
+    console_name_prompt_.style.trim = false;
+    console_name_prompt_.style.buttons = false;
+    console_name_prompt_.style.empty_error =
+        i18n::tr("Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).");
+    console_name_prompt_.set_title(i18n::tr("Console name"));
+    console_name_prompt_.field.set_label(i18n::tr("Sent to the PC the next time you pair."));
+    console_name_prompt_.field.set_helper(console_name_prompt_.style.empty_error);
+    console_name_prompt_.keyboard.set_layouts({console_name_layout()});
+    console_name_prompt_.keyboard.style.space_label = i18n::tr("Space");
+    console_name_prompt_.keyboard.style.done_label.clear();
+    // The launcher's glass sound bank has short steps but no typing recordings.
+    console_name_prompt_.keyboard.style.type = audio::Cue::slider;
+    console_name_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    // The same shortcuts as the in-stream keyboard.
+    console_name_prompt_.keyboard.style.bindings = {.backspace = Action::west,
+                                                    .space = Action::page_prev,
+                                                    .shift = Action::north,
+                                                    .done = Action::menu};
 
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
@@ -927,12 +961,12 @@ void View::restyle()
     no_apps_.style.theme = t;
     loading_apps_.style.theme = t;
     form_.style.theme = t;
-    language_.style.theme = t;
+    copy_from_.style.theme = t;
+    reset_dialog_.style.theme = t;
     profile_panel_.style.theme = t;
     headroom_.style.theme = t;
     profile_details_.style.theme = t;
     warning_.style.theme = t;
-    shortcut_panel_.style.theme = t;
     credits_panel_.style.theme = t;
     start_panel_.style.theme = t;
     files_.style.theme = t;
@@ -940,6 +974,7 @@ void View::restyle()
     pair_timer_.style.theme = t;
     port_prompt_.style.theme = t;
     host_prompt_.style.theme = t;
+    console_name_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
     switch_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
@@ -1005,6 +1040,18 @@ void View::sync()
     seen_revision_ = model_.revision();
     sync_hosts();
     sync_games();
+    if (screen_ == 2 && !menu_.matches(model_.selected_host()))
+    {
+        // Discovery can replace a host while a question is on screen. Never
+        // apply an edit or an outstanding reset to the replacement.
+        if (menu_.detail && menu_.tile == SettingsMenu::pc)
+        {
+            reset_dialog_.dismiss();
+            menu_.detail = false;
+            menu_.direct = false;
+        }
+        sync_settings_from_config();
+    }
     sync_profile(true);
 }
 
@@ -1165,9 +1212,9 @@ void View::sync_settings_from_config()
                                  : config.stream_fps == 60 ? 1
                                  : config.stream_fps == 90 ? 2
                                                            : 3);
-    form_.set_visible(kCustomFps, custom);
     form_.set_slider(kCustomFps, static_cast<float>(config.stream_fps));
     const auto *host = model_.selected_host();
+    menu_.remember_host(host);
     const auto host_settings = prosperolight::host_preferences(host, !model_.session_only());
     form_.row(kHostIdentity)->text =
         host ? (host->name[0] ? host->name : host->address) : i18n::tr("Select a PC first");
@@ -1176,6 +1223,8 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
+    form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
+    form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
     form_.set_choice(kHostVrr, static_cast<int>(host_settings.vrr));
     form_.set_choice(kHostDisplay, static_cast<int>(host_settings.display));
     form_.set_slider(kHostScale, static_cast<float>(host_settings.scale));
@@ -1183,13 +1232,14 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
     for (int id :
-         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kHostVrr, kHostDisplay, kHostScale,
-          kHostNetworkMode, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display, kHostNetworkMode,
+          kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+        form_.row(id)->disabled = !host;
+    form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
+    form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
+    for (int id : {kHostDisplay, kHostScale})
         form_.row(id)->disabled =
-            !host ||
-            ((id == kHostVrr || id == kHostDisplay || id == kHostScale) &&
-             !host_settings.extensions) ||
-            ((id == kHostCommandsConfirm || id == kHostCommandsReset) && !host_settings.commands);
+            !host || !host_settings.extensions || host_settings.match_ps5_display;
     form_.set_choice(kCodec, static_cast<int>(std::min(config.video_codec, 2u)));
     form_.row(kCodec)->description =
         config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE
@@ -1220,11 +1270,20 @@ void View::sync_settings_from_config()
         form_.row(kVrrNearFloor)->disabled = !vrr;
         form_.row(kVrrHostRequest)->disabled = !vrr;
     }
+    const auto seconds = prosperolight::client_preferences().graph_seconds;
+    form_.set_choice(kGraphWindow, seconds == 2 ? 0 : seconds == 10 ? 2 : 1);
+    form_.set_toggle(kStatisticsGraphs, prosperolight::client_preferences().statistics_graphs);
     form_.set_toggle(kStatisticsAtStart,
                      prosperolight::client_preferences().show_statistics_at_start);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
     form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
+    {
+        const prosperolight::MicPreferences mic = prosperolight::mic_preferences();
+        form_.set_toggle(kMicPassthrough, mic.enabled);
+        form_.set_slider(kMicVolume, static_cast<float>(mic.volume));
+        form_.row(kMicVolume)->disabled = !mic.enabled;
+    }
     {
         // A helper that failed in the last stream grays the setting out and says
         // so; the next stream tries it again.
@@ -1272,11 +1331,13 @@ void View::sync_settings_from_config()
 #if MOONLIGHT_DECODER_CORES_SELECTABLE
     form_.set_stepper(kCores, static_cast<int>(config.decoder_cores));
 #endif
+    menu_.filter(form_);
 }
 
 void View::apply_setting(int id)
 {
-    if (model_.session_only())
+    if (model_.session_only() ||
+        (menu_.tile == SettingsMenu::pc && !menu_.matches(model_.selected_host())))
         return;
     prosperolight_debug_line("setting", "row %d changed", id);
     moonlight_config_t &config = model_.settings();
@@ -1316,6 +1377,8 @@ void View::apply_setting(int id)
     case kOptimizeHost:
     case kHostQuit:
     case kHostExtensions:
+    case kMatchPs5Display:
+    case kFractionalRefresh:
     case kHostVrr:
     case kHostDisplay:
     case kHostScale:
@@ -1338,6 +1401,10 @@ void View::apply_setting(int id)
             preferences.quit_host = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
+        else if (id == kMatchPs5Display)
+            preferences.match_ps5_display = form_.toggle_value(id);
+        else if (id == kFractionalRefresh)
+            preferences.fractional_refresh = static_cast<unsigned>(form_.choice_index(id));
         else if (id == kHostCommands)
             preferences.commands = form_.toggle_value(id);
         else if (id == kHostCommandsConfirm)
@@ -1378,8 +1445,11 @@ void View::apply_setting(int id)
     }
     case kCodec:
         config.video_codec = static_cast<std::uint32_t>(form_.choice_index(kCodec));
-        if (config.video_codec == MOONLIGHT_VIDEO_CODEC_H264)
+        if (config.video_codec == MOONLIGHT_VIDEO_CODEC_H264 && config.hdr_enabled)
+        {
             config.hdr_enabled = 0;
+            toasts_.push(ui::StatusKind::info, "H.264", i18n::tr("HDR off"));
+        }
         break;
     case kChroma:
         config.chroma_sampling =
@@ -1388,7 +1458,10 @@ void View::apply_setting(int id)
     case kHdr:
         config.hdr_enabled = form_.toggle_value(kHdr) ? 1u : 0u;
         if (config.hdr_enabled && config.video_codec == MOONLIGHT_VIDEO_CODEC_H264)
+        {
             config.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+            toasts_.push(ui::StatusKind::info, "HDR", i18n::tr("HEVC selected for HDR"));
+        }
         break;
     case kBitrate:
         config.bitrate_mbps = static_cast<std::uint32_t>(std::lround(form_.slider_value(kBitrate)));
@@ -1423,9 +1496,14 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+    case kGraphWindow:
+    case kStatisticsGraphs:
     case kStatisticsAtStart:
     {
         auto preferences = prosperolight::client_preferences();
+        const int window = form_.choice_index(kGraphWindow);
+        preferences.graph_seconds = window == 0 ? 2 : window == 2 ? 10 : 5;
+        preferences.statistics_graphs = form_.toggle_value(kStatisticsGraphs);
         preferences.show_statistics_at_start = form_.toggle_value(kStatisticsAtStart);
         if (!prosperolight::client_preferences_save(preferences))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
@@ -1467,6 +1545,21 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kMicPassthrough:
+    case kMicVolume:
+    {
+        prosperolight::MicPreferences mic = prosperolight::mic_preferences();
+        if (id == kMicPassthrough)
+            mic.enabled = form_.toggle_value(kMicPassthrough);
+        else
+            mic.volume = static_cast<unsigned>(std::lround(std::clamp(
+                form_.slider_value(kMicVolume), 0.0f, float(prosperolight::mic::VolumeMax))));
+        if (!prosperolight::mic_preferences_save(mic))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kBrightness:
     case kContrast:
     case kSaturation:
@@ -1478,6 +1571,15 @@ void View::apply_setting(int id)
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();
+        return;
+    case kProfiles:
+        profile_result(profiles::set_enabled(form_.choice_index(id) != 0), i18n::tr("Profiles"));
+        form_.set_choice(id, profiles::enabled() ? 1 : 0);
+        return;
+    case kClientIdentity:
+        profile_result(profiles::set_own_identity(form_.choice_index(id) != 0),
+                       i18n::tr("Client identity"));
+        form_.set_choice(id, profiles::own_identity() ? 1 : 0);
         return;
     case kUiSound:
         if (!prosperolight::ui_sound_set_enabled(form_.toggle_value(kUiSound)))
@@ -1551,7 +1653,14 @@ void View::sync_profile(bool snap)
 
     const bool fast = config.stream_fps > MOONLIGHT_STREAM_FPS_60;
     std::vector<ui::DetailItem> items;
-    items.push_back({i18n::tr("TV output"), fast ? "119.88 Hz" : "59.94 Hz"});
+    std::uint32_t output_height = 0;
+    moonlight_output_size(config.output_resolution, config.stream_resolution, nullptr,
+                          &output_height);
+    const char *signal = output_height == 2160   ? i18n::tr("4K")
+                         : output_height == 1440 ? "1440p"
+                                                 : "1080p";
+    tv_output_ = std::string(signal) + (fast ? " · 119.88 Hz" : " · 59.94 Hz");
+    items.push_back({i18n::tr("TV output"), tv_output_});
     items.push_back({i18n::tr("Codec"), pyro                 ? codec_name(config)
                                         : config.hdr_enabled ? "HEVC Main10, HDR10"
                                         : hevc               ? "HEVC Main"
@@ -1609,7 +1718,7 @@ void View::sync_profile(bool snap)
                       (hevc_limits && bitrate > limit.smooth);
     warning_.set_shown(warn, snap);
 
-    static const char *const kShort[] = {"720p", "1080p", "1440p", i18n::tr("4K")};
+    const char *const kShort[] = {"720p", "1080p", "1440p", i18n::tr("4K")};
     char chip[64];
     std::snprintf(chip, sizeof(chip), "%s  \xC2\xB7  %u FPS%s",
                   kShort[resolution_choice_index(config.stream_resolution)], config.stream_fps,
@@ -1704,6 +1813,14 @@ void View::show(int screen, ui::Feedback *feedback)
         return;
     prosperolight_debug_line("screen", "%d -> %d (0 PCs, 1 Games, 2 Settings, 3 About)", screen_,
                              screen);
+    if (screen == 2)
+    {
+        menu_.origin = screen_;
+        menu_.language_picker = false;
+        menu_.detail = false;
+        menu_.direct = false;
+        sync_settings_from_config();
+    }
     screen_ = screen;
     screen_age_ = 0.0f;
     tabs_.set_active(screen, feedback == nullptr);
@@ -1711,8 +1828,6 @@ void View::show(int screen, ui::Feedback *feedback)
         hosts_.enter();
     else if (screen_ == 1)
         apps_.enter();
-    else if (screen_ == 2)
-        form_.enter();
     apply_ambient(false);
 }
 
@@ -1764,8 +1879,9 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
     if (update_ui_ == UpdateUi::hidden && !launching_ && !pairing && age_ > 0.8f &&
-        !host_prompt_.is_open() && !port_prompt_.is_open() && !unpair_dialog_.is_open() &&
-        !switch_dialog_.is_open() && model_.TakeUpdateOffer(&offered))
+        !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+        !unpair_dialog_.is_open() && !switch_dialog_.is_open() && !reset_dialog_.is_open() &&
+        !copy_from_.is_open() && model_.TakeUpdateOffer(&offered))
     {
         update_offer_ = offered;
         // The notes as an article: list items, callouts, headings and text.
@@ -1847,6 +1963,29 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
             }
         }
     }
+    else if (console_name_prompt_.is_open())
+    {
+        const auto event = console_name_prompt_.handle(input, feedback);
+        if (event == ui::Event::activated)
+        {
+            const std::string text = console_name_prompt_.text();
+            const bool valid = console_name_valid(text.c_str());
+            if (valid && model_.SetConsoleName(text.c_str()))
+            {
+                feedback.play(audio::Cue::saved);
+            }
+            else
+            {
+                console_name_prompt_.open(feedback, text);
+                console_name_prompt_.field.set_error(
+                    valid ? i18n::tr("Could not save client settings")
+                          : console_name_prompt_.style.empty_error);
+            }
+        }
+        else if (event == ui::Event::refused && console_name_prompt_.field.full() &&
+                 input.nav == Direction::none)
+            console_name_prompt_.field.set_error(console_name_prompt_.style.empty_error);
+    }
     else if (switch_dialog_.is_open())
     {
         if (switch_dialog_.handle(input, feedback) == ui::Event::activated &&
@@ -1881,9 +2020,17 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         // Sunshine holds the request until the PIN is typed or it times out.
     }
-    else if (language_.is_open())
+    else if (copy_from_.is_open())
     {
-        update_settings(input, feedback);
+        if (copy_from_.handle(input, feedback) == ui::Event::changed && copy_from_.index() > 0)
+            profile_result(profiles::copy_settings(source_ids_[copy_from_.index() - 1]),
+                           i18n::tr("Copy settings from"));
+    }
+    else if (reset_dialog_.is_open())
+    {
+        if (reset_dialog_.handle(input, feedback) == ui::Event::activated &&
+            reset_dialog_.choice() == 1)
+            apply_setting(form_.focus_id());
     }
     else if (input.is_pressed(Action::page_next) || input.is_pressed(Action::page_prev))
     {
@@ -1907,6 +2054,10 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         feedback.play(audio::Cue::select, 0.92f);
         model_.StopApp();
     }
+    else if (screen_ == 2)
+    {
+        update_settings(input, feedback);
+    }
     else if (input.is_pressed(Action::back) && screen_ != 0)
     {
         feedback.play(audio::Cue::back);
@@ -1919,10 +2070,6 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     else if (screen_ == 1)
     {
         update_games(input, feedback);
-    }
-    else if (screen_ == 2)
-    {
-        update_settings(input, feedback);
     }
     request_artwork();
 
@@ -1946,7 +2093,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     no_apps_.update(dt);
     loading_apps_.update(dt);
     form_.update(dt);
-    language_.update(dt);
+    copy_from_.update(dt);
+    reset_dialog_.update(dt);
     files_.update(dt);
     headroom_.update(dt);
     profile_details_.update(dt);
@@ -1955,6 +2103,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     pair_timer_.update(dt);
     port_prompt_.update(dt);
     host_prompt_.update(dt);
+    console_name_prompt_.update(dt);
     unpair_dialog_.update(dt);
     switch_dialog_.update(dt);
     update_dialog_.update(dt);
@@ -2061,8 +2210,7 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             else if (host_actions_.focus() == 2)
             {
                 show(2, &feedback);
-                sync_settings_from_config();
-                form_.focus_row(kHostExtensions);
+                open_topic(SettingsMenu::pc, true);
             }
             else if (model_.backend().paired)
             {
@@ -2334,41 +2482,13 @@ void View::begin_stream(ui::Feedback &feedback)
     launch_age_ = 0.0f;
 }
 
-void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
+void View::profile_result(bool saved, const char *label)
 {
-    if (language_.is_open())
-    {
-        if (language_.handle(input, feedback) == ui::Event::changed)
-        {
-            if (i18n::select(language_.index()))
-            {
-                build();
-                restyle();
-                set_storage(storage_);
-                sync();
-                tabs_.set_active(screen_, true);
-                form_.set_focus(0, true);
-            }
-            else
-            {
-                language_.set_index(i18n::selected());
-                toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save language"),
-                             i18n::tr("Try again."));
-            }
-        }
-        return;
-    }
-    const auto event = form_.handle(input, feedback);
-    if (event == ui::Event::changed ||
-        (event == ui::Event::activated &&
-         (form_.changed_id() == kHostReset || form_.changed_id() == kHostCommandsReset)))
-        apply_setting(form_.changed_id());
-    if (event == ui::Event::activated && form_.changed_id() == kLanguage)
-    {
-        const auto row = form_.row_rect(form_.focus());
-        language_.set_bounds({row.x + row.w - 440.0f, row.y, 440.0f, row.h});
-        language_.open(feedback);
-    }
+    if (saved)
+        toasts_.push(ui::StatusKind::success, label, i18n::tr("Restart ProsperoLight to apply."));
+    else
+        toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                     i18n::tr("Try again."));
 }
 
 // ---- drawing -------------------------------------------------------------
@@ -2429,12 +2549,14 @@ void View::draw(Frame &frame) const
     draw_pairing(above);
     port_prompt_.draw(above);
     host_prompt_.draw(above);
+    console_name_prompt_.draw(above);
     unpair_dialog_.draw(above);
     switch_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
-    language_.draw_popover(above);
+    copy_from_.draw_popover(above);
+    reset_dialog_.draw(above);
     // A forwarded launch: black under the connecting screen, never the launcher. The picture
     // the stream keeps showing is taken the same way, or its pages would show through it.
     if (forwarding_)
@@ -2481,13 +2603,23 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
                     32.0f);
 
     profile_.draw(canvas);
+    if (!user_name_.empty())
+    {
+        const float x = kRight - 196.0f;
+        list.circle(x, 108.0f, 15.0f, theme_.primary.with_alpha(0.25f));
+        paint.bounded_body(user_initial_, x, 114.0f, 18.0f, paint.page_text(), 26.0f,
+                           gfx::Align::center);
+        paint.bounded_body(user_name_, x - 24.0f, 115.0f, 20.0f, paint.page_text(), 220.0f,
+                           gfx::Align::right);
+    }
     status_.draw(canvas);
 }
 
 bool View::can_hold_to_exit() const
 {
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
-           !host_prompt_.is_open() && !port_prompt_.is_open() && !unpair_dialog_.is_open();
+           !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+           !unpair_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -2533,8 +2665,10 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
         const char *name = backend.name[0] ? backend.name
                            : host->name[0] ? host->name
                                            : host->address;
-        const float width = paint.label(name, kMargin + 30.0f, 1018.0f, 24.0f, paint.page_text());
-        paint.body(state, kMargin + 44.0f + width, 1018.0f, 24.0f, paint.page_text_muted());
+        const float width =
+            paint.bounded_label(name, kMargin + 30.0f, 1018.0f, 24.0f, paint.page_text(), 404.0f);
+        paint.bounded_body(state, kMargin + 44.0f + width, 1018.0f, 24.0f, paint.page_text_muted(),
+                           810.0f - width);
     }
 
     ui::Hint hints[5];
@@ -2573,8 +2707,25 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     }
     else if (screen_ == 2)
     {
-        hints[count++] = {ui::Button::dpad, i18n::tr("Choose and change")};
-        hints[count++] = {ui::Button::circle, i18n::tr("PCs")};
+        const bool empty = menu_.detail && menu_.tile == SettingsMenu::pc && !host;
+        const bool action =
+            menu_.detail && (menu_.language_picker || form_.focus_id() == kConsoleName ||
+                             form_.focus_id() == kPictureReset || form_.focus_id() == kHostReset ||
+                             form_.focus_id() == kHostCommandsReset ||
+                             form_.focus_id() == kLanguage || form_.focus_id() == kCopyFrom);
+        if (!empty)
+            hints[count++] = {ui::Button::dpad, !menu_.detail || action
+                                                    ? i18n::tr("Choose")
+                                                    : i18n::tr("Choose and change")};
+        if (!menu_.detail || action || empty)
+            hints[count++] = {ui::Button::cross, !menu_.detail ? i18n::tr("Open")
+                                                 : empty       ? i18n::tr("Go to PCs")
+                                                               : i18n::tr("Select")};
+        const char *previous = menu_.origin == 1   ? i18n::tr("Games")
+                               : menu_.origin == 3 ? i18n::tr("About")
+                                                   : i18n::tr("PCs");
+        hints[count++] = {ui::Button::circle,
+                          menu_.detail && !menu_.direct ? i18n::tr("Back") : previous};
     }
     else
     {
@@ -2809,28 +2960,34 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
 
 void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
 {
-    gfx::DrawList &list = canvas.list;
+    auto &list = canvas.list;
     const ui::Theme &t = theme_;
-    paint.heading(i18n::tr("Settings"), kMargin - 2.0f, 212.0f, 52.0f, paint.page_text());
-    paint.body(i18n::tr("Changes are saved as you make them"),
-               kMargin + paint.heading_width(i18n::tr("Settings"), 52.0f) + 22.0f, 212.0f, 24.0f,
-               paint.page_text_muted());
-    form_.draw(canvas);
+    if (!menu_.detail)
+    {
+        draw_settings_grid(canvas, paint);
+        return;
+    }
 
+    draw_topic_title(canvas, paint);
+    if (menu_.language_picker)
+    {
+        draw_language(canvas, paint);
+        return;
+    }
+
+    draw_settings_rows(canvas, paint);
+    if (menu_.tile == SettingsMenu::pc && !model_.selected_host())
+        return;
     list.push_clip(kProfilePanel);
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
-    if (is_calibration_row(form_.focus_id()))
-    {
-        // While a calibration row is focused, the panel previews it.
+    if (menu_.tile == SettingsMenu::picture)
         draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
-        list.pop_clip();
-    }
-    else
+    else if (menu_.tile == SettingsMenu::stream)
     {
-        paint.label(ui::upper(i18n::tr("This stream")), inside.x, inside.y + 20.0f, 19.0f,
-                    t.text_muted);
-        paint.heading(profile_.label, inside.x, inside.y + 72.0f, 36.0f);
+        paint.bounded_label(ui::upper(i18n::tr("This stream")), inside.x, inside.y + 20.0f, 21.0f,
+                            t.primary, inside.w);
+        paint.bounded_heading(profile_.label, inside.x, inside.y + 72.0f, 36.0f, t.text, inside.w);
         headroom_.draw(canvas);
         if (warning_.visible())
         {
@@ -2855,42 +3012,8 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
             paint.bounded_body(text, inside.x, inside.y + 214.0f, 22.0f, t.text_muted, inside.w);
             profile_details_.draw(canvas);
         }
-
-        list.pop_clip();
     }
-
-    // What the controller does during a stream, in the buttons' own shapes.
-    list.push_clip(kShortcutPanel);
-    shortcut_panel_.draw(canvas, kShortcutPanel);
-    const Rect keys = shortcut_panel_.content_rect(kShortcutPanel).inset(12.0f);
-    paint.label(ui::upper(i18n::tr("During a stream")), keys.x, keys.y + 20.0f, 19.0f,
-                t.text_muted);
-    struct Shortcut
-    {
-        ui::Button second;
-        const char *what;
-    };
-    const Shortcut kShortcuts[] = {
-        {ui::Button::l1, i18n::tr("Leave stream")},
-        {ui::Button::r1, i18n::tr("Statistics")},
-        {ui::Button::square, i18n::tr("Mouse mode")},
-        {ui::Button::triangle, i18n::tr("Keyboard")},
-        {ui::Button::left_stick, i18n::tr("Host Back")},
-        {ui::Button::right_stick, i18n::tr("Host Guide")},
-    };
-    const ui::GlyphStyle glyph = t.dark ? ui::GlyphStyle::dark() : ui::GlyphStyle::light();
-    for (int i = 0; i < 6; ++i)
-    {
-        const float cy = keys.y + 36.0f + static_cast<float>(i) * 26.0f;
-        const float column = keys.x;
-        float x = column;
-        ui::draw_button(list, canvas.fonts, glyph, ui::Button::touchpad, x, cy, 22.0f);
-        x += ui::button_width(ui::Button::touchpad, 22.0f) + 10.0f;
-        x += paint.body("+", x, cy + 8.0f, 24.0f, t.text_muted) + 10.0f;
-        ui::draw_button(list, canvas.fonts, glyph, kShortcuts[i].second, x, cy, 22.0f);
-        paint.bounded_body(kShortcuts[i].what, column + 118.0f, cy + 7.0f, 20.0f, t.text,
-                           keys.w - 118.0f);
-    }
+    draw_settings_help(canvas, paint, inside);
     list.pop_clip();
 }
 
@@ -2967,8 +3090,10 @@ void View::draw_about(ui::Canvas &canvas, ui::Painter &paint) const
         paint.label(kSteps[i].title, right.x + 60.0f, y, 25.0f, t.text);
         paint.body(kSteps[i].body, right.x + 60.0f, y + 30.0f, 22.0f, t.text_muted);
     }
-    list.rounded_rect({right.x, right.y + 350.0f, right.w, 1.0f}, 0.0f, rule);
-    paint.label(ui::upper(i18n::tr("Files on this PS5")), right.x, right.y + 386.0f, 19.0f,
+    draw_console_name(paint, model_.console_name(), right.x, right.y + 358.0f, right.w,
+                      gfx::Align::left);
+    list.rounded_rect({right.x, right.y + 410.0f, right.w, 1.0f}, 0.0f, rule);
+    paint.label(ui::upper(i18n::tr("Files on this PS5")), right.x, right.y + 446.0f, 19.0f,
                 t.text_muted);
     files_.draw(canvas);
     paint.body(storage_access_
@@ -3001,6 +3126,8 @@ void View::draw_pairing(ui::Canvas &canvas) const
                      : i18n::tr("Asking Sunshine for a pairing request."),
                panel.cx(), panel.y + 168.0f, 24.0f, t.text_muted, gfx::Align::center);
     pin_.draw(canvas);
+    draw_console_name(paint, model_.console_name(), panel.cx(), panel.y + 388.0f, panel.w - 80.0f,
+                      gfx::Align::center);
     pair_timer_.draw(canvas);
     paint.body(i18n::tr("This closes by itself when Sunshine accepts the PIN."), panel.cx(),
                panel.y + panel.h - 36.0f, 21.0f, t.text_muted, gfx::Align::center);

@@ -17,7 +17,24 @@ int main(int argc, char **argv)
     assert(argc == 5);
     assert(psa_crypto_init() == PSA_SUCCESS);
     client_identity_t identity;
-    assert(identity_init(&identity, argv[1]) == GS_OK);
+    bool private_pair = strcmp(argv[3], "private-pair") == 0;
+    bool own = private_pair || strcmp(argv[3], "private") == 0;
+    assert(identity_init(&identity, argv[1], own) == GS_OK);
+    if (own && !private_pair)
+    {
+        assert(strlen(identity.client_id) == 16);
+        assert(strcmp(identity.client_id, "0123456789ABCDEF") != 0);
+        char id[17];
+        strcpy(id, identity.client_id);
+        identity_free(&identity);
+        assert(identity_init_existing(&identity, argv[1], true) == GS_OK);
+        assert(strcmp(identity.client_id, id) == 0);
+        puts(id);
+        identity_free(&identity);
+        return 0;
+    }
+    if (!own)
+        assert(strcmp(identity.client_id, "0123456789ABCDEF") == 0);
     uint16_t port = (uint16_t)strtoul(argv[2], NULL, 10);
     char path[GS_HOST_PIN_PATH], pem[GS_HOST_CERT_CAPACITY];
     assert(host_pin_path(path, argv[1], "127.0.0.1", port) == GS_OK);
@@ -26,6 +43,25 @@ int main(int argc, char **argv)
     {
         assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
         assert(host_pin_save(path, pem) == GS_OK);
+    }
+    else if (private_pair || strcmp(argv[3], "pair") == 0)
+    {
+        gs_server_t server = {0};
+        server.identity = &identity;
+        server.http_port = port;
+        strcpy(server.address, "127.0.0.1");
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        assert(gs_pair(&server, "1234", "Den&updateState=0") == GS_INVALID);
+        // Exercise the largest supported PEM together with an escaped name.
+        // Padding only the in-memory copy leaves the saved identity untouched.
+        size_t length = strlen(identity.cert_pem);
+        memset(identity.cert_pem + length, '\n', sizeof(identity.cert_pem) - 1 - length);
+        bytes_to_hex((const unsigned char *)identity.cert_pem, identity.cert_hex,
+                     sizeof(identity.cert_pem) - 1);
+        // The test host records the initial request and declines the PIN.
+        assert(gs_pair(&server, "1234", argv[4]) == GS_NOT_AUTHORIZED);
+        assert(!server.paired);
     }
     else if (strcmp(argv[3], "unpair") == 0)
     {

@@ -58,13 +58,13 @@ extern "C"
 // The Classic/Adaptive pipeline choice is a release setting: Classic decodes one frame at a
 // time and cannot keep up with some 4K 120 fps HEVC streams, Adaptive overlaps frames.
 #define MOONLIGHT_DECODER_PIPELINE_CHOICE 1
-#define MOONLIGHT_DECODER_PIPELINE_SELECTABLE \
+#define MOONLIGHT_DECODER_PIPELINE_SELECTABLE                                                      \
     (MOONLIGHT_DECODER_PIPELINE_CHOICE || MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS)
 // The decoder CPU core count (3-5) was a release setting up to 01.000.090. It needs the
 // Pipeline row, which also provides the native-codec check.
 #define MOONLIGHT_DECODER_CORES_CHOICE 1
-#define MOONLIGHT_DECODER_CORES_SELECTABLE \
-    ((MOONLIGHT_DECODER_CORES_CHOICE || MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS) && \
+#define MOONLIGHT_DECODER_CORES_SELECTABLE                                                         \
+    ((MOONLIGHT_DECODER_CORES_CHOICE || MOONLIGHT_EXPERIMENTAL_DECODER_CONTROLS) &&                \
      MOONLIGHT_DECODER_PIPELINE_SELECTABLE)
 #define MOONLIGHT_DECODER_CORES_MAX 5U
 
@@ -106,6 +106,7 @@ extern "C"
                                uint32_t *width, uint32_t *height);
 
     void moonlight_config_defaults(moonlight_config_t *config);
+    bool moonlight_config_load_from(moonlight_config_t *config, const char *path);
     bool moonlight_config_load(moonlight_config_t *config);
     bool moonlight_config_save(const moonlight_config_t *config);
     /* A PC is one Sunshine endpoint: an address and a port. http_port 0 means

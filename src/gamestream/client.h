@@ -22,7 +22,6 @@ extern "C"
 {
 #endif
 
-#define GS_UNIQUE_ID "0123456789ABCDEF"
 // Apollo server commands kept from /serverinfo: a command's position in this
 // list is the index the host runs, so the list is never reordered.
 #define GS_SERVER_COMMAND_MAX 32
@@ -41,6 +40,7 @@ extern "C"
         int server_codec_mode_support;
         bool is_nvidia_software;
         unsigned host_capabilities;
+        gs_host_mode_t requested_mode;
         uint8_t mac[MOONLIGHT_WOL_MAC_BYTES];
         bool mac_valid;
         char hostname[64];
@@ -61,7 +61,7 @@ extern "C"
 
     int gs_init(gs_server_t *server, client_identity_t *identity, const char *address,
                 unsigned short http_port);
-    int gs_pair(gs_server_t *server, const char pin[4]);
+    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name);
     int gs_unpair(gs_server_t *server);
     int gs_unpair_selected_host(gs_server_t *server);
     int gs_applist(gs_server_t *server, app_entry_t **list);

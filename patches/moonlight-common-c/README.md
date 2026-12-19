@@ -21,6 +21,12 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   Vibepollo's `x-ss-video[0].pyrowaveLinkMbps` ANNOUNCE attribute when nonzero, so the
   host paces PyroWave to the slower of its own link and the client's (Vibepollo
   `docs/pyrowave-protocol.md`). See docs/PYROWAVE.md.
+- `0006-vibepollo-controller-mic.patch`: controller microphone audio
+  (`ControllerMic.h`, control packet `0x5603`, session feature `0x20`,
+  `LiSetControllerMicEnabled` and `LiSendControllerMicAudio`) and the DualSense audio
+  status input packet (`ControllerDualSenseAudio.h`, `0x5500000A`,
+  `LiSendDualSenseAudioStatusEvent`), the microphone part of Nonary/moonlight-common-c
+  PR #5 without its extended output callbacks. See docs/DUALSENSE.md.
 - `0007-apollo-server-commands.patch`: `LiSendExecServerCmd`, which asks an Apollo or
   Vibepollo host to run one of its server commands: control packet `0x3000` with the
   command's index in the host's `/serverinfo` `<ServerCommand>` list as the first byte

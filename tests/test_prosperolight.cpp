@@ -86,6 +86,22 @@ static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
               1000);
 }
 
+TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
+{
+    char line[256];
+    stream_overlay::format_host_mode(line, sizeof(line), {2560, 1440, 119880, true});
+    EXPECT_STREQ(line, "Host mode: 2560x1440 @ 119.88 (matched)");
+    stream_overlay::format_host_mode(line, sizeof(line), {1920, 1080, 59940, true});
+    EXPECT_STREQ(line, "Host mode: 1920x1080 @ 59.94 (matched)");
+    stream_overlay::format_host_mode(line, sizeof(line), {3840, 2160, 120, true});
+    EXPECT_STREQ(line, "Host mode: 3840x2160 @ 120 (matched)");
+    stream_overlay::format_host_mode(line, sizeof(line), {3840, 2160, 120, false});
+    EXPECT_STREQ(line, "");
+    stream_overlay::host_mode = {2560, 1440, 119880, true};
+    expect_hud_draws({}, 1);
+    stream_overlay::host_mode = {};
+}
+
 TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
 {
     native_agc_metrics_t metrics{};

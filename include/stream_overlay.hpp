@@ -528,6 +528,23 @@ inline int hud_wrap(const char *value, float room, float glyph, char (*out)[112]
     return count;
 }
 
+inline void format_host_mode(char *line, size_t capacity, const HostMode &request)
+{
+    if (!request.matched || request.fps <= 0)
+    {
+        if (capacity)
+            line[0] = '\0';
+        return;
+    }
+    char rate[20];
+    if (request.fps >= 1000)
+        snprintf(rate, sizeof(rate), "%d.%02d", request.fps / 1000, request.fps % 1000 / 10);
+    else
+        snprintf(rate, sizeof(rate), "%d", request.fps);
+    snprintf(line, capacity, i18n::tr("Host mode: %dx%d @ %s (matched)"), request.width,
+             request.height, rate);
+}
+
 /* Aurora's performance card: a title bar, the three numbers a player watches in boxes
  * (frame rate, the latency estimate in its quality colour, ping), the network and
  * stream rows, the estimate's note and the frame graph. With no canvas it only
@@ -619,6 +636,17 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
         canvas->fill_rect(pad, y, inner, std::max(1.0f, k), palette::divider);
     y += 10.0f * k;
     section("Stream", kHudStreamRows, std::size(kHudStreamRows));
+
+    if (host_mode.matched)
+    {
+        char request[256], lines[3][256];
+        format_host_mode(request, sizeof(request), host_mode);
+        const int n = overlay_wrap(request, inner, row_glyph, lines, 3);
+        for (int i = 0; canvas && i < n; ++i)
+            canvas->text(lines[i], pad, y + (float)i * line_height, row_glyph, palette::text,
+                         inner);
+        y += (float)n * line_height;
+    }
 
     if (kHudEstimateRow < hud.lines)
     {

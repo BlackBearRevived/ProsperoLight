@@ -16,7 +16,9 @@ within one poll on both primary and secondary controllers.
 Run `make test-self-update` to exercise the updater engine and its helper with
 AddressSanitizer and UndefinedBehaviorSanitizer. The GitHub Actions Build job
 also runs this target before packaging. Use `make launcher-check` for launcher
-scenarios, including library refresh and host app-switch confirmation.
+scenarios, including topic navigation, conditional controls, reset confirmation,
+language selection, library refresh and host app-switch confirmation.
+Run `make launcher-layout-check` to audit the launcher in every supported language.
 These checks run on a Linux or WSL host without a console or Sunshine server.
 
 CI restores the compiler cache, downloaded dependencies, and the built stream

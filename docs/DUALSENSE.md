@@ -125,7 +125,7 @@ ProsperoLight opens AudioOut's pad speaker port (type 4, index 0, 256-frame grai
 - A per-controller jitter buffer primes 40ms, fills gaps up to 20ms with silence,
   re-primes after longer gaps, restarts on a new generation or discontinuity flag
   and trims back to 40ms whenever more than 100ms is queued. There is no resampling.
-- Settings → Sound → **Controller speaker volume** (0–200%, default 100%, saved in
+- Settings → Controller → **Controller speaker volume** (0–200%, default 100%, saved in
   `prosperolight-speaker.bin`) scales the mono mix as blocks arrive; above 100% the
   samples saturate at the 16-bit limits instead of wrapping.
 - An output failure closes the port and retries every second, withdrawing readiness

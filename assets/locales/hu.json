@@ -413,5 +413,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "SDR only, for H.264, HEVC and PyroWave, from the next stream.",
   "Brightness: all but the first box just visible": "Brightness: all but the first box just visible",
   "Contrast: all but the last box just visible": "Contrast: all but the last box just visible",
-  "Gray ramp and colors": "Gray ramp and colors"
+  "Gray ramp and colors": "Gray ramp and colors",
+  "Match PS5 display": "PS5-kijelző követése",
+  "Fractional refresh rates": "Tört frissítési értékek",
+  "Auto": "Automatikus",
+  "Always": "Mindig",
+  "Never": "Soha",
+  "Host mode: %dx%d @ %s (matched)": "Gazdagép módja: %dx%d @ %s (egyező)",
+  "Request the PS5 output mode and HDR state.": "A PS5 kimeneti módját és HDR-állapotát kéri.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Automatikus módban tört értékeket használ, ha a gép támogatja. Egész Hz-hez válaszd a Soha lehetőséget."
 }

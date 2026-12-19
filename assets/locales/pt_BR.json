@@ -413,5 +413,13 @@
   "SDR only, for H.264, HEVC and PyroWave, from the next stream.": "Somente SDR, para H.264, HEVC e PyroWave, a partir do próximo stream.",
   "Brightness: all but the first box just visible": "Brilho: todas menos a primeira caixa visíveis de leve",
   "Contrast: all but the last box just visible": "Contraste: todas menos a última caixa visíveis de leve",
-  "Gray ramp and colors": "Rampa de cinza e cores"
+  "Gray ramp and colors": "Rampa de cinza e cores",
+  "Match PS5 display": "Igualar à tela do PS5",
+  "Fractional refresh rates": "Taxas fracionárias",
+  "Auto": "Auto",
+  "Always": "Sempre",
+  "Never": "Nunca",
+  "Host mode: %dx%d @ %s (matched)": "Modo do host: %dx%d @ %s (ajustado)",
+  "Request the PS5 output mode and HDR state.": "Solicita o modo de saída e o estado HDR do PS5.",
+  "Auto uses fractional rates on compatible hosts. Select Never for whole Hz.": "Auto usa taxas fracionárias em hosts compatíveis. Selecione Nunca para usar Hz inteiros."
 }

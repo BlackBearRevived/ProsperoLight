@@ -160,6 +160,19 @@ The settings page scrolls vertically as the selected row moves out of view. Use
 Up / Down to select a setting and Cross to change it. The scrollbar shows your
 position; stream shortcuts and the footer stay visible outside the list.
 
+### Console name
+
+The launcher stores the name used for pairing in
+`config/prosperolight-console-name.txt` alongside the main configuration.
+The sandbox path is `/download0/prosperolight-console-name.txt`. The file holds
+1–32 ASCII letters, digits, spaces, hyphens or underscores with no trailing
+newline. At least one character must be visible.
+
+On a normal launch, a missing or invalid name gets a new `PS5-XXXX` default
+with four random hexadecimal digits. Changing the name leaves the client
+certificate and existing pairings intact. See [Naming your console](USER_GUIDE.md#naming-your-console)
+for the keyboard controls and how the host uses the name.
+
 ### Custom server port
 
 Use **Add PC** and enter `IPv4:HTTP-port`, for example `192.168.1.5:48000`.

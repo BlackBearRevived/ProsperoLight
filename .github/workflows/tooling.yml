@@ -127,7 +127,7 @@ jobs:
           path: |
             build/stream-deps
             build/lapy-owned-helper
-          key: built-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-stream-deps.sh', 'tools/build-lapy-helper.py', 'tools/setup-native-dependencies.sh', 'tools/native-toolchain.sh', 'deps.json', 'patches/moonlight-common-c/**', 'src/gamestream/**', 'platform/ps5/**', 'include/server_endpoint.h') }}
+          key: built-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-stream-deps.sh', 'tools/build-lapy-helper.py', 'tools/setup-native-dependencies.sh', 'tools/native-toolchain.sh', 'deps.json', 'patches/moonlight-common-c/**', 'src/gamestream/**', 'platform/ps5/**', 'include/console_name.h', 'include/server_endpoint.h') }}
           restore-keys: |
             built-${{ runner.os }}-${{ runner.arch }}-
 

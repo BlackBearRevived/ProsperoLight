@@ -143,7 +143,7 @@ STREAM_ARCHIVES := build/stream-deps/libmoonlight-common-c.a \
 	build/stream-deps/libopus.a build/stream-deps/libmbedtls.a \
 	build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
 STREAM_INPUTS := deps.json $(wildcard patches/moonlight-common-c/*.patch patches/mbedtls/*.patch patches/opus/*.patch) tools/build-stream-deps.sh tools/native-toolchain.sh \
-	$(wildcard src/gamestream/* platform/ps5/*) \
+	include/console_name.h include/server_endpoint.h $(wildcard src/gamestream/* platform/ps5/*) \
 	$(wildcard third_party/moonlight-common-c/src/* third_party/moonlight-common-c/enet/*) \
 	$(wildcard third_party/mbedtls/library/* third_party/mbedtls/include/mbedtls/*) \
 	$(wildcard third_party/opus/src/* third_party/opus/include/*)

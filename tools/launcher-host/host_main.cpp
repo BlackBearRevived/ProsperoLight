@@ -1576,6 +1576,9 @@ int main(int argc, char **argv)
             {10, 0, Direction::down},
             {10, 0, Direction::down},
             {10, 0, Direction::down},
+            {10, 0, Direction::down}, // PC commands
+            {10, 0, Direction::down}, // Ask before PC commands (grayed out, still selectable)
+            {10, 0, Direction::down}, // Reset PC command options (grayed out, still selectable)
 
             {10, 0, Direction::down},
             {10, 0, Direction::down},

@@ -56,6 +56,16 @@ extern "C"
         assert(false);
         return -1;
     }
+    // The fixture never opens the PC commands page.
+    int LiSendExecServerCmd(uint8_t)
+    {
+        assert(false);
+        return -1;
+    }
+    int prosperolight_logs_enabled(void)
+    {
+        return 0;
+    }
 }
 static int hud_enabled;
 int native_agc_hud_enabled()

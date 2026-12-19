@@ -80,6 +80,10 @@ extern "C"
     int moonlight_stream_run(const moonlight_stream_options_t *options,
                              moonlight_stream_metrics_t *metrics);
 
+    /* Nonzero when the last stream ended through a PC command whose "After running"
+     * is "Disconnect and close ProsperoLight". */
+    int moonlight_stream_close_requested(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Streaming
+
+- **Run the PC's commands from the stream menu (#171).** Apollo and Vibepollo can run commands set up on the PC (**Server Commands**), such as sleep, lock or restarting Steam. With **PC commands** turned on for a PC (Host session, off by default), the stream menu has a **PC commands** page listing them; Cross runs one. Each command can be shown in Shortcuts, asked before running, hidden, and can stay in the stream, disconnect or disconnect and close ProsperoLight afterwards; these options are kept for each PC. **Ask before PC commands** chooses Always, Marked commands or Never, and **Reset PC command options** clears them. The page says when the PC does not offer commands, does not allow this console or has none set up. Stock Sunshine has no commands. See [USER_GUIDE.md](docs/USER_GUIDE.md#pc-commands-apollo-and-vibepollo).
+
 ### Launcher
 
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Video codec** row and the bitrate warning above 500 Mbps recommend setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. Above about 600 Mbps, the adapter's defaults are what usually loses packets. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.

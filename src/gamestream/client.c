@@ -11,6 +11,7 @@
 #include "gs_errors.h"
 #include "gs_http.h"
 #include "gs_log.h"
+#include "server_commands.h"
 
 #include <mbedtls/aes.h>
 #include <mbedtls/pk.h>
@@ -171,6 +172,21 @@ static int load_server_info(gs_server_t *server, bool https)
                 (!strcmp(value, "1") || !strcmp(value, "true")))
                 server->host_capabilities |= 1u << i;
             free(value);
+        }
+    }
+    // Apollo lists its server commands only to a paired client that may run them.
+    server->permission_known = false;
+    server->permission = 0;
+    server->server_command_count = 0;
+    if (https)
+    {
+        gs_server_commands_t commands = {false, 0, 0, server->server_commands,
+                                         GS_SERVER_COMMAND_MAX};
+        if (gs_parse_server_commands(response.body, response.length, &commands) == GS_OK)
+        {
+            server->permission_known = commands.permission_known;
+            server->permission = commands.permission;
+            server->server_command_count = commands.count;
         }
     }
     server->paired = !strcmp(paired, "1");

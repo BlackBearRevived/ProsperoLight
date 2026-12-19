@@ -1,0 +1,45 @@
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+index 8682af2..01cb72d 100644
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -1965,6 +1965,23 @@ bool isControlDataInTransit(void) {
+     return ret;
+ }
+ 
++// Apollo protocol extension: run a server command (packet 0x3000). The payload
++// is the command's index; Apollo reads its first byte. Apollo sends it on
++// channel 8 (CTRL_CHANNEL_SERVERCTL in Apollo's moonlight-common-c).
++#define ML_EXEC_SERVER_CMD_PACKET_TYPE 0x3000
++#define ML_CTRL_CHANNEL_SERVERCTL 0x08
++
++int LiSendExecServerCmd(uint8_t cmdId) {
++    uint8_t payload[4] = { cmdId, 0, 0, 0 };
++
++    if (stopping || peer == NULL || !IS_SUNSHINE() || AppVersionQuad[0] < 5) {
++        return -1;
++    }
++
++    return sendMessageAndForget(ML_EXEC_SERVER_CMD_PACKET_TYPE, sizeof(payload), payload,
++                                ML_CTRL_CHANNEL_SERVERCTL, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance) {
+     // Opportunistically update the cached RTT stats if nobody is using ENet right now
+     if (PltTryLockMutex(&enetMutex)) {
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 2de93f4..462a270 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -643,6 +643,12 @@ const char* LiGetStageName(int stage);
+ // This function may only be called between LiStartConnection() and LiStopConnection().
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance);
+ 
++// Apollo protocol extension: asks the host to run its server command number
++// cmdId, the position of the command in the <ServerCommand> list of the host's
++// /serverinfo reply. The host reports no result. Returns 0 once the request is
++// queued, or -1 when there is no Sunshine control stream to send it on.
++int LiSendExecServerCmd(uint8_t cmdId);
++
+ // This function queues a relative mouse move event to be sent to the remote server.
+ int LiSendMouseMoveEvent(short deltaX, short deltaY);
+ 

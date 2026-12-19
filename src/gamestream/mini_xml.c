@@ -314,6 +314,38 @@ int xml_search(const char *data, size_t length, const char *node, char **result)
     }
 }
 
+int xml_each(const char *data, size_t length, const char *node, xml_visit_t visit, void *context)
+{
+    xml_scanner_t scanner = {data, data + length};
+    char name[XML_NAME_MAX];
+
+    for (;;)
+    {
+        xml_token_t token = next_tag(&scanner, name, NULL, NULL);
+        char *text;
+        int stop;
+        if (token == XML_EOF)
+            return GS_OK;
+        if ((token != XML_OPEN && token != XML_SELF_CLOSE) || strcmp(name, node))
+            continue;
+        if (token == XML_OPEN)
+        {
+            const char *raw;
+            size_t raw_length;
+            tag_text(&scanner, &raw, &raw_length);
+            text = decode_entities(raw, raw_length);
+        }
+        else
+            text = calloc(1, 1);
+        if (!text)
+            return GS_OUT_OF_MEMORY;
+        stop = visit(context, text);
+        free(text);
+        if (stop)
+            return GS_OK;
+    }
+}
+
 int xml_applist(const char *data, size_t length, app_entry_t **list)
 {
     xml_scanner_t scanner = {data, data + length};

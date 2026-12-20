@@ -139,7 +139,9 @@ void View::confirm_reset(ui::Feedback &feedback)
     content.icon = ui::StatusKind::question;
     const auto &action = form_.row_at(form_.focus()).label;
     content.title = action;
-    if (pc)
+    if (form_.focus_id() == kHostCommandsReset)
+        content.body = form_.row(kHostIdentity)->text + "\n" + form_.help_text();
+    else if (pc)
     {
         char question[2048];
         std::snprintf(question, sizeof(question),
@@ -252,10 +254,9 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     }
     else if (form_.changed_id() == kConsoleName)
         console_name_prompt_.open(feedback, model_.console_name());
-    else if (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset)
+    else if (form_.changed_id() == kHostReset || form_.changed_id() == kPictureReset ||
+             form_.changed_id() == kHostCommandsReset)
         confirm_reset(feedback);
-    else if (form_.changed_id() == kHostCommandsReset)
-        apply_setting(kHostCommandsReset);
     else if (form_.changed_id() == kCopyFrom)
     {
         // Start on Cancel so opening the picker never commits a copy.
@@ -776,6 +777,8 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         }
         list.ring(inside.cx(), top + 241.0f, 9.0f, 3.0f, t.text_muted);
         list.arc(inside.cx(), top + 267.0f, 16.0f, 3.0f, -1.5708f, 3.14159f, t.text_muted);
+        if (form_.focus_id() == kMicPassthrough || form_.focus_id() == kMicVolume)
+            break; // Use the focused row's microphone guidance below the speaker map.
         divider(406.0f);
         paint.bounded_label("Opus · 48 kHz", left, top + 463.0f, 27.0f, t.text, width);
         note(504.0f,
@@ -823,6 +826,13 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         heading(i18n::tr("Performance statistics"));
         shortcut(146.0f, ui::Button::r1, i18n::tr("Statistics"));
         shortcut(218.0f, ui::Button::options, i18n::tr("Stream menu"));
+        if (form_.focus_id() == kStatisticsGraphs || form_.focus_id() == kGraphWindow)
+        {
+            divider(353.0f);
+            fact(kStatisticsGraphs, 416.0f, on_off(form_.toggle_value(kStatisticsGraphs)));
+            fact(kGraphWindow, 474.0f, form_.choice_text(kGraphWindow));
+            return;
+        }
         divider(353.0f);
         paint.bounded_label(i18n::tr("Logs"), left, top + 416.0f, 27.0f, t.primary, width);
         paint.bounded_body(storage_.logs, left, top + 474.0f, 25.0f, t.text, width);

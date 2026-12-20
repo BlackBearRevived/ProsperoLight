@@ -23,6 +23,8 @@
 #include "client_preferences.hpp"
 #include "console_name.h"
 #include "host_preferences.hpp"
+#include "host_commands.hpp"
+#include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "video_calibration.hpp"
 #include "ui_sound_preferences.hpp"
@@ -1255,6 +1257,7 @@ int main(int argc, char **argv)
             auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
             host.extensions = true;
             host.match_ps5_display = false;
+            host.commands = true;
             expect(prosperolight::host_preferences_save(layout.hosts[layout.selected_host], host),
                    "layout Vibepollo selection");
 
@@ -1280,14 +1283,16 @@ int main(int argc, char **argv)
             script.push_back(right);
             visit(5, true); // Picture
             script.push_back(down);
-            visit(10, true); // PC, with Vibepollo and manual display controls
-            // Reopen at Reset, return to Match PS5 display and reveal fractional rates.
+            // Enabling PC commands adds two rows before Reset PC settings.
+            visit(13, true);
+            // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
-                          {enter, up, up, up, up, enter, down, picture("row-matched"), leave});
+                          {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
+                           up, up, enter, down, picture("row-matched"), leave});
             script.push_back(left);
             visit(2); // Controller
             script.push_back(left);
-            visit(2); // Audio
+            visit(4); // Audio, including microphone passthrough and volume
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
             script.push_back(down);
             visit(MOONLIGHT_DECODER_CORES_SELECTABLE ? 4 : 3);
@@ -1300,6 +1305,10 @@ int main(int argc, char **argv)
                                          picture("languages"), leave, down, picture("row-detail"),
                                          enter, picture("console-name"), leave, leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
+            const auto audited =
+                prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
+            expect(audited.commands && audited.extensions && audited.match_ps5_display,
+                   "layout reached display matching without changing commands or extensions");
             layout_preferences.custom_fps = false;
             expect(prosperolight::client_preferences_save(layout_preferences),
                    "layout preset selection");
@@ -1807,6 +1816,7 @@ int main(int argc, char **argv)
     initial_settings.bitrate_mbps = 600;
     // As after a stream whose battery helper did not work.
     prosperolight::battery_helper_state = prosperolight::BatteryHelperState::Failed;
+    expect(prosperolight::mic_preferences_save({}), "start with microphone passthrough off");
     session("settings",
             {
                 settings,
@@ -1881,6 +1891,16 @@ int main(int argc, char **argv)
                 left,
                 enter,
                 picture("audio"),
+                down,
+                down,
+                down,
+                right, // A disabled microphone cannot change its saved volume.
+                up,
+                picture("mic-help"),
+                enter,
+                down,
+                right,
+                picture("mic-volume"),
                 leave,
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
                 down,
@@ -1924,6 +1944,10 @@ int main(int argc, char **argv)
         expect(saved.host_count &&
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,
                "per-PC host app quit toggle persists");
+        const auto mic = prosperolight::mic_preferences();
+        expect(mic.enabled &&
+                   mic.volume == prosperolight::mic::VolumeDefault + prosperolight::mic::VolumeStep,
+               "Audio only adjusts the microphone volume after enabling passthrough");
         expect(!prosperolight_logs_enabled(), "the new diagnostics row persists logs off");
         expect(prosperolight::battery_to_pc_enabled(),
                "Send battery to PC is grayed out and unchanged while the helper is not working");
@@ -1940,6 +1964,15 @@ int main(int argc, char **argv)
 #endif
     }
 
+    namespace commands = prosperolight::host_commands;
+    const auto command_path =
+        prosperolight::host_commands_path(initial_settings.hosts[initial_settings.selected_host]);
+    commands::Store command_options{};
+    commands::Options hidden{};
+    hidden.hide = true;
+    expect(commands::set(command_options, "Hidden", hidden) &&
+               commands::save(command_path.c_str(), command_options),
+           "store a hidden PC command for the reset test");
     session("per-pc-settings",
             {{30, 0},
              right,
@@ -1975,6 +2008,29 @@ int main(int argc, char **argv)
              picture("match-display"),
              down,
              down,
+             enter, // Enable PC commands, then choose Marked commands.
+             down,
+             right,
+             down,
+             enter,
+             picture("command-reset"),
+             enter, // Cancel is the default.
+             {8, 0, Direction::none, nullptr, 0, nullptr,
+              [](launcher::Model &model, launcher::View &)
+              {
+                  commands::Store saved{};
+                  const auto path = prosperolight::host_commands_path(*model.selected_host());
+                  expect(commands::load(path.c_str(), saved) == 1 &&
+                             commands::lookup(saved, "Hidden").hide,
+                         "cancelling keeps hidden command options");
+              }},
+             enter,
+             right,
+             enter, // Confirm the command-only reset.
+             up,
+             up,
+             enter, // Disable commands and hide both dependent rows.
+             down,
              enter,
              picture("reset"),
              enter, // Cancel is the safe default.
@@ -1986,6 +2042,9 @@ int main(int argc, char **argv)
     moonlight_config_load(&per_pc_config);
     const auto per_pc =
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
+    expect(commands::load(command_path.c_str(), command_options) == 0 && !per_pc.commands &&
+               per_pc.commands_confirm == 1,
+           "confirmed command reset clears options and keeps the PC confirmation policy");
     expect(per_pc.extensions && per_pc.vrr == 2 && per_pc.display == 2 && per_pc.scale == 95,
            "PC settings action saves the selected host's extension choices");
     expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,

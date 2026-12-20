@@ -159,8 +159,8 @@ title `PPSA99002`. A resident service remains compatible, but is optional.
 Press **Options** to open the [nine settings topics](USER_GUIDE.md#settings-overview).
 Use **Cross** to open one, **Up/Down** to move between its rows and **Left/Right**
 to adjust values. **Circle** returns to the same tile. The direct **PC settings**
-shortcut returns to the selected PC. Changes save automatically, and the two
-reset actions require confirmation.
+shortcut returns to the selected PC. Changes save automatically. Resetting the
+picture, PC settings or PC command options requires confirmation and starts on **Cancel**.
 
 ### Console name
 
@@ -227,8 +227,8 @@ host configuration in `prosperolight-ui-sound.bin` and
 `prosperolight-presentation.bin` beside the main configuration
 (`/data/prosperolight/config`, or `/download0` in the sandbox).
 
-The list holds settings only; the panel beside it shows the six Touchpad
-shortcuts, including the two that send the host's Back and Guide buttons.
+**Settings → Controller** shows the seven Touchpad shortcuts, including the
+stream menu and the two that send the host's Back and Guide buttons.
 
 Hardware validation must separate codec/decoder load from presentation policy.
 H.264 4K120 can exceed its decode budget even in Unpaced; pacing does not remove

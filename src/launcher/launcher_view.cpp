@@ -2708,11 +2708,9 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     else if (screen_ == 2)
     {
         const bool empty = menu_.detail && menu_.tile == SettingsMenu::pc && !host;
-        const bool action =
-            menu_.detail && (menu_.language_picker || form_.focus_id() == kConsoleName ||
-                             form_.focus_id() == kPictureReset || form_.focus_id() == kHostReset ||
-                             form_.focus_id() == kHostCommandsReset ||
-                             form_.focus_id() == kLanguage || form_.focus_id() == kCopyFrom);
+        const auto *focused = form_.row(form_.focus_id());
+        const bool action = menu_.detail && (menu_.language_picker ||
+                                             (focused && focused->kind == ui::FormRowKind::action));
         if (!empty)
             hints[count++] = {ui::Button::dpad, !menu_.detail || action
                                                     ? i18n::tr("Choose")

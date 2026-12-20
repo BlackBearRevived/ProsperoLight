@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+### Upgrading from 1.000.350
+
+Your saved PCs, pairings, settings and shortcuts carry over. **Settings** is now a grid of nine topics, so most options have moved (see Launcher below). Every new option starts off or at its previous behaviour: profiles stay shared, PC commands, display matching and the microphone are off. The microphone settings are kept in `prosperolight-microphone.bin` and each PC's command options in `prosperolight-pc-<hash>-commands.txt`, next to the other settings.
+
 ### PS5 user profiles
 
 - **Separate PCs and preferences for each player (#185).** Choose **Settings → General → Profiles** and restart to use the foreground PS5 account for the launcher and forwarders. Each account starts with the shared settings and PCs. You can copy saved settings or pair separately with **Own identity**. Shared mode remains the default.
 
 ### Streaming
+
+- **VRR at 60 Hz (#192).** Paced+VRR no longer needs 120 Hz output. Streams up to 60 FPS now keep the TV at 60 Hz (59.94 Hz) with VRR on, in every codec. Before, VRR always asked for 120 Hz, so a TV without a 4K120 mode was switched to 1440p120 even for a 4K60 stream, and with 120 Hz turned off in the PS5's settings VRR never engaged. Streams above 60 FPS still ask for 120 Hz, and now fall back to VRR at 60 Hz when 120 Hz is refused instead of a fixed 60 Hz. On a 4K120 TV, a stream up to 60 FPS now varies between about 48 and 60 Hz instead of 48 and 120 Hz.
 
 - **Run the PC's commands from the stream menu (#171).** Apollo and Vibepollo can run commands set up on the PC (**Server Commands**), such as sleep, lock or restarting Steam. With **PC commands** turned on for a PC (Settings → PC settings, off by default), the stream menu has a **PC commands** page listing them; Cross runs one. Each command can be shown in Shortcuts, asked before running, hidden, and can stay in the stream, disconnect or disconnect and close ProsperoLight afterwards; these options are kept for each PC. **Ask before PC commands** chooses Always, Marked commands or Never, and **Reset PC command options** clears them. The page says when the PC does not offer commands, does not allow this console or has none set up. Stock Sunshine has no commands. See [USER_GUIDE.md](docs/USER_GUIDE.md#pc-commands-apollo-and-vibepollo).
 
@@ -14,17 +20,20 @@
 
 ### Launcher
 
+- **Settings in nine topics (#202).** Options opens Settings as a 3×3 grid: Stream quality, Display & VRR, Picture calibration, Audio, Controller, PC settings, Decoder, Diagnostics and General. Each tile summarizes its current values; Cross opens the topic, Circle goes back to the same tile, and reopening a topic returns to the last row. Related options are grouped instead of in one long list, rows such as Custom frame rate, the VRR options, host extensions and display matching appear only when they apply, and the panel beside each topic shows help for the selected row. Language applies only when you press Cross, and **Reset picture**, **Reset PC settings** and **Reset PC command options** all start on Cancel. **PCs → PC settings** still opens the selected PC's settings directly. See [USER_GUIDE.md](docs/USER_GUIDE.md#settings-overview).
+
 - **Console name when pairing (#178).** Each PS5 gets a saved name such as `PS5-3F9A`. Change it under **Settings → General → Console name** and check it in **About** or alongside the pairing PIN. If the PC asks for a name, enter the same one there. Existing pairings keep working.
 
-- **Match PS5 display (#177).** Enable this per PC to request the PS5 output size, refresh rate and HDR state on launch and resume. Compatible hosts automatically get a virtual display request. Detailed statistics show the requested mode. Matching defaults to off.
+- **Match PS5 display (#177).** **Settings → PC settings → Match PS5 display** (off by default) asks that PC for the PS5's output size, refresh rate and HDR state on launch and resume. Apollo and Vibepollo hosts with virtual display support get a virtual display request. **Fractional refresh rates** (Auto, Always, Never) chooses whether 59.94 and 119.88 Hz are sent as such or rounded to 60 and 120. Detailed statistics show the requested mode, for example `Host mode: 2560x1440 @ 119.88 (matched)`.
 
-- **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Video codec** row and the bitrate warning above 500 Mbps recommend setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. Above about 600 Mbps, the adapter's defaults are what usually loses packets. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.
+- **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Codec** row in Stream quality and the bitrate warning above 500 Mbps suggest setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. In tests at 4K120 and 800 Mbps on an Intel I211, this was the best setting measured, with about a third less packet loss than the adapter's defaults (512, EEE on); 1024 did about as well as 2048, and the larger buffers added no latency. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.
 
 ### Diagnostics
 
-- **Statistics graphs (#179).** Use Touchpad + R1 or Statistics in the stream menu to plot frame time, network jitter, decode time and estimated latency. Settings → Diagnostics lets you skip the page or select 2, 5 or 10 seconds of history.
+- **Statistics graphs (#179).** Touchpad + R1, or Statistics in the stream menu, now cycles Compact → Detailed → Graphs → Off. The Graphs page plots frame time, network jitter, decode time and estimated latency, with marks for discarded and repeated frames and network recovery. **Settings → Diagnostics → Statistics graphs** leaves the page out, and **Graph window** shows 2, 5 or 10 seconds of history.
 
-- **Round-trip time in PyroWave logs.** The once-a-second `PyroWave live` line in the diagnostic log now ends with the round-trip time to the PC and its variance (`rtt=2+-1 ms valid=1`), as the H.264/HEVC line already did. Before, PyroWave showed it only on the overlay.
+- **Round-trip time in PyroWave logs (#196).** The once-a-second `PyroWave live` line in the diagnostic log now ends with the round-trip time to the PC and its variance (`rtt=2+-1 ms valid=1`), as the H.264/HEVC line already did. Before, PyroWave showed it only on the overlay.
+
 - **PyroWave receive-thread timing (#144).** The PyroWave session summary now reports how long the receive thread spends handing each frame over (`submit_mean_us`, `submit_max_us`) and how many frames were dropped because memory ran out (`allocation_failures`). Frame buffers are no longer zero-filled before being overwritten, and a failed allocation drops the frame instead of crashing the app.
 
 ## 1.000.350

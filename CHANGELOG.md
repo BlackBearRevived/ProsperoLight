@@ -28,6 +28,8 @@ Your saved PCs, pairings, settings and shortcuts carry over. **Settings** is now
 
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Codec** row in Stream quality and the bitrate warning above 500 Mbps suggest setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. In tests at 4K120 and 800 Mbps on an Intel I211, this was the best setting measured, with about a third less packet loss than the adapter's defaults (512, EEE on); 1024 did about as well as 2048, and the larger buffers added no latency. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.
 
+- **In-app updates are offered again.** Since 1.000.200 the prosperostore.net catalog has listed ProsperoLight with no content version (`content_version` is null for versions without a leading zero, such as `1.000.350`), so the update check found nothing to compare and **Update now** never appeared. The check now uses the release's version instead when it has the same `N.NNN.NNN` form; the catalog's signature covers both. This helps from the next release on: 1.000.350 and earlier still need one manual update, or a catalog that fills in `content_version` ([darkxex/ProsperoStore#70](https://github.com/darkxex/ProsperoStore/issues/70)).
+
 ### Diagnostics
 
 - **Statistics graphs (#179).** Touchpad + R1, or Statistics in the stream menu, now cycles Compact → Detailed → Graphs → Off. The Graphs page plots frame time, network jitter, decode time and estimated latency, with marks for discarded and repeated frames and network recovery. **Settings → Diagnostics → Statistics graphs** leaves the page out, and **Graph window** shows 2, 5 or 10 seconds of history.

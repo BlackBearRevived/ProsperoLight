@@ -1,0 +1,36 @@
+diff --git a/examples/update-check/update_check.c b/examples/update-check/update_check.c
+index 6a0f9db..f9626f6 100644
+--- a/examples/update-check/update_check.c
++++ b/examples/update-check/update_check.c
+@@ -435,6 +435,19 @@ void update_check_evaluate(const char *json, size_t length, const char *installe
+     found = update_check_json_string(json, length, "content_version", result->available,
+                                      sizeof(result->available));
+     if (found == 0 || found == 2)
++    {
++        /* The catalog leaves content_version null for a version without the leading zero
++         * (1.000.350 rather than 01.000.350). Its release name is then the content version,
++         * and it is used when it has that shape; a name such as "1.1.0" is not. */
++        char named[sizeof(result->available)];
++        if (update_check_json_string(json, length, "version", named, sizeof(named)) == 1 &&
++            update_check_version_parse(named, NULL))
++        {
++            memcpy(result->available, named, sizeof(named));
++            found = 1;
++        }
++    }
++    if (found == 0 || found == 2)
+     {
+         result->available[0] = '\0';
+         result->reason = UPDATE_CHECK_NO_CATALOG_VERSION;
+diff --git a/examples/update-check/update_check.h b/examples/update-check/update_check.h
+index b7f926e..83f0b8b 100644
+--- a/examples/update-check/update_check.h
++++ b/examples/update-check/update_check.h
+@@ -27,6 +27,7 @@
+  * The check is one HTTPS GET of the app's own file in the catalog's store API
+  * (https://prosperostore.net/api/v1/apps/<TITLEID>.json) and a comparison of its
+  * content_version with the contentVersion of the running app's param.json.
++ * Where content_version is null, a version that has its shape stands in for it.
+  * It downloads nothing else, installs nothing, and needs no elevation.
+  *
+  * Every failure (no network, the app isn't listed, an answer that can't be

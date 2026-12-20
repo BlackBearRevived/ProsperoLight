@@ -148,7 +148,7 @@ On the PC commands page, Cross runs the selected command, Square opens its optio
 | **Hide** | Leaves the command out of the list (Triangle shows it again) and out of Shortcuts |
 | **After running** | Stay in the stream (default), Disconnect (the game keeps running on the PC) or Disconnect and close ProsperoLight |
 
-**Ask before PC commands** (PC settings) chooses when a command needs Cross pressed twice: **Always** (default), **Marked commands** (only those with Ask before running on) or **Never**. **Reset PC command options** brings hidden commands back and clears every command's options for this PC. The PC does not report whether a command worked: ProsperoLight shows that it was sent. With **Diagnostic logs** on, the session log records the commands the PC listed, the permission it reported and each command sent.
+**Ask before PC commands** (PC settings) chooses when a command needs Cross pressed twice: **Always** (default), **Marked commands** (only those with Ask before running on) or **Never**. **Reset PC command options** opens a confirmation for the selected PC. Confirming brings back hidden commands and clears their per-command options. The PC-wide confirmation policy stays the same. The PC does not report whether a command worked: ProsperoLight shows that it was sent. With **Diagnostic logs** on, the session log records the commands the PC listed, the permission it reported and each command sent.
 
 See [DualSense support](DUALSENSE.md) for available motion, touch, light bar, rumble and adaptive-trigger forwarding and its host-side limitations.
 
@@ -161,14 +161,14 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 | Left | Center | Right |
 | --- | --- | --- |
 | **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
-| **Audio** · Channels and menu sounds | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, host options and Vibepollo |
-| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics and logs | **General** · Language, console name and profiles (when available) |
+| **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
 Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. Open **General → Language** to follow the console language or select one of 31 languages. A check mark shows the saved choice. Press **Cross** to apply a change or **Circle** to return to General without changing it.
 
 ![Stream quality with settings on the left and decoder load and help on the right](images/settings-stream.png)
 
-**Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture** and **Reset PC settings** both start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
+**Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture**, **Reset PC settings** and **Reset PC command options** all start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
 
 ### Setting details
 
@@ -207,7 +207,7 @@ Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always
 
 #### Match the PC display to the PS5
 
-Turn on **PC settings → Host session → Match PS5 display** for the PC you want to change. It starts **Off**. On launch or resume, the PC receives the stream resolution if **Output resolution** is **Match stream**, or the PS5 output size otherwise. The request uses the refresh rate reported during connection and asks for HDR only with HDR output and a 10-bit stream. Your stream FPS setting stays unchanged.
+Turn on **Settings → PC settings → Match PS5 display** for the PC you want to change. It starts **Off**. On launch or resume, the PC receives the stream resolution if **Output resolution** is **Match stream**, or the PS5 output size otherwise. The request uses the refresh rate reported during connection and asks for HDR only with HDR output and a 10-bit stream. Your stream FPS setting stays unchanged.
 
 On Apollo or Vibepollo hosts that advertise virtual display support, matching requests a virtual display automatically. Make sure its driver is ready. Matching ignores the saved **Host display** and **Host resolution scale** until you switch it off.
 

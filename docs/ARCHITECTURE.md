@@ -107,7 +107,7 @@ bundled SDK stub set. They only describe unresolved imports to the native
 linker; the console resolves the actual system modules at run time.
 
 `sce_sys/param.json` provides title identity and `contentVersion`; the launcher
-reads the version from the installed copy and shows it on the Settings screen.
+reads the version from the installed copy and shows it in the header on every tab.
 
 Every widget asks for a sound by what happened (the focus moved, a switch
 flipped, a dialog opened), not by file name. The launcher plays those cues

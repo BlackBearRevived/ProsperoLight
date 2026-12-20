@@ -33,6 +33,8 @@ Releases also include **`PPSA99002.pkg`**, the same app as a fake-signed PS5 pac
 
 A compatible folder installation can offer **Update now** when an updated release is listed by [prosperostore.net](https://prosperostore.net/). The app downloads and verifies the release, then closes while an update helper installs it. The update may not be offered for unlisted, image-based or development builds. Use the manual method above when needed.
 
+> **1.000.350 and earlier:** the catalog lists these versions without the version field those builds compare, so they never offer **Update now**. Update them once from [GitHub Releases](https://github.com/BlackBearRevived/ProsperoLight/releases); later releases read the catalog's version instead.
+
 > **Note for older installs:** Builds that still query `homebrew.page` do not follow HTTP redirects. After the catalog moved to prosperostore.net, those builds may not see in-app updates and should be updated manually from [GitHub Releases](https://github.com/BlackBearRevived/ProsperoLight/releases).
 
 Settings and pairing data are normally stored outside the application folder and survive a regular update.

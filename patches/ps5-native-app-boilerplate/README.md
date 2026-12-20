@@ -15,6 +15,16 @@ checked out). The guides are the boilerplate's `docs/UPDATE_CHECK.md` and
   the sequence file: with filesystem access the app's folder is not `/app0` and its
   settings are not in `/download0`.
 
+`0002-content-version-from-release-name.patch`:
+
+- `update_check.c` uses the app file's `version` when its `content_version` is null or
+  missing and `version` has a content version's shape (`N.NNN.NNN` or `NN.NNN.NNN`).
+  The catalog leaves `content_version` null for versions without a leading zero, as
+  ProsperoLight's have been since 1.000.200 (darkxex/ProsperoStore#70), and without
+  this the check answers "unknown" and the launcher offers nothing. A name such as
+  `1.1.0` is still no content version. `tests/test_self_update.cpp`
+  (`test_null_content_version`) covers it.
+
 The helper the app sends to the console's payload loader is built with the
 boilerplate's own Makefile (`make self-update-helper`, with `ROOT` set to this
 repository so it reads ZIP archives with the pinned miniz). Every package carries

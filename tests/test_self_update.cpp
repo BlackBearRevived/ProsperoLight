@@ -315,16 +315,20 @@ const self_update_platform platform = {
     fake_fetch,         fake_download,      fake_verify, fake_open_helper,
     fake_load_sequence, fake_save_sequence, fake_now,    nullptr};
 
-// A catalog that lists the app at `version` with `archive`.
-void publish(World &w, const std::string &version, const std::string &archive, uint64_t sequence)
+// A catalog that lists the app at `version` with `archive`, `name` being the release's
+// name; an empty `version` is listed as null, as the catalog does for 1.000.350.
+void publish(World &w, const std::string &version, const std::string &archive, uint64_t sequence,
+             const std::string &name = "1.1.0")
 {
     w.archive = archive;
     w.app_file = std::string("{\"schema\":3,\"titleid\":\"") + title +
-                 "\",\"name\":\"Test App\",\"version\":\"1.1.0\",\"artifact_url\":"
+                 "\",\"name\":\"Test App\",\"version\":\"" + name +
+                 "\",\"artifact_url\":"
                  "\"https://github.com/example/app/releases/download/1.1.0/PPSA12345.zip\","
                  "\"sha256\":\"" +
-                 digest_of(archive) + "\",\"status\":\"available\",\"content_version\":\"" +
-                 version + "\",\"format\":\"zip\",\"size\":" + std::to_string(archive.size()) +
+                 digest_of(archive) + "\",\"status\":\"available\",\"content_version\":" +
+                 (version.empty() ? std::string("null") : "\"" + version + "\"") +
+                 ",\"format\":\"zip\",\"size\":" + std::to_string(archive.size()) +
                  ",\"page\":\"https://prosperostore.net/app/PPSA12345/\"" + w.extra + "}";
     w.manifest = std::string("{\"commit\":\"abc\",\"files\":{\"apps/") + title + ".json\":\"" +
                  digest_of(w.app_file) + "\",\"index.json\":\"" + std::string(64, '0') +
@@ -401,6 +405,43 @@ void test_pieces()
     CHECK(!member_number(json.data(), json.size(), "missing", &number));
     const std::string real = "{\"size\":1.5}";
     CHECK(!member_number(real.data(), real.size(), "size", &number));
+}
+
+// The catalog leaves content_version null for a version without the leading zero: the
+// release's name stands in for it when it has a content version's shape.
+void test_null_content_version()
+{
+    Console console;
+    World w;
+    w.console = &console;
+    world = &w;
+    const std::string archive = make_archive(title, "1.000.350", "new program");
+    self_update_offer offer;
+
+    publish(w, "", archive, 90, "1.000.350");
+    CHECK(self_update_check(&platform, title, "1.000.320", &offer) == SELF_UPDATE_AVAILABLE);
+    CHECK(std::string(offer.available) == "1.000.350" && std::string(offer.version) == "1.000.350");
+    CHECK(self_update_check(&platform, title, "1.000.350", &offer) == SELF_UPDATE_UP_TO_DATE);
+    CHECK(self_update_check(&platform, title, "01.000.110", &offer) == SELF_UPDATE_AVAILABLE);
+    // A content_version that is there still wins over the name.
+    publish(w, "1.000.300", archive, 90, "1.000.350");
+    CHECK(self_update_check(&platform, title, "1.000.320", &offer) == SELF_UPDATE_UP_TO_DATE);
+    // A name without that shape says nothing.
+    for (const char *name : {"1.1.0", "v1.000.350", "1.000.35", "1.000.3500", ""})
+    {
+        publish(w, "", archive, 90, name);
+        CHECK(self_update_check(&platform, title, "1.000.320", &offer) == SELF_UPDATE_UNKNOWN);
+    }
+
+    update_check_result result{};
+    const std::string missing = "{\"status\":\"available\",\"version\":\"1.000.350\"}";
+    update_check_evaluate(missing.data(), missing.size(), "1.000.320", &result);
+    CHECK(result.state == UPDATE_CHECK_AVAILABLE && std::string(result.available) == "1.000.350");
+    const std::string named =
+        "{\"status\":\"available\",\"content_version\":null,\"version\":\"x\"}";
+    update_check_evaluate(named.data(), named.size(), "1.000.320", &result);
+    CHECK(result.state == UPDATE_CHECK_UNKNOWN &&
+          result.reason == UPDATE_CHECK_NO_CATALOG_VERSION && result.available[0] == '\0');
 }
 
 // The catalog's mirror: asked when the site gives no catalog that verifies, trusted no further.
@@ -925,6 +966,7 @@ int main()
 {
     test_pieces();
     test_check();
+    test_null_content_version();
     test_mirror();
     test_update_applies();
     test_refusals();

@@ -1,0 +1,47 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -372,13 +372,34 @@
+    return intervals[VIDEOOUT_PERIOD_INTERVALS / 2];
+ }
+ 
++/* Some firmwares (observed on 13.60) reject an initial Unpeg with 0x8029001c.
++ * Mirror ps5_presentation_stats.cpp: normalize through Peg(handle, 0, 0) and
++ * retry Unpeg once so callers without the linker wrap do not stay pegged. */
++static int
++videoout_unpeg_vrr(int32_t handle, const char *tag)
++{
++   int vrr = sceVideoOutVrrUnpegFromFixedRate(handle);
++   if ((uint32_t)vrr == 0x8029001cu) {
++      const int reset = sceVideoOutVrrPegToFixedRate(handle, 0, 0);
++      fprintf(stderr, "wsi/videoout: %s unpeg returned 8029001c; reset peg=%08x\n",
++              tag, (unsigned)reset);
++      if (reset == 0) {
++         vrr = sceVideoOutVrrUnpegFromFixedRate(handle);
++         fprintf(stderr, "wsi/videoout: %s unpeg retry rc=%08x\n", tag, (unsigned)vrr);
++      } else if ((uint32_t)reset == 0x8029001cu) {
++         vrr = 0;
++      }
++   }
++   return vrr;
++}
++
+ /* The 59.94 Hz output: variable when VRR was asked for, as PS5 games run 4K60 VRR
+  * on a TV without a 4K120 mode; otherwise, or when VideoOut refuses, fixed. */
+ static void
+ videoout_settle_standard_rate_locked(struct wsi_videoout_output *out)
+ {
+    if (out->prefer_vrr) {
+-      const int vrr = sceVideoOutVrrUnpegFromFixedRate(out->handle);
++      const int vrr = videoout_unpeg_vrr(out->handle, "59.94Hz");
+       fprintf(stderr, "wsi/videoout: 59.94 Hz VRR request rc=%08x\n", (unsigned)vrr);
+       if (vrr == 0)
+          return;
+@@ -426,7 +447,7 @@
+          fprintf(stderr, "wsi/videoout: peg request rc=%08x\n", (unsigned)peg);
+       }
+       if (out->high_frame_rate && out->prefer_vrr) {
+-         const int vrr = sceVideoOutVrrUnpegFromFixedRate(out->handle);
++         const int vrr = videoout_unpeg_vrr(out->handle, "119.88Hz");
+          fprintf(stderr, "wsi/videoout: VRR request rc=%08x\n", (unsigned)vrr);
+          if (vrr != 0) {
+             sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL);

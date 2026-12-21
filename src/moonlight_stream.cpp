@@ -3515,7 +3515,8 @@ static void *video_present_thread(void *context)
     } decision_lifetime(state, &decisions);
     moonlight::VrrRepeatPolicy vrr_repeats;
     vrr_repeats.reset(state->stream_fps);
-    // The VRR ceiling is the configured mode: 59.94 Hz for VRR up to 60 FPS.
+    // The VRR ceiling is the configured mode: 59.94 Hz where 120 Hz is refused or lowers the
+    // resolution.
     vrr_repeats.configure(stream_vrr_profile, native_agc_configured_refresh_x100());
     vrr_repeats.set_repeat_near_floor(stream_presentation_mode == 2 &&
                                       moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));

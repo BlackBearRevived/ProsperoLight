@@ -26,12 +26,15 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
 {
     ps5_stream_output_policy(pacing);
     const bool request_vrr = pacing == 2;
-    // 120 Hz only for streams above 60 FPS. VRR up to 60 FPS runs at 59.94 Hz: asking for
-    // 120 Hz sends 1440p to a TV without a 4K120 mode. The driver also tries VRR at
-    // 59.94 Hz when 120 Hz is refused (radv/0010-vrr-at-standard-rate.patch).
-    const bool prefer_high_refresh = fps > 60;
+    // 120 Hz for streams above 60 FPS and for VRR. VRR up to 60 FPS (bit 8) keeps 120 Hz only
+    // where the TV has it at the 59.94 Hz output's resolution: a TV without a 4K120 mode gets
+    // 1440p120, so there the driver uses VRR at 59.94 Hz, as it does when 120 Hz is refused
+    // (radv/0010-vrr-at-standard-rate.patch, radv/0011-vrr-keeps-resolution.patch).
+    const bool prefer_high_refresh = fps > 60 || request_vrr;
+    const bool standard_vrr_acceptable = request_vrr && fps <= 60;
     const int output_flags = (prefer_high_refresh ? 1 : 0) | (request_vrr ? 2 : 0) |
-                             (request_vrr && immediate_vrr_flips ? 4 : 0);
+                             (request_vrr && immediate_vrr_flips ? 4 : 0) |
+                             (standard_vrr_acceptable ? 8 : 0);
     // Paced+VRR follows the V-Sync setting, as the native path does: Off
     // flips at once (HSYNC) and may tear; On waits for the vblank, or flips at
     // once only while the display is idle when immediate VRR flips are on.

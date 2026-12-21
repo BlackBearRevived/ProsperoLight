@@ -1229,9 +1229,52 @@ static int configure_high_refresh_output(int32_t handle, uint32_t requested_fps,
     return 0;
 }
 
-// VRR at the console's standard 59.94 Hz output: for streams up to 60 FPS, and when 120 Hz is
-// unavailable. Asking for 120 Hz sends 1440p to a TV without a 4K120 mode, and with 120 Hz off
-// in the PS5's settings it is refused; PS5 games run 4K60 VRR on such TVs at 60 Hz.
+// The output height once VideoOut reports the given refresh, or 0 when it does not within about a
+// second: a mode change is not always reported at once.
+static uint32_t output_height_at_refresh(int32_t handle, uint32_t refresh_x100)
+{
+    for (unsigned attempt = 0; attempt < 100u; ++attempt)
+    {
+        video_resolution_status_t status = {};
+        if (sceVideoOutGetResolutionStatus(handle, &status) == 0 &&
+            video_output_refresh_x100(status.refresh_rate) == refresh_x100 && status.full_height)
+            return status.full_height;
+        sceKernelUsleep(10000);
+    }
+    return 0;
+}
+
+// The height of the console's standard 59.94 Hz output. The launcher leaves that mode set, so it
+// is usually read without a mode change; otherwise the standard mode is configured first.
+static uint32_t standard_output_height(int32_t handle)
+{
+    video_resolution_status_t status = {};
+    if (sceVideoOutGetResolutionStatus(handle, &status) == 0 &&
+        video_output_refresh_x100(status.refresh_rate) == 5994u && status.full_height)
+        return status.full_height;
+    if (sceVideoOutConfigureOutput(handle, VIDEO_OUT_REQUEST_DEFAULT, NULL, NULL, NULL) != 0)
+        return 0;
+    return output_height_at_refresh(handle, 5994u);
+}
+
+// VRR up to 60 FPS keeps the 120 Hz output where the TV has it at the standard output's
+// resolution: a frame then scans out in 8.3 ms, and a 60.00 FPS host never outruns the 59.94 Hz
+// ceiling. A TV without a 4K120 mode gets 1440p120 instead, so there 59.94 Hz is used.
+static bool high_refresh_lowers_resolution(int32_t handle, uint32_t standard_height)
+{
+    const uint32_t high_height = output_height_at_refresh(handle, 11988u);
+    const bool lowered = standard_height && high_height && high_height < standard_height;
+    char line[160];
+    snprintf(line, sizeof(line), "VRR up to 60 FPS: 59.94 Hz height=%u 119.88 Hz height=%u -> %s",
+             standard_height, high_height, lowered ? "59.94 Hz" : "119.88 Hz");
+    report_agc_receipt(line);
+    return lowered;
+}
+
+// VRR at the console's standard 59.94 Hz output: when 120 Hz is unavailable, or would lower the
+// resolution for a stream up to 60 FPS. Asking for 120 Hz sends 1440p to a TV without a 4K120
+// mode, and with 120 Hz off in the PS5's settings it is refused; PS5 games run 4K60 VRR on such
+// TVs at 60 Hz.
 static int configure_standard_vrr_output(int32_t handle, int32_t *preset_result,
                                          int32_t *vrr_result)
 {
@@ -1465,17 +1508,28 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
     if (presenter.video >= 0)
         open_flip_events();
     const bool variable_requested = vrr_requested.load(std::memory_order_relaxed);
-    if (presenter.video >= 0 && requested_fps > 60u)
+    const bool high_refresh_requested = requested_fps > 60u || variable_requested;
+    // VRR up to 60 FPS takes 120 Hz only where it keeps the standard output's resolution.
+    const bool standard_vrr_acceptable = variable_requested && requested_fps <= 60u;
+    if (presenter.video >= 0 && high_refresh_requested)
+    {
+        const uint32_t standard_height =
+            standard_vrr_acceptable ? standard_output_height(presenter.video) : 0u;
         mode_result =
             configure_high_refresh_output(presenter.video, requested_fps, &mode_support_result,
                                           &mode_preset_result, &mode_vrr_result);
-    configured_refresh_x100.store(requested_fps > 60u && mode_result == 0 ? 11988u : 5994u,
+        if (mode_result == 0 && standard_vrr_acceptable &&
+            (!vrr_active.load(std::memory_order_relaxed) ||
+             high_refresh_lowers_resolution(presenter.video, standard_height)))
+            mode_result = -1;
+    }
+    configured_refresh_x100.store(high_refresh_requested && mode_result == 0 ? 11988u : 5994u,
                                   std::memory_order_relaxed);
-    // VRR up to 60 FPS stays at 59.94 Hz, and so does VRR when 120 Hz is unavailable.
-    if (presenter.video >= 0 && variable_requested && (requested_fps <= 60u || mode_result != 0))
+    // VRR falls back to 59.94 Hz when 120 Hz is unavailable or would lower the resolution.
+    if (presenter.video >= 0 && variable_requested && mode_result != 0)
         mode_result =
             configure_standard_vrr_output(presenter.video, &mode_preset_result, &mode_vrr_result);
-    else if (presenter.video >= 0 && requested_fps <= 60u)
+    else if (presenter.video >= 0 && !high_refresh_requested)
     {
         int32_t unpeg_result = 0, peg_result = 0;
         vrr_active.store(settle_refresh_policy(presenter.video, false, &unpeg_result, &peg_result),

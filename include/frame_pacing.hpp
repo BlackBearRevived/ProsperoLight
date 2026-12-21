@@ -490,8 +490,8 @@ class VrrRepeatPolicy
         profile_ = std::min(profile, 2u);
         reserve_.configure(profile_);
         spacing_feedback_.configure(profile_);
-        // The ceiling is the selected output mode: 119.88 Hz, or 59.94 Hz for
-        // VRR up to 60 FPS and on a TV without 120 Hz. Callers pass the mode,
+        // The ceiling is the selected output mode: 119.88 Hz, or 59.94 Hz where
+        // 120 Hz is refused or would lower the resolution. Callers pass the mode,
         // not the momentary scanout rate. WSI may round 119.88 Hz to 120.00:
         // never assume the rounded value allows a faster scanout than the PS5
         // VideoOut HFR mode.

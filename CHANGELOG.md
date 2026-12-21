@@ -6,6 +6,14 @@
 
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
+### PCs
+
+- **`.local` names (#182).** **Add a PC** resolves names such as `my-pc.local` on the local network (mDNS), so they work when the router's DNS does not know them. The PC is found again after its address changes.
+
+- **A PC stays paired when its address changes (#182).** When a search finds a paired PC at a new address, ProsperoLight checks the PC's certificate there, then updates the saved address and keeps the pairing. A device that only repeats the PC's identity is listed on its own and changes nothing.
+
+- **A search keeps the name of a saved PC (#182).** A PC saved by host name no longer has its name replaced by the IP address a search finds, which also lost its pairing. If the name does not answer on this network, the address found is listed as well, already paired.
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

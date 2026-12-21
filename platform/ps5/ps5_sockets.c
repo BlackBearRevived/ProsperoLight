@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdatomic.h>
 #include "ps5_network_metrics.h"
+#include "../../include/mdns_packet.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <time.h>
 
 struct sce_net_epoll_event {
     uint32_t events;
@@ -556,13 +558,194 @@ static int parse_port(const char *service, uint16_t *port)
     return 1;
 }
 
+enum {
+    RESOLVED_ADDRESSES = 4,
+    MDNS_CACHE_NAMES = 8,
+    MDNS_CACHE_SECONDS = 30,
+    MDNS_ATTEMPTS = 2,
+    MDNS_ATTEMPT_MS = 400,
+};
+
+struct resolved {
+    uint32_t addresses[RESOLVED_ADDRESSES]; /* network byte order */
+    unsigned count;
+};
+
+static uint64_t monotonic_ms(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return 0;
+    return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+}
+
+static int is_local_name(const char *name)
+{
+    static const char suffix[] = ".local";
+    const size_t length = strlen(name);
+    return length > sizeof(suffix) - 1 &&
+           ascii_equal(name + length - (sizeof(suffix) - 1), suffix);
+}
+
+/* The regular health checks open several connections: one question answers
+ * them all. Entries are short-lived, so a PC with a new address is found. */
+static struct {
+    char name[256];
+    struct resolved result;
+    uint64_t expires_ms;
+} mdns_cache[MDNS_CACHE_NAMES];
+static atomic_flag mdns_cache_busy = ATOMIC_FLAG_INIT;
+
+static int mdns_cache_read(const char *name, struct resolved *result)
+{
+    const uint64_t now = monotonic_ms();
+    int found = 0;
+    if (atomic_flag_test_and_set_explicit(&mdns_cache_busy, memory_order_acquire))
+        return 0; /* another thread has it: ask the network instead of waiting */
+    for (unsigned i = 0; i < MDNS_CACHE_NAMES && !found; ++i) {
+        if (mdns_cache[i].expires_ms > now && ascii_equal(mdns_cache[i].name, name)) {
+            *result = mdns_cache[i].result;
+            found = 1;
+        }
+    }
+    atomic_flag_clear_explicit(&mdns_cache_busy, memory_order_release);
+    return found;
+}
+
+static void mdns_cache_write(const char *name, const struct resolved *result, uint32_t seconds)
+{
+    unsigned slot = 0;
+    if (strlen(name) >= sizeof(mdns_cache[0].name) ||
+        atomic_flag_test_and_set_explicit(&mdns_cache_busy, memory_order_acquire))
+        return;
+    for (unsigned i = 0; i < MDNS_CACHE_NAMES; ++i) {
+        if (ascii_equal(mdns_cache[i].name, name)) {
+            slot = i;
+            break;
+        }
+        if (mdns_cache[i].expires_ms < mdns_cache[slot].expires_ms)
+            slot = i;
+    }
+    strcpy(mdns_cache[slot].name, name);
+    mdns_cache[slot].result = *result;
+    mdns_cache[slot].expires_ms =
+        monotonic_ms() + (seconds < MDNS_CACHE_SECONDS ? seconds : MDNS_CACHE_SECONDS) * 1000u;
+    atomic_flag_clear_explicit(&mdns_cache_busy, memory_order_release);
+}
+
+/* Reads what has arrived; nonzero once a reply answers for `name`. */
+static int mdns_receive(int socket_id, const char *name, struct resolved *result, uint32_t *ttl)
+{
+    for (;;) {
+        uint8_t packet[1500];
+        struct sockaddr_in source = {0};
+        socklen_t source_length = sizeof(source);
+        const int received = sceNetRecvfrom(socket_id, packet, sizeof(packet), 0,
+                                            (struct sockaddr *)&source, &source_length);
+        if (received <= 0)
+            return 0;
+        if (source.sin_family != AF_INET || source.sin_port != htons(MDNS_PORT))
+            continue;
+        result->count = mdns_read_addresses(packet, (size_t)received, name, result->addresses,
+                                            RESOLVED_ADDRESSES, ttl);
+        if (!result->count)
+            continue;
+        /* A PC with several adapters lists them all. The one that answered is
+         * reachable from here, so it goes first. */
+        for (unsigned i = 1; i < result->count; ++i) {
+            if (result->addresses[i] == source.sin_addr.s_addr) {
+                result->addresses[i] = result->addresses[0];
+                result->addresses[0] = source.sin_addr.s_addr;
+            }
+        }
+        return 1;
+    }
+}
+
+static int resolve_mdns(const char *name, struct resolved *result)
+{
+    uint8_t query[300];
+    const size_t query_length = mdns_address_query(name, query, sizeof(query));
+    struct sockaddr_in group = {0};
+    const int nonblocking = 1;
+    uint32_t ttl = 0;
+    int found = 0;
+    int socket_id;
+
+    if (!query_length)
+        return 0;
+    if (mdns_cache_read(name, result))
+        return 1;
+#ifndef __linux__ // Host-only adapter tests use Linux sockaddr_in.
+    group.sin_len = sizeof(group);
+#endif
+    group.sin_family = AF_INET;
+    group.sin_port = htons(MDNS_PORT);
+    group.sin_addr.s_addr = htonl(0xe00000fbU); /* 224.0.0.251 */
+    socket_id = sceNetSocket("moonlight-mdns", AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (socket_id < 0)
+        return 0;
+    (void)sceNetSetsockopt(socket_id, SOL_SOCKET, SCE_NET_SO_NBIO, &nonblocking,
+                           sizeof(nonblocking));
+    for (int attempt = 0; attempt < MDNS_ATTEMPTS && !found; ++attempt) {
+        const uint64_t deadline = monotonic_ms() + MDNS_ATTEMPT_MS;
+        if (sceNetSendto(socket_id, query, query_length, 0, (const struct sockaddr *)&group,
+                         sizeof(group)) < 0)
+            break;
+        while (!found) {
+            const uint64_t now = monotonic_ms();
+            struct pollfd descriptor = {socket_id, POLLIN, 0};
+            if (now >= deadline || ps5_socket_poll(&descriptor, 1, (int)(deadline - now)) <= 0)
+                break;
+            found = mdns_receive(socket_id, name, result, &ttl);
+        }
+    }
+    sceNetSocketClose(socket_id);
+    if (found)
+        mdns_cache_write(name, result, ttl);
+    return found;
+}
+
+static int resolve_dns(const char *name, int timeout_microseconds, int retries,
+                       struct resolved *result)
+{
+    int pool = sceNetPoolCreate("moonlight-dns", 0x4000, 0);
+    int resolver;
+    int resolve_result;
+    if (pool < 0)
+        return EAI_MEMORY;
+    resolver = sceNetResolverCreate("moonlight-dns", pool, 0);
+    if (resolver < 0) {
+        sceNetPoolDestroy(pool);
+        return EAI_FAIL;
+    }
+    resolve_result = sceNetResolverStartNtoa(resolver, name, &result->addresses[0],
+                                             timeout_microseconds, retries, 0);
+    sceNetResolverDestroy(resolver);
+    sceNetPoolDestroy(pool);
+    if (resolve_result < 0)
+        return EAI_NONAME;
+    result->count = 1;
+    return 0;
+}
+
+static int resolve_name(const char *name, struct resolved *result)
+{
+    if (!is_local_name(name))
+        return resolve_dns(name, 5000000, 2, result);
+    if (resolve_mdns(name, result))
+        return 0;
+    /* Some routers serve .local names themselves. They answer at once, and a
+     * PC that is off must not hold up the checks of the others. */
+    return resolve_dns(name, 1000000, 1, result);
+}
+
 int getaddrinfo(const char *node, const char *service,
                 const struct addrinfo *hints, struct addrinfo **result)
 {
-    struct addrinfo *info;
-    struct sockaddr_in *address;
+    struct resolved resolved = {{0}, 1};
+    struct addrinfo **tail = result;
     unsigned char octets[4];
-    uint32_t network_address = 0;
     uint16_t network_port;
     int family = hints ? hints->ai_family : AF_UNSPEC;
 
@@ -577,49 +760,42 @@ int getaddrinfo(const char *node, const char *service,
     if (!node) {
         if (!hints || !(hints->ai_flags & AI_PASSIVE)) {
             static const unsigned char loopback[4] = {127, 0, 0, 1};
-            memcpy(&network_address, loopback, sizeof(loopback));
+            memcpy(&resolved.addresses[0], loopback, sizeof(loopback));
         }
     }
     else if (parse_ipv4(node, octets)) {
-        memcpy(&network_address, octets, sizeof(octets));
+        memcpy(&resolved.addresses[0], octets, sizeof(octets));
     }
     else {
-        int pool = sceNetPoolCreate("moonlight-dns", 0x4000, 0);
-        int resolver;
-        int resolve_result;
-        if (pool < 0)
-            return EAI_MEMORY;
-        resolver = sceNetResolverCreate("moonlight-dns", pool, 0);
-        if (resolver < 0) {
-            sceNetPoolDestroy(pool);
-            return EAI_FAIL;
-        }
-        resolve_result = sceNetResolverStartNtoa(resolver, node,
-                                                 &network_address,
-                                                 5000000, 2, 0);
-        sceNetResolverDestroy(resolver);
-        sceNetPoolDestroy(pool);
-        if (resolve_result < 0)
-            return EAI_NONAME;
+        const int error = resolve_name(node, &resolved);
+        if (error)
+            return error;
     }
 
-    info = calloc(1, sizeof(*info) + sizeof(*address));
-    if (!info)
-        return EAI_MEMORY;
-    address = (struct sockaddr_in *)(info + 1);
+    for (unsigned i = 0; i < resolved.count; ++i) {
+        struct sockaddr_in *address;
+        struct addrinfo *info = calloc(1, sizeof(*info) + sizeof(*address));
+        if (!info) {
+            freeaddrinfo(*result);
+            *result = NULL;
+            return EAI_MEMORY;
+        }
+        address = (struct sockaddr_in *)(info + 1);
 #ifndef __linux__ // Host-only adapter tests use Linux sockaddr_in.
-    address->sin_len = sizeof(*address);
+        address->sin_len = sizeof(*address);
 #endif
-    address->sin_family = AF_INET;
-    address->sin_port = network_port;
-    address->sin_addr.s_addr = network_address;
+        address->sin_family = AF_INET;
+        address->sin_port = network_port;
+        address->sin_addr.s_addr = resolved.addresses[i];
 
-    info->ai_family = AF_INET;
-    info->ai_socktype = hints ? hints->ai_socktype : 0;
-    info->ai_protocol = hints ? hints->ai_protocol : 0;
-    info->ai_addrlen = sizeof(*address);
-    info->ai_addr = (struct sockaddr *)address;
-    *result = info;
+        info->ai_family = AF_INET;
+        info->ai_socktype = hints ? hints->ai_socktype : 0;
+        info->ai_protocol = hints ? hints->ai_protocol : 0;
+        info->ai_addrlen = sizeof(*address);
+        info->ai_addr = (struct sockaddr *)address;
+        *tail = info;
+        tail = &info->ai_next;
+    }
     return 0;
 }
 

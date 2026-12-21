@@ -161,6 +161,29 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
     return read_host(host, http_port, snapshot, false);
 }
 
+moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
+                                                              uint16_t known_port, const char *host,
+                                                              uint16_t http_port,
+                                                              uint16_t https_port)
+{
+    client_identity_t identity;
+    int result;
+
+    memset(&identity, 0, sizeof(identity));
+    result = session_identity_init(&identity, MOONLIGHT_IDENTITY_DIRECTORY);
+    if (result == GS_OK)
+    {
+        http_init(&identity, 0);
+        http_set_timeout_ms(3000);
+        result = gs_claim_endpoint(&identity, known_host, known_port, host, http_port, https_port);
+        http_set_timeout_ms(0);
+    }
+    identity_free(&identity);
+    return result == GS_OK            ? MOONLIGHT_BACKEND_IDENTITY_VERIFIED
+           : result == GS_WRONG_STATE ? MOONLIGHT_BACKEND_IDENTITY_UNPAIRED
+                                      : MOONLIGHT_BACKEND_IDENTITY_REFUSED;
+}
+
 static void *pairing_thread(void *unused)
 {
     client_identity_t *identity = &pairing_job.identity;

@@ -63,6 +63,14 @@ On builds after 1.000.200, if you choose a different app while one is running, t
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
 
+### Host names and changing addresses
+
+**Add a PC** takes an IPv4 address or a host name, either with a port such as `:48989`. A name ending in `.local`, such as `my-pc.local`, is looked up on the local network with mDNS, so the router does not need to know it. Windows, macOS and Linux with Avahi answer to their computer name followed by `.local`. mDNS does not cross routers, VLANs or most VPNs: use an address or a DNS name there.
+
+If a PC saved by IP address gets a new one, search for PCs again. ProsperoLight recognizes the PC, checks that it still has the certificate you paired with, then updates the saved address and keeps the pairing. A PC with another certificate is listed separately and the saved one stays as it was.
+
+A PC saved by name keeps that name when a search finds it. If the name does not answer on the current network, for example a public DNS name used at home, the list also shows the address that was found. The pairing works for both.
+
 ### Naming your console
 
 Choose a name such as `Living Room PS5` that you can recognize in the PC's paired clients list. Use 1–32 characters from `A–Z`, `a–z`, `0–9`, spaces, `-` and `_`. A name cannot consist entirely of spaces. In the on-screen keyboard, **Triangle** switches case, **L1** inserts a space, **Square** deletes a character, **Options** saves and **Circle** cancels.

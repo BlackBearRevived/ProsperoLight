@@ -889,6 +889,14 @@ static uint32_t merge_duplicates(moonlight_config_t *config, uint32_t index, boo
     return index;
 }
 
+bool moonlight_config_is_name(const char *address)
+{
+    char parsed[MOONLIGHT_CONFIG_ADDRESS_SIZE];
+    const char *end = address ? parse_ipv4(address, parsed) : NULL;
+
+    return address && address[0] && (!end || *end);
+}
+
 int moonlight_config_upsert_host(moonlight_config_t *config, const char *address,
                                  uint16_t http_port, const char *name, const char *unique_id,
                                  const uint8_t mac[MOONLIGHT_WOL_MAC_BYTES], bool manual)
@@ -910,7 +918,25 @@ int moonlight_config_upsert_host(moonlight_config_t *config, const char *address
         host = &config->hosts[index];
         if (input_unique_id[0] && host->unique_id[0] &&
             strcmp(host->unique_id, input_unique_id) == 0)
+        {
+            // A name the player typed outlives the address it has today: the
+            // entry of that address, if any, is folded into the named one.
+            if (moonlight_config_is_name(host->address) && !moonlight_config_is_name(input_address))
+            {
+                for (uint32_t other = 0; other < config->host_count; ++other)
+                {
+                    if (other != index &&
+                        strcmp(config->hosts[other].address, input_address) == 0 &&
+                        (!http_port ||
+                         moonlight_config_host_port(&config->hosts[other]) == http_port))
+                        copy_text(config->hosts[other].unique_id,
+                                  sizeof(config->hosts[other].unique_id), input_unique_id);
+                }
+                copy_text(input_address, sizeof(input_address), host->address);
+                http_port = 0;
+            }
             goto update;
+        }
         if (strcmp(host->address, input_address) == 0 &&
             (!http_port || moonlight_config_host_port(host) == http_port))
         {

@@ -16,6 +16,7 @@
 #include "host_commands.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
+#include "mdns_packet.h"
 #include "moonlight_discovery.hpp"
 #include "moonlight_health.hpp"
 #include "moonlight_wol.hpp"
@@ -3329,6 +3330,96 @@ TEST(Discovery, RejectsQueriesAndSurvivesTruncatedReplies)
                                                  MOONLIGHT_DISCOVERY_MAX_SERVICES),
               0U);
     EXPECT_EQ(moonlight_discovery_parse_response(nullptr, 64, services, 1), 0U);
+}
+
+std::uint32_t Ipv4(std::uint8_t a, std::uint8_t b, std::uint8_t c, std::uint8_t d)
+{
+    const std::uint8_t octets[4] = {a, b, c, d};
+    std::uint32_t address = 0;
+    std::memcpy(&address, octets, sizeof(address));
+    return address;
+}
+
+TEST(Mdns, AsksForTheAddressesOfAName)
+{
+    std::uint8_t packet[64];
+    const std::uint8_t expected[] = {0,   0,   0, 0,   0,   1,   0,   0,   0, 0, 0, 0,    2,
+                                     'p', 'c', 5, 'l', 'o', 'c', 'a', 'l', 0, 0, 1, 0x80, 1};
+    ASSERT_EQ(mdns_address_query("pc.local", packet, sizeof(packet)), sizeof(expected));
+    EXPECT_EQ(std::memcmp(packet, expected, sizeof(expected)), 0);
+    EXPECT_EQ(mdns_address_query("pc.local", packet, sizeof(expected) - 1), 0U);
+    EXPECT_EQ(mdns_address_query("pc..local", packet, sizeof(packet)), 0U);
+    EXPECT_EQ(mdns_address_query((std::string(64, 'a') + ".local").c_str(), packet, sizeof(packet)),
+              0U);
+}
+
+TEST(Mdns, ReadsOnlyTheAddressesOfTheNameAsked)
+{
+    MdnsPacket packet;
+    const auto address = [&](const char *name, std::vector<std::uint8_t> data)
+    {
+        packet.Name(name);
+        const std::size_t length_at = packet.Record(1);
+        packet.bytes.insert(packet.bytes.end(), data.begin(), data.end());
+        packet.Close(length_at);
+    };
+    address("other.local", {10, 0, 0, 1});
+    address("My-PC.local", {192, 168, 1, 50});
+    address("my-pc.local", {192, 168, 1}); // malformed
+    address("my-pc.local", {10, 7, 0, 2});
+    std::uint32_t found[4] = {};
+    std::uint32_t ttl = 0;
+    ASSERT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 4,
+                                  &ttl),
+              2U);
+    EXPECT_EQ(found[0], Ipv4(192, 168, 1, 50));
+    EXPECT_EQ(found[1], Ipv4(10, 7, 0, 2));
+    EXPECT_EQ(ttl, 120U);
+    EXPECT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 1,
+                                  &ttl),
+              1U);
+    EXPECT_EQ(
+        mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "pc.local", found, 4, &ttl),
+        0U);
+    // Cut anywhere, a reply is never read past its end.
+    for (std::size_t length = 0; length < packet.bytes.size(); ++length)
+    {
+        const std::vector<std::uint8_t> cut(
+            packet.bytes.begin(), packet.bytes.begin() + static_cast<std::ptrdiff_t>(length));
+        EXPECT_LE(mdns_read_addresses(cut.data(), cut.size(), "my-pc.local", found, 4, &ttl), 2U);
+    }
+    packet.bytes[2] = 0; // a question, not a reply
+    EXPECT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 4,
+                                  &ttl),
+              0U);
+}
+
+TEST(Configuration, AnIdentityMatchKeepsASavedName)
+{
+    EXPECT_TRUE(moonlight_config_is_name("my-pc.local"));
+    EXPECT_TRUE(moonlight_config_is_name("1pc"));
+    EXPECT_FALSE(moonlight_config_is_name("192.168.1.10"));
+    EXPECT_FALSE(moonlight_config_is_name(""));
+
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "my-pc.local", 48989, "PC", "one", nullptr, true), 0);
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 47989, "PC", "", nullptr, false), 1);
+    config.selected_host = 1;
+    EXPECT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 47989, "PC", "one", nullptr, false),
+        0);
+    ASSERT_EQ(config.host_count, 1U);
+    EXPECT_EQ(config.selected_host, 0U);
+    EXPECT_STREQ(config.hosts[0].address, "my-pc.local");
+    EXPECT_EQ(moonlight_config_host_port(&config.hosts[0]), 48989U);
+
+    // A name typed later replaces the address, or an older name.
+    ASSERT_EQ(moonlight_config_upsert_host(&config, "desk.lan", 47989, "PC", "one", nullptr, true),
+              0);
+    EXPECT_STREQ(config.hosts[0].address, "desk.lan");
 }
 
 TEST(Discovery, ListsEveryEndpointOnceWithItsPort)

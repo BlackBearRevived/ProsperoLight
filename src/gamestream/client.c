@@ -273,6 +273,42 @@ int gs_init(gs_server_t *server, client_identity_t *identity, const char *addres
     return GS_OK;
 }
 
+int gs_claim_endpoint(client_identity_t *identity, const char *known_address,
+                      unsigned short known_port, const char *address, unsigned short http_port,
+                      unsigned short https_port)
+{
+    char known_path[GS_HOST_PIN_PATH], path[GS_HOST_PIN_PATH], uuid[37], request[128];
+    char known_pem[GS_HOST_CERT_CAPACITY], pem[GS_HOST_CERT_CAPACITY];
+    http_response_t response = {0};
+    int result = host_pin_path(known_path, identity->directory, known_address, known_port);
+
+    if (result == GS_OK)
+        result = host_pin_path(path, identity->directory, address, http_port);
+    if (result == GS_OK)
+        result = host_pin_load(known_path, known_pem);
+    if (result != GS_OK)
+        return result;
+    if (!known_pem[0])
+        return GS_WRONG_STATE;
+    result = host_pin_load(path, pem);
+    if (result != GS_OK)
+        return result;
+    // Paired here on its own: with the same certificate, or as another PC.
+    if (pem[0] && strcmp(pem, known_pem) != 0)
+        return GS_HOST_CERT_CHANGED;
+    uuid_v4(identity, uuid);
+    snprintf(request, sizeof(request), "/serverinfo?uniqueid=%s&uuid=%s", identity->client_id,
+             uuid);
+    result = http_get(address, https_port, 1, known_pem, request, &response);
+    http_response_free(&response);
+    // The certificate was verified before the PC could refuse this client.
+    if (result == GS_NOT_AUTHORIZED)
+        result = GS_OK;
+    if (result == GS_OK && !pem[0])
+        result = host_pin_save(path, known_pem);
+    return result;
+}
+
 static int check_paired(http_response_t *response)
 {
     char *paired = NULL;

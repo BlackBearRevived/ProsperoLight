@@ -76,6 +76,13 @@ def main(binary, root):
             client("save", certs[1])
             client("get", "changed")
             assert server.requests == 1
+            # A PC at a new address is the saved one only with its certificate.
+            client("claim-other", certs[1])
+            client("claim-same", certs[0])
+            assert server.requests == 2
+            client("get", "trusted")  # the pairing works at the new address
+            client("claim-pinned", certs[1])  # paired here as another PC
+            assert server.requests == 3
             client("save", certs[0])
             identity = [(root / name).read_bytes() for name in ("cert.pem", "key.pem")]
             with http.server.HTTPServer(("127.0.0.1", 0), PairingHandler) as other:

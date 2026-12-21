@@ -111,11 +111,14 @@ extern "C"
     bool moonlight_config_save(const moonlight_config_t *config);
     /* A PC is one Sunshine endpoint: an address and a port. http_port 0 means
        the port is not known: a saved PC at that address keeps its port and a
-       new one gets the default. A valid MAC replaces the saved value; NULL or
+       new one gets the default. A PC known by its identity takes the new
+       address, but a saved name is never replaced by an IP address. A valid MAC replaces the saved value; NULL or
        invalid data means no MAC update. */
     int moonlight_config_upsert_host(moonlight_config_t *config, const char *address,
                                      uint16_t http_port, const char *name, const char *unique_id,
                                      const uint8_t mac[MOONLIGHT_WOL_MAC_BYTES], bool manual);
+    /* Whether a saved address is a host name rather than an IP address. */
+    bool moonlight_config_is_name(const char *address);
     bool moonlight_config_remove_host(moonlight_config_t *config, uint32_t index);
     /* Returns the PC's new index (a PC already saved at that endpoint is merged), or -1. */
     int moonlight_config_set_host_port(moonlight_config_t *config, uint32_t index,

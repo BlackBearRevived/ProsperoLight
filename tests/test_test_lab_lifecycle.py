@@ -264,3 +264,58 @@ int main(){
             subprocess.run([compiler, '-std=c++20', '-Wall', '-Wextra', '-Werror', '-pthread',
                             str(p / 'check.cpp'), '-o', str(p / 'check')], check=True)
             subprocess.run([str(p / 'check')], check=True)
+
+    def test_host_launch_pauses_the_setup_timeout(self):
+        # Issue #194: a host that takes longer than the set-up timeout to answer
+        # /launch must not be cut off; the rest of the set-up gets its full time.
+        compiler = shutil.which('c++')
+        if not compiler:
+            self.skipTest('C++ compiler unavailable')
+        source = (ROOT / 'src/moonlight_stream.cpp').read_text()
+        start = source.index('typedef struct connection_loading_state')
+        end = source.index('static int start_connection_loading', start)
+        hold_start = source.index('static void connection_setup_clock_hold(')
+        hold_end = source.index('static void stop_connection_loading', hold_start)
+        code = r'''
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <cstddef>
+#include <pthread.h>
+struct native_renderer_state_t;
+struct ps5_controller_state_t {std::atomic<int> requested_stop{0};};
+static constexpr uint64_t CONNECTION_SETUP_TIMEOUT_US=20000000;
+static uint64_t now_us=0;
+static unsigned http_calls=0,sleeps=0;
+static uint64_t monotonic_us(){return now_us;}
+static int ps5_controller_disconnect_only(ps5_controller_state_t *){return 0;}
+static void http_interrupt(){++http_calls;}
+static void LiInterruptConnection(){}
+struct connection_loading_state;
+static connection_loading_state *running;
+static int sceKernelUsleep(uint32_t);
+''' + source[start:end] + source[hold_start:hold_end] + r'''
+static int sceKernelUsleep(uint32_t){if(++sleeps>=3)running->active=0;return 0;}
+static void run(connection_loading_state_t &state){sleeps=0;state.active=1;running=&state;connection_loading_thread(&state);}
+int main(){
+ connection_loading_state_t state{};
+ active_connection_loading.store(&state);
+ connection_setup_clock_hold(1);
+ now_us=60000000;run(state);
+ assert(state.timed_out==0 && state.cancel_requested==0 && http_calls==0);
+ connection_setup_clock_hold(0);
+ assert(state.started_us==60000000 && state.host_launch_pending==0);
+ now_us+=CONNECTION_SETUP_TIMEOUT_US-1;run(state);
+ assert(state.timed_out==0 && http_calls==0);
+ now_us+=1;run(state);
+ assert(state.timed_out==1 && state.cancel_requested==1 && http_calls>0);
+ active_connection_loading.store(nullptr);
+ connection_setup_clock_hold(1);
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory)
+            (p / 'check.cpp').write_text(code)
+            subprocess.run([compiler, '-std=c++20', '-Wall', '-Wextra', '-Werror', '-pthread',
+                            str(p / 'check.cpp'), '-o', str(p / 'check')], check=True)
+            subprocess.run([str(p / 'check')], check=True)

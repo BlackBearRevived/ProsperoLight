@@ -1389,7 +1389,10 @@ typedef struct connection_loading_state
     std::atomic<int> cancel_requested;
     std::atomic<int> timed_out;
     std::atomic<int> connection_pending;
-    uint64_t started_us;
+    // Set while the host answers /launch or /resume: that request has its own,
+    // longer HTTP timeout, so the set-up clock waits and starts again after it.
+    std::atomic<int> host_launch_pending;
+    std::atomic<uint64_t> started_us;
     pthread_t thread;
     int thread_started;
     int create_result;
@@ -1409,7 +1412,10 @@ static void *connection_loading_thread(void *context)
             state->controller->requested_stop = 1;
         if (state->controller && state->controller->requested_stop)
             std::atomic_store_explicit(&state->cancel_requested, 1, std::memory_order_relaxed);
-        if (monotonic_us() - state->started_us >= CONNECTION_SETUP_TIMEOUT_US)
+        if (!std::atomic_load_explicit(&state->host_launch_pending, std::memory_order_acquire) &&
+            monotonic_us() -
+                    std::atomic_load_explicit(&state->started_us, std::memory_order_acquire) >=
+                CONNECTION_SETUP_TIMEOUT_US)
         {
             std::atomic_store_explicit(&state->timed_out, 1, std::memory_order_relaxed);
             std::atomic_store_explicit(&state->cancel_requested, 1, std::memory_order_relaxed);
@@ -1433,7 +1439,8 @@ static int start_connection_loading(connection_loading_state_t *state,
                                     ps5_controller_state_t *controller)
 {
     state->controller = controller;
-    state->started_us = monotonic_us();
+    std::atomic_store_explicit(&state->started_us, monotonic_us(), std::memory_order_relaxed);
+    std::atomic_store_explicit(&state->host_launch_pending, 0, std::memory_order_relaxed);
     std::atomic_store_explicit(&state->active, 1, std::memory_order_relaxed);
     std::atomic_store_explicit(&state->cancel_requested, 0, std::memory_order_relaxed);
     std::atomic_store_explicit(&state->timed_out, 0, std::memory_order_relaxed);
@@ -1445,6 +1452,21 @@ static int start_connection_loading(connection_loading_state_t *state,
     else
         std::atomic_store_explicit(&state->active, 0, std::memory_order_relaxed);
     return state->create_result;
+}
+
+// Pauses the set-up timeout while the host launches or resumes the app, then
+// gives the rest of the set-up (RTSP, first frames) its full time again.
+// Cancelling with Touchpad + L1 still interrupts the request at once.
+static void connection_setup_clock_hold(int hold)
+{
+    connection_loading_state_t *state =
+        std::atomic_load_explicit(&active_connection_loading, std::memory_order_acquire);
+
+    if (!state)
+        return;
+    if (!hold)
+        std::atomic_store_explicit(&state->started_us, monotonic_us(), std::memory_order_release);
+    std::atomic_store_explicit(&state->host_launch_pending, hold, std::memory_order_release);
 }
 
 static void stop_connection_loading(void)
@@ -6319,8 +6341,10 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
             static_cast<int>(connecting_screen.host_height),
             static_cast<int>(connecting_screen.output_refresh_x100 * 10u),
             connecting_screen.hdr != 0};
+        connection_setup_clock_hold(1);
         result = gs_start_app(server, configuration, target_id, preferences.optimize,
                               !preferences.mute_host, gamepad_mask, &extension_options);
+        connection_setup_clock_hold(0);
     }
     snprintf(notification.message, sizeof(notification.message),
              "Native NVHTTP launch: rc=%08x action=%s target=%s id=%d gamepads=%x host_vrr=%d "

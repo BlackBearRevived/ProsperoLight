@@ -670,6 +670,7 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     const char *hdr_capabilities;
     gs_host_mode_t mode;
     int surround_info;
+    unsigned previous_timeout;
     int result;
 
     gs_error = "";
@@ -709,6 +710,8 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
                            : "";
     surround_info = SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(configuration->audioConfiguration);
     uuid_v4(server->identity, uuid);
+    previous_timeout = http_get_timeout_ms();
+    http_set_timeout_ms(server->current_game ? GS_RESUME_TIMEOUT_MS : GS_LAUNCH_TIMEOUT_MS);
     result = api_get(server, 1, &response,
                      "/%s?uniqueid=%s&uuid=%s&appid=%d&mode=%dx%dx%d"
                      "&additionalStates=1&sops=%d&rikey=%s&rikeyid=%u"
@@ -718,6 +721,7 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
                      app_id, mode.width, mode.height, mode.fps, sops ? 1 : 0, key_hex,
                      (unsigned)key_id, local_audio ? 1 : 0, surround_info, gamepad_mask,
                      gamepad_mask, hdr_capabilities, LiGetLaunchUrlQueryParameters(), host_query);
+    http_set_timeout_ms(previous_timeout);
     if (result != GS_OK)
         return result;
     {

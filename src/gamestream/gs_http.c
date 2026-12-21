@@ -69,6 +69,11 @@ void http_set_timeout_ms(unsigned milliseconds)
     http_timeout_ms = milliseconds ? milliseconds : HTTP_TIMEOUT_DEFAULT_MS;
 }
 
+unsigned http_get_timeout_ms(void)
+{
+    return http_timeout_ms;
+}
+
 void http_interrupt(void)
 {
     int socket_id;

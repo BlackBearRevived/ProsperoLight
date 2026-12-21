@@ -23,6 +23,7 @@ extern "C"
 
     void http_init(client_identity_t *identity, int verbose);
     void http_set_timeout_ms(unsigned milliseconds);
+    unsigned http_get_timeout_ms(void);
     void http_interrupt(void);
     void http_clear_interrupt(void);
     int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,

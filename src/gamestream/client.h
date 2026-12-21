@@ -27,6 +27,12 @@ extern "C"
 #define GS_SERVER_COMMAND_MAX 32
 #define GS_SERVER_COMMAND_NAME 64
 
+// The host answers /launch only once the app has started, after it has made a
+// virtual display and applied its display settings; that can take well over the
+// default HTTP timeout (issue #194). Same limits as Moonlight-Qt.
+#define GS_LAUNCH_TIMEOUT_MS 120000u
+#define GS_RESUME_TIMEOUT_MS 30000u
+
     typedef struct
     {
         SERVER_INFORMATION server_info;

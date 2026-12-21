@@ -1,0 +1,116 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -278,6 +278,8 @@
+    bool hdr;
+    bool prefer_high_refresh;
+    bool prefer_vrr;
++   /* VRR up to 60 FPS: 119.88 Hz only where it keeps the resolution. */
++   bool vrr_keeps_resolution;
+    uint32_t flip_mode;
+    /* Variable refresh: flip at once (HSYNC) while the display is known to
+     * be idle, rather than at a vblank an idle display only has again when it
+@@ -387,6 +389,48 @@
+    fprintf(stderr, "wsi/videoout: fixed 59.94 Hz peg=%08x\n", (unsigned)peg);
+ }
+ 
++/* VideoOut's refresh-rate ids, as the native presenter reads them. */
++#define VIDEOOUT_REFRESH_RATE_59_94 UINT64_C(3)
++#define VIDEOOUT_REFRESH_RATE_119_88 UINT64_C(13)
++
++/* The output height once VideoOut reports the given refresh, within attempts
++ * reads 10 ms apart, else 0: a mode change is not always reported at once. */
++static uint32_t
++videoout_height_at_refresh(int handle, uint64_t refresh_rate, unsigned attempts)
++{
++#if defined(__PROSPERO__)
++   struct {
++      uint32_t full_width, full_height, pane_width, pane_height;
++      uint64_t refresh_rate;
++      float screen_size_inches;
++      uint32_t reserved[4];
++   } status;
++   extern int sceVideoOutGetResolutionStatus(int32_t, void *);
++   for (unsigned attempt = 0; attempt < attempts; attempt++) {
++      if (attempt)
++         os_time_sleep(10000);
++      memset(&status, 0, sizeof(status));
++      if (sceVideoOutGetResolutionStatus(handle, &status) == 0 && status.refresh_rate == refresh_rate &&
++          status.full_height)
++         return status.full_height;
++   }
++#endif
++   return 0;
++}
++
++/* The height of the 59.94 Hz output. The launcher leaves that mode set, so it
++ * is usually read without a mode change; otherwise the mode is set first. */
++static uint32_t
++videoout_standard_height(int handle)
++{
++   const uint32_t height = videoout_height_at_refresh(handle, VIDEOOUT_REFRESH_RATE_59_94, 1);
++   if (height)
++      return height;
++   if (sceVideoOutConfigureOutput(handle, PS5_VIDEO_OUT_MODE_RESTORE, NULL, NULL, NULL) != 0)
++      return 0;
++   return videoout_height_at_refresh(handle, VIDEOOUT_REFRESH_RATE_59_94, 100);
++}
++
+ /* Opens VideoOut once per process, in the high-frame-rate mode where the
+  * application asks for it and VideoOut grants it. Under lock.
+  *
+@@ -414,6 +458,7 @@
+        * 0 while the console sent it 1080p (the console logged no 120 Hz format
+        * for it) and 1 once it sent 1440p (PS5_FrameGen, 2026-10-10). So only
+        * a configure that was asked for and returned 0 counts. */
++      const uint32_t standard_height = out->vrr_keeps_resolution ? videoout_standard_height(out->handle) : 0;
+       const int supported =
+          sceVideoOutIsOutputSupported(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL);
+       const int configured =
+@@ -421,6 +466,18 @@
+             ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL)
+             : -1;
+       out->high_frame_rate = ps5_videoout_hfr_accepted(supported, configured);
++      bool lowered = false;
++      /* VRR up to 60 FPS keeps 119.88 Hz only at the 59.94 Hz output's
++       * resolution: a TV without a 4K120 mode gets 1440p120 instead. */
++      if (out->high_frame_rate && out->vrr_keeps_resolution) {
++         const uint32_t high_height =
++            videoout_height_at_refresh(out->handle, VIDEOOUT_REFRESH_RATE_119_88, 100);
++         lowered = standard_height && high_height && high_height < standard_height;
++         fprintf(stderr, "wsi/videoout: VRR up to 60 FPS: 59.94 Hz height=%u 119.88 Hz height=%u -> %s\n",
++                 standard_height, high_height, lowered ? "59.94 Hz" : "119.88 Hz");
++         if (lowered)
++            out->high_frame_rate = false;
++      }
+       if (out->high_frame_rate && !out->prefer_vrr) {
+          const int peg = sceVideoOutVrrPegToFixedRate(out->handle, 0, 0);
+          fprintf(stderr, "wsi/videoout: peg request rc=%08x\n", (unsigned)peg);
+@@ -449,7 +506,8 @@
+          const int fallback = sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE,
+                                                          NULL, NULL, NULL);
+          fprintf(stderr, "wsi/videoout: 119.88 Hz %s (%d); 59.94 Hz fallback=%08x\n",
+-                 supported > 0 ? "refused" : "not supported", configured, (unsigned)fallback);
++                 lowered ? "lowers the resolution" : supported > 0 ? "refused" : "not supported",
++                 configured, (unsigned)fallback);
+          videoout_settle_standard_rate_locked(out);
+       }
+    } else {
+@@ -1462,7 +1520,7 @@
+    out->set_count = 0;
+    out->handle = -1;
+    out->opened = out->high_frame_rate = out->modes_settled = out->high_mode_offered = false;
+-   out->hdr = out->prefer_high_refresh = out->prefer_vrr = false;
++   out->hdr = out->prefer_high_refresh = out->prefer_vrr = out->vrr_keeps_resolution = false;
+    out->flip_mode = PS5_VIDEO_OUT_FLIP_VSYNC;
+    out->immediate_vrr = false;
+    out->scan_argument = 0;
+@@ -1491,6 +1549,9 @@
+    /* Bit 1: 119.88 Hz. Bit 2 (VRR) alone keeps the 59.94 Hz output. */
+    out->prefer_high_refresh = (high_refresh & 1) != 0;
+    out->prefer_vrr = (high_refresh & 2) != 0;
++   /* Bit 8: VRR that may run at 59.94 Hz (up to 60 FPS) takes 119.88 Hz only
++    * where that mode keeps the 59.94 Hz output's resolution. */
++   out->vrr_keeps_resolution = out->prefer_high_refresh && out->prefer_vrr && (high_refresh & 8) != 0;
+    out->flip_mode = vsync ? 1u : 2u;
+    /* Bit 4: immediate flips while a variable-refresh display is idle. */
+    out->immediate_vrr = vsync && out->prefer_vrr && (high_refresh & 4) != 0;

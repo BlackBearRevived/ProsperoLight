@@ -505,5 +505,12 @@
   "Shared profile": "Perfil partilhado",
   "Console name": "Nome da consola",
   "Sent to the PC the next time you pair.": "O nome será enviado ao PC no próximo emparelhamento.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Use entre 1 e 32 carateres (A–Z, a–z, 0–9, espaço, - ou _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Use entre 1 e 32 carateres (A–Z, a–z, 0–9, espaço, - ou _).",
+  "HDR tone mapping": "Mapeamento de tons HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Suaviza os realces HDR que a TV não consegue mostrar em vez de os cortar. HEVC e PyroWave, a partir da próxima transmissão.",
+  "TV peak brightness": "Brilho máximo da TV",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Auto usa a calibração HDR da PS5. Define um valor à mão se os realces continuarem errados.",
+  "PS5 HDR calibration": "Calibração HDR da PS5",
+  "Full screen": "Ecrã inteiro",
+  "Black level": "Nível de preto"
 }

@@ -505,5 +505,12 @@
   "Shared profile": "공유 프로필",
   "Console name": "콘솔 이름",
   "Sent to the PC the next time you pair.": "다음 페어링 시 이 이름을 PC로 보냅니다.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1~32자로 입력하세요(A–Z, a–z, 0–9, 공백, -, _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1~32자로 입력하세요(A–Z, a–z, 0–9, 공백, -, _).",
+  "HDR tone mapping": "HDR 톤 매핑",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "TV가 표시할 수 없는 HDR 밝은 부분을 잘라내지 않고 부드럽게 줄입니다. HEVC와 PyroWave, 다음 스트림부터 적용됩니다.",
+  "TV peak brightness": "TV 최대 밝기",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "자동은 PS5의 HDR 조정을 사용합니다. 밝은 부분이 여전히 이상하면 값을 직접 설정하세요.",
+  "PS5 HDR calibration": "PS5 HDR 조정",
+  "Full screen": "전체 화면",
+  "Black level": "블랙 레벨"
 }

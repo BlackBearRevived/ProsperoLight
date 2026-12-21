@@ -505,5 +505,12 @@
   "Shared profile": "Κοινό προφίλ",
   "Console name": "Όνομα κονσόλας",
   "Sent to the PC the next time you pair.": "Θα σταλεί στον υπολογιστή στην επόμενη σύζευξη.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Χρησιμοποιήστε 1–32 χαρακτήρες (A–Z, a–z, 0–9, διάστημα, - ή _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Χρησιμοποιήστε 1–32 χαρακτήρες (A–Z, a–z, 0–9, διάστημα, - ή _).",
+  "HDR tone mapping": "Τονική αντιστοίχιση HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Απαλύνει τα φωτεινά σημεία HDR που δεν μπορεί να δείξει η τηλεόραση, αντί να τα αποκόπτει. HEVC και PyroWave, από την επόμενη ροή.",
+  "TV peak brightness": "Μέγιστη φωτεινότητα TV",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Το Αυτόματο χρησιμοποιεί τη βαθμονόμηση HDR του PS5. Ορίστε τιμή μόνοι σας αν τα φωτεινά σημεία δεν φαίνονται σωστά.",
+  "PS5 HDR calibration": "Βαθμονόμηση HDR του PS5",
+  "Full screen": "Πλήρης οθόνη",
+  "Black level": "Επίπεδο μαύρου"
 }

@@ -72,7 +72,11 @@ temporal reuse, adaptive bitrate, RDO, encoder or AV1 work is included.
 SDR outputs three R8 planes; HDR outputs normalized R16 UNORM planes. 420 chroma
 uses half width/height and 444 uses full width/height. The GPU shader expands
 negotiated limited-range Rec.709 SDR or BT.2020 PQ HDR into RGB. PQ remains coded
-through the HDR output; there is no tone mapping or CPU image readback.
+through the HDR output, and there is no CPU image readback. Optional
+[HDR tone mapping](PERFORMANCE_GUIDE.md#hdr-tone-mapping) rolls off highlights on the
+PQ-coded RGB, with the curve of `include/hdr_tone_mapping.hpp`. The native HEVC presenter
+applies the same curve through `tools/hdr-tone-mapping.s`, which
+`tools/hdr-tone-mapping-shader.py` assembles into its pixel shader.
 
 HDR scanout shares `ps5_videoout_formats.h` with the existing HEVC presenter,
 using its 10-bit BT.2020/PQ VideoOut format with

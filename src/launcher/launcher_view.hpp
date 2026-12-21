@@ -8,6 +8,7 @@
 
 #include "launcher/launcher_model.hpp"
 #include "launcher/launcher_settings.hpp"
+#include "hdr_tone_mapping.hpp"
 
 #include "core/input.hpp"
 #include "core/tween.hpp"
@@ -292,6 +293,7 @@ class View
     hui::ui::Panel profile_panel_;
     hui::ui::Meter headroom_;
     hui::ui::DetailList profile_details_;
+    prosperolight::hdr::DisplayLuminance hdr_display_; // the console's HDR calibration
     std::string tv_output_;
     hui::ui::Banner warning_;
     bool limits_apply_ = false;

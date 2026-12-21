@@ -505,5 +505,12 @@
   "Shared profile": "பொது சுயவிவரம்",
   "Console name": "கன்சோலின் பெயர்",
   "Sent to the PC the next time you pair.": "அடுத்த முறை இணைக்கும்போது இந்தப் பெயர் கணினிக்கு அனுப்பப்படும்.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 முதல் 32 எழுத்துகளைப் பயன்படுத்தவும் (A–Z, a–z, 0–9, இடைவெளி, - அல்லது _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 முதல் 32 எழுத்துகளைப் பயன்படுத்தவும் (A–Z, a–z, 0–9, இடைவெளி, - அல்லது _).",
+  "HDR tone mapping": "HDR டோன் மேப்பிங்",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "டிவியால் காட்ட முடியாத HDR ஒளிர்வுகளை வெட்டாமல் மென்மையாக்கும். HEVC மற்றும் PyroWave, அடுத்த ஸ்ட்ரீமில் இருந்து.",
+  "TV peak brightness": "டிவியின் உச்ச ஒளிர்வு",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "தானியங்கி PS5 இன் HDR அளவுத்திருத்தத்தைப் பயன்படுத்தும். ஒளிர்வுகள் இன்னும் தவறாகத் தெரிந்தால் மதிப்பை நீங்களே அமைக்கவும்.",
+  "PS5 HDR calibration": "PS5 HDR அளவுத்திருத்தம்",
+  "Full screen": "முழுத் திரை",
+  "Black level": "கருப்பு நிலை"
 }

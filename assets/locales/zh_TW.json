@@ -505,5 +505,12 @@
   "Shared profile": "共用設定檔",
   "Console name": "主機名稱",
   "Sent to the PC the next time you pair.": "下次配對時會將此名稱傳送至電腦。",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "請輸入 1 到 32 個字元（A–Z、a–z、0–9、空格、- 或 _）。"
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "請輸入 1 到 32 個字元（A–Z、a–z、0–9、空格、- 或 _）。",
+  "HDR tone mapping": "HDR 色調映射",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "柔化電視無法顯示的 HDR 高光，而不是直接截斷。適用於 HEVC 和 PyroWave，從下次串流開始生效。",
+  "TV peak brightness": "電視峰值亮度",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "自動使用 PS5 的 HDR 校準。如果高光仍然不正常，請手動設定數值。",
+  "PS5 HDR calibration": "PS5 HDR 校準",
+  "Full screen": "全螢幕",
+  "Black level": "黑色電平"
 }

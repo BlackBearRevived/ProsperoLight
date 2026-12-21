@@ -6,6 +6,8 @@
 
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
+- **HDR tone mapping to your TV (#186).** **Settings → Picture calibration → HDR tone mapping** (off by default) fits an HDR stream to the peak brightness measured by the PS5's own HDR adjustment. When the PC's display is brighter than the TV, for example a virtual display that reports 1000 nits or more, highlights are rolled off smoothly instead of clipping; darker parts of the picture stay as they were, and nothing changes when the PC's display is not brighter. It works with HEVC and PyroWave, from the next stream. **TV peak brightness** replaces the measured value (400–4000 nits), and the panel beside these settings shows the PS5's calibration.
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

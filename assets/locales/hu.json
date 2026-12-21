@@ -505,5 +505,12 @@
   "Shared profile": "Közös profil",
   "Console name": "Konzol neve",
   "Sent to the PC the next time you pair.": "A következő párosításkor a számítógép megkapja ezt a nevet.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Adj meg 1–32 karaktert (A–Z, a–z, 0–9, szóköz, - vagy _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Adj meg 1–32 karaktert (A–Z, a–z, 0–9, szóköz, - vagy _).",
+  "HDR tone mapping": "HDR-tónusleképezés",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Levágás helyett lágyítja azokat a HDR-csúcsfényeket, amelyeket a tévé nem tud megjeleníteni. HEVC és PyroWave, a következő streamtől.",
+  "TV peak brightness": "A tévé csúcsfényereje",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Az Automatikus a PS5 HDR-kalibrációját használja. Ha a csúcsfények még mindig rosszak, adj meg értéket kézzel.",
+  "PS5 HDR calibration": "PS5 HDR-kalibráció",
+  "Full screen": "Teljes képernyő",
+  "Black level": "Feketeszint"
 }

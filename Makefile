@@ -230,7 +230,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp tests/test_prosperolight.cpp in
 		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
 		include/stream_panel_font.hpp include/host_commands.hpp \
 		src/native_agc_present.hpp \
-		include/video_calibration.hpp \
+		include/video_calibration.hpp include/hdr_tone_mapping.hpp \
 		include/speaker_preferences.hpp include/ps5_speaker.hpp \
 		include/battery_preferences.hpp include/ps5_battery_report.hpp \
 		include/mic_preferences.hpp include/ps5_mic.hpp \

@@ -26,6 +26,7 @@
 #include "host_commands.hpp"
 #include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
@@ -2084,6 +2085,12 @@ int main(int argc, char **argv)
             "");
     expect(prosperolight::calibration::neutral(prosperolight::calibration::load()),
            "confirmed picture reset restores only the SDR adjustments");
+    session("hdr-tone-mapping",
+            {settings, right, right, enter, down, down, down, down, down, picture("off"), enter,
+             down, picture("auto"), right, right, picture("override")},
+            "");
+    expect(prosperolight::hdr::load() == prosperolight::hdr::Settings{true, 500},
+           "HDR tone mapping and the TV peak override are saved");
 
     // Select a different PC between opening the question and confirming.
     // Neither the original target nor the new selection may be reset.

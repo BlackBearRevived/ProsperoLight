@@ -59,6 +59,22 @@ Replace `Ethernet` with the adapter's name if it differs. Setting names vary by 
 
 These results are from one PC and one network, **not general quality or latency guarantees**. Raise the bitrate in steps and watch the overlay's **Loss 60s** and **Drops** rows. Avoid treating high bandwidth as useful when the source quality does not benefit.
 
+## HDR tone mapping
+
+A PC renders HDR for the peak brightness of its own display. A virtual display often reports 1000 nits or more, so on a TV that reaches 600–800 nits the brightest details clip. **Settings → Picture calibration → HDR tone mapping** (off by default) fits the stream to the TV on the PS5, for HEVC and PyroWave:
+
+- The TV's peak comes from the PS5's own HDR adjustment (**Settings → Screen and Video → Video Output → Adjust HDR** on the console). The panel beside the setting shows what was measured. The PS5 stores the peak in 32 steps, so it is approximate, and a console that was never adjusted reports 981 nits.
+- **TV peak brightness** replaces that value with one between 400 and 4000 nits. Lower it if highlights still clip; raise it if they look dull.
+- The PC's peak comes from the HDR information the host sends about its display. If it is not above the TV's peak, or the host sends none, the picture is left exactly as it is.
+- Only highlights change, along the BT.2390 curve; the rest of the picture keeps its brightness. Very saturated highlights can lose a little saturation.
+
+Sunshine, Apollo and Vibepollo do not read the TV's peak from the client, so ProsperoLight cannot make Windows use it. If you would rather have games render for your TV, give the PC's display the right peak, then leave tone mapping on or off: with matching peaks it does nothing.
+
+- **Vibepollo:** create a profile with Microsoft's [Windows HDR Calibration](https://apps.microsoft.com/detail/9n7f2sm5d1lr) app while streaming to the TV, then select it as the HDR profile of the PS5's client in Vibepollo's web interface.
+- **Games with their own HDR settings:** set the game's peak brightness to the value shown in ProsperoLight.
+
+With logging on, the stream log has a line such as `HDR tone mapping: host_peak=1499 tv_peak=736 active=1`.
+
 ## Frame pacing modes
 
 | Mode | Purpose | Behavior |

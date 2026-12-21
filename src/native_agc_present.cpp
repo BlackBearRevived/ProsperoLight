@@ -10,6 +10,7 @@
 #include "app_storage.hpp"
 #include "connecting_plate.hpp"
 #include "frame_pacing.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "lan_http_report.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "native_agc_output.hpp"
@@ -356,7 +357,8 @@ static std::atomic<uint32_t> requested_calibration = 0;
 
 // The YCbCr to RGB matrices the pixel shaders read: three vec4 columns (Y, Cb, Cr).
 // The SDR shader writes B, G, R; the P010 one R, G, B. The SDR constants end with the
-// source size and pitch, filled per draw.
+// source size and pitch, filled per draw; the fourth lanes of the HDR ones carry the tone
+// mapping curve (hdr_tone_mapping.hpp), also filled per draw.
 static const uint32_t kSdrPixelConstants[16] = {
     0x3f800000, 0x3f800000, 0x3f800000, 0, 0x3fed844d, 0xbe3fd0d0, 0, 0,
     0,          0xbeefad6d, 0x3fc9930c, 0, 0,          0,          0, 0};
@@ -649,7 +651,12 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
     memcpy(geometry_cb, geometry_constants, sizeof(geometry_constants));
     if (hdr)
     {
+        // Read per frame: the host reports its display's peak only after connecting.
+        const auto tone = prosperolight::hdr::stream_curve();
         memcpy(pixel_cb, video_pixel_constants, sizeof(kHdrPixelConstants));
+        ((uint32_t *)pixel_cb)[3] = float_bits(tone.knee);
+        ((uint32_t *)pixel_cb)[7] = float_bits(tone.inverse);
+        ((uint32_t *)pixel_cb)[11] = float_bits(tone.third);
     }
     else
     {

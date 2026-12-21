@@ -505,5 +505,12 @@
   "Shared profile": "Delt profil",
   "Console name": "Konsollnavn",
   "Sent to the PC the next time you pair.": "Sendes til PC-en neste gang du parer enhetene.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Bruk 1–32 tegn (A–Z, a–z, 0–9, mellomrom, - eller _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Bruk 1–32 tegn (A–Z, a–z, 0–9, mellomrom, - eller _).",
+  "HDR tone mapping": "HDR-tonetilpasning",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Demper HDR-høylys som TV-en ikke kan vise, i stedet for å klippe dem. HEVC og PyroWave, fra neste strøm.",
+  "TV peak brightness": "TV-ens topplysstyrke",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Auto bruker HDR-kalibreringen på PS5. Velg en verdi selv hvis høylys fortsatt ser feil ut.",
+  "PS5 HDR calibration": "HDR-kalibrering på PS5",
+  "Full screen": "Fullskjerm",
+  "Black level": "Svartnivå"
 }

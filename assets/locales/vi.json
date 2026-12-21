@@ -505,5 +505,12 @@
   "Shared profile": "Hồ sơ chung",
   "Console name": "Tên máy chơi game",
   "Sent to the PC the next time you pair.": "Tên này sẽ được gửi đến PC khi ghép đôi lần tới.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Dùng 1–32 ký tự (A–Z, a–z, 0–9, dấu cách, - hoặc _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Dùng 1–32 ký tự (A–Z, a–z, 0–9, dấu cách, - hoặc _).",
+  "HDR tone mapping": "Ánh xạ tông màu HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Làm dịu vùng sáng HDR mà TV không thể hiển thị thay vì cắt bỏ. HEVC và PyroWave, từ lần phát tiếp theo.",
+  "TV peak brightness": "Độ sáng tối đa của TV",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Tự động dùng hiệu chỉnh HDR của PS5. Hãy tự đặt giá trị nếu vùng sáng vẫn trông không đúng.",
+  "PS5 HDR calibration": "Hiệu chỉnh HDR của PS5",
+  "Full screen": "Toàn màn hình",
+  "Black level": "Mức đen"
 }

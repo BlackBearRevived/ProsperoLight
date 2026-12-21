@@ -505,5 +505,15 @@
   "Shared profile": "共享配置文件",
   "Console name": "主机名称",
   "Sent to the PC the next time you pair.": "下次配对时会将此名称发送到电脑。",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "请输入 1–32 个字符（A–Z、a–z、0–9、空格、- 或 _）。"
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "请输入 1–32 个字符（A–Z、a–z、0–9、空格、- 或 _）。",
+  "Use one-time PIN": "使用一次性 PIN",
+  "One-time PIN": "一次性 PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "在电脑上 Apollo 网页界面的 PIN 页面中创建。",
+  "Type the 4 digits": "请输入 4 位数字",
+  "Passphrase": "口令",
+  "The one you chose when creating the PIN.": "创建 PIN 时设置的口令。",
+  "Type at least 4 characters": "请至少输入 4 个字符",
+  "Checking the one-time PIN": "正在验证一次性 PIN",
+  "The PIN or passphrase did not match.": "PIN 或口令不匹配。",
+  "No one-time PIN is ready. Create one in Apollo first.": "没有可用的一次性 PIN。请先在 Apollo 中创建。"
 }

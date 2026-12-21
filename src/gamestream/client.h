@@ -33,6 +33,11 @@ extern "C"
 #define GS_LAUNCH_TIMEOUT_MS 120000u
 #define GS_RESUME_TIMEOUT_MS 30000u
 
+// host_capabilities: bits 0-4 are flags the host sends by name, in the order
+// load_server_info() reads them. This one is derived: the PC runs Apollo, whose
+// web interface can create a one-time PIN.
+#define GS_HOST_ONE_TIME_PIN (1u << 5)
+
     typedef struct
     {
         SERVER_INFORMATION server_info;
@@ -67,7 +72,10 @@ extern "C"
 
     int gs_init(gs_server_t *server, client_identity_t *identity, const char *address,
                 unsigned short http_port);
-    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name);
+    // passphrase is null when the player types the PIN on the PC. Otherwise pin is
+    // a one-time PIN the PC created for that passphrase (Apollo).
+    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name,
+                const char *passphrase);
     int gs_unpair(gs_server_t *server);
     int gs_unpair_selected_host(gs_server_t *server);
     int gs_applist(gs_server_t *server, app_entry_t **list);

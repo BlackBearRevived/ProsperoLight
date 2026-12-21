@@ -31,6 +31,7 @@ struct HostStatus
     bool known = false; // false until the PC has answered or failed once
     bool online = false;
     bool paired = false;
+    bool one_time_pin = false; // the PC can create a PIN to be typed here
     unsigned app_count = 0;
     int current_app_id = 0;
     char running[64] = {}; // name of the app Sunshine is running, when it is in the list
@@ -215,6 +216,11 @@ class Model
     {
         return pairing_pin_;
     }
+    // The PIN came from the PC: there is none to show. Stays set until the next pairing.
+    bool pairing_with_one_time_pin() const
+    {
+        return one_time_pairing_;
+    }
     float pairing_seconds_left() const;
 
     // ---- requests ----
@@ -225,7 +231,9 @@ class Model
         Notify(kind, std::move(title), std::move(body), seconds);
     }
     void Refresh(bool discover);
-    void StartPairing();
+    // With a one-time PIN and its passphrase from the PC, or without either to
+    // show a PIN that is typed on the PC.
+    void StartPairing(const char *one_time_pin = nullptr, const char *passphrase = nullptr);
     void Unpair();
     void RemoveHost();
     // On failure *error says what to type instead.
@@ -417,6 +425,10 @@ class Model
     moonlight_backend_pair_state_t pairing_state_ = MOONLIGHT_BACKEND_PAIR_IDLE;
     std::uint64_t pairing_started_ms_ = 0;
     char pairing_pin_[5] = {};
+    // Kept only until the pairing worker has them; never saved or logged.
+    std::string one_time_pin_;
+    std::string one_time_passphrase_;
+    bool one_time_pairing_ = false;
 
     bool save_pending_ = false;
     std::uint64_t save_due_ms_ = 0;

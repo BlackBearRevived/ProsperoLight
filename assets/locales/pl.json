@@ -505,5 +505,15 @@
   "Shared profile": "Wspólny profil",
   "Console name": "Nazwa konsoli",
   "Sent to the PC the next time you pair.": "Nazwa zostanie wysłana do komputera przy następnym parowaniu.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Wpisz od 1 do 32 znaków (A–Z, a–z, 0–9, spacja, - lub _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Wpisz od 1 do 32 znaków (A–Z, a–z, 0–9, spacja, - lub _).",
+  "Use one-time PIN": "Jednorazowy PIN",
+  "One-time PIN": "Jednorazowy PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Utwórz go w interfejsie WWW Apollo na komputerze, w sekcji PIN.",
+  "Type the 4 digits": "Wpisz 4 cyfry",
+  "Passphrase": "Hasło",
+  "The one you chose when creating the PIN.": "Hasło wybrane podczas tworzenia kodu PIN.",
+  "Type at least 4 characters": "Wpisz co najmniej 4 znaki",
+  "Checking the one-time PIN": "Sprawdzanie jednorazowego PIN-u",
+  "The PIN or passphrase did not match.": "PIN lub hasło się nie zgadza.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Brak jednorazowego PIN-u. Najpierw utwórz go w Apollo."
 }

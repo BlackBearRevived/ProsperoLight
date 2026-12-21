@@ -505,5 +505,15 @@
   "Shared profile": "Κοινό προφίλ",
   "Console name": "Όνομα κονσόλας",
   "Sent to the PC the next time you pair.": "Θα σταλεί στον υπολογιστή στην επόμενη σύζευξη.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Χρησιμοποιήστε 1–32 χαρακτήρες (A–Z, a–z, 0–9, διάστημα, - ή _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Χρησιμοποιήστε 1–32 χαρακτήρες (A–Z, a–z, 0–9, διάστημα, - ή _).",
+  "Use one-time PIN": "PIN μίας χρήσης",
+  "One-time PIN": "PIN μίας χρήσης",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Δημιουργήστε το στο web περιβάλλον του Apollo στον υπολογιστή, στο PIN.",
+  "Type the 4 digits": "Πληκτρολογήστε τα 4 ψηφία",
+  "Passphrase": "Συνθηματικό",
+  "The one you chose when creating the PIN.": "Αυτό που επιλέξατε όταν δημιουργήσατε το PIN.",
+  "Type at least 4 characters": "Τουλάχιστον 4 χαρακτήρες",
+  "Checking the one-time PIN": "Έλεγχος PIN μίας χρήσης",
+  "The PIN or passphrase did not match.": "Το PIN ή το συνθηματικό δεν ταιριάζει.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Δεν υπάρχει PIN μίας χρήσης. Δημιουργήστε το πρώτα στο Apollo."
 }

@@ -66,6 +66,7 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     }
     snapshot->online = 1;
     snapshot->paired = pc->paired ? 1u : 0u;
+    snapshot->host_capabilities = pc->one_time_pin ? MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN : 0u;
     snapshot->mac_valid = pc->mac_valid ? 1u : 0u;
     std::memcpy(snapshot->mac, pc->mac, sizeof(snapshot->mac));
     snapshot->https_port = static_cast<std::uint16_t>(pc->port - 5);
@@ -107,7 +108,8 @@ std::vector<Pc> &world()
 void finish_pairing(bool accepted)
 {
     std::lock_guard<std::mutex> lock(guard);
-    if (pair_state.load() != MOONLIGHT_BACKEND_PAIR_WAITING)
+    const int state = pair_state.load();
+    if (state != MOONLIGHT_BACKEND_PAIR_WAITING && state != MOONLIGHT_BACKEND_PAIR_PREPARING)
         return;
     if (Pc *pc = find(pair_host.c_str(), pair_port))
     {
@@ -120,7 +122,9 @@ void finish_pairing(bool accepted)
     {
         pair_snapshot.result = -1;
         std::snprintf(pair_snapshot.error, sizeof(pair_snapshot.error),
-                      "The PIN was not typed in time");
+                      state == MOONLIGHT_BACKEND_PAIR_PREPARING
+                          ? "The PIN or passphrase did not match."
+                          : "The PIN was not typed in time");
     }
     pair_state.store(accepted ? MOONLIGHT_BACKEND_PAIR_SUCCEEDED : MOONLIGHT_BACKEND_PAIR_FAILED);
 }
@@ -244,7 +248,8 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
     return describe(host, http_port, snapshot, false);
 }
 
-int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name)
+int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                 const char *one_time_pin, const char *passphrase)
 {
     if (!console_name_valid(console_name))
         return -1;
@@ -252,7 +257,13 @@ int moonlight_backend_pair_start(const char *host, uint16_t http_port, const cha
     pair_host = host;
     pair_console_name = console_name;
     pair_port = http_port;
-    pair_state.store(MOONLIGHT_BACKEND_PAIR_WAITING);
+    if (Pc *pc = find(host, http_port))
+    {
+        pc->sent_one_time_pin = one_time_pin ? one_time_pin : "";
+        pc->sent_passphrase = passphrase ? passphrase : "";
+    }
+    pair_state.store(one_time_pin ? MOONLIGHT_BACKEND_PAIR_PREPARING
+                                  : MOONLIGHT_BACKEND_PAIR_WAITING);
     return 0;
 }
 

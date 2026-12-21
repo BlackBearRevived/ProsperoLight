@@ -6,6 +6,12 @@
 
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
+### Launcher
+
+- **Pair with a one-time PIN from Apollo (#176).** Create a one-time PIN in Apollo's web interface, then choose **Use one-time PIN** under PCs and type the PIN and its passphrase on the PS5. The button appears for unpaired Apollo PCs; **Pair this PC** still shows a PIN on the TV.
+
+- **Pairing works on the next try after a wrong PIN.** Hosts keep a failed attempt and refused the one after it. ProsperoLight now clears it first, and the message gives the real reason instead of "Sunshine does not support client-side unpair".
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

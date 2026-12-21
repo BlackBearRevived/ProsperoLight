@@ -505,5 +505,15 @@
   "Shared profile": "Ühine profiil",
   "Console name": "Konsooli nimi",
   "Sent to the PC the next time you pair.": "Saadetakse arvutisse järgmisel sidumisel.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Kasuta 1–32 märki (A–Z, a–z, 0–9, tühik, - või _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Kasuta 1–32 märki (A–Z, a–z, 0–9, tühik, - või _).",
+  "Use one-time PIN": "Ühekordne PIN",
+  "One-time PIN": "Ühekordne PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Loo see arvutis Apollo veebiliideses, jaotises PIN.",
+  "Type the 4 digits": "Sisesta 4 numbrit",
+  "Passphrase": "Paroolifraas",
+  "The one you chose when creating the PIN.": "See, mille valisid PIN-i loomisel.",
+  "Type at least 4 characters": "Sisesta vähemalt 4 märki",
+  "Checking the one-time PIN": "Ühekordse PIN-i kontrollimine",
+  "The PIN or passphrase did not match.": "PIN või paroolifraas ei klapi.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Ühekordne PIN pole valmis. Loo see esmalt Apollos."
 }

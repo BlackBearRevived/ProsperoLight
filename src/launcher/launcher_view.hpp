@@ -309,6 +309,9 @@ class View
     hui::ui::InputPrompt port_prompt_;
     hui::ui::InputPrompt host_prompt_;
     hui::ui::InputPrompt console_name_prompt_;
+    // A one-time PIN from the PC, then the passphrase it was created for.
+    hui::ui::InputPrompt one_time_pin_prompt_;
+    hui::ui::InputPrompt passphrase_prompt_;
     hui::ui::Dialog unpair_dialog_;
     hui::ui::Dialog switch_dialog_;
     std::string launch_host_;

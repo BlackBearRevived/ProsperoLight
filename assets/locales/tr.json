@@ -505,5 +505,15 @@
   "Shared profile": "Ortak profil",
   "Console name": "Konsol adı",
   "Sent to the PC the next time you pair.": "Bir sonraki eşleştirmede bilgisayara gönderilir.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1–32 karakter kullanın (A–Z, a–z, 0–9, boşluk, - veya _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1–32 karakter kullanın (A–Z, a–z, 0–9, boşluk, - veya _).",
+  "Use one-time PIN": "Tek kullanımlık PIN",
+  "One-time PIN": "Tek kullanımlık PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "PC'de Apollo web arayüzündeki PIN bölümünde oluşturun.",
+  "Type the 4 digits": "4 rakamı yazın",
+  "Passphrase": "Parola",
+  "The one you chose when creating the PIN.": "PIN'i oluştururken seçtiğiniz parola.",
+  "Type at least 4 characters": "En az 4 karakter yazın",
+  "Checking the one-time PIN": "Tek kullanımlık PIN denetleniyor",
+  "The PIN or passphrase did not match.": "PIN veya parola eşleşmedi.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Tek kullanımlık PIN yok. Önce Apollo'da oluşturun."
 }

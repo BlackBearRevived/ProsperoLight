@@ -505,5 +505,15 @@
   "Shared profile": "Komuna profilo",
   "Console name": "Nomo de la konzolo",
   "Sent to the PC the next time you pair.": "La nomo estos sendita al la komputilo ĉe la sekva parigo.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Uzu 1–32 signojn (A–Z, a–z, 0–9, spaceton, - aŭ _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Uzu 1–32 signojn (A–Z, a–z, 0–9, spaceton, - aŭ _).",
+  "Use one-time PIN": "Unufoja PIN",
+  "One-time PIN": "Unufoja PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Kreu ĝin en la retinterfaco de Apollo en la komputilo, sub PIN.",
+  "Type the 4 digits": "Tajpu la 4 ciferojn",
+  "Passphrase": "Pasfrazo",
+  "The one you chose when creating the PIN.": "Tiu, kiun vi elektis kreante la PIN.",
+  "Type at least 4 characters": "Tajpu almenaŭ 4 signojn",
+  "Checking the one-time PIN": "Kontrolado de la unufoja PIN",
+  "The PIN or passphrase did not match.": "La PIN aŭ la pasfrazo ne kongruas.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Neniu unufoja PIN pretas. Unue kreu ĝin en Apollo."
 }

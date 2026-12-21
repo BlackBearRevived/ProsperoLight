@@ -6,6 +6,7 @@
 
 #include "moonlight_backend.hpp"
 #include "console_name.h"
+#include "one_time_pin.h"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_profile.hpp"
 #endif
@@ -26,6 +27,8 @@
 
 #define MOONLIGHT_IDENTITY_DIRECTORY (storage::paths().pairing)
 #define MOONLIGHT_ARTWORK_SLOTS 6
+
+static_assert(MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN == GS_HOST_ONE_TIME_PIN);
 
 typedef struct artwork_slot
 {
@@ -50,6 +53,7 @@ typedef struct pairing_job
     uint16_t http_port;
     char console_name[CONSOLE_NAME_MAX_LENGTH + 1];
     char pin[5];
+    char passphrase[ONE_TIME_PASSPHRASE_MAX_LENGTH + 1]; // empty: the PIN is typed on the PC
     moonlight_backend_snapshot_t snapshot;
     client_identity_t identity;
     gs_server_t server;
@@ -175,6 +179,17 @@ static void *pairing_thread(void *unused)
     http_init(identity, 0);
     http_set_timeout_ms(3000);
     result = gs_init(server, identity, pairing_job.host, pairing_job.http_port);
+    if (pairing_job.passphrase[0])
+    {
+        if (result == GS_OK && !server->paired)
+        {
+            http_set_timeout_ms(10000);
+            result =
+                gs_pair(server, pairing_job.pin, pairing_job.console_name, pairing_job.passphrase);
+        }
+        memset(pairing_job.pin, 0, sizeof(pairing_job.pin));
+        goto paired;
+    }
     if (result == GS_OK && !server->paired)
         result = rng_fill(identity, random, sizeof(random));
     if (result == GS_OK && !server->paired)
@@ -183,11 +198,13 @@ static void *pairing_thread(void *unused)
                  ((unsigned)random[0] << 8 | random[1]) % 10000u);
         __atomic_store_n(&pairing_job.state, MOONLIGHT_BACKEND_PAIR_WAITING, __ATOMIC_RELEASE);
         http_set_timeout_ms(MOONLIGHT_BACKEND_PAIR_TIMEOUT_SECONDS * 1000);
-        result = gs_pair(server, pairing_job.pin, pairing_job.console_name);
+        result = gs_pair(server, pairing_job.pin, pairing_job.console_name, NULL);
     }
+paired:
     http_set_timeout_ms(0);
 
 done:
+    memset(pairing_job.passphrase, 0, sizeof(pairing_job.passphrase));
     identity_free(identity);
     if (result == GS_OK)
         result = moonlight_backend_refresh(pairing_job.host, pairing_job.http_port,
@@ -206,7 +223,8 @@ done:
     return NULL;
 }
 
-int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name)
+int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                 const char *one_time_pin, const char *passphrase)
 {
     void *thread = NULL;
     int create_result;
@@ -214,12 +232,20 @@ int moonlight_backend_pair_start(const char *host, uint16_t http_port, const cha
 
     if (!host || !host[0] || !console_name_valid(console_name))
         return GS_INVALID;
+    if ((one_time_pin || passphrase) &&
+        (!one_time_pin_valid(one_time_pin) || !one_time_passphrase_valid(passphrase)))
+        return GS_INVALID;
     if (state == MOONLIGHT_BACKEND_PAIR_PREPARING || state == MOONLIGHT_BACKEND_PAIR_WAITING)
         return GS_WRONG_STATE;
 
     pairing_job = {};
     snprintf(pairing_job.host, sizeof(pairing_job.host), "%s", host);
     snprintf(pairing_job.console_name, sizeof(pairing_job.console_name), "%s", console_name);
+    if (one_time_pin)
+    {
+        snprintf(pairing_job.pin, sizeof(pairing_job.pin), "%s", one_time_pin);
+        snprintf(pairing_job.passphrase, sizeof(pairing_job.passphrase), "%s", passphrase);
+    }
     pairing_job.http_port = http_port;
     snprintf(pairing_job.snapshot.host, sizeof(pairing_job.snapshot.host), "%s", host);
     pairing_job.snapshot.http_port = http_port;

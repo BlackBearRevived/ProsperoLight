@@ -505,5 +505,15 @@
   "Shared profile": "פרופיל משותף",
   "Console name": "שם הקונסולה",
   "Sent to the PC the next time you pair.": "השם יישלח למחשב בצימוד הבא.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "יש להזין בין 1 ל-32 תווים (A–Z, a–z, 0–9, רווח, - או _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "יש להזין בין 1 ל-32 תווים (A–Z, a–z, 0–9, רווח, - או _).",
+  "Use one-time PIN": "PIN חד-פעמי",
+  "One-time PIN": "PIN חד-פעמי",
+  "Create it in Apollo's web interface on the PC, under PIN.": "צרו אותו בממשק האינטרנט של Apollo במחשב, תחת PIN.",
+  "Type the 4 digits": "הקלידו את 4 הספרות",
+  "Passphrase": "ביטוי סיסמה",
+  "The one you chose when creating the PIN.": "הביטוי שבחרתם בעת יצירת ה-PIN.",
+  "Type at least 4 characters": "הקלידו לפחות 4 תווים",
+  "Checking the one-time PIN": "בודק את ה-PIN החד-פעמי",
+  "The PIN or passphrase did not match.": "ה-PIN או ביטוי הסיסמה שגויים.",
+  "No one-time PIN is ready. Create one in Apollo first.": "אין PIN חד-פעמי מוכן ב-Apollo."
 }

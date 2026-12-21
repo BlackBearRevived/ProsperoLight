@@ -505,5 +505,15 @@
   "Shared profile": "Спільний профіль",
   "Console name": "Назва консолі",
   "Sent to the PC the next time you pair.": "Під час наступного сполучення назву буде надіслано на ПК.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введіть від 1 до 32 символів (A–Z, a–z, 0–9, пробіл, - або _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введіть від 1 до 32 символів (A–Z, a–z, 0–9, пробіл, - або _).",
+  "Use one-time PIN": "Одноразовий PIN",
+  "One-time PIN": "Одноразовий PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Створіть його у вебінтерфейсі Apollo на ПК, у розділі PIN.",
+  "Type the 4 digits": "Введіть 4 цифри",
+  "Passphrase": "Кодова фраза",
+  "The one you chose when creating the PIN.": "Та, яку ви вибрали під час створення PIN.",
+  "Type at least 4 characters": "Введіть щонайменше 4 символи",
+  "Checking the one-time PIN": "Перевірка одноразового PIN",
+  "The PIN or passphrase did not match.": "PIN або кодова фраза не збігається.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Немає одноразового PIN. Спочатку створіть його в Apollo."
 }

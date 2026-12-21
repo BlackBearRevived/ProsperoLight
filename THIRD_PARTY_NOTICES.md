@@ -37,7 +37,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [mbedtls](https://github.com/Mbed-TLS/mbedtls) | v3.6.8 | commit `82e69999f911` | Apache-2.0 OR GPL-2.0-or-later | TLS for pairing and the control stream |
 | [opus](https://github.com/xiph/opus) | v1.6.1 | commit `22244de5a79b` | BSD-3-Clause | Audio decoding |
 | [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) | 1.000.020 | commit `a8a6346ff37b` | GPL-3.0-or-later | Launcher widgets, text and audio cues; the fonts and stb headers the font baker reads |
-| [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `3aa44e2cdd71` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
+| [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) | — | commit `1b8dc0181f8c` | GPL-3.0-or-later | Update check, self-update engine and its helper payload |
 | [miniz](https://github.com/richgel999/miniz) | 3.1.2 | commit `77d0dce86277` | MIT | ZIP reading in the self-update helper |
 | [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) | v0.42 | SHA-256 `8cfbc7cd5811e719…` | GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception | PS5 cross toolchain, headers and import stubs |
 | [zlib](https://zlib.net) | 1.4 | SHA-256 `02dd159783677a74…` | Zlib | Compression in the host packaging tool |
@@ -49,9 +49,9 @@ source bundle with this repository and every fetched, patched source tree.
 | [pacbrew](https://github.com/ps5-payload-dev/pacbrew-repo) | v0.41.1 | SHA-256 `e811bc2e4676c5bb…` | Each port keeps its own licence (third_party/licenses/) | Prebuilt libcurl, OpenSSL, libpng, libjpeg-turbo and libwebp |
 | [googletest](https://github.com/google/googletest) | 1.18.0 | SHA-256 `6e3191c1455468b3…` | BSD-3-Clause | Host unit tests only |
 | [pyrowave](https://github.com/Themaister/pyrowave) | — | commit `a32b05e03d70` | MIT | PyroWave video codec (PYROWAVE=1) |
-| [Granite](https://github.com/Themaister/Granite) | — | commit `3bd953fbc67a` | MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT | Vulkan helpers PyroWave builds on |
+| [Granite](https://github.com/Themaister/Granite) | — | commit `ba8b4726bc1a` | MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT | Vulkan helpers PyroWave builds on |
 | [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) | — | commit `7f492b4c6f67` | GPL-3.0-or-later | RADV build and link integration for the PS5 |
-| [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) | — | commit `75238ae4db32` | MIT (the parts linked here) | Mesa 26.2.0 with a PS5 winsys: the RADV Vulkan driver (PS5_Vulkan builds this commit) |
+| [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) | — | commit `25771336e69c` | MIT (the parts linked here) | Mesa 26.2.0 with a PS5 winsys: the RADV Vulkan driver (PS5_Vulkan builds this commit) |
 | [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK) | — | commit `b83202be73e9` | GPL-3.0-or-later | Payload SDK platform fork RADV links against (must be the commit PS5_Vulkan pins) |
 | [ps5-pkgkit](https://github.com/BlackBearRevived/ps5-pkgkit) | 0.3.0 | SHA-256 `71e087cb516503c3…` | GPL-3.0-or-later | Builds the release PKG (release workflow only) |
 <!-- END deps.json -->

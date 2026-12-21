@@ -120,7 +120,7 @@
       "name": "ps5-native-app-boilerplate",
       "kind": "git",
       "url": "https://github.com/BlackBearRevived/ps5-native-app-boilerplate.git",
-      "commit": "3aa44e2cdd71d84d5df475fd9c0271d7c8d4bd7e",
+      "commit": "1b8dc0181f8cbfefdea43985cdc84967f5500ee1",
       "path": "third_party/ps5-native-app-boilerplate",
       "sparse": [
         "/LICENSE",
@@ -365,7 +365,7 @@
       "name": "Granite",
       "kind": "git",
       "url": "https://github.com/Themaister/Granite.git",
-      "commit": "3bd953fbc67a40198d5616b846f718d67a90c1a1",
+      "commit": "ba8b4726bc1adb01425a93f6790a02f472ab5e71",
       "submodules": {
         "third_party/volk": "47cddf7ed97b94118a08aacb548a411188e016cc",
         "third_party/khronos/vulkan-headers": "6802bb4733b63ed5efd3adb308a6c885ef180ea1"
@@ -401,7 +401,7 @@
       "name": "PS5_Mesa",
       "kind": "git",
       "url": "https://github.com/mihawk-99/PS5_Mesa.git",
-      "commit": "75238ae4db3249803df3deeba47340f6de27962e",
+      "commit": "25771336e69cad54f8d8a6dacdfa198fd00cf9a9",
       "path": ".deps/pyrowave/PS5_Mesa",
       "track": {
         "type": "branch",

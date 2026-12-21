@@ -96,6 +96,11 @@ class View
     void set_players(int count);
     // A stream that ended with an error: shown once, on the Games screen.
     void show_stream_error(const char *message);
+    // The bitrate the last stream suggests: asked about once, when nothing else is open.
+    void suggest_bitrate(const moonlight::BitrateOffer &offer)
+    {
+        bitrate_offer_ = offer;
+    }
 
     // The colours of a decoded poster (RGBA pixels).
     static Palette palette_of(const unsigned char *rgba, int width, int height);
@@ -155,6 +160,13 @@ class View
     {
         return update_ui_ == UpdateUi::offer;
     }
+    // The question about the bitrate or the answer of a connection check, while it is open.
+    std::string dialog_title() const
+    {
+        return bitrate_dialog_.is_open() ? bitrate_dialog_.content().title
+               : check_dialog_.is_open() ? check_dialog_.content().title
+                                         : std::string();
+    }
     int screen() const
     {
         return screen_;
@@ -204,6 +216,10 @@ class View
     void update_hosts(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void set_host_zone(int zone, hui::ui::Feedback &feedback);
     void primary_host_action(hui::ui::Feedback &feedback);
+    // No question, prompt or picker is open.
+    bool quiet() const;
+    void open_bitrate_offer(hui::ui::Feedback &feedback);
+    void open_connection_check(const ConnectionCheck &check, hui::ui::Feedback &feedback);
     void update_games(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void set_games_zone(int zone, hui::ui::Feedback &feedback);
     void launch(hui::ui::Feedback &feedback);
@@ -295,6 +311,7 @@ class View
     std::string tv_output_;
     hui::ui::Banner warning_;
     bool limits_apply_ = false;
+    unsigned bitrate_mbps_ = 0; // what the selected PC streams with
     // About
     hui::ui::Panel credits_panel_;
     hui::ui::Panel start_panel_;
@@ -311,6 +328,9 @@ class View
     hui::ui::InputPrompt console_name_prompt_;
     hui::ui::Dialog unpair_dialog_;
     hui::ui::Dialog switch_dialog_;
+    hui::ui::Dialog bitrate_dialog_;
+    hui::ui::Dialog check_dialog_;
+    moonlight::BitrateOffer bitrate_offer_;
     std::string launch_host_;
     uint16_t launch_port_ = 0;
     int launch_target_ = 0, running_at_prompt_ = 0, confirmed_app_ = 0;

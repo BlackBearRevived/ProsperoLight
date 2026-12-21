@@ -5,6 +5,7 @@
  */
 
 #include "moonlight_backend.hpp"
+#include "moonlight_config.hpp"
 #include "console_name.h"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_profile.hpp"
@@ -20,9 +21,13 @@
 #include "gamestream/gs_http.h"
 #include "gamestream/mini_xml.h"
 
+#include <algorithm>
+#include <chrono>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define MOONLIGHT_IDENTITY_DIRECTORY (storage::paths().pairing)
 #define MOONLIGHT_ARTWORK_SLOTS 6
@@ -159,6 +164,80 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
                              moonlight_backend_snapshot_t *snapshot)
 {
     return read_host(host, http_port, snapshot, false);
+}
+
+int moonlight_backend_check(const char *host, uint16_t http_port,
+                            moonlight_connection_check_t *check)
+{
+    constexpr unsigned kRequests = 10;
+    constexpr unsigned kPauseUs = 100000;
+    client_identity_t identity;
+    gs_server_t server;
+    uint64_t total_us = 0;
+    int result;
+
+    if (!check || !host || !host[0])
+        return GS_INVALID;
+    *check = {};
+    check->http_port = http_port ? http_port : MOONLIGHT_CONFIG_DEFAULT_HTTP_PORT;
+    memset(&identity, 0, sizeof(identity));
+    memset(&server, 0, sizeof(server));
+    result = session_identity_init(&identity, MOONLIGHT_IDENTITY_DIRECTORY);
+    if (result != GS_OK)
+    {
+        identity_free(&identity);
+        return result;
+    }
+    http_init(&identity, 0);
+    http_set_timeout_ms(3000);
+    result = gs_init(&server, &identity, host, http_port);
+    if (server.http_port)
+        check->http_port = server.http_port;
+    // gs_init learns the HTTPS port from the HTTP answer: without one it stays zero.
+    check->http_answers = server.https_port != 0;
+    check->https_port = server.https_port      ? server.https_port
+                        : check->http_port > 5 ? (uint16_t)(check->http_port - 5)
+                                               : 47984;
+    if (server.address[0])
+        check->https_answers = http_probe(server.address, check->https_port) == GS_OK;
+    if (check->http_answers)
+    {
+        if (result != GS_OK)
+            check->pairing = MOONLIGHT_CHECK_PAIRING_UNKNOWN;
+        else if (!server.server_certificate_pem[0])
+            check->pairing = MOONLIGHT_CHECK_PAIRING_NONE;
+        else
+            check->pairing =
+                server.paired ? MOONLIGHT_CHECK_PAIRING_VALID : MOONLIGHT_CHECK_PAIRING_INVALID;
+        http_set_timeout_ms(1000);
+        char path[96];
+        snprintf(path, sizeof(path), "/serverinfo?uniqueid=%s", identity.client_id);
+        for (unsigned i = 0; i < kRequests; ++i)
+        {
+            http_response_t response = {};
+            if (i)
+                usleep(kPauseUs);
+            const auto started = std::chrono::steady_clock::now();
+            const bool answered =
+                http_get(server.address, check->http_port, 0, NULL, path, &response) == GS_OK;
+            const auto took = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(
+                                  std::chrono::steady_clock::now() - started)
+                                  .count();
+            http_response_free(&response);
+            ++check->requests;
+            if (!answered)
+                continue;
+            check->minimum_us = check->answers ? std::min(check->minimum_us, took) : took;
+            check->maximum_us = std::max(check->maximum_us, took);
+            total_us += took;
+            ++check->answers;
+        }
+        if (check->answers)
+            check->average_us = (uint32_t)(total_us / check->answers);
+    }
+    http_set_timeout_ms(0);
+    identity_free(&identity);
+    return result;
 }
 
 static void *pairing_thread(void *unused)

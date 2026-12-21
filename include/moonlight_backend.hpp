@@ -94,11 +94,37 @@ extern "C"
         }
     } moonlight_backend_snapshot_t;
 
+    /* What a paired console's certificate is worth to the PC now. */
+    typedef enum moonlight_check_pairing
+    {
+        MOONLIGHT_CHECK_PAIRING_UNKNOWN = 0, /* the PC could not be asked */
+        MOONLIGHT_CHECK_PAIRING_NONE,        /* never paired, or unpaired here */
+        MOONLIGHT_CHECK_PAIRING_INVALID,     /* paired once; the PC no longer accepts it */
+        MOONLIGHT_CHECK_PAIRING_VALID
+    } moonlight_check_pairing_t;
+
+    typedef struct moonlight_connection_check
+    {
+        uint16_t http_port;
+        uint16_t https_port;
+        uint32_t http_answers;
+        uint32_t https_answers;
+        moonlight_check_pairing_t pairing;
+        uint32_t requests; /* short HTTP requests sent, and how many were answered */
+        uint32_t answers;
+        uint32_t average_us; /* of the answered ones, connecting included */
+        uint32_t minimum_us;
+        uint32_t maximum_us;
+    } moonlight_connection_check_t;
+
     /* http_port is the PC's Sunshine port; 0 selects the default. */
     int moonlight_backend_refresh(const char *host, uint16_t http_port,
                                   moonlight_backend_snapshot_t *snapshot);
     int moonlight_backend_health(const char *host, uint16_t http_port,
                                  moonlight_backend_snapshot_t *snapshot);
+    /* Read-only questions: no stream is started and no app is started or closed. */
+    int moonlight_backend_check(const char *host, uint16_t http_port,
+                                moonlight_connection_check_t *check);
     int moonlight_backend_pair_start(const char *host, uint16_t http_port,
                                      const char *console_name);
     moonlight_backend_pair_state_t

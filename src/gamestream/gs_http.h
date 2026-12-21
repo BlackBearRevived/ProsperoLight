@@ -28,6 +28,8 @@ extern "C"
     void http_clear_interrupt(void);
     int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
                  const char *path, http_response_t *response);
+    /* GS_OK when something accepts a TCP connection there; nothing is sent. */
+    int http_probe(const char *host, unsigned short port);
     void http_response_free(http_response_t *response);
 
 #ifdef __cplusplus

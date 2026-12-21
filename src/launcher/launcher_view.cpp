@@ -211,6 +211,13 @@ const char *resolution_name(unsigned resolution)
                                                              : "1920 \xC3\x97 1080";
 }
 
+const char *short_codec_name(unsigned codec)
+{
+    return codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE ? "PyroWave"
+           : codec == MOONLIGHT_VIDEO_CODEC_HEVC   ? "HEVC"
+                                                   : "H.264";
+}
+
 const char *codec_name(const moonlight_config_t &config)
 {
     if (config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
@@ -510,8 +517,10 @@ void View::build()
     open_games_.glyph = ui::Button::cross;
     open_games_.style.justify = ui::ButtonJustify::between;
 
-    host_actions_.set_items(
-        {{i18n::tr("Change port")}, {i18n::tr("Unpair")}, {i18n::tr("PC settings")}});
+    host_actions_.set_items({{i18n::tr("Change port")},
+                             {i18n::tr("Unpair")},
+                             {i18n::tr("PC settings")},
+                             {i18n::tr("Check connection")}});
     host_actions_.style.exits.left = true;
     host_actions_.style.exits.right = true;
 
@@ -695,6 +704,16 @@ void View::build()
     form_.add_choice(kHostNetworkMode, i18n::tr("Network mode"),
                      {i18n::tr("Auto"), "LAN", i18n::tr("Remote")}, 0);
     form_.row(kHostNetworkMode)->description = i18n::tr("Auto selects LAN or Remote for this PC.");
+    ui::FormRow &host_bitrate =
+        form_.add_slider(kHostBitrate, i18n::tr("Bitrate"), 0.0f, 0.0f, kBitrateMax, kBitrateStep);
+    host_bitrate.format = [](float value)
+    {
+        const long mbps = std::lround(value);
+        return mbps > 0 ? std::to_string(mbps) + " Mbps"
+                        : std::string(i18n::tr("Use global setting"));
+    };
+    host_bitrate.description =
+        i18n::tr("This PC's bitrate for the selected codec. Each codec keeps its own.");
     form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
         "Stream audio to PS5 without playing it on the PC. Host audio routing must support this.");
     form_.add_toggle(kOptimizeHost, i18n::tr("Optimize game/display settings"), true).description =
@@ -898,6 +917,8 @@ void View::build()
 
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
+    bitrate_dialog_.style.width = 800.0f;
+    check_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -977,6 +998,8 @@ void View::restyle()
     console_name_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
     switch_dialog_.style.theme = t;
+    bitrate_dialog_.style.theme = t;
+    check_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1009,9 +1032,9 @@ void View::layout_actions()
     host_panel_bounds_.h += host_action_rects_.back().y - row;
     host_details_.set_bounds({inside.x, inside.y + 78.0f, inside.w, 300.0f});
     open_games_.set_bounds(host_action_rects_[0]);
-    host_actions_.set_item_rects(
-        {host_action_rects_[1], host_action_rects_[2], host_action_rects_[3]});
-    remove_.set_bounds(host_action_rects_[4]);
+    host_actions_.set_item_rects({host_action_rects_[1], host_action_rects_[2],
+                                  host_action_rects_[3], host_action_rects_[4]});
+    remove_.set_bounds(host_action_rects_.back());
 
     const auto games = ui::flow_layout(
         {kMargin, 374.0f, kRight - kMargin, 0.0f},
@@ -1233,7 +1256,7 @@ void View::sync_settings_from_config()
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
     for (int id :
          {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display, kHostNetworkMode,
-          kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+          kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1248,12 +1271,19 @@ void View::sync_settings_from_config()
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.set_toggle(kHdr, config.hdr_enabled != 0);
-    if (ui::FormRow *bitrate = form_.row(kBitrate))
-        bitrate->maximum =
-            std::max(config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE ? kPyroWaveBitrateMax
-                                                                          : kBitrateMax,
-                     static_cast<float>(config.bitrate_mbps));
+    const unsigned codec = model_.stream_codec();
+    const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
+    const float bitrate_max =
+        codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE ? kPyroWaveBitrateMax : kBitrateMax;
+    form_.row(kBitrate)->maximum = std::max(bitrate_max, static_cast<float>(config.bitrate_mbps));
     form_.set_slider(kBitrate, static_cast<float>(config.bitrate_mbps));
+    form_.row(kBitrate)->description =
+        host_bitrate ? i18n::tr("The selected PC has its own bitrate, set in PC settings.")
+                     : i18n::tr("Higher is not always better: the decoder sets the limit.");
+    form_.row(kHostBitrate)->label =
+        std::string(i18n::tr("Bitrate")) + " \xC2\xB7 " + short_codec_name(codec);
+    form_.row(kHostBitrate)->maximum = std::max(bitrate_max, static_cast<float>(host_bitrate));
+    form_.set_slider(kHostBitrate, static_cast<float>(host_bitrate));
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
@@ -1382,6 +1412,7 @@ void View::apply_setting(int id)
     case kHostVrr:
     case kHostDisplay:
     case kHostScale:
+    case kHostBitrate:
     case kHostNetworkMode:
     case kHostReset:
     case kHostCommands:
@@ -1413,6 +1444,9 @@ void View::apply_setting(int id)
         else if (id == kHostNetworkMode)
             preferences.network_mode =
                 static_cast<prosperolight::NetworkMode>(form_.choice_index(id));
+        else if (id == kHostBitrate)
+            preferences.bitrate_mbps[model_.stream_codec()] =
+                static_cast<unsigned>(std::lround(form_.slider_value(id)));
         else if (id == kHostVrr)
             preferences.vrr = static_cast<unsigned>(form_.choice_index(id));
         else if (id == kHostDisplay)
@@ -1423,6 +1457,7 @@ void View::apply_setting(int id)
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();
+        sync_profile(false);
         return;
     }
     case kHostCommandsReset:
@@ -1624,7 +1659,8 @@ void View::sync_profile(bool snap)
     const moonlight_config_t &config = model_.config();
     const moonlight_backend_snapshot_t &backend = model_.backend();
     const BitrateLimit limit = limit_for(config.stream_fps);
-    const float bitrate = static_cast<float>(config.bitrate_mbps);
+    bitrate_mbps_ = model_.stream_bitrate_mbps();
+    const float bitrate = static_cast<float>(bitrate_mbps_);
     const bool pyro = config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     const bool hevc =
         !pyro && (config.video_codec == MOONLIGHT_VIDEO_CODEC_HEVC || config.hdr_enabled);
@@ -1878,10 +1914,12 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
 
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
-    if (update_ui_ == UpdateUi::hidden && !launching_ && !pairing && age_ > 0.8f &&
-        !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
-        !unpair_dialog_.is_open() && !switch_dialog_.is_open() && !reset_dialog_.is_open() &&
-        !copy_from_.is_open() && model_.TakeUpdateOffer(&offered))
+    ConnectionCheck checked;
+    if (quiet() && bitrate_offer_.suggestion.suggested_mbps)
+        open_bitrate_offer(feedback);
+    else if (quiet() && model_.TakeConnectionCheck(&checked))
+        open_connection_check(checked, feedback);
+    else if (quiet() && model_.TakeUpdateOffer(&offered))
     {
         update_offer_ = offered;
         // The notes as an article: list items, callouts, headings and text.
@@ -2016,6 +2054,29 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
             unpair_dialog_.choice() == 1)
             model_.Unpair();
     }
+    else if (bitrate_dialog_.is_open())
+    {
+        const ui::Event event = bitrate_dialog_.handle(input, feedback);
+        const bool accepted = event == ui::Event::activated && bitrate_dialog_.choice() == 1;
+        if (accepted && model_.SaveSuggestedBitrate(bitrate_offer_))
+        {
+            feedback.play(audio::Cue::saved);
+            sync_settings_from_config();
+        }
+        else if (accepted)
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        if (!bitrate_dialog_.is_open())
+        {
+            prosperolight_debug_line("bitrate", "suggestion %s",
+                                     accepted ? "accepted" : "declined");
+            bitrate_offer_ = {};
+        }
+    }
+    else if (check_dialog_.is_open())
+    {
+        check_dialog_.handle(input, feedback);
+    }
     else if (pairing)
     {
         // Sunshine holds the request until the PIN is typed or it times out.
@@ -2106,6 +2167,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     console_name_prompt_.update(dt);
     unpair_dialog_.update(dt);
     switch_dialog_.update(dt);
+    bitrate_dialog_.update(dt);
+    check_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -2122,6 +2185,93 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         colour.update(dt, 4.0f);
 }
 
+bool View::quiet() const
+{
+    return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
+           age_ > 0.8f && !host_prompt_.is_open() && !port_prompt_.is_open() &&
+           !console_name_prompt_.is_open() && !unpair_dialog_.is_open() &&
+           !switch_dialog_.is_open() && !reset_dialog_.is_open() && !copy_from_.is_open() &&
+           !bitrate_dialog_.is_open() && !check_dialog_.is_open();
+}
+
+void View::open_bitrate_offer(ui::Feedback &feedback)
+{
+    const moonlight::BitrateSuggestion &suggestion = bitrate_offer_.suggestion;
+    const moonlight_config_host_t *host = model_.FindHost(bitrate_offer_.host, bitrate_offer_.port);
+    if (!host || model_.session_only())
+    {
+        bitrate_offer_ = {};
+        return;
+    }
+    char current[128], suggested[128];
+    std::snprintf(current, sizeof(current), i18n::tr("Current: %u Mbps"), suggestion.current_mbps);
+    std::snprintf(suggested, sizeof(suggested), i18n::tr("Suggested: %u Mbps"),
+                  suggestion.suggested_mbps);
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::question;
+    content.title = suggestion.reason == moonlight::BitrateReason::Network
+                        ? i18n::tr("The network limited this stream.")
+                    : suggestion.reason == moonlight::BitrateReason::Decoder
+                        ? i18n::tr("The PS5's decoder limited this stream.")
+                        : i18n::tr("This stream ran well. A higher bitrate may look better.");
+    content.body = std::string(host->name[0] ? host->name : host->address) + " \xC2\xB7 " +
+                   short_codec_name(suggestion.codec) + "\n" + current + "\n" + suggested;
+    content.buttons = {{i18n::tr("Not now")},
+                       {i18n::tr("Use for this PC"), ui::ButtonKind::primary}};
+    bitrate_dialog_.open(std::move(content), feedback);
+}
+
+void View::open_connection_check(const ConnectionCheck &check, ui::Feedback &feedback)
+{
+    const moonlight_connection_check_t &result = check.result;
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::warning;
+    if (!result.http_answers)
+    {
+        content.icon = ui::StatusKind::danger;
+        content.title = i18n::tr("The PC is not answering");
+    }
+    else if (!result.https_answers)
+        content.title = i18n::tr("HTTPS is not answering");
+    else if (result.pairing == MOONLIGHT_CHECK_PAIRING_INVALID)
+        content.title = i18n::tr("The PC no longer accepts this pairing");
+    else if (result.pairing == MOONLIGHT_CHECK_PAIRING_NONE)
+        content.title = i18n::tr("This PC is not paired");
+    else if (result.pairing == MOONLIGHT_CHECK_PAIRING_UNKNOWN)
+        content.title = i18n::tr("Pairing could not be checked");
+    else
+    {
+        content.icon = ui::StatusKind::success;
+        content.title = i18n::tr("The connection works");
+    }
+    const auto port = [](const char *name, unsigned number, bool answers)
+    {
+        return std::string(name) + " " + std::to_string(number) + ": " +
+               (answers ? i18n::tr("Answering") : i18n::tr("Not answering")) + "\n";
+    };
+    content.body = check.name + "\n" + port("HTTP", result.http_port, result.http_answers) +
+                   port("HTTPS", result.https_port, result.https_answers) + i18n::tr("Pairing") +
+                   ": " +
+                   (result.pairing == MOONLIGHT_CHECK_PAIRING_VALID ? i18n::tr("Valid")
+                    : result.pairing == MOONLIGHT_CHECK_PAIRING_INVALID
+                        ? i18n::tr("Pair again to use this PC.")
+                    : result.pairing == MOONLIGHT_CHECK_PAIRING_NONE ? i18n::tr("Not paired yet")
+                                                                     : i18n::tr("Unknown"));
+    if (result.answers)
+    {
+        char times[96];
+        std::snprintf(times, sizeof(times), ": %.1f ms (%.1f\xE2\x80\x93%.1f ms)",
+                      result.average_us / 1000.0, result.minimum_us / 1000.0,
+                      result.maximum_us / 1000.0);
+        content.body += std::string("\n") + i18n::tr("Response time") + times;
+    }
+    if (result.answers < result.requests)
+        content.body += std::string("\n") + i18n::tr("Requests answered") + ": " +
+                        std::to_string(result.answers) + " / " + std::to_string(result.requests);
+    content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    check_dialog_.open(std::move(content), feedback);
+}
+
 void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
 {
     if (model_.config().host_count == 0 && input.is_pressed(Action::confirm))
@@ -2130,13 +2280,17 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
         return;
     }
     if (host_zone_ != 0 && (input.nav == Direction::up || input.nav == Direction::down) &&
-        host_action_rects_.size() == 5)
+        !host_action_rects_.empty())
     {
-        const int current = host_zone_ == 1 ? 0 : host_zone_ == 3 ? 4 : host_actions_.focus() + 1;
+        // Open games, the group's actions, then Remove.
+        const int last = static_cast<int>(host_action_rects_.size()) - 1;
+        const int current = host_zone_ == 1   ? 0
+                            : host_zone_ == 3 ? last
+                                              : host_actions_.focus() + 1;
         const Rect from = host_action_rects_[current];
         int target = -1;
         float best = 1e9f;
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i <= last; ++i)
         {
             const Rect r = host_action_rects_[i];
             const float dy = r.cy() - from.cy();
@@ -2153,9 +2307,9 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
         }
         if (target >= 0)
         {
-            if (target > 0 && target < 4)
+            if (target > 0 && target < last)
                 host_actions_.set_focus(target - 1, false);
-            set_host_zone(target == 0 ? 1 : target == 4 ? 3 : 2, feedback);
+            set_host_zone(target == 0 ? 1 : target == last ? 3 : 2, feedback);
             return;
         }
     }
@@ -2211,6 +2365,10 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             {
                 show(2, &feedback);
                 open_topic(SettingsMenu::pc, true);
+            }
+            else if (host_actions_.focus() == 3)
+            {
+                model_.CheckConnection();
             }
             else if (model_.backend().paired)
             {
@@ -2451,7 +2609,7 @@ void View::begin_stream(ui::Feedback &feedback)
     std::snprintf(text, sizeof(text),
                   i18n::tr("%s  \xC2\xB7  %s  \xC2\xB7  %u FPS  \xC2\xB7  %s  \xC2\xB7  %u Mbps"),
                   backend.name, resolution_name(config.stream_resolution), config.stream_fps,
-                  codec_name(config), config.bitrate_mbps);
+                  codec_name(config), bitrate_mbps_);
     loader_.title = backend.apps[model_.selected_app()].name;
     loader_.subtitle = text;
     load_progress_ = 0.0f;
@@ -2473,11 +2631,11 @@ void View::begin_stream(ui::Feedback &feedback)
             backend.name, backend.server_version, backend.apps[model_.selected_app()].name,
             backend.apps[model_.selected_app()].id, backend.current_app_id,
             resolution_name(config.stream_resolution), config.stream_fps, codec_name(config),
-            config.hdr_enabled, config.chroma_sampling, config.bitrate_mbps,
-            config.audio_configuration, config.display_area,
-            static_cast<unsigned>(moonlight::presentation_mode()), host_settings.mute_host,
-            host_settings.optimize, host_settings.quit_host, host_settings.extensions,
-            host_settings.vrr, host_settings.display, host_settings.scale);
+            config.hdr_enabled, config.chroma_sampling, bitrate_mbps_, config.audio_configuration,
+            config.display_area, static_cast<unsigned>(moonlight::presentation_mode()),
+            host_settings.mute_host, host_settings.optimize, host_settings.quit_host,
+            host_settings.extensions, host_settings.vrr, host_settings.display,
+            host_settings.scale);
     }
     launch_age_ = 0.0f;
 }
@@ -2552,6 +2710,8 @@ void View::draw(Frame &frame) const
     console_name_prompt_.draw(above);
     unpair_dialog_.draw(above);
     switch_dialog_.draw(above);
+    bitrate_dialog_.draw(above);
+    check_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
@@ -2619,7 +2779,7 @@ bool View::can_hold_to_exit() const
 {
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
-           !unpair_dialog_.is_open();
+           !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -2654,6 +2814,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
                             : busy == Busy::stopping   ? i18n::tr("Stopping the app")
                             : busy == Busy::unpairing  ? i18n::tr("Unpairing")
                             : busy == Busy::refreshing ? i18n::tr("Checking")
+                            : busy == Busy::testing    ? i18n::tr("Checking")
                             : !valid                   ? i18n::tr("Checking")
                             : model_.reconnecting()    ? i18n::tr("Reconnecting")
                             : ready                    ? i18n::tr("Host ready")
@@ -2947,7 +3108,7 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
     std::snprintf(text, sizeof(text),
                   i18n::tr("%s   \xC2\xB7   %u FPS   \xC2\xB7   %s   \xC2\xB7   %u Mbps"),
                   resolution_name(config.stream_resolution), config.stream_fps, codec_name(config),
-                  config.bitrate_mbps);
+                  bitrate_mbps_);
     paint.body(text, kMargin + 26.0f + word + 30.0f, 325.0f, 24.0f, quiet);
     start_.draw(canvas);
     stop_.draw(canvas);

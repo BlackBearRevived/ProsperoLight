@@ -317,7 +317,7 @@ class ToolTests(unittest.TestCase):
         source = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")
         settings = source[source.index("void View::apply_setting(int id)"):]
         resolution = settings[settings.index("case kResolution:") : settings.index("case kFrameRate:")]
-        frame_rate = settings[settings.index("case kFrameRate:") : settings.index("case kCodec:")]
+        frame_rate = settings[settings.index("case kFrameRate:") : settings.index("case kMuteHost:")]
 
         self.assertNotIn("stream_fps", resolution)
         self.assertIn("config.stream_fps = kRates[", frame_rate)
@@ -1207,7 +1207,7 @@ class ToolTests(unittest.TestCase):
         for source in (backend, app, launcher, stream):
             self.assertNotIn("47989)", source)
         calls = [line for line in backend.splitlines() if "gs_init(" in line]
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
         for call in calls:
             self.assertIn("http_port);", call)
         self.assertIn("result = gs_init(server, identity, host, host_port);", stream)
@@ -1215,7 +1215,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("options.host_port = selection.host_port;", launcher)
         # Every request to a PC carries that PC's port, and an answer from
         # another endpoint than the selected one never becomes its state.
-        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 5)
+        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 6)
         self.assertEqual(app.count("next.port = moonlight_config_host_port("), 3)
         self.assertIn("moonlight_backend_refresh(job.host, job.port, &result->snapshot)", app)
         self.assertIn("if (!IsSelected(job.host, job.port))", app)
@@ -1224,7 +1224,9 @@ class ToolTests(unittest.TestCase):
         view = (ROOT / "src/launcher/launcher_view.cpp").read_text(encoding="utf-8")
         model = (ROOT / "src/launcher/launcher_model.cpp").read_text(encoding="utf-8")
 
-        self.assertCodeContains('host_actions_.set_items({{"Change port"}, {"Unpair"}, {"PC settings"}});', view)
+        self.assertCodeContains(
+            'host_actions_.set_items({{"Change port"}, {"Unpair"}, {"PC settings"}, '
+            '{"Check connection"}});', view)
         self.assertCodeContains('port_prompt_.set_title("Sunshine port");', view)
         self.assertCodeContains("port_prompt_.keyboard.set_layouts({ui::KeyboardLayout::numeric()});", view)
         # An empty entry means Sunshine's default port.
@@ -1277,11 +1279,12 @@ class ToolTests(unittest.TestCase):
         self.assertCodeContains(
             'model_.can_wake_selected() ? "Wake PC"', footer
         )
-        # The primary PC button is reused; the fixed host action row stays at three.
+        # The primary PC button is reused; the fixed host action row stays at four.
         self.assertCodeContains(
-            'host_actions_.set_items({{"Change port"}, {"Unpair"}, {"PC settings"}});', view
+            'host_actions_.set_items({{"Change port"}, {"Unpair"}, {"PC settings"}, '
+            '{"Check connection"}});', view
         )
-        self.assertEqual(view.count("host_action_rects_.size() == 5"), 1)
+        self.assertIn("remove_.set_bounds(host_action_rects_.back());", view)
 
     def test_stream_forwards_a_pad_for_every_signed_in_user(self):
         stream = (ROOT / "src/moonlight_stream.cpp").read_text()

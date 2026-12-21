@@ -58,6 +58,17 @@ extern "C"
         const moonlight_connecting_picture_t *connecting;
     } moonlight_stream_options_t;
 
+    /* What limited the stream, in one-second windows (bitrate_suggestion.hpp). */
+    typedef struct moonlight_stream_tally
+    {
+        uint32_t seconds;             /* windows counted, the first seconds left out */
+        uint32_t lossy_seconds;       /* with a frame the network lost or damaged */
+        uint32_t slow_decode_seconds; /* with decoding over the frame period */
+        uint32_t sustained_kbps;      /* video received in the busiest ten seconds */
+        uint64_t frames;
+        uint64_t lost_frames;
+    } moonlight_stream_tally_t;
+
     typedef struct moonlight_stream_metrics
     {
         int result;
@@ -71,6 +82,7 @@ extern "C"
         uint32_t hdr_active;
         uint32_t hdr_transitions;
         uint64_t callback_to_flip_average_us;
+        moonlight_stream_tally_t tally;
         char error[192];
     } moonlight_stream_metrics_t;
 

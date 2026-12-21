@@ -132,7 +132,7 @@ Busy Model::busy() const
         return Busy::waking;
     JobKind kind = worker_active_ ? job_.kind : JobKind::none;
     if (kind != JobKind::discover && kind != JobKind::refresh && kind != JobKind::unpair &&
-        kind != JobKind::stop)
+        kind != JobKind::stop && kind != JobKind::check)
         kind = requests_.empty() ? JobKind::none : requests_.front().kind;
     switch (kind)
     {
@@ -144,6 +144,8 @@ Busy Model::busy() const
         return Busy::unpairing;
     case JobKind::stop:
         return Busy::stopping;
+    case JobKind::check:
+        return Busy::testing;
     default:
         return Busy::none;
     }
@@ -502,6 +504,8 @@ void Model::StopApp()
 bool Model::ResolveStreamOptions(moonlight_stream_options_t &options, std::string &error) const
 {
     options = moonlight::saved_stream_options(config_);
+    if (!session_only_)
+        options.bitrate_kbps = stream_bitrate_mbps() * 1000u;
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
         return prosperolight::test_lab::resolve_profile(
@@ -510,6 +514,61 @@ bool Model::ResolveStreamOptions(moonlight_stream_options_t &options, std::strin
             moonlight::vrr_profile(), options, error);
 #endif
     error.clear();
+    return true;
+}
+
+unsigned Model::stream_bitrate_mbps() const
+{
+    const moonlight_config_host_t *host = selected_host();
+    if (session_only_ || !host)
+        return config_.bitrate_mbps;
+    const unsigned own = prosperolight::host_preferences(host).bitrate_mbps[stream_codec()];
+    return own ? own : config_.bitrate_mbps;
+}
+
+const moonlight_config_host_t *Model::FindHost(const std::string &address, std::uint16_t port) const
+{
+    for (unsigned index = 0; index < config_.host_count; ++index)
+        if (moonlight_config_host_port(&config_.hosts[index]) == port &&
+            address == config_.hosts[index].address)
+            return &config_.hosts[index];
+    return nullptr;
+}
+
+bool Model::SaveSuggestedBitrate(const moonlight::BitrateOffer &offer)
+{
+    const moonlight_config_host_t *host = FindHost(offer.host, offer.port);
+    if (session_only_ || !host || !offer.suggestion.suggested_mbps)
+        return false;
+    auto preferences = prosperolight::host_preferences(host);
+    preferences.bitrate_mbps[offer.suggestion.codec] = offer.suggestion.suggested_mbps;
+    if (!prosperolight::host_preferences_save(*host, preferences))
+        return false;
+    ++revision_;
+    return true;
+}
+
+void Model::CheckConnection()
+{
+    const moonlight_config_host_t *host = selected_host();
+    if (session_only_ || !host || pairing() || (worker_active_ && job_.kind == JobKind::check))
+        return;
+    for (const Job &queued : requests_)
+        if (queued.kind == JobKind::check)
+            return;
+    Job job;
+    job.kind = JobKind::check;
+    Copy(job.host, sizeof(job.host), host->address);
+    job.port = moonlight_config_host_port(host);
+    requests_.push_back(job);
+}
+
+bool Model::TakeConnectionCheck(ConnectionCheck *check)
+{
+    if (!check_ready_)
+        return false;
+    check_ready_ = false;
+    *check = std::move(checked_);
     return true;
 }
 
@@ -636,7 +695,7 @@ void Model::Run(const Job &job, JobResult *result)
 {
     const auto started = std::chrono::steady_clock::now();
     // Named by number: 1 discover, 2 refresh, 3 health, 4 wake, 5 sweep, 6 unpair, 7 stop,
-    // 8 artwork, 9 update.
+    // 8 artwork, 9 update, 10 check.
     struct Report
     {
         const Job &job;
@@ -718,6 +777,17 @@ void Model::Run(const Job &job, JobResult *result)
         else
             result->image = {};
         moonlight_backend_clear_app_artwork();
+        break;
+    }
+    case JobKind::check:
+    {
+        result->result = moonlight_backend_check(job.host, job.port, &result->check);
+        const moonlight_connection_check_t &check = result->check;
+        prosperolight_debug_line(
+            "check", "pc=%s http=%u:%u https=%u:%u pairing=%d answers=%u/%u response_us=%u (%u-%u)",
+            job.host, check.http_port, check.http_answers, check.https_port, check.https_answers,
+            static_cast<int>(check.pairing), check.answers, check.requests, check.average_us,
+            check.minimum_us, check.maximum_us);
         break;
     }
     default:
@@ -1191,6 +1261,15 @@ void Model::Apply(const Job &job, JobResult &result)
         KeepPicture(job.app_id, std::move(result.picture));
         if (!result.image.rgba.empty())
             artwork_ready_.push_back(std::move(result.image));
+        return;
+    case JobKind::check:
+        // The player may have moved to another PC: its answer would name the wrong one.
+        if (const moonlight_config_host_t *host = selected_host();
+            host && IsSelected(job.host, job.port))
+        {
+            checked_ = {host->name[0] ? host->name : host->address, result.check};
+            check_ready_ = true;
+        }
         return;
     case JobKind::wake:
         if (ApplyWake(job, result))

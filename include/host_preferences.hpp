@@ -8,6 +8,7 @@
 #include "host_quit_preferences.hpp"
 #include "moonlight_config.hpp"
 #include "stream_network.hpp"
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -27,7 +28,10 @@ struct HostPreferences
     // 0: always, 1: only commands marked "Ask before running", 2: never.
     bool commands = false;
     unsigned commands_confirm = 0;
+    // This PC's bitrate for each codec (MOONLIGHT_VIDEO_CODEC_*), in Mbps; 0: the global one.
+    std::array<unsigned, 3> bitrate_mbps{};
 };
+constexpr unsigned kHostBitrateMax = 1000;
 // The per-PC file name: prosperolight-pc-<hash of the PC's identity><suffix>.
 inline std::string host_setting_path(const moonlight_config_host_t &host, bool identity,
                                      const char *suffix)
@@ -63,19 +67,28 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[16]{};
+    unsigned char b[22]{};
     const auto size = std::fread(b, 1, sizeof(b), f);
-    const bool ok = std::fgetc(f) == EOF && !std::ferror(f) &&
-                    ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) ||
-                     (b[3] == 3 && size == 14) || (b[3] == 4 && size == 16));
+    const bool ok =
+        std::fgetc(f) == EOF && !std::ferror(f) &&
+        ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) || (b[3] == 3 && size == 14) ||
+         (b[3] == 4 && size == 16) || (b[3] == 5 && size == 22));
     std::fclose(f);
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
         b[13] > 2 || b[14] > 1 || b[15] > 2)
         return false;
+    std::array<unsigned, 3> bitrates{};
+    for (std::size_t i = 0; i < bitrates.size(); ++i)
+    {
+        bitrates[i] = b[16 + 2 * i] | static_cast<unsigned>(b[17 + 2 * i]) << 8;
+        if (bitrates[i] > kHostBitrateMax)
+            return false;
+    }
     p = {b[4] != 0,  b[5],      b[6],       b[7],
          b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13],     b[14] != 0, b[15]};
+         b[12] != 0, b[13],     b[14] != 0, b[15],
+         bitrates};
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -96,6 +109,9 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     if (p.network_mode > NetworkMode::Remote || p.vrr > 2 || p.display > 2 || p.scale < 50 ||
         p.scale > 100 || p.fractional_refresh > 2 || p.commands_confirm > 2)
         return false;
+    for (const unsigned bitrate : p.bitrate_mbps)
+        if (bitrate > kHostBitrateMax)
+            return false;
     auto path = host_preferences_path(host), tmp = path + ".tmp";
     FILE *f = std::fopen(tmp.c_str(), "wb");
     if (!f)
@@ -103,7 +119,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               4,
+                               5,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
@@ -115,7 +131,13 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.match_ps5_display),
                                static_cast<unsigned char>(p.fractional_refresh),
                                static_cast<unsigned char>(p.commands),
-                               static_cast<unsigned char>(p.commands_confirm)};
+                               static_cast<unsigned char>(p.commands_confirm),
+                               static_cast<unsigned char>(p.bitrate_mbps[0] & 0xff),
+                               static_cast<unsigned char>(p.bitrate_mbps[0] >> 8),
+                               static_cast<unsigned char>(p.bitrate_mbps[1] & 0xff),
+                               static_cast<unsigned char>(p.bitrate_mbps[1] >> 8),
+                               static_cast<unsigned char>(p.bitrate_mbps[2] & 0xff),
+                               static_cast<unsigned char>(p.bitrate_mbps[2] >> 8)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

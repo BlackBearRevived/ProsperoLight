@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.350 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.350) for the redesigned stream menu, keyboard and statistics, picture calibration, the DualSense battery on the PC, touchpad and right-stick scrolling in mouse mode, and a 720p resolution.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.380 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.380) for Settings in nine topics, separate PCs and settings for each PS5 user, running the PC's commands from the stream menu, microphone passthrough, matching the PC's display to the PS5, statistics graphs and VRR at 60 Hz.
 
 ## Project foundation
 

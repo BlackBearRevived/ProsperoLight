@@ -269,6 +269,29 @@ class ToolTests(unittest.TestCase):
         run = source[source.index("int moonlight_stream_run("):]
         self.assertLess(run.index("result = prepare_native_session("), run.index("connection_result = LiStartConnectionWithSpeakerPcm("))
 
+    def test_launch_and_resume_wait_longer_than_the_default_timeout(self):
+        # Issue #194: hosts that make a virtual display answer /launch late.
+        header = (ROOT / "src/gamestream/client.h").read_text(encoding="utf-8")
+        client = (ROOT / "src/gamestream/client.c").read_text(encoding="utf-8")
+        stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
+        self.assertIn("#define GS_LAUNCH_TIMEOUT_MS 120000u", header)
+        self.assertIn("#define GS_RESUME_TIMEOUT_MS 30000u", header)
+        start = client[client.index("int gs_start_app("):]
+        start = start[: start.index("\n}\n")]
+        request = start.index('server->current_game ? "resume" : "launch"')
+        self.assertLess(
+            start.index("http_set_timeout_ms(server->current_game ? GS_RESUME_TIMEOUT_MS "
+                        ": GS_LAUNCH_TIMEOUT_MS);"), request)
+        self.assertLess(start.index("previous_timeout = http_get_timeout_ms();"), request)
+        restore = start.index("http_set_timeout_ms(previous_timeout);")
+        self.assertLess(request, restore)
+        self.assertLess(restore, start.index("if (result != GS_OK)\n        return result;", request))
+        # The set-up timeout waits for the host while it launches the app.
+        prepare = stream[stream.index("static int prepare_native_session("):]
+        launch = prepare.index("result = gs_start_app(")
+        self.assertLess(prepare.index("connection_setup_clock_hold(1);"), launch)
+        self.assertLess(launch, prepare.index("connection_setup_clock_hold(0);"))
+
     def test_selectable_surround_audio_reaches_sunshine_and_ps5_audioout(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
         launcher = (ROOT / "src/main.cpp").read_text(encoding="utf-8")

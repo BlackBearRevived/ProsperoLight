@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

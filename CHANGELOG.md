@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.000.380
 
 ### Upgrading from 1.000.350
 
@@ -12,7 +12,7 @@ Your saved PCs, pairings, settings and shortcuts carry over. **Settings** is now
 
 ### Streaming
 
-- **VRR at 60 Hz (#192).** Paced+VRR no longer needs 120 Hz output. When 120 Hz is refused (no 120 Hz TV, or 120 Hz turned off in the PS5's settings), VRR now runs at 60 Hz (59.94 Hz) instead of a fixed 60 Hz, in every codec. A stream up to 60 FPS still uses 120 Hz where the TV has it at the same resolution, as it did before: on a 4K120 TV it varies between about 48 and 120 Hz, so each frame shows as soon as it arrives. On a TV without a 4K120 mode, which 120 Hz would switch to 1440p120, a 4K stream up to 60 FPS stays at 4K with VRR at 60 Hz.
+- **VRR at 60 Hz (#192, #206).** Paced+VRR no longer needs 120 Hz output. When 120 Hz is refused (no 120 Hz TV, or 120 Hz turned off in the PS5's settings), VRR now runs at 60 Hz (59.94 Hz) instead of a fixed 60 Hz, in every codec. A stream up to 60 FPS still uses 120 Hz where the TV has it at the same resolution, as it did before: on a 4K120 TV it varies between about 48 and 120 Hz, so each frame shows as soon as it arrives. On a TV without a 4K120 mode, which 120 Hz would switch to 1440p120, a 4K stream up to 60 FPS stays at 4K with VRR at 60 Hz.
 
 - **Run the PC's commands from the stream menu (#171).** Apollo and Vibepollo can run commands set up on the PC (**Server Commands**), such as sleep, lock or restarting Steam. With **PC commands** turned on for a PC (Settings → PC settings, off by default), the stream menu has a **PC commands** page listing them; Cross runs one. Each command can be shown in Shortcuts, asked before running, hidden, and can stay in the stream, disconnect or disconnect and close ProsperoLight afterwards; these options are kept for each PC. **Ask before PC commands** chooses Always, Marked commands or Never, and **Reset PC command options** clears them. The page says when the PC does not offer commands, does not allow this console or has none set up. Stock Sunshine has no commands. See [USER_GUIDE.md](docs/USER_GUIDE.md#pc-commands-apollo-and-vibepollo).
 
@@ -28,7 +28,7 @@ Your saved PCs, pairings, settings and shortcuts carry over. **Settings** is now
 
 - **PC network adapter advice for PyroWave (#143).** With PyroWave selected, the **Codec** row in Stream quality and the bitrate warning above 500 Mbps suggest setting the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off. In tests at 4K120 and 800 Mbps on an Intel I211, this was the best setting measured, with about a third less packet loss than the adapter's defaults (512, EEE on); 1024 did about as well as 2048, and the larger buffers added no latency. [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-network-guidance) has the PowerShell commands.
 
-- **In-app updates are offered again.** Since 1.000.200 the prosperostore.net catalog has listed ProsperoLight with no content version (`content_version` is null for versions without a leading zero, such as `1.000.350`), so the update check found nothing to compare and **Update now** never appeared. The check now uses the release's version instead when it has the same `N.NNN.NNN` form; the catalog's signature covers both. This helps from the next release on: 1.000.350 and earlier still need one manual update, or a catalog that fills in `content_version` ([darkxex/ProsperoStore#70](https://github.com/darkxex/ProsperoStore/issues/70)).
+- **In-app updates are offered again (#205).** Since 1.000.200 the prosperostore.net catalog has listed ProsperoLight with no content version (`content_version` is null for versions without a leading zero, such as `1.000.350`), so the update check found nothing to compare and **Update now** never appeared. The check now uses the release's version instead when it has the same `N.NNN.NNN` form; the catalog's signature covers both. This helps from 1.000.380 on: 1.000.350 and earlier still need one manual update to 1.000.380, or a catalog that fills in `content_version` ([darkxex/ProsperoStore#70](https://github.com/darkxex/ProsperoStore/issues/70)).
 
 ### Diagnostics
 
@@ -37,6 +37,10 @@ Your saved PCs, pairings, settings and shortcuts carry over. **Settings** is now
 - **Round-trip time in PyroWave logs (#196).** The once-a-second `PyroWave live` line in the diagnostic log now ends with the round-trip time to the PC and its variance (`rtt=2+-1 ms valid=1`), as the H.264/HEVC line already did. Before, PyroWave showed it only on the overlay.
 
 - **PyroWave receive-thread timing (#144).** The PyroWave session summary now reports how long the receive thread spends handing each frame over (`submit_mean_us`, `submit_max_us`) and how many frames were dropped because memory ran out (`allocation_failures`). Frame buffers are no longer zero-filled before being overwritten, and a failed allocation drops the frame instead of crashing the app.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.380-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.350
 

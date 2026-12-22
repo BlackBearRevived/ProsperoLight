@@ -7,6 +7,7 @@
 #pragma once
 
 #include "bitrate_suggestion.hpp"
+#include "game_library.hpp"
 #include "moonlight_backend.hpp"
 #include "moonlight_config.hpp"
 #include "moonlight_discovery.hpp"
@@ -215,6 +216,31 @@ class Model
     }
     void SelectApp(unsigned index);
 
+    // ---- the Games page's list ----
+    // The apps it shows, in its order: positions in backend().apps.
+    const std::vector<unsigned> &shown_apps() const
+    {
+        return shown_apps_;
+    }
+    // Where the selected app is in shown_apps(); 0 when that is empty.
+    unsigned selected_position() const;
+    prosperolight::game_library::Sort sort() const
+    {
+        return library_.sort;
+    }
+    bool show_hidden() const
+    {
+        return library_.show_hidden;
+    }
+    bool is_favourite(unsigned index) const;
+    bool is_hidden(unsigned index) const;
+    // Each is saved for this PC at once. On failure a notice says so and nothing changes.
+    void SetSort(prosperolight::game_library::Sort sort);
+    void SetShowHidden(bool show);
+    // These two are about the selected app.
+    void SetFavourite(bool favourite);
+    void SetHidden(bool hidden);
+
     // ---- pairing ----
     bool pairing() const
     {
@@ -408,6 +434,12 @@ class Model
     void PublishCatalog(const char *host, std::uint16_t port,
                         const moonlight_backend_snapshot_t &state);
     void Save();
+    // Works out shown_apps_ again after the app list or the library changed.
+    void ArrangeApps();
+    // The same, with the selection kept on `app`, or at its position when it is not listed.
+    void ArrangeAround(const moonlight_backend_app_t &app, unsigned position);
+    moonlight_backend_app_t SelectedApp() const;
+    bool KeepLibrary(prosperolight::game_library::Library changed);
     ConnectionCheck checked_;
     bool check_ready_ = false;
 
@@ -431,6 +463,12 @@ class Model
     };
     StartWake start_wake_ = StartWake::off;
     unsigned selected_app_ = 0;
+    // The selected PC's library, the file it came from, and each app's entry in it (or -1).
+    prosperolight::game_library::Library library_;
+    std::string library_path_;
+    std::vector<int> app_entries_;
+    std::vector<unsigned> shown_apps_;
+    int asked_app_ = 0; // selected although it is hidden, by a forwarder: listed too
     unsigned revision_ = 1;
     std::vector<StatusEntry> statuses_;
     std::vector<Notice> notices_;

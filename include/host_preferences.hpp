@@ -64,6 +64,11 @@ inline std::string host_commands_path(const moonlight_config_host_t &host, bool 
 {
     return host_setting_path(host, identity, "-commands.txt");
 }
+// What the player set for this PC's apps (game_library.hpp).
+inline std::string host_games_path(const moonlight_config_host_t &host, bool identity = true)
+{
+    return host_setting_path(host, identity, "-games.txt");
+}
 inline bool read_host_preferences(const std::string &path, HostPreferences &p)
 {
     FILE *f = std::fopen(path.c_str(), "rb");
@@ -159,5 +164,7 @@ inline void host_preferences_remove(const moonlight_config_host_t &host)
     std::remove(host_preferences_path(host, false).c_str());
     std::remove(host_commands_path(host).c_str());
     std::remove(host_commands_path(host, false).c_str());
+    std::remove(host_games_path(host).c_str());
+    std::remove(host_games_path(host, false).c_str());
 }
 } // namespace prosperolight

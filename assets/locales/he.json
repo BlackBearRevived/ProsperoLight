@@ -543,5 +543,17 @@
   "Answering": "עונה",
   "Valid": "תקף",
   "Response time": "זמן תגובה",
-  "Requests answered": "בקשות שנענו"
+  "Requests answered": "בקשות שנענו",
+  "Menu": "תפריט",
+  "Hidden": "מוסתר",
+  "Add to favourites": "הוספה למועדפים",
+  "Remove from favourites": "הסרה מהמועדפים",
+  "Hide this app": "הסתרת היישום",
+  "Unhide this app": "ביטול הסתרת היישום",
+  "Sort in the PC's order": "מיון לפי הסדר במחשב",
+  "Sort by name": "מיון לפי שם",
+  "Sort by recently played": "מיון לפי שוחקו לאחרונה",
+  "Show hidden apps": "הצגת יישומים מוסתרים",
+  "Every app is hidden": "כל היישומים מוסתרים",
+  "Show hidden apps to bring them back.": "יש להציג יישומים מוסתרים כדי להחזיר אותם."
 }

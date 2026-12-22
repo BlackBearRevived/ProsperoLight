@@ -543,5 +543,17 @@
   "Answering": "Répond",
   "Valid": "Valide",
   "Response time": "Temps de réponse",
-  "Requests answered": "Requêtes avec réponse"
+  "Requests answered": "Requêtes avec réponse",
+  "Menu": "Menu",
+  "Hidden": "Masquée",
+  "Add to favourites": "Ajouter aux favoris",
+  "Remove from favourites": "Retirer des favoris",
+  "Hide this app": "Masquer cette application",
+  "Unhide this app": "Ne plus masquer cette application",
+  "Sort in the PC's order": "Trier dans l'ordre du PC",
+  "Sort by name": "Trier par nom",
+  "Sort by recently played": "Trier par dernière partie",
+  "Show hidden apps": "Afficher les applications masquées",
+  "Every app is hidden": "Toutes les applications sont masquées",
+  "Show hidden apps to bring them back.": "Affichez les applications masquées pour les retrouver."
 }

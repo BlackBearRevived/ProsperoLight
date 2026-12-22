@@ -128,10 +128,15 @@ int main(int argc, char **argv)
         with tempfile.TemporaryDirectory() as tmp:
             test, binary = Path(tmp) / "test.cpp", Path(tmp) / "test"
             test.write_text(source, encoding="utf-8")
+            kit, utf8proc = "third_party/ps5-homebrew-ui/src", Path(tmp) / "utf8proc.o"
+            subprocess.run([
+                os.environ.get("HOST_CC", "clang"), "-std=c11", "-w", "-I" + kit, "-c",
+                kit + "/third_party/utf8proc/utf8proc.c", "-o", str(utf8proc),
+            ], cwd=ROOT, check=True)
             subprocess.run([
                 os.environ.get("HOST_CXX", "clang++"), "-std=c++20", "-pthread",
                 "-Iinclude", "-Isrc", "-Itools/launcher-host", "-Ithird_party/moonlight-common-c/src",
-                str(test), "src/launcher/launcher_model.cpp", "tools/launcher-host/fake_world.cpp",
+                "-I" + kit, str(utf8proc), str(test), "src/launcher/launcher_model.cpp", "tools/launcher-host/fake_world.cpp",
                 "src/moonlight_config.cpp", "src/moonlight_wol.cpp", "src/lan_http_report.cpp",
                 "-o", str(binary),
             ], cwd=ROOT, check=True)

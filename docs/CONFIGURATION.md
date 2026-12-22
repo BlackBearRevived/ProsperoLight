@@ -283,6 +283,21 @@ The setting is saved with that PC’s preferences in
 `config/prosperolight-host-quit.bin` supplies the default until a PC has its
 own saved preferences.
 
+### Games page
+
+Favourites, hidden apps, play times and the sort order of each PC are in
+`config/prosperolight-pc-<hash>-games.txt`, a text file:
+
+```text
+PLG1 <sort> <show hidden>
+<favourite><hidden>|<app id>|<last started>|<name>
+```
+
+`<sort>` is 0 for the PC's order, 1 for the name and 2 for recently played.
+`<last started>` is in Unix seconds, 0 for never. Apps without a choice or a play
+time have no line. An app is matched by name; the id only tells apart apps that
+share one. The code is in [`include/game_library.hpp`](../include/game_library.hpp).
+
 ### Custom FPS and low-rate VRR compensation
 
 PyroWave and native H.264/HEVC use the same VrrRepeatPolicy, with original

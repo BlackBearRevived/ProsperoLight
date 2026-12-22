@@ -101,7 +101,7 @@ The script writes only to `.deps/native/` and never installs packages globally.
   successfully clears the old titles.
 - A Windows login, RDP transition, virtual-display change, or Sunshine restart
   can briefly interrupt its NVHTTP endpoint. Wait for the automatic recovery
-  before changing host configuration. Triangle still performs an immediate
+  before changing host configuration. On the PCs page, Triangle still performs an immediate
   discovery and refresh.
 - Stopping an active application retains the last successful application list
   while Sunshine tears down the stream. The Games page should display

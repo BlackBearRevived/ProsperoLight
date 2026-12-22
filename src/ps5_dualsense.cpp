@@ -104,6 +104,7 @@ struct Slot
 Slot slots[MaxControllers];
 pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 bool initialized = false, live = false;
+bool local_motion = false; // gyro aiming reads the first controller
 uint64_t next_discovery = 0, next_report = 0;
 uint16_t active_mask = 0;
 // Hosts add and remove controllers from the mask alone, so a packet names
@@ -241,6 +242,7 @@ void SetConnection(unsigned index, const PadSample &sample)
     if (!slot.connected)
     {
         slot.connected = true;
+        slot.sensor_dirty |= local_motion && index == 0;
         for (auto &types : slot.reported_trigger_types)
             types.reset();
         for (auto &types : slot.reported_approximations)
@@ -317,7 +319,8 @@ void ApplyOutput(Slot &slot)
         return;
     if (slot.sensor_dirty)
     {
-        const bool enabled = slot.motion_rate[0] || slot.motion_rate[1];
+        const bool enabled =
+            slot.motion_rate[0] || slot.motion_rate[1] || (local_motion && &slot == &slots[0]);
         const int result = scePadSetMotionSensorState(slot.handle, enabled);
         OutputResult(slot, "motion", result);
         slot.sensor_enabled = enabled && result >= 0;
@@ -1045,6 +1048,14 @@ void MotionState(uint16_t index, uint8_t type, uint16_t rate)
     slot.motion_rate[type - 1] = rate > 250 ? 250 : rate;
     slot.motion_next[type - 1] = 0;
     slot.sensor_dirty = true;
+}
+void KeepMotionOn(bool on)
+{
+    Lock lock;
+    if (on == local_motion)
+        return;
+    local_motion = on;
+    slots[0].sensor_dirty = true;
 }
 void Led(uint16_t index, uint8_t red, uint8_t green, uint8_t blue)
 {

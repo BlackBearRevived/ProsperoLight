@@ -190,6 +190,7 @@ struct MockPad
 static MockPad pads[10];
 static std::vector<PadSample> pending_samples[10];
 void test_primary_batch();
+void test_primary_gyro();
 static int32_t users[4];
 static int scan_result;
 static uint64_t clock_us;
@@ -197,6 +198,8 @@ static bool fail_arrival;
 static unsigned closes, led_writes, rumble_writes, trigger_writes;
 static int vibration_mode = 0, fail_legacy = 0, fail_rumble = 0, fail_native = 0;
 static uint8_t last_rumble[2]{};
+static bool motion_sensor[10];
+static unsigned motion_events;
 struct Sent
 {
     bool arrival;
@@ -308,8 +311,9 @@ extern "C"
     {
         return 0;
     }
-    int32_t scePadSetMotionSensorState(int32_t, bool)
+    int32_t scePadSetMotionSensorState(int32_t handle, bool enabled)
     {
+        motion_sensor[handle - 100] = enabled;
         return 0;
     }
     int32_t scePadSetAngularVelocityDeadbandState(int32_t, bool)
@@ -370,6 +374,7 @@ extern "C"
     }
     int LiSendControllerMotionEvent(uint8_t, uint8_t, float, float, float)
     {
+        ++motion_events;
         return 0;
     }
 }
@@ -596,8 +601,60 @@ static void test_composite_trigger_effects()
     finish();
 }
 
+// Gyro aiming and the host share the first controller's sensor: neither turns it
+// off for the other, and gyro aiming alone sends the host no motion.
+static void test_local_motion()
+{
+    begin({1, 2});
+    poll();
+    assert(!motion_sensor[1]);
+    KeepMotionOn(true);
+    motion_events = 0;
+    poll();
+    poll();
+    assert(motion_sensor[1] && !motion_sensor[2] && motion_events == 0);
+    MotionState(0, LI_MOTION_TYPE_GYRO, 250);
+    clock_us += 10000;
+    poll();
+    poll();
+    assert(motion_sensor[1] && motion_events > 0);
+    KeepMotionOn(false);
+    poll();
+    motion_events = 0;
+    clock_us += 10000;
+    poll();
+    assert(motion_sensor[1] && motion_events > 0);
+    KeepMotionOn(true);
+    MotionState(0, LI_MOTION_TYPE_GYRO, 0);
+    poll();
+    motion_events = 0;
+    clock_us += 10000;
+    poll();
+    assert(motion_sensor[1] && motion_events == 0);
+    // A controller that comes back has its sensor turned on again.
+    pads[1].connected = 0;
+    poll();
+    assert(!motion_sensor[1]);
+    pads[1].connected = 1;
+    poll();
+    assert(motion_sensor[1]);
+    KeepMotionOn(false);
+    poll();
+    assert(!motion_sensor[1]);
+    finish();
+}
+void queue_primary(const PadSample *samples, unsigned count)
+{
+    pending_samples[1].assign(samples, samples + count);
+}
+
 int main()
 {
+    test_local_motion();
+    begin({1});
+    poll();
+    test_primary_gyro();
+    finish();
     test_trigger_rejection_diagnostics();
     test_composite_trigger_effects();
     begin({1, 2});

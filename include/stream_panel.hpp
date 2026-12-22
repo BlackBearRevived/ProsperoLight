@@ -12,6 +12,7 @@
  */
 #pragma once
 #include "host_commands.hpp"
+#include "moonlight_gyro_mouse.hpp"
 #include "stream_shortcuts.hpp"
 #include <algorithm>
 #include <atomic>
@@ -125,6 +126,9 @@ enum SettingItem : uint8_t
     SettingMouseMode,
     SettingMouseSpeed,
     SettingRightStick,
+    SettingGyroAiming,
+    SettingGyroSensitivity,
+    SettingGyroInvert,
     SettingKeyboardLayout,
     SettingMicrophone,
     SettingMicrophoneVolume,
@@ -187,6 +191,8 @@ struct Snapshot
     uint8_t mouse, statistics, statistics_at_start, mouse_speed;
     uint8_t statistics_style, statistics_size;
     uint8_t right_stick; // moonlight_right_stick_mode
+    uint8_t gyro_mode;   // gyro_mouse::Mode
+    uint8_t gyro_sensitivity, gyro_invert;
     uint8_t microphone;  // MicrophoneMode
     uint8_t mic_volume;  // percent, 0..200
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".

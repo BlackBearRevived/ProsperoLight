@@ -56,6 +56,7 @@
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_gyro_mouse.hpp"
 #include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
@@ -429,6 +430,9 @@ typedef struct ps5_controller_state
     uint64_t last_mouse_motion_us;
     float mouse_remainder_x, mouse_remainder_y;
     prosperolight::touchpad_mouse::Gesture touchpad; // the touchpad as a PC touchpad (#141)
+    prosperolight::gyro_mouse::Tracker gyro;         // gyro aiming (#180)
+    uint8_t gyro_connected_count;
+    bool gyro_trigger; // L2 is held, for gyro aiming
     float scroll_remainder_x, scroll_remainder_y;
     uint8_t connected_count;
     uint8_t connected_count_valid;
@@ -4225,6 +4229,9 @@ struct StreamPanelModel
     uint32_t menu_selected = stream_panel::MenuKeyboard;
     uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
     uint8_t right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
+    uint8_t gyro_mode = prosperolight::gyro_mouse::ModeOff;
+    uint8_t gyro_sensitivity = prosperolight::gyro_mouse::kSensitivityDefault;
+    bool gyro_invert = false;
     bool keyboard_from_menu = false;
     bool quit_armed = false;
     // Set by the in-game settings; the file is written once when they close.
@@ -4264,6 +4271,9 @@ void panel_load_extras()
 {
     panel_model.mouse_speed = stream_panel::kMouseSpeedDefault;
     panel_model.right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
+    panel_model.gyro_mode = prosperolight::gyro_mouse::ModeOff;
+    panel_model.gyro_sensitivity = prosperolight::gyro_mouse::kSensitivityDefault;
+    panel_model.gyro_invert = false;
     // Until the player picks one, the keyboard follows the launcher language.
     const char *code = i18n::languages[i18n::active.load() % std::size(i18n::languages)].code;
     panel_model.s.layout =
@@ -4273,9 +4283,10 @@ void panel_load_extras()
     if (FILE *file = fopen(panel_extras_path().c_str(), "rb"))
     {
         // Mouse speed, keyboard layout, statistics style and size, and what the
-        // right stick does in mouse mode; older files stop after the layout or
-        // the statistics size.
-        unsigned char bytes[9]{};
+        // right stick does in mouse mode, then gyro aiming: when, sensitivity and
+        // invert. Older files stop after the layout, the statistics size or the
+        // right stick.
+        unsigned char bytes[12]{};
         const size_t length = fread(bytes, 1, sizeof(bytes), file);
         if (length >= 6 && bytes[0] == 'P' && bytes[1] == 'L' && bytes[2] == 'X' && bytes[3] == 1)
         {
@@ -4291,6 +4302,13 @@ void panel_load_extras()
             }
             if (length >= 9 && bytes[8] < MOONLIGHT_RIGHT_STICK_MODE_COUNT)
                 panel_model.right_stick = bytes[8];
+            if (length >= 12 && bytes[9] < prosperolight::gyro_mouse::ModeCount &&
+                bytes[10] < prosperolight::gyro_mouse::kSensitivityCount && bytes[11] <= 1)
+            {
+                panel_model.gyro_mode = bytes[9];
+                panel_model.gyro_sensitivity = bytes[10];
+                panel_model.gyro_invert = bytes[11] != 0;
+            }
         }
         fclose(file);
     }
@@ -4314,7 +4332,10 @@ void panel_save_extras()
                                    panel_model.s.layout,
                                    stream_panel::statistics_style(),
                                    stream_panel::statistics_size(),
-                                   panel_model.right_stick};
+                                   panel_model.right_stick,
+                                   panel_model.gyro_mode,
+                                   panel_model.gyro_sensitivity,
+                                   panel_model.gyro_invert};
     const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
     if (fclose(file) != 0 || !written || rename(temporary.c_str(), path.c_str()) != 0)
         remove(temporary.c_str());
@@ -4366,6 +4387,8 @@ static void panel_reset_for_stream(void)
         (void)lan_http_report_text("ProsperoLight: stream panel font missing; using the HUD font");
     (void)prosperolight::shortcuts::load(panel_shortcuts_path().c_str(), panel_model.custom);
     panel_load_extras();
+    prosperolight::dualsense::KeepMotionOn(panel_model.gyro_mode !=
+                                           prosperolight::gyro_mouse::ModeOff);
     stream_panel::hide();
 }
 
@@ -5001,6 +5024,9 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
     s.mouse_speed = panel_model.mouse_speed;
     s.right_stick = panel_model.right_stick;
+    s.gyro_mode = panel_model.gyro_mode;
+    s.gyro_sensitivity = panel_model.gyro_sensitivity;
+    s.gyro_invert = panel_model.gyro_invert;
     s.microphone = !prosperolight::mic_preferences().enabled ? stream_panel::MicrophoneOff
                    : prosperolight::mic::Muted()             ? stream_panel::MicrophoneMuted
                                                              : stream_panel::MicrophoneOn;
@@ -5479,6 +5505,32 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         panel_model.extras_dirty = true;
         break;
     }
+    case stream_panel::SettingGyroAiming:
+    {
+        const int count = (int)prosperolight::gyro_mouse::ModeCount;
+        const int step = direction ? direction : 1;
+        panel_model.gyro_mode =
+            (uint8_t)((((int)panel_model.gyro_mode + step) % count + count) % count);
+        state->gyro.Pause();
+        prosperolight::dualsense::KeepMotionOn(panel_model.gyro_mode !=
+                                               prosperolight::gyro_mouse::ModeOff);
+        panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingGyroSensitivity:
+    {
+        const int count = (int)prosperolight::gyro_mouse::kSensitivityCount;
+        int sensitivity = (int)panel_model.gyro_sensitivity + (direction ? direction : 1);
+        if (direction == 0 && sensitivity >= count)
+            sensitivity = 0;
+        panel_model.gyro_sensitivity = (uint8_t)std::clamp(sensitivity, 0, count - 1);
+        panel_model.extras_dirty = true;
+        break;
+    }
+    case stream_panel::SettingGyroInvert:
+        panel_model.gyro_invert = !panel_model.gyro_invert;
+        panel_model.extras_dirty = true;
+        break;
     case stream_panel::SettingStatisticsStyle:
     {
         using namespace stream_panel;
@@ -5643,6 +5695,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
         else if (s.kind == stream_panel::Kind::settings &&
                  (s.selected == stream_panel::SettingMouseSpeed ||
                   s.selected == stream_panel::SettingRightStick ||
+                  s.selected == stream_panel::SettingGyroAiming ||
+                  s.selected == stream_panel::SettingGyroSensitivity ||
                   s.selected == stream_panel::SettingStatisticsStyle ||
                   s.selected == stream_panel::SettingStatisticsSize ||
                   s.selected == stream_panel::SettingKeyboardLayout ||
@@ -5810,7 +5864,10 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                                   before.statistics_style != stream_panel::statistics_style() ||
                                   before.statistics_size != stream_panel::statistics_size() ||
                                   before.mouse_speed != panel_model.mouse_speed ||
-                                  before.right_stick != panel_model.right_stick))
+                                  before.right_stick != panel_model.right_stick ||
+                                  before.gyro_mode != panel_model.gyro_mode ||
+                                  before.gyro_sensitivity != panel_model.gyro_sensitivity ||
+                                  before.gyro_invert != (uint8_t)panel_model.gyro_invert))
         panel_publish(state);
 }
 
@@ -5819,6 +5876,69 @@ static void ps5_controller_panel_repeat(ps5_controller_state_t *state)
 {
     if (panel_open_now() && panel_model.repeat_button)
         ps5_controller_panel_input(state, state->last_raw_buttons, state->last_raw_buttons);
+}
+
+/* Gyro aiming reads every sample of the batch: OrderedPadStates keeps only the last
+ * of those with the same buttons, which is enough for a stick but would lose part of
+ * a turn. */
+static void ps5_controller_gyro_samples(ps5_controller_state_t *state, int count)
+{
+    using namespace prosperolight::gyro_mouse;
+    const ps5_pad_sample_t *samples[PS5_PAD_SAMPLE_CAPACITY];
+
+    if (panel_model.gyro_mode == ModeOff)
+        return;
+    for (int index = 0; index < count; ++index)
+        samples[index] = &state->sample_batch[index];
+    std::sort(samples, samples + count, [](const ps5_pad_sample_t *a, const ps5_pad_sample_t *b)
+              { return a->timestamp_us < b->timestamp_us; });
+    for (int index = 0; index < count; ++index)
+    {
+        const ps5_pad_sample_t &sample = *samples[index];
+        if (!sample.connected || sample.connected_count != state->gyro_connected_count)
+        {
+            // The bias belongs to the controller that left.
+            state->gyro.Reset();
+            state->gyro_trigger = false;
+            state->gyro_connected_count = sample.connected_count;
+        }
+        if (!sample.connected)
+            continue;
+        if (sample.buttons & PS5_PAD_BUTTON_INTERCEPTED)
+        {
+            state->gyro.Pause();
+            state->gyro_trigger = false;
+            continue;
+        }
+        state->gyro_trigger = TriggerHeld(state->gyro_trigger, sample.left_trigger);
+        const bool active =
+            !state->keyboard_mode && (panel_model.gyro_mode == ModeAlways || state->gyro_trigger);
+        // The pad reports radians per second about its right, up and back axes.
+        state->gyro.Sample(sample.timestamp_us, sample.angular_velocity[1] * kDegreesPerRadian,
+                           sample.angular_velocity[0] * kDegreesPerRadian, active);
+    }
+}
+
+static void ps5_controller_gyro_send(ps5_controller_state_t *state)
+{
+    using namespace prosperolight::gyro_mouse;
+
+    if (panel_model.gyro_mode == ModeOff)
+        return;
+    if (state->keyboard_mode)
+    {
+        // The panel opened in this batch: what the gyro gathered before it is dropped.
+        state->gyro.Pause();
+        return;
+    }
+    const Movement move =
+        state->gyro.Take(kSensitivities[panel_model.gyro_sensitivity], panel_model.gyro_invert);
+    if (move.dx == 0 && move.dy == 0)
+        return;
+    if (LiSendMouseMoveEvent(move.dx, move.dy) != 0)
+        ++state->mouse_errors;
+    else
+        ++state->mouse_motion_events;
 }
 
 static void ps5_controller_poll(ps5_controller_state_t *state)
@@ -5860,6 +5980,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
     state->samples += (uint32_t)count;
     if ((uint32_t)count > state->max_batch)
         state->max_batch = (uint32_t)count;
+    ps5_controller_gyro_samples(state, count);
 
     ps5_pad_sample_t *states[PS5_PAD_SAMPLE_CAPACITY];
     const int kept = prosperolight::dualsense::OrderedPadStates(state->sample_batch, count, states);
@@ -5991,6 +6112,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             }
         }
     }
+    ps5_controller_gyro_send(state);
 }
 
 static void ps5_controller_stop(ps5_controller_state_t *state)

@@ -93,6 +93,9 @@ void Shutdown();
 void Rumble(uint16_t controller, uint16_t low, uint16_t high);
 void RumbleTriggers(uint16_t controller, uint16_t left, uint16_t right);
 void MotionState(uint16_t controller, uint8_t type, uint16_t rate);
+// Keeps the first controller's motion sensor on for gyro aiming (#180), whether
+// or not the host asks for motion. What the host asks for is not affected.
+void KeepMotionOn(bool on);
 void Led(uint16_t controller, uint8_t red, uint8_t green, uint8_t blue);
 void AdaptiveTriggers(uint16_t controller, uint8_t flags, uint8_t left_type, uint8_t right_type,
                       uint8_t *left, uint8_t *right);

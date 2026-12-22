@@ -11,6 +11,7 @@
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
 #include "moonlight_stream_input.hpp"
+#include "moonlight_gyro_mouse.hpp"
 #include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
@@ -1247,6 +1248,216 @@ static std::string Buttons(const Output &out)
     return text;
 }
 } // namespace touchpad_test
+
+namespace gyro_test
+{
+using namespace prosperolight::gyro_mouse;
+
+/* Total mouse movement of a steady turn, sampled every step_us, sending every
+ * batch samples. */
+static Movement Turn(Tracker &g, uint64_t &now, float yaw, float pitch, uint64_t duration_us,
+                     uint64_t step_us, unsigned batch, uint16_t sensitivity = 100,
+                     bool invert = false)
+{
+    Movement total;
+    unsigned waiting = 0;
+    const auto take = [&]
+    {
+        const Movement move = g.Take(sensitivity, invert);
+        total.dx = (int16_t)(total.dx + move.dx);
+        total.dy = (int16_t)(total.dy + move.dy);
+        waiting = 0;
+    };
+    for (const uint64_t end = now + duration_us; now < end;)
+    {
+        now += step_us;
+        g.Sample(now, yaw, pitch, true);
+        if (++waiting == batch)
+            take();
+    }
+    take();
+    return total;
+}
+} // namespace gyro_test
+
+TEST(GyroMouse, TurnsMoveTheMouseTheRightWay)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    g.Sample(now, 0, 0, true);
+    // 45 degrees to the left (yaw is positive to the left): 900 counts at 100%.
+    Movement move = Turn(g, now, 90, 0, 500000, 4000, 1);
+    EXPECT_NEAR(move.dx, -900, 1);
+    EXPECT_EQ(move.dy, 0);
+    // Tilting up moves the mouse up, or down when inverted.
+    move = Turn(g, now, 0, 90, 500000, 4000, 1);
+    EXPECT_NEAR(move.dy, -900, 1);
+    move = Turn(g, now, 0, 90, 500000, 4000, 1, 100, true);
+    EXPECT_NEAR(move.dy, 900, 1);
+    // Sensitivity scales the distance.
+    move = Turn(g, now, -90, 0, 500000, 4000, 1, 200);
+    EXPECT_NEAR(move.dx, 1800, 2);
+}
+
+TEST(GyroMouse, DistanceDoesNotDependOnSampleRateOrBatchSize)
+{
+    using namespace gyro_test;
+    for (const float rate : {-60.0f, -4.0f, -2.0f})
+    {
+        int reference = 0;
+        for (const uint64_t step : {1000u, 2000u, 4000u, 10000u})
+            for (const unsigned batch : {1u, 3u, 16u})
+            {
+                uint64_t now = 1000;
+                Tracker g;
+                g.Sample(now, 0, 0, true);
+                // Shorter than the rest window: a perfectly steady slow rate is a bias.
+                const Movement move = Turn(g, now, rate, 0, 800000, step, batch, 400);
+                if (!reference)
+                    reference = move.dx;
+                EXPECT_GT(move.dx, 0);
+                EXPECT_NEAR(move.dx, reference, 1 + reference / 50) << rate << " " << step;
+            }
+    }
+}
+
+TEST(GyroMouse, RestIsStillAndTheBiasIsRemoved)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    unsigned index = 0;
+    const auto rest = [&](unsigned seconds, bool active)
+    {
+        int moved = 0;
+        for (unsigned i = 0; i < seconds * 250; ++i)
+        {
+            now += 4000;
+            const float noise = (float)((index++ * 7u) % 11u) * 0.05f - 0.25f;
+            g.Sample(now, 1.5f + noise, -0.8f - noise, active);
+            const Movement move = g.Take(400, false);
+            moved += abs(move.dx) + abs(move.dy);
+        }
+        return moved;
+    };
+    // The bias is measured while gyro aiming is not in use, too.
+    EXPECT_EQ(rest(2, false), 0);
+    EXPECT_NEAR(g.BiasYaw(), 1.5f, 0.05f);
+    EXPECT_NEAR(g.BiasPitch(), -0.8f, 0.05f);
+    EXPECT_EQ(rest(60, true), 0);
+    // It is taken off a real turn, and a pause keeps it.
+    g.Pause();
+    g.Sample(now, 1.5f, -0.8f, true);
+    const Movement move = Turn(g, now, 1.5f - 50, -0.8f, 1000000, 4000, 1);
+    EXPECT_NEAR(move.dx, 1000, 2);
+    EXPECT_EQ(move.dy, 0);
+    g.Reset();
+    EXPECT_EQ(g.BiasYaw(), 0.0f);
+}
+
+TEST(GyroMouse, ASteadyTurnIsNotTakenForABias)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    g.Sample(now, 0, 0, true);
+    Turn(g, now, 20, 0, 3000000, 4000, 1);
+    EXPECT_EQ(g.BiasYaw(), 0.0f);
+    // Nor is a slow one that wavers, as a hand does.
+    for (int i = 0; i < 750; ++i)
+    {
+        now += 4000;
+        g.Sample(now, 2.0f + sinf((float)i * 0.05f), 0, true);
+    }
+    EXPECT_EQ(g.BiasYaw(), 0.0f);
+}
+
+TEST(GyroMouse, DeadzoneAndSmoothingActOnSlowMovementOnly)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    g.Sample(now, 0, 0, true);
+    EXPECT_EQ(Turn(g, now, -0.25f, 0, 900000, 4000, 1, 400).dx, 0);
+    // A fast turn is sent whole at once and leaves nothing behind.
+    now += 4000;
+    g.Sample(now, -100, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 8);
+    now += 4000;
+    g.Sample(now, 0, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+    // A slow one starts gently.
+    Tracker slow;
+    slow.Sample(now, 0, 0, true);
+    uint64_t later = now;
+    const int first = Turn(slow, later, -2, 0, 40000, 4000, 1, 400).dx;
+    Turn(slow, later, -2, 0, 200000, 4000, 1, 400);
+    const int settled = Turn(slow, later, -2, 0, 40000, 4000, 1, 400).dx;
+    EXPECT_LT(first, settled);
+}
+
+TEST(GyroMouse, FractionsOfACountAreKept)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    g.Sample(now, 0, 0, true);
+    // 0.05 degrees a sample is a quarter of a count at 25%.
+    int moved = 0, sends = 0;
+    for (int i = 0; i < 100; ++i)
+    {
+        now += 4000;
+        g.Sample(now, -12.5f, 0, true);
+        const Movement move = g.Take(25, false);
+        moved += move.dx;
+        sends += move.dx != 0;
+    }
+    EXPECT_NEAR(moved, 25, 1);
+    EXPECT_EQ(sends, moved);
+}
+
+TEST(GyroMouse, GapsRepeatsAndBadReadingsDoNotJump)
+{
+    using namespace gyro_test;
+    uint64_t now = 1000;
+    Tracker g;
+    g.Sample(now, -100, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 0); // the first sample has no duration
+    g.Sample(now, -100, 0, true);        // repeated
+    g.Sample(now - 500, -100, 0, true);  // late
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+    now += kGapUs + 1;
+    g.Sample(now, -100, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+    now += 10000;
+    g.Sample(now, -100, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 20);
+    now += 10000;
+    g.Sample(now, NAN, 0, true);
+    now += 10000;
+    g.Sample(now, -100, 0, true);
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+    // Movement gathered before a pause or a release is dropped.
+    now += 10000;
+    g.Sample(now, -100, 0, true);
+    g.Pause();
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+    g.Sample(now + 10000, -100, 0, true);
+    g.Sample(now + 20000, -100, 0, true);
+    g.Sample(now + 30000, -100, 0, false);
+    EXPECT_EQ(g.Take(100, false).dx, 0);
+}
+
+TEST(GyroMouse, TriggerHasAGapBetweenPressAndRelease)
+{
+    using namespace gyro_test;
+    EXPECT_FALSE(TriggerHeld(false, kTriggerPress - 1));
+    EXPECT_TRUE(TriggerHeld(false, kTriggerPress));
+    EXPECT_TRUE(TriggerHeld(true, kTriggerRelease));
+    EXPECT_FALSE(TriggerHeld(true, kTriggerRelease - 1));
+    EXPECT_EQ(kSensitivities[kSensitivityDefault], 100);
+}
 
 TEST(TouchpadMouse, OneFingerMovesThePointer)
 {

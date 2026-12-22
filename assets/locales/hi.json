@@ -507,5 +507,15 @@
   "Sent to the PC the next time you pair.": "अगली बार पेयर करने पर यह नाम कंप्यूटर को भेजा जाएगा।",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 से 32 वर्ण लिखें (A–Z, a–z, 0–9, स्पेस, - या _)।",
   "Wake PC at start": "शुरू होने पर PC जगाएं",
-  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "ProsperoLight शुरू होने पर यह PC ऑफ़लाइन हो, तो एक बार वेक पैकेट भेजता है।"
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "ProsperoLight शुरू होने पर यह PC ऑफ़लाइन हो, तो एक बार वेक पैकेट भेजता है।",
+  "Use one-time PIN": "वन-टाइम PIN",
+  "One-time PIN": "वन-टाइम PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "इसे PC पर Apollo के वेब इंटरफ़ेस में PIN के अंतर्गत बनाएँ।",
+  "Type the 4 digits": "4 अंक टाइप करें",
+  "Passphrase": "पासफ़्रेज़",
+  "The one you chose when creating the PIN.": "जो आपने PIN बनाते समय चुना था।",
+  "Type at least 4 characters": "कम से कम 4 अक्षर टाइप करें",
+  "Checking the one-time PIN": "वन-टाइम PIN की जाँच",
+  "The PIN or passphrase did not match.": "PIN या पासफ़्रेज़ मेल नहीं खाता।",
+  "No one-time PIN is ready. Create one in Apollo first.": "वन-टाइम PIN तैयार नहीं है। पहले Apollo में बनाएँ।"
 }

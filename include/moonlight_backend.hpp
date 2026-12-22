@@ -22,6 +22,8 @@ extern "C"
 #endif
 
 #define MOONLIGHT_BACKEND_PAIR_TIMEOUT_SECONDS 120
+/* host_capabilities: the PC can create a one-time PIN (GS_HOST_ONE_TIME_PIN). */
+#define MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN (1u << 5)
 
     typedef enum moonlight_backend_pair_state
     {
@@ -114,8 +116,11 @@ extern "C"
     moonlight_backend_identity_t
     moonlight_backend_check_identity(const char *known_host, uint16_t known_port, const char *host,
                                      uint16_t http_port, uint16_t https_port);
+    /* one_time_pin and passphrase are null when the PIN is typed on the PC. With them,
+       the state stays at PREPARING until the PC has answered: there is no PIN to show. */
     int moonlight_backend_pair_start(const char *host, uint16_t http_port,
-                                     const char *console_name);
+                                     const char *console_name, const char *one_time_pin,
+                                     const char *passphrase);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);
     int moonlight_backend_forget_pin(const char *host, uint16_t http_port);

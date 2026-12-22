@@ -507,5 +507,15 @@
   "Sent to the PC the next time you pair.": "Sendes til PC-en neste gang du parer enhetene.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Bruk 1–32 tegn (A–Z, a–z, 0–9, mellomrom, - eller _).",
   "Wake PC at start": "Vekk PC ved oppstart",
-  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Sender en vekkepakke én gang hvis PC-en er frakoblet når ProsperoLight starter."
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Sender en vekkepakke én gang hvis PC-en er frakoblet når ProsperoLight starter.",
+  "Use one-time PIN": "Engangs-PIN",
+  "One-time PIN": "Engangs-PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Lag den i Apollos nettgrensesnitt på PC-en, under PIN.",
+  "Type the 4 digits": "Skriv inn de 4 sifrene",
+  "Passphrase": "Passfrase",
+  "The one you chose when creating the PIN.": "Den du valgte da du laget PIN-koden.",
+  "Type at least 4 characters": "Skriv inn minst 4 tegn",
+  "Checking the one-time PIN": "Kontrollerer engangs-PIN",
+  "The PIN or passphrase did not match.": "PIN-koden eller passfrasen stemmer ikke.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Ingen engangs-PIN er klar. Lag den i Apollo først."
 }

@@ -1631,6 +1631,44 @@ int main(int argc, char **argv)
                       }},
                      {20, 0, Direction::up}}, // back to Gaming-PC for the next language
                     "");
+            fake::world()[1].one_time_pin = true;
+            session(("layout-one-time-pin-" + locale).c_str(),
+                    {{60, 0, Direction::down},
+                     {60, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right, "offer"},
+                     {20, confirm},
+                     {20, options, Direction::none, "pin"},
+                     {20, 0, Direction::none, "pin-error"},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, options},
+                     {20, options, Direction::none, "passphrase"},
+                     {20, 0, Direction::none, "passphrase-error"},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, confirm},
+                     {5, options},
+                     {40, 0, Direction::none, "checking", 0, nullptr,
+                      [](launcher::Model &model, launcher::View &)
+                      {
+                          expect(model.pairing_with_one_time_pin() && model.pairing(),
+                                 "the layout capture reaches the one-time PIN check");
+                          fake::finish_pairing(false);
+                          model.ShowNotice(
+                              launcher::NoticeKind::error, i18n::tr("Pairing failed"),
+                              i18n::tr("No one-time PIN is ready. Create one in Apollo first."));
+                      }},
+                     {40, 0, Direction::none, "failed"},
+                     {20, 0, Direction::left},
+                     {20, 0, Direction::left},
+                     {20, 0, Direction::left},
+                     {20, 0, Direction::up}},
+                    "");
+            fake::world()[1].one_time_pin = false;
             session(("layout-error-" + locale).c_str(), {{80, 0, Direction::none, "error"}},
                     i18n::tr("Could not connect to Sunshine"));
             session(("layout-about-" + locale).c_str(),
@@ -1787,6 +1825,86 @@ int main(int argc, char **argv)
         expect(fake::world()[1].paired, "the PIN pairs Office-PC");
         expect(fake::world()[1].paired_console_name == "Gg 5",
                "pairing after a restart sends the saved console name");
+    }
+
+    // ---- a one-time PIN created on an Apollo PC ----
+    {
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        saved.selected_host = 1;
+        (void)moonlight_config_save(&saved);
+        fake::Pc &office_pc = fake::world()[1];
+        const fake::Pc before = office_pc;
+        office_pc.paired = false;
+        const std::vector<Step> to_pair_button = {
+            {90, 0, Direction::right}, {20, 0, Direction::right}, {20, 0, Direction::right}};
+        const auto with = [&](std::vector<Step> steps)
+        {
+            steps.insert(steps.begin(), to_pair_button.begin(), to_pair_button.end());
+            return steps;
+        };
+        // Sunshine: the same button shows a PIN on the TV, as Pair this PC does.
+        session("one-time-pin-sunshine",
+                with({{20, confirm},
+                      {30, 0, Direction::none, nullptr, 0, nullptr,
+                       [](launcher::Model &model, launcher::View &)
+                       {
+                           expect(model.pairing() && !model.pairing_with_one_time_pin() &&
+                                      model.pairing_pin()[0],
+                                  "a PC without one-time PINs pairs with a PIN on the TV");
+                           fake::finish_pairing(false);
+                       }},
+                      {20, 0}}),
+                "");
+        expect(fake::world()[1].sent_one_time_pin.empty(), "Sunshine gets no one-time PIN");
+
+        fake::world()[1].one_time_pin = true;
+        session("one-time-pin",
+                with({{30, 0, Direction::none, "offer"},
+                      {5, confirm},
+                      {20, confirm}, // 9
+                      {10, options}, // too short: the prompt stays
+                      {30, 0, Direction::none, "short-pin"},
+                      {5, confirm},
+                      {5, confirm},
+                      {5, confirm},
+                      {30, 0, Direction::none, "pin"},
+                      {5, options},
+                      {30, confirm},
+                      {10, options}, // one character
+                      {30, 0, Direction::none, "short-passphrase", 0, nullptr,
+                       [](launcher::Model &model, launcher::View &)
+                       {
+                           expect(!model.pairing(), "a short passphrase is not sent");
+                       }},
+                      {5, confirm},
+                      {5, confirm},
+                      {5, confirm},
+                      {30, 0, Direction::none, "passphrase"},
+                      {5, options},
+                      {45, 0, Direction::none, "checking", 0, nullptr,
+                       [](launcher::Model &model, launcher::View &)
+                       {
+                           expect(model.pairing() && model.pairing_with_one_time_pin() &&
+                                      !model.pairing_pin()[0],
+                                  "a one-time PIN is checked without showing a PIN");
+                           expect(fake::world()[1].sent_one_time_pin == "9999" &&
+                                      fake::world()[1].sent_passphrase == "gggg",
+                                  "the typed PIN and passphrase reach the backend");
+                           fake::finish_pairing(false);
+                       }},
+                      {45, 0, Direction::none, "mismatch"},
+                      {5, confirm},
+                      {30, 0, Direction::none, "retry"}, // both prompts start empty
+                      {5, options},
+                      {20, back},
+                      {5, 0, Direction::none, nullptr, 0, nullptr,
+                       [](launcher::Model &model, launcher::View &)
+                       {
+                           expect(!model.pairing(), "an emptied PIN prompt sends nothing");
+                       }}}),
+                "");
+        fake::world()[1] = before;
     }
 
     // ---- Games: posters, stopping the running app, starting a stream ----

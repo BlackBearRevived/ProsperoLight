@@ -321,7 +321,7 @@ void Model::Refresh(bool discover)
     QueueSelectedRefresh(true);
 }
 
-void Model::StartPairing()
+void Model::StartPairing(const char *one_time_pin, const char *passphrase)
 {
     if (session_only_)
         return;
@@ -353,6 +353,9 @@ void Model::StartPairing()
                i18n::tr("The console refused the file."));
     pairing_requested_ = true;
     pairing_pin_[0] = '\0';
+    one_time_pairing_ = one_time_pin && passphrase;
+    one_time_pin_ = one_time_pairing_ ? one_time_pin : "";
+    one_time_passphrase_ = one_time_pairing_ ? passphrase : "";
 }
 
 void Model::Unpair()
@@ -934,9 +937,13 @@ void Model::Poll(std::uint64_t now_ms)
         pairing_requested_ = false;
         const moonlight_config_host_t *host = selected_host();
         const int result =
-            host ? moonlight_backend_pair_start(host->address, moonlight_config_host_port(host),
-                                                console_name())
+            host ? moonlight_backend_pair_start(
+                       host->address, moonlight_config_host_port(host), console_name(),
+                       one_time_pairing_ ? one_time_pin_.c_str() : nullptr,
+                       one_time_pairing_ ? one_time_passphrase_.c_str() : nullptr)
                  : -1;
+        one_time_pin_.clear();
+        one_time_passphrase_.clear();
         if (result != 0)
         {
             moonlight_backend_snapshot_t failed{};
@@ -1024,7 +1031,7 @@ void Model::PollPairing()
         Notify(NoticeKind::success, std::string(i18n::tr("Paired with ")) + backend_.name);
     else
         Notify(NoticeKind::error, i18n::tr("Pairing failed"),
-               completed.error[0] ? completed.error
+               completed.error[0] ? i18n::tr(completed.error)
                                   : i18n::tr("The PIN was not accepted in time."));
     ++revision_;
 }
@@ -1052,6 +1059,7 @@ bool Model::Remember(const char *host, std::uint16_t port,
     if (online)
     {
         status.paired = state.paired != 0;
+        status.one_time_pin = (state.host_capabilities & MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN) != 0;
         if (state.library_loaded || !state.paired)
             status.app_count = state.app_count;
         status.current_app_id = state.current_app_id;
@@ -1064,8 +1072,8 @@ bool Model::Remember(const char *host, std::uint16_t port,
         }
     }
     return before.known != status.known || before.online != status.online ||
-           before.paired != status.paired || before.app_count != status.app_count ||
-           before.current_app_id != status.current_app_id ||
+           before.paired != status.paired || before.one_time_pin != status.one_time_pin ||
+           before.app_count != status.app_count || before.current_app_id != status.current_app_id ||
            std::strcmp(before.running, status.running) != 0;
 }
 

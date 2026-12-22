@@ -24,6 +24,10 @@
 
 - **Forwarders wait for the app list.** A PC that came back while a forwarder was waiting could be reported as not having the app, because it answered before its app list arrived.
 
+- **Pair with a one-time PIN from Apollo (#176).** Create a one-time PIN in Apollo's web interface, then choose **Use one-time PIN** under PCs and type the PIN and its passphrase on the PS5. The button appears for unpaired Apollo PCs; **Pair this PC** still shows a PIN on the TV.
+
+- **Pairing works on the next try after a wrong PIN.** Hosts keep a failed attempt and refused the one after it. ProsperoLight now clears it first, and the message gives the real reason instead of "Sunshine does not support client-side unpair".
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

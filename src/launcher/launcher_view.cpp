@@ -18,6 +18,7 @@
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "mic_preferences.hpp"
+#include "one_time_pin.h"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
@@ -54,6 +55,8 @@ constexpr int kScreens = 4;
 // A large library frees the ones farthest away and fetches them again on return.
 constexpr std::size_t kPostersKept = 70;
 constexpr Rect kPairPanel{960.0f - 440.0f, 205.0f, 880.0f, 650.0f};
+// With a one-time PIN there are no digits or countdown to show.
+constexpr Rect kOneTimePairPanel{960.0f - 440.0f, 390.0f, 880.0f, 280.0f};
 constexpr Rect kUpdatePanel{960.0f - 440.0f, 230.0f, 880.0f, 600.0f};
 constexpr Rect kNotesPanel{960.0f - 560.0f, 120.0f, 1120.0f, 840.0f};
 constexpr int kColumns = 7;
@@ -286,6 +289,16 @@ ui::KeyboardLayout console_name_layout()
     keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm_");
     keys.add_row({control_key(ui::KeyKind::shift, 2), control_key(ui::KeyKind::space, 4),
                   control_key(ui::KeyKind::backspace, 2), control_key(ui::KeyKind::done, 2)});
+    return keys;
+}
+
+// Apollo's form takes letters and digits only.
+ui::KeyboardLayout passphrase_layout()
+{
+    ui::KeyboardLayout keys;
+    keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl").add_row("zxcvbnm");
+    keys.add_row({control_key(ui::KeyKind::shift, 3), control_key(ui::KeyKind::backspace, 3),
+                  control_key(ui::KeyKind::done, 4)});
     return keys;
 }
 
@@ -907,6 +920,36 @@ void View::build()
                                                     .shift = Action::north,
                                                     .done = Action::menu};
 
+    one_time_pin_prompt_.style.width = 720.0f;
+    one_time_pin_prompt_.style.max_length = ONE_TIME_PIN_LENGTH;
+    one_time_pin_prompt_.style.auto_capital = false;
+    one_time_pin_prompt_.style.key_height = 66.0f;
+    one_time_pin_prompt_.style.buttons = false;
+    one_time_pin_prompt_.style.empty_error = i18n::tr("Type the 4 digits");
+    one_time_pin_prompt_.set_title(i18n::tr("One-time PIN"));
+    one_time_pin_prompt_.field.set_helper(
+        i18n::tr("Create it in Apollo's web interface on the PC, under PIN."));
+    one_time_pin_prompt_.keyboard.set_layouts({ui::KeyboardLayout::numeric()});
+    one_time_pin_prompt_.keyboard.style.type = audio::Cue::slider;
+    one_time_pin_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    one_time_pin_prompt_.keyboard.style.bindings = {.backspace = Action::west,
+                                                    .done = Action::menu};
+
+    passphrase_prompt_.style.width = 1020.0f;
+    passphrase_prompt_.style.max_length = ONE_TIME_PASSPHRASE_MAX_LENGTH;
+    passphrase_prompt_.style.auto_capital = false;
+    passphrase_prompt_.style.trim = false;
+    passphrase_prompt_.style.buttons = false;
+    passphrase_prompt_.style.empty_error = i18n::tr("Type at least 4 characters");
+    passphrase_prompt_.set_title(i18n::tr("Passphrase"));
+    passphrase_prompt_.field.set_helper(i18n::tr("The one you chose when creating the PIN."));
+    passphrase_prompt_.keyboard.set_layouts({passphrase_layout()});
+    passphrase_prompt_.keyboard.style.done_label.clear();
+    passphrase_prompt_.keyboard.style.type = audio::Cue::slider;
+    passphrase_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    passphrase_prompt_.keyboard.style.bindings = {
+        .backspace = Action::west, .shift = Action::north, .done = Action::menu};
+
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
@@ -986,6 +1029,8 @@ void View::restyle()
     port_prompt_.style.theme = t;
     host_prompt_.style.theme = t;
     console_name_prompt_.style.theme = t;
+    one_time_pin_prompt_.style.theme = t;
+    passphrase_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
     switch_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
@@ -1152,8 +1197,10 @@ void View::sync_host_panel()
                         : wakeable                       ? i18n::tr("Wake PC")
                                                          : i18n::tr("Try again");
     open_games_.set_disabled(wake_active);
-    host_actions_.item(1).label =
-        status.online && status.paired ? i18n::tr("Unpair") : i18n::tr("Pair");
+    host_actions_.item(1).label = status.online && status.paired ? i18n::tr("Unpair")
+                                  : status.online && status.one_time_pin
+                                      ? i18n::tr("Use one-time PIN")
+                                      : i18n::tr("Pair");
     host_actions_.item(1).disabled = !status.online;
     layout_actions();
     shown_host_ = static_cast<int>(index);
@@ -1895,6 +1942,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     UpdateOffer offered;
     if (update_ui_ == UpdateUi::hidden && !launching_ && !pairing && age_ > 0.8f &&
         !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+        !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
         !unpair_dialog_.is_open() && !switch_dialog_.is_open() && !reset_dialog_.is_open() &&
         !copy_from_.is_open() && model_.TakeUpdateOffer(&offered))
     {
@@ -2000,6 +2048,44 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         else if (event == ui::Event::refused && console_name_prompt_.field.full() &&
                  input.nav == Direction::none)
             console_name_prompt_.field.set_error(console_name_prompt_.style.empty_error);
+    }
+    else if (one_time_pin_prompt_.is_open())
+    {
+        if (one_time_pin_prompt_.handle(input, feedback) == ui::Event::activated)
+        {
+            const std::string text = one_time_pin_prompt_.text();
+            if (one_time_pin_valid(text.c_str()))
+            {
+                passphrase_prompt_.open(feedback);
+            }
+            else
+            {
+                one_time_pin_prompt_.open(feedback, text);
+                one_time_pin_prompt_.field.set_error(one_time_pin_prompt_.style.empty_error);
+            }
+        }
+    }
+    else if (passphrase_prompt_.is_open())
+    {
+        const auto event = passphrase_prompt_.handle(input, feedback);
+        if (event == ui::Event::activated)
+        {
+            const std::string text = passphrase_prompt_.text();
+            if (one_time_passphrase_valid(text.c_str()))
+            {
+                model_.StartPairing(one_time_pin_prompt_.text().c_str(), text.c_str());
+            }
+            else
+            {
+                passphrase_prompt_.open(feedback, text);
+                passphrase_prompt_.field.set_error(passphrase_prompt_.style.empty_error);
+            }
+        }
+        if (!passphrase_prompt_.is_open())
+        {
+            one_time_pin_prompt_.field.clear();
+            passphrase_prompt_.field.clear();
+        }
     }
     else if (switch_dialog_.is_open())
     {
@@ -2119,6 +2205,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     port_prompt_.update(dt);
     host_prompt_.update(dt);
     console_name_prompt_.update(dt);
+    one_time_pin_prompt_.update(dt);
+    passphrase_prompt_.update(dt);
     unpair_dialog_.update(dt);
     switch_dialog_.update(dt);
     update_dialog_.update(dt);
@@ -2238,6 +2326,10 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
                 content.buttons = {{i18n::tr("Cancel")},
                                    {i18n::tr("Unpair"), ui::ButtonKind::primary, true}};
                 unpair_dialog_.open(std::move(content), feedback);
+            }
+            else if (model_.host_status(static_cast<unsigned>(host_focus())).one_time_pin)
+            {
+                one_time_pin_prompt_.open(feedback);
             }
             else
             {
@@ -2571,6 +2663,8 @@ void View::draw(Frame &frame) const
     port_prompt_.draw(above);
     host_prompt_.draw(above);
     console_name_prompt_.draw(above);
+    one_time_pin_prompt_.draw(above);
+    passphrase_prompt_.draw(above);
     unpair_dialog_.draw(above);
     switch_dialog_.draw(above);
     draw_update(above);
@@ -2640,6 +2734,7 @@ bool View::can_hold_to_exit() const
 {
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+           !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
            !unpair_dialog_.is_open();
 }
 
@@ -3131,13 +3226,23 @@ void View::draw_pairing(ui::Canvas &canvas) const
     list.rounded_rect({0, 0, gfx::kVirtualWidth, gfx::kVirtualHeight}, 0,
                       Color::rgb(0x000000, 0.55f * shown));
     list.push_opacity(shown);
-    const Rect panel = kPairPanel;
+    const bool one_time = model_.pairing_with_one_time_pin();
+    const Rect panel = one_time ? kOneTimePairPanel : kPairPanel;
     ui::draw_overlay_panel(canvas, t, panel, false, 0.6f);
     ui::Painter paint(list, canvas.fonts, t, canvas.glass);
     const char *name = model_.backend().name[0] ? model_.backend().name : i18n::tr("the PC");
     const bool ready = model_.pairing_pin()[0] != '\0';
     paint.label(ui::upper(i18n::tr("Pairing")), panel.cx(), panel.y + 62.0f, 20.0f, t.text_muted,
                 gfx::Align::center);
+    if (one_time)
+    {
+        paint.bounded_heading(i18n::tr("Checking the one-time PIN"), panel.cx(), panel.y + 122.0f,
+                              40.0f, t.text, panel.w - 80.0f, gfx::Align::center);
+        draw_console_name(paint, model_.console_name(), panel.cx(), panel.y + 190.0f,
+                          panel.w - 80.0f, gfx::Align::center);
+        list.pop_opacity();
+        return;
+    }
     paint.bounded_heading(
         ready ? std::string(i18n::tr("Enter this PIN on ")) + name : i18n::tr("Preparing a PIN"),
         panel.cx(), panel.y + 122.0f, 40.0f, t.text, panel.w - 80.0f, gfx::Align::center);

@@ -507,5 +507,15 @@
   "Sent to the PC the next time you pair.": "Při příštím párování se odešle do počítače.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Zadejte 1–32 znaků (A–Z, a–z, 0–9, mezera, - nebo _).",
   "Wake PC at start": "Probudit PC při spuštění",
-  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Jednou odešle probouzecí paket, pokud je počítač při spuštění ProsperoLight offline."
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Jednou odešle probouzecí paket, pokud je počítač při spuštění ProsperoLight offline.",
+  "Use one-time PIN": "Jednorázový PIN",
+  "One-time PIN": "Jednorázový PIN",
+  "Create it in Apollo's web interface on the PC, under PIN.": "Vytvořte jej ve webovém rozhraní Apollo v počítači, v části PIN.",
+  "Type the 4 digits": "Zadejte 4 číslice",
+  "Passphrase": "Heslo",
+  "The one you chose when creating the PIN.": "Heslo zvolené při vytvoření PINu.",
+  "Type at least 4 characters": "Zadejte alespoň 4 znaky",
+  "Checking the one-time PIN": "Ověřování jednorázového PINu",
+  "The PIN or passphrase did not match.": "PIN nebo heslo nesouhlasí.",
+  "No one-time PIN is ready. Create one in Apollo first.": "Jednorázový PIN není připraven. Nejprve jej vytvořte v Apollo."
 }

@@ -56,8 +56,20 @@ Before pairing, open **Settings → General → Console name** to choose how you
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
 2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IP address or host name.
 3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
+   With Apollo you can start on the PC instead: see [One-time PIN](#one-time-pin-apollo).
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
+
+### One-time PIN (Apollo)
+
+Create the PIN on the PC first, then finish pairing from the couch:
+
+1. In Apollo's web interface, open **PIN**, choose the one-time PIN (OTP) tab and enter a passphrase of at least 4 letters or digits. Apollo shows a 4-digit PIN that works once, for 3 minutes. If you also enter a device name there, Apollo uses it instead of the console name.
+2. In ProsperoLight, select the PC under **PCs** and choose **Use one-time PIN**. Type the PIN, then the passphrase. Capital letters matter.
+
+If the PIN or passphrase does not match, try again: the PIN stays valid until its 3 minutes are over. ProsperoLight does not save or log either of them.
+
+The button appears for an unpaired Apollo PC. Sunshine has no one-time PINs, and Vibepollo's web interface cannot create one, so those PCs show **Pair**.
 
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 

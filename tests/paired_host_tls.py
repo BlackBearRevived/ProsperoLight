@@ -50,6 +50,163 @@ class PairingHandler(Handler):
         self.wfile.write(body)
 
 
+def openssl(*arguments, data=b""):
+    return subprocess.run(["openssl", *map(str, arguments)], input=data, check=True,
+                          capture_output=True).stdout
+
+
+def aes(key, data, decrypt=False):
+    return openssl("enc", "-aes-128-ecb", "-nopad", "-K", key[:16].hex(),
+                   *(["-d"] if decrypt else []), data=data)
+
+
+def certificate_signature(pem):
+    return openssl("x509", "-outform", "DER", data=pem)[-256:]  # RSA-2048
+
+
+class ApolloHandler(Handler):
+    """Pairing as in Apollo's src/nvhttp.cpp: phases, one-time PINs, no /unpair."""
+
+    def reply(self, fields="", status=200, message=None, http_status=200):
+        attributes = f'status_code="{status}"'
+        if message:
+            attributes += f' status_message="{message}"'
+        body = f"<root {attributes}>{fields}</root>".encode()
+        self.send_response(http_status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def fail(self, message):
+        self.server.host["session"] = None
+        self.reply("<paired>0</paired>", 400, message)
+
+    def do_GET(self):
+        host = self.server.host
+        request = urlsplit(self.path)
+        query = {key: value[0] for key, value in parse_qs(request.query).items()}
+        if request.path == "/serverinfo":
+            return self.reply("<currentgame>0</currentgame><PairStatus>0</PairStatus>"
+                              "<appversion>7.1.431.-1</appversion>"
+                              "<state>SUNSHINE_SERVER_FREE</state>"
+                              f"<HttpsPort>{host['https_port']}</HttpsPort>{host['extra']}")
+        if request.path != "/pair":
+            return self.reply(status=404, http_status=404)
+        if query.get("phrase") == "pairchallenge":
+            return self.reply("<paired>1</paired>")
+        session = host["session"]
+        if query.get("phrase") == "getservercert":
+            session = host["session"] = session or {"phase": "none"}
+            session["client"] = bytes.fromhex(query["clientcert"])
+            pin, message = host["typed_pin"], None
+            proof = query.get("otpauth")
+            host["proofs"].append(proof)
+            if proof is not None:
+                expected = (host["pin"] + query["salt"] + host["passphrase"]).encode()
+                if not host["pin"]:
+                    message = "OTP auth not available."
+                matches = host["pin"] and proof == hashlib.sha256(expected).hexdigest().upper()
+                pin = host["pin"] if matches else "not the PIN"
+                if matches:
+                    host["pin"] = ""  # spent, even when the phase below is refused
+            if session["phase"] != "none":
+                return self.fail("Out of order call to getservercert")
+            session["phase"] = "getservercert"
+            session["key"] = hashlib.sha256(bytes.fromhex(query["salt"]) + pin.encode()).digest()
+            return self.reply(f"<paired>1</paired><plaincert>{host['cert'].hex()}</plaincert>",
+                              message=message)
+        if session is None:
+            return self.reply(status=400, message="Invalid uniqueid")
+        for phase, after in (("clientchallenge", "getservercert"),
+                             ("serverchallengeresp", "clientchallenge"),
+                             ("clientpairingsecret", "serverchallengeresp")):
+            if phase in query:
+                if session["phase"] != after:
+                    return self.fail("Out of order call to " + phase)
+                session["phase"] = phase
+                return getattr(self, phase)(session, bytes.fromhex(query[phase]))
+        return self.reply(status=404, message="Invalid pairing request")
+
+    def clientchallenge(self, session, data):
+        session["secret"], session["challenge"] = b"s" * 16, b"c" * 16
+        proof = hashlib.sha256(aes(session["key"], data, True) +
+                               certificate_signature(self.server.host["cert"]) +
+                               session["secret"]).digest()
+        response = aes(session["key"], proof + session["challenge"])
+        self.reply(f"<paired>1</paired><challengeresponse>{response.hex()}</challengeresponse>")
+
+    def serverchallengeresp(self, session, data):
+        session["hash"] = aes(session["key"], data, True)
+        signature = openssl("dgst", "-sha256", "-sign", self.server.host["key"],
+                            data=session["secret"])
+        self.reply("<paired>1</paired>"
+                   f"<pairingsecret>{(session['secret'] + signature).hex()}</pairingsecret>")
+
+    def clientpairingsecret(self, session, data):
+        expected = hashlib.sha256(session["challenge"] + certificate_signature(session["client"]) +
+                                  data[:16]).digest()
+        self.server.host["session"] = None
+        self.reply(f"<paired>{int(session['hash'] == expected)}</paired>")
+
+
+def one_time_pins(binary, root, certificate, key):
+    """The whole handshake against a host that behaves like Apollo."""
+    not_ready = "No one-time PIN is ready. Create one in Apollo first."
+    apollo = "<Permission>0</Permission>"
+    host = {"cert": certificate.read_bytes(), "key": key, "session": None, "extra": apollo,
+            "pin": "", "passphrase": "Couch2Play", "typed_pin": "", "proofs": []}
+    with http.server.HTTPServer(("127.0.0.1", 0), ApolloHandler) as plain, \
+            http.server.HTTPServer(("127.0.0.1", 0), ApolloHandler) as secure:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        context.load_verify_locations(cafile=root / "cert.pem")
+        context.verify_mode = ssl.CERT_REQUIRED
+        secure.socket = context.wrap_socket(secure.socket, server_side=True)
+        plain.host = secure.host = host
+        host["https_port"] = secure.server_port
+        threads = [threading.Thread(target=each.serve_forever, daemon=True)
+                   for each in (plain, secure)]
+        for thread in threads:
+            thread.start()
+
+        def pair(argument, offered=True):
+            for pin in root.glob("host-*.pem"):  # as if never paired
+                pin.unlink()
+            result = subprocess.run([binary, root, str(plain.server_port), "handshake", argument],
+                                    check=True, timeout=20, capture_output=True, text=True)
+            output = result.stdout + result.stderr
+            secrets = [value for value in argument.split(":")[1:] + host["proofs"][-1:] if value]
+            assert not any(value in output for value in secrets), "a secret was logged"
+            assert f"one-time={int(offered)}\n" in result.stdout
+            return result.stdout.splitlines()[-1]
+
+        try:
+            assert pair("4827:Couch2Play") == not_ready
+            host["pin"] = "4827"
+            assert pair("4827:couch2play") == "The PIN or passphrase did not match."
+            assert pair("4828:Couch2Play") == "The PIN or passphrase did not match."
+            # The PIN is still good, and the failed attempts must not have spoiled it.
+            assert host["pin"] == "4827"
+            assert pair("4827:Couch2Play") == "paired"
+            assert host["pin"] == "" and list(root.glob("host-*.pem"))
+            assert pair("4827:Couch2Play") == not_ready
+            # A PIN typed on the PC: a wrong one is reported, the next attempt works.
+            host["typed_pin"] = "1111"
+            assert "Check the PIN and PC" in pair("2222")
+            assert pair("1111") == "paired"
+            assert host["proofs"][-1] is None
+            # Vibepollo has no page that creates a PIN, Sunshine no one-time PINs.
+            host["extra"] = apollo + "<FrameLimiterSupported>0</FrameLimiterSupported>"
+            assert pair("1111", offered=False) == "paired"
+            host["extra"] = ""
+            assert pair("1111", offered=False) == "paired"
+        finally:
+            for each in (plain, secure):
+                each.shutdown()
+            for thread in threads:
+                thread.join()
+
+
 def main(binary, root):
     with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.requests = 0
@@ -123,8 +280,12 @@ def main(binary, root):
                     for name in ("PS5-3F9A", "Den_2 - TV", "A" + " " * 30 + "Z"):
                         client("pair", name, other.server_port)
                         # The rejected input in the client must never reach the host.
-                        assert len(other.paths) == 1
+                        # Two phases out of order clear a session left by a failed attempt.
+                        assert ["serverchallengeresp=" in other.paths[0],
+                                "clientchallenge=" in other.paths[1],
+                                len(other.paths)] == [True, True, 3]
                         request = urlsplit(other.paths.pop())
+                        other.paths.clear()
                         assert request.path == "/pair"
                         fields = parse_qs(request.query, keep_blank_values=True)
                         assert fields["phrase"] == ["getservercert"]
@@ -134,8 +295,9 @@ def main(binary, root):
                         assert bytes.fromhex(fields["clientcert"][0]) == identity[0].ljust(4095, b"\n")
                     subprocess.run([binary, root / "first", str(other.server_port),
                                     "private-pair", "Player A"], check=True, timeout=10)
-                    assert len(other.paths) == 1
+                    assert len(other.paths) == 3
                     fields = parse_qs(urlsplit(other.paths.pop()).query)
+                    other.paths.clear()
                     assert fields["uniqueid"] == [first.decode()]
                     assert fields["devicename"] == ["Player A"]
                     for http_status, xml_status, outcome in (
@@ -154,6 +316,7 @@ def main(binary, root):
                 finally:
                     other.shutdown()
                     thread.join()
+            one_time_pins(binary, root, certs[0], root / "first.key")
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())
         finally:

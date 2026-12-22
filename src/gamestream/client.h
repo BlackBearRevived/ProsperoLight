@@ -33,10 +33,17 @@ extern "C"
 #define GS_LAUNCH_TIMEOUT_MS 120000u
 #define GS_RESUME_TIMEOUT_MS 30000u
 
+// host_capabilities: bits 0-4 are flags the host sends by name, in the order
+// load_server_info() reads them. This one is derived: the PC runs Apollo, whose
+// web interface can create a one-time PIN.
+#define GS_HOST_ONE_TIME_PIN (1u << 5)
+
     typedef struct
     {
         SERVER_INFORMATION server_info;
         char address[128];
+        // Where to stream: `address`, or the IPv6 address it last answered on.
+        char route[128];
         unsigned short http_port;
         unsigned short https_port;
         bool paired;
@@ -67,7 +74,17 @@ extern "C"
 
     int gs_init(gs_server_t *server, client_identity_t *identity, const char *address,
                 unsigned short http_port);
-    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name);
+    /* Whether the PC at `address` is the one paired at `known_address`: it must hold the
+     * pinned certificate, since any device can repeat a PC's identity. If it is, the pin is
+     * copied to the new endpoint. GS_OK: the same PC. GS_WRONG_STATE: no pin to compare with.
+     * GS_HOST_CERT_CHANGED: another device. Anything else: no answer. */
+    int gs_claim_endpoint(client_identity_t *identity, const char *known_address,
+                          unsigned short known_port, const char *address, unsigned short http_port,
+                          unsigned short https_port);
+    // passphrase is null when the player types the PIN on the PC. Otherwise pin is
+    // a one-time PIN the PC created for that passphrase (Apollo).
+    int gs_pair(gs_server_t *server, const char pin[4], const char *console_name,
+                const char *passphrase);
     int gs_unpair(gs_server_t *server);
     int gs_unpair_selected_host(gs_server_t *server);
     int gs_applist(gs_server_t *server, app_entry_t **list);

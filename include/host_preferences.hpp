@@ -28,6 +28,8 @@ struct HostPreferences
     // 0: always, 1: only commands marked "Ask before running", 2: never.
     bool commands = false;
     unsigned commands_confirm = 0;
+    // Sends Wake-on-LAN once when ProsperoLight starts and this PC is offline.
+    bool wake_at_start = false;
     // This PC's bitrate for each codec (MOONLIGHT_VIDEO_CODEC_*), in Mbps; 0: the global one.
     std::array<unsigned, 3> bitrate_mbps{};
 };
@@ -67,28 +69,28 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[22]{};
+    unsigned char b[23]{};
     const auto size = std::fread(b, 1, sizeof(b), f);
-    const bool ok =
-        std::fgetc(f) == EOF && !std::ferror(f) &&
-        ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) || (b[3] == 3 && size == 14) ||
-         (b[3] == 4 && size == 16) || (b[3] == 5 && size == 22));
+    const bool ok = std::fgetc(f) == EOF && !std::ferror(f) &&
+                    ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) ||
+                     (b[3] == 3 && size == 14) || (b[3] == 4 && size == 16) ||
+                     (b[3] == 5 && size == 17) || (b[3] == 6 && size == 23));
     std::fclose(f);
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
-        b[13] > 2 || b[14] > 1 || b[15] > 2)
+        b[13] > 2 || b[14] > 1 || b[15] > 2 || b[16] > 1)
         return false;
     std::array<unsigned, 3> bitrates{};
     for (std::size_t i = 0; i < bitrates.size(); ++i)
     {
-        bitrates[i] = b[16 + 2 * i] | static_cast<unsigned>(b[17 + 2 * i]) << 8;
+        bitrates[i] = b[17 + 2 * i] | static_cast<unsigned>(b[18 + 2 * i]) << 8;
         if (bitrates[i] > kHostBitrateMax)
             return false;
     }
     p = {b[4] != 0,  b[5],      b[6],       b[7],
          b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
          b[12] != 0, b[13],     b[14] != 0, b[15],
-         bitrates};
+         b[16] != 0, bitrates};
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -119,7 +121,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               5,
+                               6,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
@@ -132,6 +134,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.fractional_refresh),
                                static_cast<unsigned char>(p.commands),
                                static_cast<unsigned char>(p.commands_confirm),
+                               static_cast<unsigned char>(p.wake_at_start),
                                static_cast<unsigned char>(p.bitrate_mbps[0] & 0xff),
                                static_cast<unsigned char>(p.bitrate_mbps[0] >> 8),
                                static_cast<unsigned char>(p.bitrate_mbps[1] & 0xff),

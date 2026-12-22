@@ -12,6 +12,7 @@
 #include "moonlight_wol.hpp"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,9 +43,17 @@ struct Pc
     bool mac_valid = false;
     std::vector<App> apps;
     std::string paired_console_name;
+    std::string identity;    // what it calls itself; "id-<name>" when empty
+    std::string certificate; // what it proves itself with
+    bool one_time_pin = false; // an Apollo PC
+    // What the last pairing request sent; empty when the PIN is typed on the PC.
+    std::string sent_one_time_pin;
+    std::string sent_passphrase;
 };
 
 std::vector<Pc> &world();
+// The certificates kept for saved PCs, by "address:port".
+std::map<std::string, std::string> &pins();
 // Ends the pairing request in flight, as Sunshine does when the PIN is typed.
 void finish_pairing(bool accepted);
 // Forgets the saved file, so the next launcher starts as a first run.

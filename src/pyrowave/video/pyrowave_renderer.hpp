@@ -8,8 +8,9 @@ struct PlaneConversion
     float blue_extent[4] = {1.8556f, 3840.0f, 2160.0f, 0};
     float range[4] = {16.0f / 255.0f, 255.0f / 219.0f, 255.0f / 224.0f, 1.0f};
     float adjust[4] = {1.0f, 1.0f, 1.0f, 0.0f}; // calibration gains (R, G, B) and bias
+    float tone[4] = {1.0f, 0.0f, 0.0f, 0.0f};   // HDR tone mapping: knee, inverse, third
 };
-static_assert(sizeof(PlaneConversion) == 64, "yuv.frag push constant layout");
+static_assert(sizeof(PlaneConversion) == 80, "yuv.frag push constant layout");
 // The overlay buffer starts with width, height, kind, alpha (thousandths), x, y, scale and
 // a spare word (yuv.frag), then the NV12 surface.
 inline constexpr unsigned kHudHeaderWords = 8;

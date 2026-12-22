@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "ipv6_text.h"
 #include "i18n.hpp"
 #include "launcher/launcher_view.hpp"
 
@@ -17,10 +18,12 @@
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "mic_preferences.hpp"
+#include "one_time_pin.h"
 #include "stream_profile.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 #include "user_profiles.hpp"
 
@@ -53,6 +56,8 @@ constexpr int kScreens = 4;
 // A large library frees the ones farthest away and fetches them again on return.
 constexpr std::size_t kPostersKept = 70;
 constexpr Rect kPairPanel{960.0f - 440.0f, 205.0f, 880.0f, 650.0f};
+// With a one-time PIN there are no digits or countdown to show.
+constexpr Rect kOneTimePairPanel{960.0f - 440.0f, 390.0f, 880.0f, 280.0f};
 constexpr Rect kUpdatePanel{960.0f - 440.0f, 230.0f, 880.0f, 600.0f};
 constexpr Rect kNotesPanel{960.0f - 560.0f, 120.0f, 1120.0f, 840.0f};
 constexpr int kColumns = 7;
@@ -200,7 +205,8 @@ ui::Theme theme_by_id(const char *id)
 
 void format_endpoint(char *output, std::size_t capacity, const moonlight_config_host_t &host)
 {
-    std::snprintf(output, capacity, "%s:%u", host.address, moonlight_config_host_port(&host));
+    std::snprintf(output, capacity, "%s%s%s:%u", ipv6_open(host.address), host.address,
+                  ipv6_close(host.address), moonlight_config_host_port(&host));
 }
 
 const char *resolution_name(unsigned resolution)
@@ -259,7 +265,8 @@ std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, i
 }
 
 // An IP address is typed on the number pad. The letters are for a PC with a
-// name, such as a dynamic DNS name for a PC outside the home network.
+// name, such as a dynamic DNS name for a PC outside the home network. The third
+// has an IPv6 address's digits, and brackets for one with a port.
 std::vector<ui::KeyboardLayout> address_layouts()
 {
     ui::KeyboardLayout digits;
@@ -273,7 +280,13 @@ std::vector<ui::KeyboardLayout> address_layouts()
     letters.columns = 10;
     letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
     letters.add_row(address_controls(3, 3, 4));
-    return {digits, letters};
+
+    ui::KeyboardLayout ipv6;
+    ipv6.name = "IPv6";
+    ipv6.columns = 5;
+    ipv6.add_row("12345").add_row("67890").add_row("abcde").add_row("f:[].");
+    ipv6.add_row(address_controls(2, 1, 2));
+    return {digits, letters, ipv6};
 }
 
 // The keyboard offers only characters the host can receive. Shift changes the
@@ -284,6 +297,16 @@ ui::KeyboardLayout console_name_layout()
     keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm_");
     keys.add_row({control_key(ui::KeyKind::shift, 2), control_key(ui::KeyKind::space, 4),
                   control_key(ui::KeyKind::backspace, 2), control_key(ui::KeyKind::done, 2)});
+    return keys;
+}
+
+// Apollo's form takes letters and digits only.
+ui::KeyboardLayout passphrase_layout()
+{
+    ui::KeyboardLayout keys;
+    keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl").add_row("zxcvbnm");
+    keys.add_row({control_key(ui::KeyKind::shift, 3), control_key(ui::KeyKind::backspace, 3),
+                  control_key(ui::KeyKind::done, 4)});
     return keys;
 }
 
@@ -665,6 +688,24 @@ void View::build()
         form_.add_action(kPictureReset, i18n::tr("Reset picture")).description =
             i18n::tr("SDR only, for H.264, HEVC and PyroWave, from the next stream.");
     }
+    {
+        using namespace prosperolight::hdr;
+        form_.add_toggle(kToneMapping, i18n::tr("HDR tone mapping"), false).description =
+            i18n::tr("Softens HDR highlights the TV cannot show instead of clipping them. HEVC "
+                     "and PyroWave, from the next stream.");
+        // One step below the lowest peak is Auto.
+        ui::FormRow &peak = form_.add_slider(
+            kPeakBrightness, i18n::tr("TV peak brightness"), float(kPeakMinimum - kPeakStep),
+            float(kPeakMinimum - kPeakStep), float(kPeakMaximum), float(kPeakStep));
+        peak.format = [](float value)
+        {
+            const long nits = std::lround(value);
+            return nits < long(kPeakMinimum) ? std::string(i18n::tr("Auto"))
+                                             : std::to_string(nits) + " nits";
+        };
+        peak.description = i18n::tr("Auto uses the PS5's HDR calibration. Set a value by hand if "
+                                    "highlights still look wrong.");
+    }
     menu_.finish(SettingsMenu::picture, i18n::tr("Picture calibration"), form_);
 
     form_
@@ -721,6 +762,8 @@ void View::build()
                  "ignore this flag.");
     form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
         i18n::tr("Stop the game or app on the PC when leaving the stream.");
+    form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
+        i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
         .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
         .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
@@ -915,6 +958,36 @@ void View::build()
                                                     .shift = Action::north,
                                                     .done = Action::menu};
 
+    one_time_pin_prompt_.style.width = 720.0f;
+    one_time_pin_prompt_.style.max_length = ONE_TIME_PIN_LENGTH;
+    one_time_pin_prompt_.style.auto_capital = false;
+    one_time_pin_prompt_.style.key_height = 66.0f;
+    one_time_pin_prompt_.style.buttons = false;
+    one_time_pin_prompt_.style.empty_error = i18n::tr("Type the 4 digits");
+    one_time_pin_prompt_.set_title(i18n::tr("One-time PIN"));
+    one_time_pin_prompt_.field.set_helper(
+        i18n::tr("Create it in Apollo's web interface on the PC, under PIN."));
+    one_time_pin_prompt_.keyboard.set_layouts({ui::KeyboardLayout::numeric()});
+    one_time_pin_prompt_.keyboard.style.type = audio::Cue::slider;
+    one_time_pin_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    one_time_pin_prompt_.keyboard.style.bindings = {.backspace = Action::west,
+                                                    .done = Action::menu};
+
+    passphrase_prompt_.style.width = 1020.0f;
+    passphrase_prompt_.style.max_length = ONE_TIME_PASSPHRASE_MAX_LENGTH;
+    passphrase_prompt_.style.auto_capital = false;
+    passphrase_prompt_.style.trim = false;
+    passphrase_prompt_.style.buttons = false;
+    passphrase_prompt_.style.empty_error = i18n::tr("Type at least 4 characters");
+    passphrase_prompt_.set_title(i18n::tr("Passphrase"));
+    passphrase_prompt_.field.set_helper(i18n::tr("The one you chose when creating the PIN."));
+    passphrase_prompt_.keyboard.set_layouts({passphrase_layout()});
+    passphrase_prompt_.keyboard.style.done_label.clear();
+    passphrase_prompt_.keyboard.style.type = audio::Cue::slider;
+    passphrase_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    passphrase_prompt_.keyboard.style.bindings = {
+        .backspace = Action::west, .shift = Action::north, .done = Action::menu};
+
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
     bitrate_dialog_.style.width = 800.0f;
@@ -996,6 +1069,8 @@ void View::restyle()
     port_prompt_.style.theme = t;
     host_prompt_.style.theme = t;
     console_name_prompt_.style.theme = t;
+    one_time_pin_prompt_.style.theme = t;
+    passphrase_prompt_.style.theme = t;
     unpair_dialog_.style.theme = t;
     switch_dialog_.style.theme = t;
     bitrate_dialog_.style.theme = t;
@@ -1164,8 +1239,10 @@ void View::sync_host_panel()
                         : wakeable                       ? i18n::tr("Wake PC")
                                                          : i18n::tr("Try again");
     open_games_.set_disabled(wake_active);
-    host_actions_.item(1).label =
-        status.online && status.paired ? i18n::tr("Unpair") : i18n::tr("Pair");
+    host_actions_.item(1).label = status.online && status.paired ? i18n::tr("Unpair")
+                                  : status.online && status.one_time_pin
+                                      ? i18n::tr("Use one-time PIN")
+                                      : i18n::tr("Pair");
     host_actions_.item(1).disabled = !status.online;
     layout_actions();
     shown_host_ = static_cast<int>(index);
@@ -1245,6 +1322,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kOptimizeHost, host_settings.optimize);
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
+    form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
     form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
@@ -1254,9 +1332,9 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostCommands, host_settings.commands);
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
-    for (int id :
-         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display, kHostNetworkMode,
-          kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions,
+                   kMatchPs5Display, kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands,
+                   kHostCommandsConfirm, kHostCommandsReset})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1335,6 +1413,13 @@ void View::sync_settings_from_config()
         form_.set_slider(kSaturation, static_cast<float>(calibration.saturation));
         form_.set_slider(kTemperature, static_cast<float>(calibration.temperature));
     }
+    {
+        using namespace prosperolight::hdr;
+        const auto tone = load();
+        hdr_display_ = system_luminance();
+        form_.set_toggle(kToneMapping, tone.enabled);
+        form_.set_slider(kPeakBrightness, float(tone.peak ? tone.peak : kPeakMinimum - kPeakStep));
+    }
 
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     const bool native = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
@@ -1406,6 +1491,7 @@ void View::apply_setting(int id)
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
+    case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
     case kFractionalRefresh:
@@ -1430,6 +1516,8 @@ void View::apply_setting(int id)
             preferences.optimize = form_.toggle_value(id);
         else if (id == kHostQuit)
             preferences.quit_host = form_.toggle_value(id);
+        else if (id == kHostWake)
+            preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
         else if (id == kMatchPs5Display)
@@ -1607,6 +1695,18 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kToneMapping:
+    case kPeakBrightness:
+    {
+        const long peak = std::lround(form_.slider_value(kPeakBrightness));
+        if (!prosperolight::hdr::save(
+                {form_.toggle_value(kToneMapping),
+                 peak < long(prosperolight::hdr::kPeakMinimum) ? 0u : unsigned(peak)}))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kProfiles:
         profile_result(profiles::set_enabled(form_.choice_index(id) != 0), i18n::tr("Profiles"));
         form_.set_choice(id, profiles::enabled() ? 1 : 0);
@@ -2024,6 +2124,44 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
                  input.nav == Direction::none)
             console_name_prompt_.field.set_error(console_name_prompt_.style.empty_error);
     }
+    else if (one_time_pin_prompt_.is_open())
+    {
+        if (one_time_pin_prompt_.handle(input, feedback) == ui::Event::activated)
+        {
+            const std::string text = one_time_pin_prompt_.text();
+            if (one_time_pin_valid(text.c_str()))
+            {
+                passphrase_prompt_.open(feedback);
+            }
+            else
+            {
+                one_time_pin_prompt_.open(feedback, text);
+                one_time_pin_prompt_.field.set_error(one_time_pin_prompt_.style.empty_error);
+            }
+        }
+    }
+    else if (passphrase_prompt_.is_open())
+    {
+        const auto event = passphrase_prompt_.handle(input, feedback);
+        if (event == ui::Event::activated)
+        {
+            const std::string text = passphrase_prompt_.text();
+            if (one_time_passphrase_valid(text.c_str()))
+            {
+                model_.StartPairing(one_time_pin_prompt_.text().c_str(), text.c_str());
+            }
+            else
+            {
+                passphrase_prompt_.open(feedback, text);
+                passphrase_prompt_.field.set_error(passphrase_prompt_.style.empty_error);
+            }
+        }
+        if (!passphrase_prompt_.is_open())
+        {
+            one_time_pin_prompt_.field.clear();
+            passphrase_prompt_.field.clear();
+        }
+    }
     else if (switch_dialog_.is_open())
     {
         if (switch_dialog_.handle(input, feedback) == ui::Event::activated &&
@@ -2165,6 +2303,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     port_prompt_.update(dt);
     host_prompt_.update(dt);
     console_name_prompt_.update(dt);
+    one_time_pin_prompt_.update(dt);
+    passphrase_prompt_.update(dt);
     unpair_dialog_.update(dt);
     switch_dialog_.update(dt);
     bitrate_dialog_.update(dt);
@@ -2189,7 +2329,8 @@ bool View::quiet() const
 {
     return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
            age_ > 0.8f && !host_prompt_.is_open() && !port_prompt_.is_open() &&
-           !console_name_prompt_.is_open() && !unpair_dialog_.is_open() &&
+           !console_name_prompt_.is_open() && !one_time_pin_prompt_.is_open() &&
+           !passphrase_prompt_.is_open() && !unpair_dialog_.is_open() &&
            !switch_dialog_.is_open() && !reset_dialog_.is_open() && !copy_from_.is_open() &&
            !bitrate_dialog_.is_open() && !check_dialog_.is_open();
 }
@@ -2382,6 +2523,10 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
                                    {i18n::tr("Unpair"), ui::ButtonKind::primary, true}};
                 unpair_dialog_.open(std::move(content), feedback);
             }
+            else if (model_.host_status(static_cast<unsigned>(host_focus())).one_time_pin)
+            {
+                one_time_pin_prompt_.open(feedback);
+            }
             else
             {
                 model_.StartPairing();
@@ -2534,6 +2679,12 @@ void View::begin_forwarded(const std::string &app, const std::string &pc)
     load_progress_ = 0.0f;
     ui::Feedback silent;
     loader_.show(silent);
+}
+
+void View::show_forwarded_waking()
+{
+    if (forwarding_ && !launching_)
+        loader_.subtitle = i18n::tr("The PC may still take time to start.");
 }
 
 void View::end_forwarded()
@@ -2708,6 +2859,8 @@ void View::draw(Frame &frame) const
     port_prompt_.draw(above);
     host_prompt_.draw(above);
     console_name_prompt_.draw(above);
+    one_time_pin_prompt_.draw(above);
+    passphrase_prompt_.draw(above);
     unpair_dialog_.draw(above);
     switch_dialog_.draw(above);
     bitrate_dialog_.draw(above);
@@ -2779,6 +2932,7 @@ bool View::can_hold_to_exit() const
 {
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
+           !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
            !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open();
 }
 
@@ -3140,7 +3294,8 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     list.push_clip(kProfilePanel);
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
-    if (menu_.tile == SettingsMenu::picture)
+    if (menu_.tile == SettingsMenu::picture && form_.focus_id() != kToneMapping &&
+        form_.focus_id() != kPeakBrightness)
         draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
     else if (menu_.tile == SettingsMenu::stream)
     {
@@ -3271,13 +3426,23 @@ void View::draw_pairing(ui::Canvas &canvas) const
     list.rounded_rect({0, 0, gfx::kVirtualWidth, gfx::kVirtualHeight}, 0,
                       Color::rgb(0x000000, 0.55f * shown));
     list.push_opacity(shown);
-    const Rect panel = kPairPanel;
+    const bool one_time = model_.pairing_with_one_time_pin();
+    const Rect panel = one_time ? kOneTimePairPanel : kPairPanel;
     ui::draw_overlay_panel(canvas, t, panel, false, 0.6f);
     ui::Painter paint(list, canvas.fonts, t, canvas.glass);
     const char *name = model_.backend().name[0] ? model_.backend().name : i18n::tr("the PC");
     const bool ready = model_.pairing_pin()[0] != '\0';
     paint.label(ui::upper(i18n::tr("Pairing")), panel.cx(), panel.y + 62.0f, 20.0f, t.text_muted,
                 gfx::Align::center);
+    if (one_time)
+    {
+        paint.bounded_heading(i18n::tr("Checking the one-time PIN"), panel.cx(), panel.y + 122.0f,
+                              40.0f, t.text, panel.w - 80.0f, gfx::Align::center);
+        draw_console_name(paint, model_.console_name(), panel.cx(), panel.y + 190.0f,
+                          panel.w - 80.0f, gfx::Align::center);
+        list.pop_opacity();
+        return;
+    }
     paint.bounded_heading(
         ready ? std::string(i18n::tr("Enter this PIN on ")) + name : i18n::tr("Preparing a PIN"),
         panel.cx(), panel.y + 122.0f, 40.0f, t.text, panel.w - 80.0f, gfx::Align::center);

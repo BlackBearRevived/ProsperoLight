@@ -25,6 +25,8 @@ extern "C"
     void http_set_timeout_ms(unsigned milliseconds);
     unsigned http_get_timeout_ms(void);
     void http_interrupt(void);
+    /* The IPv6 address of the last connection, or "" when it was made over IPv4. */
+    const char *http_last_ipv6(void);
     void http_clear_interrupt(void);
     int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
                  const char *path, http_response_t *response);

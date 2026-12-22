@@ -8,6 +8,8 @@
 #include "gs_errors.h"
 #include "gs_log.h"
 #include "host_trust.h"
+#include "tcp_connect.h"
+#include "../../include/ipv6_text.h"
 
 #include <mbedtls/error.h>
 #include <mbedtls/net_sockets.h>
@@ -48,6 +50,7 @@ static int http_verbose;
 static _Atomic int http_active_socket = -1;
 static _Atomic int http_interrupted;
 static char http_connect_error[160];
+static char http_ipv6[IPV6_TEXT_SIZE];
 
 static void set_connect_error(const char *stage, int error)
 {
@@ -82,6 +85,11 @@ void http_interrupt(void)
     socket_id = atomic_load_explicit(&http_active_socket, memory_order_acquire);
     if (socket_id >= 0)
         (void)shutdown(socket_id, SHUT_RDWR);
+}
+
+const char *http_last_ipv6(void)
+{
+    return http_ipv6;
 }
 
 void http_clear_interrupt(void)
@@ -162,16 +170,22 @@ static int transport_receive_timeout(void *context, unsigned char *buffer, size_
     return MBEDTLS_ERR_NET_RECV_FAILED;
 }
 
+static int connect_cancelled(void)
+{
+    return atomic_load_explicit(&http_interrupted, memory_order_relaxed);
+}
+
 static int open_tcp_socket(const char *host, unsigned short port)
 {
     struct addrinfo hints = {0};
     struct addrinfo *addresses = NULL;
-    struct addrinfo *address;
+    tcp_connect_result_t result;
     char service[8];
-    int socket_id = -1;
+    int socket_id;
     int address_result;
 
     http_connect_error[0] = '\0';
+    http_ipv6[0] = '\0';
     snprintf(service, sizeof(service), "%u", port);
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
@@ -182,62 +196,18 @@ static int open_tcp_socket(const char *host, unsigned short port)
         set_connect_error("address", address_result);
         return -1;
     }
-    for (address = addresses; address; address = address->ai_next)
+    socket_id = tcp_connect_first(addresses, http_timeout_ms, connect_cancelled, &result);
+    if (socket_id < 0)
+        set_connect_error(result.stage, result.error);
+    else
     {
-        int nonblocking = 1;
-        int connected = 0;
-
-        if (atomic_load_explicit(&http_interrupted, memory_order_relaxed))
-            break;
-        socket_id = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
         atomic_store_explicit(&http_active_socket, socket_id, memory_order_release);
-        if (socket_id < 0)
-        {
-            set_connect_error("socket", errno);
-        }
-        else if (ioctl(socket_id, FIONBIO, &nonblocking) != 0)
-        {
-            set_connect_error("nonblocking", errno);
-        }
-        else
-        {
-            if (connect(socket_id, address->ai_addr, address->ai_addrlen) == 0)
-                connected = 1;
-            else if (errno == EINPROGRESS || errno == EWOULDBLOCK)
-            {
-                int ready = wait_socket(socket_id, 1, http_timeout_ms);
-                int socket_error = 0;
-                socklen_t error_size = sizeof(socket_error);
-
-                if (ready == 0)
-                    set_connect_error("timeout", 0);
-                else if (ready < 0)
-                    set_connect_error("wait", errno);
-                else if (getsockopt(socket_id, SOL_SOCKET, SO_ERROR, &socket_error, &error_size) !=
-                         0)
-                    set_connect_error("status", errno);
-                else if (socket_error != 0)
-                    set_connect_error("connect", socket_error);
-                else
-                    connected = 1;
-            }
-            else
-            {
-                set_connect_error("connect", errno);
-            }
-            nonblocking = 0;
-            if (connected && ioctl(socket_id, FIONBIO, &nonblocking) != 0)
-            {
-                set_connect_error("blocking", errno);
-                connected = 0;
-            }
-        }
-        if (connected)
-            break;
-        if (socket_id >= 0)
-            close(socket_id);
-        atomic_store_explicit(&http_active_socket, -1, memory_order_release);
-        socket_id = -1;
+        if (result.address->ai_family == AF_INET6)
+            ipv6_format(
+                (const uint8_t *)&((const struct sockaddr_in6 *)result.address->ai_addr)->sin6_addr,
+                http_ipv6);
+        if (addresses->ai_next)
+            LOGI("Connected over %s", http_ipv6[0] ? "IPv6" : "IPv4");
     }
     freeaddrinfo(addresses);
     return socket_id;
@@ -311,7 +281,8 @@ static int connection_open(http_connection_t *connection, const char *host, unsi
     if (result == 0)
         result = mbedtls_ssl_setup(&connection->ssl, &connection->config);
     if (result == 0)
-        result = mbedtls_ssl_set_hostname(&connection->ssl, host);
+        // A server name is a name: an IPv6 address is not sent as one.
+        result = mbedtls_ssl_set_hostname(&connection->ssl, strchr(host, ':') ? NULL : host);
     if (result == 0)
     {
         mbedtls_ssl_set_bio(&connection->ssl, &connection->socket, transport_send, NULL,
@@ -464,7 +435,8 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
 
     response->body = NULL;
     response->length = 0;
-    LOGI("GET %s://%s:%u path_bytes=%zu", use_tls ? "https" : "http", host, port, strlen(path));
+    LOGI("GET %s://%s%s%s:%u path_bytes=%zu", use_tls ? "https" : "http", ipv6_open(host), host,
+         ipv6_close(host), port, strlen(path));
     result = connection_open(&connection, host, port, use_tls, peer_pem);
     if (result != GS_OK)
     {
@@ -474,11 +446,11 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
     }
     result = snprintf(request, sizeof(request),
                       "GET %s HTTP/1.1\r\n"
-                      "Host: %s:%u\r\n"
+                      "Host: %s%s%s:%u\r\n"
                       "User-Agent: Moonlight-PS5/0.1\r\n"
                       "Accept: */*\r\n"
                       "Connection: close\r\n\r\n",
-                      path, host, port);
+                      path, ipv6_open(host), host, ipv6_close(host), port);
     if (result <= 0 || result >= (int)sizeof(request))
     {
         gs_error = "NVHTTP request URL is too long";

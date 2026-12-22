@@ -72,6 +72,9 @@ enum FormId
     kHostCommands,
     kHostCommandsConfirm,
     kHostCommandsReset,
+    kHostWake,
+    kToneMapping,
+    kPeakBrightness,
     kHostBitrate,
 };
 

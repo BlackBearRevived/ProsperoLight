@@ -109,6 +109,21 @@ int main()
     probe_fails = true;
     check(NetworkMode::Auto, "10.7.0.9", STREAM_CFG_AUTO, 1392, "unknown");
 
+    // An IPv6 address is left to common-c, which caps remote packets; manual modes hold.
+    const int before_ipv6 = probes;
+    auto ipv6 = [](NetworkMode request, int expected, int bytes, const char *probe)
+    {
+        STREAM_CONFIGURATION config{};
+        const auto proposal =
+            prosperolight::configure_stream_network(config, request, "2001:db8::10", 47989);
+        assert(std::strcmp(proposal.route_probe, probe) == 0);
+        assert(config.streamingRemotely == expected && config.packetSize == bytes);
+    };
+    ipv6(NetworkMode::Auto, STREAM_CFG_AUTO, 1392, "IPv6");
+    ipv6(NetworkMode::Lan, STREAM_CFG_LOCAL, 1392, "skipped");
+    ipv6(NetworkMode::Remote, STREAM_CFG_REMOTE, 1024, "skipped");
+    assert(probes == before_ipv6);
+
     // PyroWave on a LAN tells the host the console's gigabit link. The bitrate is never
     // changed: the host fits its overhead within it. H.264/HEVC are left alone.
     auto pyrowave = [](NetworkMode request, int bitrate)

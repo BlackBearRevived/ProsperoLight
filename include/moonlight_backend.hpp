@@ -22,6 +22,8 @@ extern "C"
 #endif
 
 #define MOONLIGHT_BACKEND_PAIR_TIMEOUT_SECONDS 120
+/* host_capabilities: the PC can create a one-time PIN (GS_HOST_ONE_TIME_PIN). */
+#define MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN (1u << 5)
 
     typedef enum moonlight_backend_pair_state
     {
@@ -47,6 +49,15 @@ extern "C"
         }
     } moonlight_backend_app_t;
 
+    // Whether a PC that names itself as one saved at another address is that PC.
+    typedef enum moonlight_backend_identity
+    {
+        MOONLIGHT_BACKEND_IDENTITY_UNCHECKED = 0,
+        MOONLIGHT_BACKEND_IDENTITY_UNPAIRED, // the saved PC has no certificate to compare with
+        MOONLIGHT_BACKEND_IDENTITY_VERIFIED, // it holds the saved PC's certificate
+        MOONLIGHT_BACKEND_IDENTITY_REFUSED,  // another certificate, or no answer
+    } moonlight_backend_identity_t;
+
     typedef struct moonlight_backend_snapshot
     {
         int result;
@@ -60,6 +71,7 @@ extern "C"
         uint32_t pyrowave_profiles;
         uint32_t host_capabilities;
         uint32_t mac_valid;
+        moonlight_backend_identity_t identity;
         bool library_loaded; // This snapshot carries a complete app list, which may be empty.
         uint32_t app_count;
         uint8_t mac[MOONLIGHT_WOL_MAC_BYTES];
@@ -125,8 +137,16 @@ extern "C"
     /* Read-only questions: no stream is started and no app is started or closed. */
     int moonlight_backend_check(const char *host, uint16_t http_port,
                                 moonlight_connection_check_t *check);
+    /* Compares the PC at `host` with the one saved at `known_host`; when it is the same PC,
+       the pairing works at both addresses afterwards. */
+    moonlight_backend_identity_t
+    moonlight_backend_check_identity(const char *known_host, uint16_t known_port, const char *host,
+                                     uint16_t http_port, uint16_t https_port);
+    /* one_time_pin and passphrase are null when the PIN is typed on the PC. With them,
+       the state stays at PREPARING until the PC has answered: there is no PIN to show. */
     int moonlight_backend_pair_start(const char *host, uint16_t http_port,
-                                     const char *console_name);
+                                     const char *console_name, const char *one_time_pin,
+                                     const char *passphrase);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);
     int moonlight_backend_forget_pin(const char *host, uint16_t http_port);

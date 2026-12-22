@@ -24,6 +24,7 @@ namespace
 
 std::mutex guard;
 std::vector<Pc> pcs;
+std::map<std::string, std::string> saved_pins;
 std::atomic<int> pair_state{MOONLIGHT_BACKEND_PAIR_IDLE};
 std::string pair_host;
 std::string pair_console_name;
@@ -66,6 +67,7 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     }
     snapshot->online = 1;
     snapshot->paired = pc->paired ? 1u : 0u;
+    snapshot->host_capabilities = pc->one_time_pin ? MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN : 0u;
     snapshot->mac_valid = pc->mac_valid ? 1u : 0u;
     std::memcpy(snapshot->mac, pc->mac, sizeof(snapshot->mac));
     snapshot->https_port = static_cast<std::uint16_t>(pc->port - 5);
@@ -74,7 +76,8 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     snapshot->main10_supported = pc->main10 ? 1u : 0u;
     snapshot->pyrowave_profiles = pc->pyrowave_profiles;
     std::snprintf(snapshot->name, sizeof(snapshot->name), "%s", pc->name.c_str());
-    std::snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "id-%s", pc->name.c_str());
+    std::snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "%s",
+                  pc->identity.empty() ? ("id-" + pc->name).c_str() : pc->identity.c_str());
     std::snprintf(snapshot->server_version, sizeof(snapshot->server_version), "7.1.431.-1");
     if (pc->paired && fetch_library)
     {
@@ -104,10 +107,16 @@ std::vector<Pc> &world()
     return pcs;
 }
 
+std::map<std::string, std::string> &pins()
+{
+    return saved_pins;
+}
+
 void finish_pairing(bool accepted)
 {
     std::lock_guard<std::mutex> lock(guard);
-    if (pair_state.load() != MOONLIGHT_BACKEND_PAIR_WAITING)
+    const int state = pair_state.load();
+    if (state != MOONLIGHT_BACKEND_PAIR_WAITING && state != MOONLIGHT_BACKEND_PAIR_PREPARING)
         return;
     if (Pc *pc = find(pair_host.c_str(), pair_port))
     {
@@ -120,7 +129,9 @@ void finish_pairing(bool accepted)
     {
         pair_snapshot.result = -1;
         std::snprintf(pair_snapshot.error, sizeof(pair_snapshot.error),
-                      "The PIN was not typed in time");
+                      state == MOONLIGHT_BACKEND_PAIR_PREPARING
+                          ? "The PIN or passphrase did not match."
+                          : "The PIN was not typed in time");
     }
     pair_state.store(accepted ? MOONLIGHT_BACKEND_PAIR_SUCCEEDED : MOONLIGHT_BACKEND_PAIR_FAILED);
 }
@@ -265,7 +276,24 @@ int moonlight_backend_check(const char *host, uint16_t http_port,
     return 0;
 }
 
-int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name)
+moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
+                                                              uint16_t known_port, const char *host,
+                                                              uint16_t http_port, uint16_t)
+{
+    std::lock_guard<std::mutex> lock(guard);
+    const auto pin = saved_pins.find(std::string(known_host) + ":" + std::to_string(known_port));
+    Pc *pc = find(host, http_port);
+    if (pin == saved_pins.end())
+        return MOONLIGHT_BACKEND_IDENTITY_UNPAIRED;
+    if (!pc || !pc->online || pc->certificate != pin->second)
+        return MOONLIGHT_BACKEND_IDENTITY_REFUSED;
+    saved_pins[std::string(host) + ":" + std::to_string(http_port)] = pc->certificate;
+    pc->paired = true;
+    return MOONLIGHT_BACKEND_IDENTITY_VERIFIED;
+}
+
+int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                 const char *one_time_pin, const char *passphrase)
 {
     if (!console_name_valid(console_name))
         return -1;
@@ -273,7 +301,13 @@ int moonlight_backend_pair_start(const char *host, uint16_t http_port, const cha
     pair_host = host;
     pair_console_name = console_name;
     pair_port = http_port;
-    pair_state.store(MOONLIGHT_BACKEND_PAIR_WAITING);
+    if (Pc *pc = find(host, http_port))
+    {
+        pc->sent_one_time_pin = one_time_pin ? one_time_pin : "";
+        pc->sent_passphrase = passphrase ? passphrase : "";
+    }
+    pair_state.store(one_time_pin ? MOONLIGHT_BACKEND_PAIR_PREPARING
+                                  : MOONLIGHT_BACKEND_PAIR_WAITING);
     return 0;
 }
 
@@ -293,6 +327,7 @@ moonlight_backend_pair_state_t moonlight_backend_pair_poll(moonlight_backend_sna
 int moonlight_backend_forget_pin(const char *host, uint16_t port)
 {
     std::lock_guard<std::mutex> lock(guard);
+    saved_pins.erase(std::string(host) + ":" + std::to_string(port));
     if (Pc *pc = find(host, port))
         pc->paired = false;
     return 0;

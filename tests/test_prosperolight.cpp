@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "forwarded_launch.hpp"
+#include "server_endpoint.h"
 #include "host_session_exit.hpp"
 #include "connecting_plate.hpp"
 #include "lan_http_report.hpp"
@@ -17,6 +19,7 @@
 #include "bitrate_suggestion.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
+#include "mdns_packet.h"
 #include "moonlight_discovery.hpp"
 #include "moonlight_health.hpp"
 #include "moonlight_wol.hpp"
@@ -32,6 +35,7 @@
 #include "ControllerDualSenseAudio.h"
 #include "ControllerMic.h"
 #include "ps5_battery_report.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 
 #include <gtest/gtest.h>
@@ -107,6 +111,20 @@ TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
     stream_overlay::host_mode = {2560, 1440, 119880, true};
     expect_hud_draws({}, 1);
     stream_overlay::host_mode = {};
+}
+
+TEST(Performance, HudShowsTheAddressFamily)
+{
+    native_agc_metrics_t metrics{};
+    metrics.rtt_valid = true;
+    metrics.rtt_ms = 1000;
+    metrics.rtt_variance_ms = 100;
+    stream_overlay::address_family = "IPv6";
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[3], "RTT 1000 ms +-100 | IPv6 | "), nullptr);
+    stream_overlay::address_family = "";
+    expect_hud_draws(metrics, 1);
+    EXPECT_EQ(std::strstr(stream_overlay::hud.text[3], "IPv"), nullptr);
 }
 
 TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
@@ -3070,6 +3088,106 @@ TEST(Configuration, ParsesAHostNameWithAnOptionalPort)
         EXPECT_FALSE(moonlight_config_parse_endpoint(text.c_str(), address, &port)) << text;
 }
 
+TEST(Configuration, ParsesIPv6Endpoints)
+{
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 1;
+    const struct
+    {
+        const char *text, *address;
+        unsigned port;
+    } good[] = {
+        {"2001:db8::10", "2001:db8::10", 0},
+        {" 2001:0DB8:0:0:0:0:0:0010 ", "2001:db8::10", 0},
+        {"[2001:db8::10]", "2001:db8::10", 0},
+        {"[2001:db8::10]:48989", "2001:db8::10", 48989},
+        {"fd00:1:2:3:4:5:6:7", "fd00:1:2:3:4:5:6:7", 0},
+        {"2001:db8:0:1:0:0:0:1", "2001:db8:0:1::1", 0},
+        {"2001:0:0:1:0:0:1:1", "2001::1:0:0:1:1", 0},
+        {"2001:db8:0:1:1:1:1:1", "2001:db8:0:1:1:1:1:1", 0},
+        {"2001:db8::", "2001:db8::", 0},
+        {"64:ff9b::192.0.2.1", "64:ff9b::c000:201", 0},
+    };
+    for (const auto &item : good)
+    {
+        ASSERT_TRUE(moonlight_config_parse_endpoint(item.text, address, &port)) << item.text;
+        EXPECT_STREQ(address, item.address);
+        EXPECT_EQ(port, item.port) << item.text;
+        // The saved spelling reads back as itself.
+        ASSERT_TRUE(moonlight_config_parse_endpoint(item.address, address, &port));
+        EXPECT_STREQ(address, item.address);
+    }
+    for (const char *text : {"::",
+                             "::1",
+                             "fe80::1",
+                             "fe80::1%eth0",
+                             "ff02::1",
+                             "::ffff:192.168.1.5",
+                             "2001:db8",
+                             "2001:db8:::1",
+                             "2001::db8::1",
+                             "2001:db8::12345",
+                             "2001:db8::g",
+                             "2001:db8::1:",
+                             ":2001:db8::1",
+                             "1:2:3:4:5:6:7:8:9",
+                             "1:2:3:4:5:6:7::8",
+                             "1:2:3:4:5:6:7",
+                             "[2001:db8::10",
+                             "2001:db8::10]",
+                             "[2001:db8::10]:",
+                             "[2001:db8::10]:0",
+                             "[2001:db8::10]:65536",
+                             "[2001:db8::10]48989",
+                             "[pc.lan]:48989",
+                             "[192.168.1.5]:48989",
+                             "64:ff9b::192.0.2",
+                             "64:ff9b::192.0.2.256",
+                             "[]",
+                             "["})
+        EXPECT_FALSE(moonlight_config_parse_endpoint(text, address, &port)) << text;
+}
+
+TEST(Configuration, SavesAPcByIPv6AddressOnce)
+{
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 0;
+    for (const char *text : {"[2001:DB8::10]:48000", "[2001:db8:0:0::0010]:48000"})
+    {
+        ASSERT_TRUE(moonlight_config_parse_endpoint(text, address, &port));
+        ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "id", nullptr, true),
+                  0);
+    }
+    EXPECT_EQ(config.host_count, 1U);
+    // A search on the home network finds the same PC at its IPv4 address.
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 48000, "PC", "id", nullptr, false),
+        0);
+    EXPECT_EQ(config.host_count, 1U);
+    EXPECT_STREQ(config.hosts[0].address, "2001:db8::10");
+
+    for (const char *pc : {"2001:db8::10", "2001:DB8:0::10", "[2001:db8::10]:48000"})
+        EXPECT_EQ(prosperolight::forwarded_host(config, pc), 0) << pc;
+    for (const char *pc : {"2001:db8::11", "[2001:db8::10]:47989"})
+        EXPECT_EQ(prosperolight::forwarded_host(config, pc), -1) << pc;
+}
+
+TEST(Configuration, ServerEndpointsAcceptIPv6)
+{
+    char host[128];
+    std::uint16_t port = 0;
+    ASSERT_TRUE(server_endpoint_parse("2001:DB8::10", host, sizeof(host), 48989, &port));
+    EXPECT_STREQ(host, "2001:db8::10");
+    EXPECT_EQ(port, 48989);
+    ASSERT_TRUE(server_endpoint_parse("[2001:db8::10]:48000", host, sizeof(host), 0, &port));
+    EXPECT_STREQ(host, "2001:db8::10");
+    EXPECT_EQ(port, 48000);
+    EXPECT_FALSE(server_endpoint_parse("[2001:db8::10]:x", host, sizeof(host), 0, &port));
+    EXPECT_FALSE(server_endpoint_parse("2001:db8::10", host, 8, 0, &port));
+}
+
 TEST(Configuration, SavesAPcByHostNameOnce)
 {
     moonlight_config_t config{};
@@ -3330,6 +3448,97 @@ TEST(Discovery, RejectsQueriesAndSurvivesTruncatedReplies)
                                                  MOONLIGHT_DISCOVERY_MAX_SERVICES),
               0U);
     EXPECT_EQ(moonlight_discovery_parse_response(nullptr, 64, services, 1), 0U);
+}
+
+std::uint32_t Ipv4(std::uint8_t a, std::uint8_t b, std::uint8_t c, std::uint8_t d)
+{
+    const std::uint8_t octets[4] = {a, b, c, d};
+    std::uint32_t address = 0;
+    std::memcpy(&address, octets, sizeof(address));
+    return address;
+}
+
+TEST(Mdns, AsksForTheAddressesOfAName)
+{
+    std::uint8_t packet[64];
+    const std::uint8_t expected[] = {0,   0,   0, 0,   0,   1,   0,   0,   0, 0, 0, 0,    2,
+                                     'p', 'c', 5, 'l', 'o', 'c', 'a', 'l', 0, 0, 1, 0x80, 1};
+    ASSERT_EQ(mdns_address_query("pc.local", packet, sizeof(packet)), sizeof(expected));
+    EXPECT_EQ(std::memcmp(packet, expected, sizeof(expected)), 0);
+    EXPECT_EQ(mdns_address_query("pc.local", packet, sizeof(expected) - 1), 0U);
+    EXPECT_EQ(mdns_address_query("pc..local", packet, sizeof(packet)), 0U);
+    EXPECT_EQ(mdns_address_query((std::string(64, 'a') + ".local").c_str(), packet, sizeof(packet)),
+              0U);
+}
+
+TEST(Mdns, ReadsOnlyTheAddressesOfTheNameAsked)
+{
+    MdnsPacket packet;
+    const auto address = [&](const char *name, std::vector<std::uint8_t> data)
+    {
+        packet.Name(name);
+        const std::size_t length_at = packet.Record(1);
+        packet.bytes.insert(packet.bytes.end(), data.begin(), data.end());
+        packet.Close(length_at);
+    };
+    address("other.local", {10, 0, 0, 1});
+    address("My-PC.local", {192, 168, 1, 50});
+    address("my-pc.local", {192, 168, 1}); // malformed
+    address("my-pc.local", {10, 7, 0, 2});
+    std::uint32_t found[4] = {};
+    std::uint32_t ttl = 0;
+    ASSERT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 4,
+                                  &ttl),
+              2U);
+    EXPECT_EQ(found[0], Ipv4(192, 168, 1, 50));
+    EXPECT_EQ(found[1], Ipv4(10, 7, 0, 2));
+    EXPECT_EQ(ttl, 120U);
+    EXPECT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 1,
+                                  &ttl),
+              1U);
+    EXPECT_EQ(
+        mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "pc.local", found, 4, &ttl),
+        0U);
+    // Cut anywhere, a reply is never read past its end.
+    for (std::size_t length = 0; length < packet.bytes.size(); ++length)
+    {
+        const std::vector<std::uint8_t> cut(
+            packet.bytes.begin(), packet.bytes.begin() + static_cast<std::ptrdiff_t>(length));
+        EXPECT_LE(mdns_read_addresses(cut.data(), cut.size(), "my-pc.local", found, 4, &ttl), 2U);
+    }
+    packet.bytes[2] = 0; // a question, not a reply
+    EXPECT_EQ(mdns_read_addresses(packet.bytes.data(), packet.bytes.size(), "my-pc.local", found, 4,
+                                  &ttl),
+              0U);
+}
+
+TEST(Configuration, AnIdentityMatchKeepsASavedName)
+{
+    EXPECT_TRUE(moonlight_config_is_typed("my-pc.local"));
+    EXPECT_TRUE(moonlight_config_is_typed("1pc"));
+    EXPECT_FALSE(moonlight_config_is_typed("192.168.1.10"));
+    EXPECT_FALSE(moonlight_config_is_typed(""));
+    EXPECT_TRUE(moonlight_config_is_typed("2001:db8::10"));
+
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "my-pc.local", 48989, "PC", "one", nullptr, true), 0);
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 47989, "PC", "", nullptr, false), 1);
+    config.selected_host = 1;
+    EXPECT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 47989, "PC", "one", nullptr, false),
+        0);
+    ASSERT_EQ(config.host_count, 1U);
+    EXPECT_EQ(config.selected_host, 0U);
+    EXPECT_STREQ(config.hosts[0].address, "my-pc.local");
+    EXPECT_EQ(moonlight_config_host_port(&config.hosts[0]), 48989U);
+
+    // A name typed later replaces the address, or an older name.
+    ASSERT_EQ(moonlight_config_upsert_host(&config, "desk.lan", 47989, "PC", "one", nullptr, true),
+              0);
+    EXPECT_STREQ(config.hosts[0].address, "desk.lan");
 }
 
 TEST(Discovery, ListsEveryEndpointOnceWithItsPort)
@@ -4453,6 +4662,87 @@ TEST(BitrateSuggestion, TallyCountsTroubledSecondsAfterTheWarmup)
 }
 
 } // namespace
+
+TEST(HdrToneMapping, CurveKeepsMidtonesAndEndsAtTheTvPeak)
+{
+    namespace hdr = prosperolight::hdr;
+    EXPECT_NEAR(hdr::pq_from_nits(100.0f), 0.5081f, 1e-4f);
+    EXPECT_NEAR(hdr::pq_from_nits(1000.0f), 0.7518f, 1e-4f);
+    EXPECT_NEAR(hdr::pq_from_nits(10000.0f), 1.0f, 1e-5f);
+    for (const unsigned source : {1000u, 1499u, 4000u, 10000u})
+        for (const unsigned target : {400u, 637u, 981u})
+        {
+            const auto c = hdr::curve(source, target);
+            ASSERT_TRUE(c.active());
+            const float peak = hdr::pq_from_nits(float(source)),
+                        tv = hdr::pq_from_nits(float(target));
+            EXPECT_NEAR(hdr::apply(c, peak), tv, 1e-5f);
+            // Content above the host display's peak stops at the TV's peak as well.
+            EXPECT_NEAR(hdr::apply(c, 1.0f), tv, 1e-5f);
+            EXPECT_FLOAT_EQ(hdr::apply(c, c.knee * 0.5f), c.knee * 0.5f);
+            // No step or kink at the knee, and brighter never becomes darker.
+            const float near = 0.03f * c.third;
+            EXPECT_NEAR(hdr::apply(c, c.knee + near), c.knee + near, 0.02f * near + 1e-6f);
+            float last = -1.0f;
+            for (int i = 0; i <= 1023; ++i)
+            {
+                const float x = float(i) / 1023.0f, y = hdr::apply(c, x);
+                EXPECT_GE(y, last - 1e-6f);
+                EXPECT_LE(y, x + 1e-6f);
+                last = y;
+            }
+        }
+}
+
+TEST(HdrToneMapping, DoesNothingUnlessTheHostPeakIsAboveTheTvPeak)
+{
+    namespace hdr = prosperolight::hdr;
+    for (const auto &c : {hdr::curve(600, 981), hdr::curve(981, 981), hdr::curve(0, 981),
+                          hdr::curve(1000, 0), hdr::Curve{}})
+    {
+        EXPECT_FALSE(c.active());
+        for (int i = 0; i <= 1023; ++i)
+            EXPECT_EQ(hdr::apply(c, float(i) / 1023.0f), float(i) / 1023.0f);
+    }
+}
+
+TEST(HdrToneMapping, TargetComesFromTheOverrideOrTheConsole)
+{
+    namespace hdr = prosperolight::hdr;
+    const float defaults[3] = {637.3f, 981.1f, 0.125f};
+    const auto display = hdr::checked_luminance(defaults);
+    EXPECT_FLOAT_EQ(display.peak, 981.1f);
+    EXPECT_FLOAT_EQ(display.full_screen, 637.3f);
+    EXPECT_FLOAT_EQ(display.black, 0.125f);
+    EXPECT_EQ(hdr::target_peak({false, 700}, display), 0u);
+    EXPECT_EQ(hdr::target_peak({true, 0}, display), 981u);
+    EXPECT_EQ(hdr::target_peak({true, 700}, display), 700u);
+    EXPECT_EQ(hdr::target_peak({true, 0}, {}), 0u);
+    const float bad[][3] = {
+        {0, 0, 0}, {600, 20000, 0}, {-1, 800, 0}, {600, 800, 90}, {NAN, 800, 0}};
+    for (const auto &values : bad)
+        EXPECT_FALSE(hdr::checked_luminance(values).known());
+}
+
+TEST(HdrToneMapping, PreferenceRoundTripsAndRejectsOtherRecords)
+{
+    namespace hdr = prosperolight::hdr;
+    unsigned char bytes[8];
+    for (const hdr::Settings &settings : {hdr::Settings{}, hdr::Settings{true, 0},
+                                          hdr::Settings{true, 4000}, hdr::Settings{false, 700}})
+    {
+        hdr::encode(settings, bytes);
+        EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), settings);
+    }
+    EXPECT_EQ(hdr::decode(bytes, 7), hdr::Settings{});
+    bytes[5] = 1;
+    bytes[6] = 0;
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), hdr::Settings{});
+    hdr::encode({true, 9000}, bytes);
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), (hdr::Settings{true, 4000}));
+    bytes[3] = 2;
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), hdr::Settings{});
+}
 
 TEST(Calibration, NeutralSettingsLeaveEveryColourAlone)
 {

@@ -8,6 +8,7 @@
 
 #include "client_preferences.hpp"
 #include "video_calibration.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
@@ -24,6 +25,8 @@
 #include "ps5_battery.hpp"
 #include "battery_preferences.hpp"
 
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <limits.h>
 #include <math.h>
 #include <pthread.h>
@@ -1060,10 +1063,11 @@ static void save_performance_summary(const native_renderer_state_t &state,
                            "\"video_packet_size_proposed_bytes\":%d,\n",
                            proposal.requested_mode, proposal.route_probe, proposal.packet_size);
     if (state.effective_network_mode)
-        ok = ok &&
-             report_append(report, sizeof(report), &length,
-                           "\"network_mode_effective\":\"%s\",\"video_packet_size_bytes\":%d,\n",
-                           state.effective_network_mode, state.video_packet_size);
+        ok = ok && report_append(report, sizeof(report), &length,
+                                 "\"network_mode_effective\":\"%s\",\"video_packet_size_bytes\":%d,"
+                                 "\"network_address_family\":\"%s\",\n",
+                                 state.effective_network_mode, state.video_packet_size,
+                                 stream_overlay::address_family);
     ok = ok &&
          report_append(
              report, sizeof(report), &length,
@@ -6027,15 +6031,18 @@ static void connection_stage_starting(int stage)
 
 // common-c owns this session copy and finalizes it during the RTSP handshake.
 extern "C" STREAM_CONFIGURATION StreamConfig;
+extern "C" struct sockaddr_storage RemoteAddr;
 
 static void record_negotiated_network(native_renderer_state_t &renderer)
 {
     renderer.effective_network_mode =
         StreamConfig.streamingRemotely == STREAM_CFG_REMOTE ? "Remote" : "LAN";
     renderer.video_packet_size = StreamConfig.packetSize;
-    prosperolight_debug_line("network", "requested=%s effective=%s video_packet_size=%d bytes",
-                             renderer.network_proposal.requested_mode,
-                             renderer.effective_network_mode, renderer.video_packet_size);
+    stream_overlay::address_family = RemoteAddr.ss_family == AF_INET6 ? "IPv6" : "IPv4";
+    prosperolight_debug_line(
+        "network", "requested=%s effective=%s family=%s video_packet_size=%d bytes",
+        renderer.network_proposal.requested_mode, renderer.effective_network_mode,
+        stream_overlay::address_family, renderer.video_packet_size);
 }
 
 static void connection_stage_complete(int stage)
@@ -6120,6 +6127,8 @@ static void connection_set_hdr_mode(bool enabled)
     std::atomic_fetch_add_explicit(&host_hdr_transitions, 1u, std::memory_order_relaxed);
     if (enabled)
         metadata_valid = LiGetHdrMetadata(&metadata) ? 1 : 0;
+    prosperolight::hdr::stream_source.store(metadata_valid ? metadata.maxDisplayLuminance : 0u,
+                                            std::memory_order_relaxed);
 #if PROSPEROLIGHT_PYROWAVE
     prosperolight::pyrowave::set_hdr_mode(enabled, metadata_valid ? &metadata : nullptr);
 #endif
@@ -6131,6 +6140,10 @@ static void connection_set_hdr_mode(bool enabled)
              metadata_valid ? 1u : 0u, metadata.maxDisplayLuminance, metadata.minDisplayLuminance,
              metadata.maxContentLightLevel, metadata.maxFrameAverageLightLevel);
     (void)lan_http_report_text(receipt);
+    prosperolight_debug_line("stream", "HDR tone mapping: host_peak=%u tv_peak=%u active=%d",
+                             metadata_valid ? unsigned(metadata.maxDisplayLuminance) : 0u,
+                             prosperolight::hdr::stream_target.load(std::memory_order_relaxed),
+                             prosperolight::hdr::stream_curve().active() ? 1 : 0);
 }
 
 static ConnListenerControllerSpeakerPcm moonlight_speaker_callback = nullptr;
@@ -6288,7 +6301,7 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         else
             preferences = prosperolight::host_preferences(&settings_host);
         network_proposal = prosperolight::configure_stream_network(
-            *configuration, preferences.network_mode, server->address, server->http_port);
+            *configuration, preferences.network_mode, server->route, server->http_port);
         if (gs_virtual_display_requested(preferences.extensions, preferences.display == 2,
                                          preferences.match_ps5_display,
                                          server->host_capabilities) &&
@@ -6553,6 +6566,20 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                  "temperature=%d",
                                  calibration.brightness, calibration.contrast,
                                  calibration.saturation, calibration.temperature);
+    }
+    {
+        // The host's peak follows in connection_set_hdr_mode().
+        namespace hdr = prosperolight::hdr;
+        const auto settings = hdr::load();
+        const auto display = hdr::system_luminance();
+        hdr::stream_source.store(0, std::memory_order_relaxed);
+        hdr::stream_target.store(hdr::target_peak(settings, display), std::memory_order_relaxed);
+        prosperolight_debug_line("stream",
+                                 "HDR calibration known=%d peak=%.0f full_screen=%.0f black=%.4f "
+                                 "tone_mapping=%d override=%u",
+                                 display.known() ? 1 : 0, double(display.peak),
+                                 double(display.full_screen), double(display.black),
+                                 settings.enabled ? 1 : 0, settings.peak);
     }
     // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
     // unless the player chose 1080p or 1440p, or asked to match the stream.

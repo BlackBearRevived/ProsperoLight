@@ -8,6 +8,7 @@
 
 #include "client.h"
 #include "../../include/console_name.h"
+#include "../../include/one_time_pin.h"
 #include "../../include/server_endpoint.h"
 #include "gs_errors.h"
 #include "gs_http.h"
@@ -16,6 +17,7 @@
 
 #include <mbedtls/aes.h>
 #include <mbedtls/pk.h>
+#include <mbedtls/platform_util.h>
 #include <mbedtls/sha1.h>
 #include <mbedtls/sha256.h>
 
@@ -95,6 +97,7 @@ api_get(gs_server_t *server, int https, http_response_t *response, const char *f
     char path[sizeof(server->identity->cert_hex) + 512];
     va_list arguments;
     int length;
+    int result;
 
     va_start(arguments, format);
     length = vsnprintf(path, sizeof(path), format, arguments);
@@ -104,8 +107,13 @@ api_get(gs_server_t *server, int https, http_response_t *response, const char *f
         gs_error = "NVHTTP request path is too long";
         return GS_INVALID;
     }
-    return http_get(server->address, https ? server->https_port : server->http_port, https,
-                    server->server_certificate_pem, path, response);
+    result = http_get(server->address, https ? server->https_port : server->http_port, https,
+                      server->server_certificate_pem, path, response);
+    // The stream looks the name up again; keep it on the address that works.
+    if (result == GS_OK)
+        snprintf(server->route, sizeof(server->route), "%s",
+                 http_last_ipv6()[0] ? http_last_ipv6() : server->address);
+    return result;
 }
 
 static int response_field(http_response_t *response, const char *field, char **output)
@@ -175,6 +183,18 @@ static int load_server_info(gs_server_t *server, bool https)
                 server->host_capabilities |= 1u << i;
             free(value);
         }
+    }
+    {
+        // Apollo and Vibepollo send <Permission>, also before pairing; Sunshine does
+        // not. Vibepollo also sends <FrameLimiterSupported> and accepts one-time
+        // PINs, but its web interface has no page that creates one.
+        char *permission = NULL, *limiter = NULL;
+        (void)xml_search(response.body, response.length, "Permission", &permission);
+        (void)xml_search(response.body, response.length, "FrameLimiterSupported", &limiter);
+        if (permission && permission[0] && !(limiter && limiter[0]))
+            server->host_capabilities |= GS_HOST_ONE_TIME_PIN;
+        free(permission);
+        free(limiter);
     }
     // Apollo lists its server commands only to a paired client that may run them.
     server->permission_known = false;
@@ -266,11 +286,47 @@ int gs_init(gs_server_t *server, client_identity_t *identity, const char *addres
     if (!server->paired)
         gs_error = "";
     LiInitializeServerInformation(&server->server_info);
-    server->server_info.address = server->address;
+    server->server_info.address = server->route;
     server->server_info.serverInfoAppVersion = server->app_version;
     server->server_info.serverInfoGfeVersion = server->gfe_version;
     server->server_info.serverCodecModeSupport = server->server_codec_mode_support;
     return GS_OK;
+}
+
+int gs_claim_endpoint(client_identity_t *identity, const char *known_address,
+                      unsigned short known_port, const char *address, unsigned short http_port,
+                      unsigned short https_port)
+{
+    char known_path[GS_HOST_PIN_PATH], path[GS_HOST_PIN_PATH], uuid[37], request[128];
+    char known_pem[GS_HOST_CERT_CAPACITY], pem[GS_HOST_CERT_CAPACITY];
+    http_response_t response = {0};
+    int result = host_pin_path(known_path, identity->directory, known_address, known_port);
+
+    if (result == GS_OK)
+        result = host_pin_path(path, identity->directory, address, http_port);
+    if (result == GS_OK)
+        result = host_pin_load(known_path, known_pem);
+    if (result != GS_OK)
+        return result;
+    if (!known_pem[0])
+        return GS_WRONG_STATE;
+    result = host_pin_load(path, pem);
+    if (result != GS_OK)
+        return result;
+    // Paired here on its own: with the same certificate, or as another PC.
+    if (pem[0] && strcmp(pem, known_pem) != 0)
+        return GS_HOST_CERT_CHANGED;
+    uuid_v4(identity, uuid);
+    snprintf(request, sizeof(request), "/serverinfo?uniqueid=%s&uuid=%s", identity->client_id,
+             uuid);
+    result = http_get(address, https_port, 1, known_pem, request, &response);
+    http_response_free(&response);
+    // The certificate was verified before the PC could refuse this client.
+    if (result == GS_NOT_AUTHORIZED)
+        result = GS_OK;
+    if (result == GS_OK && !pem[0])
+        result = host_pin_save(path, known_pem);
+    return result;
 }
 
 static int check_paired(http_response_t *response)
@@ -316,8 +372,43 @@ static bool encode_console_name(const char *name, char encoded[3 * CONSOLE_NAME_
 
 #define PAIR_PATH "/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1"
 
-int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
+// Hosts keep a failed pairing session and refuse the next attempt as out of
+// order; Apollo even spends a correct one-time PIN on that refusal. A phase the
+// session does not expect makes the host drop it. The second request covers the
+// one state in which the first is expected. Without a session both are refused.
+static void drop_stale_pairing(gs_server_t *server, const char *encoded_name)
 {
+    static const char *const phases[] = {"serverchallengeresp", "clientchallenge"};
+    for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); ++i)
+    {
+        char uuid[37];
+        http_response_t response = {0};
+        uuid_v4(server->identity, uuid);
+        if (api_get(server, 0, &response, PAIR_PATH "&%s=%032d", server->identity->client_id, uuid,
+                    encoded_name, phases[i], 0) == GS_OK)
+            http_response_free(&response);
+    }
+    gs_error = "";
+}
+
+// Apollo's proof that the player knows the one-time PIN and its passphrase:
+// uppercase hex of SHA-256(PIN, salt as sent, passphrase).
+static void one_time_pin_proof(const char *pin, const char *salt_hex, const char *passphrase,
+                               char proof[65])
+{
+    char text[ONE_TIME_PIN_LENGTH + 32 + ONE_TIME_PASSPHRASE_MAX_LENGTH + 1];
+    unsigned char hash[32];
+    const int length = snprintf(text, sizeof(text), "%s%s%s", pin, salt_hex, passphrase);
+    hash_data(1, (const unsigned char *)text, (size_t)length, hash);
+    for (size_t i = 0; i < sizeof(hash); ++i)
+        snprintf(proof + 2 * i, 3, "%02X", hash[i]);
+    mbedtls_platform_zeroize(text, sizeof(text));
+}
+
+int gs_pair(gs_server_t *server, const char pin[4], const char *console_name,
+            const char *passphrase)
+{
+    char one_time_query[sizeof("&otpauth=") + 64] = "";
     char uuid[37];
     char encoded_name[3 * CONSOLE_NAME_MAX_LENGTH + 1];
     http_response_t response = {0};
@@ -342,6 +433,11 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
         gs_error = "Invalid console name";
         return GS_INVALID;
     }
+    if (passphrase && !one_time_passphrase_valid(passphrase))
+    {
+        gs_error = "Invalid passphrase";
+        return GS_INVALID;
+    }
     if (server->paired)
     {
         gs_error = "Client is already paired";
@@ -355,12 +451,34 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
     if (rng_fill(identity, salt, sizeof(salt)) != GS_OK)
         return GS_FAILED;
     bytes_to_hex(salt, salt_hex, sizeof(salt));
+    if (passphrase)
+    {
+        char proof[65];
+        one_time_pin_proof(pin, salt_hex, passphrase, proof);
+        snprintf(one_time_query, sizeof(one_time_query), "&otpauth=%s", proof);
+    }
+    drop_stale_pairing(server, encoded_name);
     uuid_v4(identity, uuid);
-    LOGI("pair phase 1: waiting for Sunshine PIN entry");
-    result = api_get(server, 0, &response, PAIR_PATH "&phrase=getservercert&salt=%s&clientcert=%s",
-                     identity->client_id, uuid, encoded_name, salt_hex, identity->cert_hex);
+    LOGI("pair phase 1: %s", passphrase ? "one-time PIN" : "waiting for Sunshine PIN entry");
+    result = api_get(server, 0, &response,
+                     PAIR_PATH "&phrase=getservercert&salt=%s&clientcert=%s%s", identity->client_id,
+                     uuid, encoded_name, salt_hex, identity->cert_hex, one_time_query);
     if (result != GS_OK)
         return result;
+    if (passphrase)
+    {
+        // Without a PIN waiting, Apollo sets 503 and then overwrites it with the
+        // 200 and certificate of a normal reply. Only its message stays.
+        char message[64];
+        if (xml_root_attribute(response.body, response.length, "status_message", message,
+                               sizeof(message)) == GS_OK &&
+            !strncmp(message, "OTP auth not available", 22))
+        {
+            gs_error = "No one-time PIN is ready. Create one in Apollo first.";
+            result = GS_FAILED;
+            goto response_failed;
+        }
+    }
     if (response_field(&response, "paired", &field) != GS_OK || !field || strcmp(field, "1"))
     {
         gs_error = "Sunshine rejected pairing phase 1";
@@ -505,7 +623,9 @@ int gs_pair(gs_server_t *server, const char pin[4], const char *console_name)
                               server->server_certificate_pem, challenge, challenge_response,
                               use_sha256))
         {
-            gs_error = "Sunshine pairing proof is invalid. Check the PIN and PC.";
+            // Apollo answers a wrong one-time PIN like a right one, up to here.
+            gs_error = passphrase ? "The PIN or passphrase did not match."
+                                  : "Sunshine pairing proof is invalid. Check the PIN and PC.";
             result = GS_FAILED;
             goto pairing_failed;
         }
@@ -550,7 +670,12 @@ response_failed:
     free(field);
     http_response_free(&response);
 pairing_failed:
+{
+    // Most hosts have no /unpair; its error must not replace the reason.
+    const char *reason = gs_error;
     (void)gs_unpair(server);
+    gs_error = reason;
+}
     return result == GS_OK ? GS_FAILED : result;
 }
 

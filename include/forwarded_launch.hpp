@@ -11,6 +11,7 @@
 
 #include "moonlight_backend.hpp"
 #include "moonlight_config.hpp"
+#include "server_endpoint.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -126,19 +127,32 @@ inline ForwardedLaunch parse_forwarded_launch(int argc, char **argv)
 }
 
 // The saved PC a forwarder means, or -1. A name is compared without regard to
-// case; an address may carry the Sunshine port ("192.168.1.50:48989").
+// case; an address may carry the Sunshine port ("192.168.1.50:48989" or
+// "[2001:db8::10]:48989").
 inline int forwarded_host(const moonlight_config_t &config, std::string_view pc)
 {
     if (pc.empty())
         return config.host_count && config.selected_host < config.host_count
                    ? static_cast<int>(config.selected_host)
                    : -1;
+    // An IPv6 address can be written in several ways.
+    const std::string text(pc);
+    std::uint8_t bytes[IPV6_BYTES];
+    char ipv6[IPV6_TEXT_SIZE] = {};
+    std::uint16_t ipv6_port = 0;
+    const char *rest = ipv6_endpoint(text.c_str(), bytes);
+    const bool is_ipv6 =
+        rest && (!*rest || (*rest == ':' && server_port_parse(rest + 1, &ipv6_port)));
+    if (is_ipv6)
+        ipv6_format(bytes, ipv6);
     for (std::uint32_t index = 0; index < config.host_count; ++index)
     {
         const moonlight_config_host_t &host = config.hosts[index];
+        const std::uint16_t port = moonlight_config_host_port(&host);
         if (forwarded_detail::same_text(host.name, pc) || pc == host.address ||
-            pc ==
-                std::string(host.address) + ":" + std::to_string(moonlight_config_host_port(&host)))
+            pc == std::string(host.address) + ":" + std::to_string(port) ||
+            (is_ipv6 && std::string_view(host.address) == ipv6 &&
+             (!ipv6_port || ipv6_port == port)))
             return static_cast<int>(index);
     }
     return -1;

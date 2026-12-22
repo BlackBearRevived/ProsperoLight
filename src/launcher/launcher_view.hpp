@@ -8,6 +8,7 @@
 
 #include "launcher/launcher_model.hpp"
 #include "launcher/launcher_settings.hpp"
+#include "hdr_tone_mapping.hpp"
 
 #include "core/input.hpp"
 #include "core/tween.hpp"
@@ -142,6 +143,8 @@ class View
     void begin_forwarded(const std::string &app, const std::string &pc);
     // It did not start: the launcher appears, as it is.
     void end_forwarded();
+    // The connecting screen says why this takes longer: the PC was sent a wake packet.
+    void show_forwarded_waking();
     bool forwarding() const
     {
         return forwarding_;
@@ -308,6 +311,7 @@ class View
     hui::ui::Panel profile_panel_;
     hui::ui::Meter headroom_;
     hui::ui::DetailList profile_details_;
+    prosperolight::hdr::DisplayLuminance hdr_display_; // the console's HDR calibration
     std::string tv_output_;
     hui::ui::Banner warning_;
     bool limits_apply_ = false;
@@ -326,6 +330,9 @@ class View
     hui::ui::InputPrompt port_prompt_;
     hui::ui::InputPrompt host_prompt_;
     hui::ui::InputPrompt console_name_prompt_;
+    // A one-time PIN from the PC, then the passphrase it was created for.
+    hui::ui::InputPrompt one_time_pin_prompt_;
+    hui::ui::InputPrompt passphrase_prompt_;
     hui::ui::Dialog unpair_dialog_;
     hui::ui::Dialog switch_dialog_;
     hui::ui::Dialog bitrate_dialog_;

@@ -579,6 +579,9 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
             if (first_start && !model.session_only())
                 model.set_update_check(CheckForUpdate);
             model.Initialize(static_cast<std::uint64_t>(sys::monotonic_us() / 1000));
+            // Not after a stream: the PC may just have been put to sleep.
+            if (first_start)
+                model.ArmStartWake();
             View view(model, fonts);
             view.set_version(storage::paths().app_version);
             const auto app_icon = LoadAppIcon(renderer.batch(), storage::paths().app);
@@ -825,6 +828,8 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
                     std::string reason;
                     const ForwardedStart::Step step =
                         forwarded.Advance(model, static_cast<std::uint64_t>(now / 1000), &reason);
+                    if (forwarded.waking())
+                        view.show_forwarded_waking();
                     if (step == ForwardedStart::Step::start)
                     {
                         PL_LOG("[PL] launcher: forwarded launch starts app %u",

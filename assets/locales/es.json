@@ -505,5 +505,7 @@
   "Shared profile": "Perfil compartido",
   "Console name": "Nombre de la consola",
   "Sent to the PC the next time you pair.": "Se enviará al PC en el próximo emparejamiento.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Usa entre 1 y 32 caracteres (A–Z, a–z, 0–9, espacio, - o _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Usa entre 1 y 32 caracteres (A–Z, a–z, 0–9, espacio, - o _).",
+  "Wake PC at start": "Despertar PC al iniciar",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Envía un paquete de activación una vez si este PC está sin conexión al iniciar ProsperoLight."
 }

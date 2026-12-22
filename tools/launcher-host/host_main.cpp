@@ -341,12 +341,15 @@ int main(int argc, char **argv)
                 std::memcpy(pc.mac, test_mac, sizeof(test_mac));
             return pc;
         };
-        const auto start_model = [&](launcher::Model &model, std::uint64_t &now_ms)
+        const auto start_model =
+            [&](launcher::Model &model, std::uint64_t &now_ms, bool app_start = false)
         {
             fake::reset_wake();
             fake::reset_refresh_calls();
             model.set_wake_sender(fake::send_wake);
             model.Initialize(now_ms);
+            if (app_start)
+                model.ArmStartWake();
             pump_until(model, now_ms, [&] { return model.backend_valid(); });
             expect(model.backend_valid(), "the wake-test PC answered");
             if (model.backend_valid() && !model.backend().online)
@@ -618,6 +621,151 @@ int main(int argc, char **argv)
             pump_until(model, now_ms + 35000, [&] { return fake::refresh_calls() > 0; });
             expect(fake::refresh_calls() > 0, "normal health resumes after the deadline");
             model.Shutdown();
+        }
+
+        // "Wake PC at start": one packet for a confirmed offline PC, at the app's start only.
+        {
+            const auto set_wake_at_start = [&](bool enabled)
+            {
+                moonlight_config_t saved{};
+                expect(moonlight_config_load(&saved) != 0, "the wake-at-start PC is saved");
+                prosperolight::HostPreferences preferences;
+                preferences.wake_at_start = enabled;
+                expect(prosperolight::host_preferences_save(saved.hosts[0], preferences),
+                       "the wake-at-start setting saves");
+            };
+            const auto settle = [&](launcher::Model &model, std::uint64_t now_ms)
+            {
+                for (int i = 0; i < 20; ++i)
+                {
+                    model.Poll(now_ms);
+                    usleep(1000);
+                }
+            };
+            save_one_host(true, 47989);
+            set_wake_at_start(true);
+            {
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms, true);
+                pump_until(model, now_ms,
+                           [&] { return model.wake_state() == launcher::WakeState::checking; });
+                expect(fake::wake_sends() == 1 && model.start_wake_sent(),
+                       "the app's start wakes an offline PC");
+                // Still offline once the checks are over: it is not sent again.
+                for (int i = 1; i <= 40; ++i)
+                {
+                    model.Poll(now_ms + static_cast<std::uint64_t>(i) * 1000);
+                    usleep(1000);
+                }
+                expect(fake::wake_sends() == 1, "the start's wake packet is sent once");
+                model.Shutdown();
+            }
+            {
+                // As after a stream: the launcher opens again without arming it.
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms);
+                settle(model, now_ms);
+                expect(fake::wake_sends() == 0 && model.can_wake_selected(),
+                       "returning to the launcher never wakes the PC by itself");
+                model.Shutdown();
+            }
+            {
+                set_wake_at_start(false);
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms, true);
+                settle(model, now_ms);
+                expect(fake::wake_sends() == 0 && !model.start_wake_pending(),
+                       "nothing is sent while the setting is off");
+                model.Shutdown();
+                set_wake_at_start(true);
+            }
+            {
+                // Another selection calls it off.
+                save_two_hosts();
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                fake::reset_wake();
+                launcher::Model model;
+                model.set_wake_sender(fake::send_wake);
+                model.Initialize(now_ms);
+                model.ArmStartWake();
+                expect(model.start_wake_pending(), "the start waits for the PC's status");
+                model.SelectHost(1);
+                expect(!model.start_wake_pending(), "selecting another PC calls the wake off");
+                model.Shutdown();
+                save_one_host(true, 47989);
+            }
+            // A forwarded start outlasts its usual patience once the packet went out.
+            const auto forward = [&](launcher::Model &model, std::uint64_t &now_ms,
+                                     launcher::ForwardedStart &forwarded)
+            {
+                fake::reset_wake();
+                model.set_wake_sender(fake::send_wake);
+                model.Initialize(now_ms);
+                prosperolight::ForwardedLaunch launch;
+                launch.app = "Desktop";
+                forwarded.Begin(launch, now_ms);
+            };
+            const auto advance_until =
+                [&](launcher::Model &model, std::uint64_t &now_ms,
+                    launcher::ForwardedStart &forwarded, std::uint64_t end, std::string *reason)
+            {
+                auto step = launcher::ForwardedStart::Step::waiting;
+                while (now_ms < end && step == launcher::ForwardedStart::Step::waiting)
+                {
+                    now_ms += 250;
+                    model.Poll(now_ms);
+                    usleep(500);
+                    model.Poll(now_ms);
+                    step = forwarded.Advance(model, now_ms, reason);
+                }
+                return step;
+            };
+            for (const bool wakes : {true, false})
+            {
+                fake::world() = {wake_pc(false, true)};
+                fake::world()[0].apps.push_back({1, "Desktop"});
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                launcher::ForwardedStart forwarded;
+                std::string reason;
+                forward(model, now_ms, forwarded);
+                expect(advance_until(model, now_ms, forwarded, 60000, &reason) ==
+                               launcher::ForwardedStart::Step::waiting &&
+                           forwarded.waking() && fake::wake_sends() == 1,
+                       "a forwarded start wakes the PC and keeps waiting");
+                if (wakes)
+                    fake::set_pc_online(0, true);
+                const auto step = advance_until(model, now_ms, forwarded, 120000, &reason);
+                expect(step == (wakes ? launcher::ForwardedStart::Step::start
+                                      : launcher::ForwardedStart::Step::failed),
+                       "a forwarded start ends as the woken PC does");
+                model.Shutdown();
+            }
+            {
+                set_wake_at_start(false);
+                fake::world() = {wake_pc(false, true)};
+                fake::world()[0].apps.push_back({1, "Desktop"});
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                launcher::ForwardedStart forwarded;
+                std::string reason;
+                forward(model, now_ms, forwarded);
+                expect(advance_until(model, now_ms, forwarded, 60000, &reason) ==
+                               launcher::ForwardedStart::Step::failed &&
+                           now_ms <= 16500 && fake::wake_sends() == 0,
+                       "without the setting a forwarded start gives up as before");
+                model.Shutdown();
+            }
+            moonlight_config_t saved{};
+            if (moonlight_config_load(&saved))
+                prosperolight::host_preferences_remove(saved.hosts[0]);
         }
 
         // Selection, port, removal, reset, and shutdown each clear the window.
@@ -1284,7 +1432,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(13, true);
+            visit(14, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -1988,6 +2136,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
              down,
@@ -2107,6 +2256,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // PC commands
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -2126,7 +2276,7 @@ int main(int argc, char **argv)
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
     session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
+            {settings, down, right, right, enter, down, down, down, down, down, down, down, down, down,
              down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");

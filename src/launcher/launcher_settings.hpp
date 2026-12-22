@@ -72,6 +72,7 @@ enum FormId
     kHostCommands,
     kHostCommandsConfirm,
     kHostCommandsReset,
+    kHostWake,
 };
 
 // A page is a range of rows in the same form. The language picker uses its

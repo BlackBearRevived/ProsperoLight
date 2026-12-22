@@ -555,5 +555,10 @@
   "Sort by recently played": "Sorter etter sist spilt",
   "Show hidden apps": "Vis skjulte apper",
   "Every app is hidden": "Alle apper er skjult",
-  "Show hidden apps to bring them back.": "Vis skjulte apper for å få dem tilbake."
+  "Show hidden apps to bring them back.": "Vis skjulte apper for å få dem tilbake.",
+  "Search": "Søk",
+  "Search: %s": "Søk: %s",
+  "Type any part of the app's name.": "Skriv en del av appens navn.",
+  "Clear search": "Fjern søket",
+  "No matching apps": "Ingen apper samsvarer"
 }

@@ -555,5 +555,10 @@
   "Sort by recently played": "Ordigi laŭ laste luditaj",
   "Show hidden apps": "Montri kaŝitajn aplikaĵojn",
   "Every app is hidden": "Ĉiuj aplikaĵoj estas kaŝitaj",
-  "Show hidden apps to bring them back.": "Montru kaŝitajn aplikaĵojn por rehavi ilin."
+  "Show hidden apps to bring them back.": "Montru kaŝitajn aplikaĵojn por rehavi ilin.",
+  "Search": "Serĉi",
+  "Search: %s": "Serĉo: %s",
+  "Type any part of the app's name.": "Tajpu iun parton de la nomo de la aplikaĵo.",
+  "Clear search": "Forviŝi serĉon",
+  "No matching apps": "Neniu kongrua aplikaĵo"
 }

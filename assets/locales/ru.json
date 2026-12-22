@@ -555,5 +555,10 @@
   "Sort by recently played": "Сортировать по недавно сыгранным",
   "Show hidden apps": "Показывать скрытые приложения",
   "Every app is hidden": "Все приложения скрыты",
-  "Show hidden apps to bring them back.": "Покажите скрытые приложения, чтобы вернуть их."
+  "Show hidden apps to bring them back.": "Покажите скрытые приложения, чтобы вернуть их.",
+  "Search": "Поиск",
+  "Search: %s": "Поиск: %s",
+  "Type any part of the app's name.": "Введите любую часть названия приложения.",
+  "Clear search": "Очистить поиск",
+  "No matching apps": "Нет подходящих приложений"
 }

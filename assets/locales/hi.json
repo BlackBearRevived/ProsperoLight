@@ -555,5 +555,10 @@
   "Sort by recently played": "हाल में खेले गए के अनुसार लगाएँ",
   "Show hidden apps": "छिपे हुए ऐप दिखाएँ",
   "Every app is hidden": "सभी ऐप छिपे हुए हैं",
-  "Show hidden apps to bring them back.": "वापस लाने के लिए छिपे हुए ऐप दिखाएँ।"
+  "Show hidden apps to bring them back.": "वापस लाने के लिए छिपे हुए ऐप दिखाएँ।",
+  "Search": "खोजें",
+  "Search: %s": "खोज: %s",
+  "Type any part of the app's name.": "ऐप के नाम का कोई भी हिस्सा लिखें।",
+  "Clear search": "खोज साफ़ करें",
+  "No matching apps": "कोई मेल खाता ऐप नहीं"
 }

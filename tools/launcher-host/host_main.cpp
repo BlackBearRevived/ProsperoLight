@@ -2233,7 +2233,8 @@ int main(int argc, char **argv)
                 expect(now == expected, what);
             };
         };
-        // Opens the menu and moves down to a row (0 favourite, 1 hide, 2-4 sort, 5 show hidden).
+        // Opens the menu and moves down to a row (0 favourite, 1 hide, 2 search, 3-5 sort,
+        // 6 show hidden).
         const auto menu = [&](std::vector<Step> &script, int row, const char *capture = nullptr)
         {
             script.push_back({10, triangle});
@@ -2264,7 +2265,7 @@ int main(int argc, char **argv)
         menu(script, 1);
         then(script, shows("3 1 4 5 6 7 8 9 10 11 12 @4",
                            "hiding an app selects the one that takes its place"));
-        menu(script, 3);
+        menu(script, 4);
         then(script, shows("3 12 8 1 4 7 5 9 6 11 10 @4", "names sort without case and accents"));
         // The same app stays selected when the PC's own list changes under it.
         script.push_back({5, 0, Direction::none, nullptr, 0, []
@@ -2279,10 +2280,10 @@ int main(int argc, char **argv)
         script.push_back({60, 0});
         then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @4",
                            "a changed list keeps the selection and the favourite"));
-        menu(script, 5);
+        menu(script, 6);
         then(script, shows("33 12 8 1 4 7 2 5 9 6 11 10 @4", "hidden apps can be shown"));
         script.push_back({90, 0, Direction::none, "sorted"});
-        menu(script, 5);
+        menu(script, 6);
         script.push_back({30, confirm});
         script.push_back({120, 0});
         expect(session("library", script, "") && started_app_id == 4,
@@ -2294,7 +2295,7 @@ int main(int argc, char **argv)
                "a started stream is recorded");
         script = {{30, next}, {90, 0}};
         then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @33", "the choices survive a restart"));
-        menu(script, 4);
+        menu(script, 5);
         then(script, shows("33 7 12 11 10 9 8 6 5 4 1 @33",
                            "recently played apps follow the favourites, then the PC's order"));
         session("library", script, "");
@@ -2333,13 +2334,61 @@ int main(int argc, char **argv)
              { expect(model.shown_apps().size() == 12, "Cross shows the hidden apps again"); });
         session("library", script, "");
 
+        // Search: "fe" typed on the keyboard finds "Night Ferry" and "Café Mistral";
+        // Circle shows every app again.
+        prosperolight::host_preferences_remove(saved.hosts[0]);
+        const std::uint32_t done = hui::action_bit(hui::Action::menu);
+        const std::uint32_t circle = hui::action_bit(hui::Action::back);
+        const auto type_fe = [&]
+        {
+            script.push_back({5, 0, Direction::left});
+            script.push_back({5, confirm});
+            script.push_back({5, 0, Direction::up});
+            script.push_back({5, 0, Direction::left});
+            script.push_back({5, confirm});
+        };
+        script = {{30, next}, {90, 0}};
+        menu(script, 2);
+        type_fe();
+        script.push_back({60, 0, Direction::none, "search-keyboard"});
+        script.push_back({10, done});
+        then(script, shows("9 12 @9", "a search ignores accents and selects the first app found"));
+        script.push_back({90, 0, Direction::none, "search"});
+        then(script, [](Model &model, View &) { model.Refresh(false); });
+        script.push_back({60, 0});
+        then(script, shows("9 12 @9", "a refresh keeps the search"));
+        script.push_back({10, circle});
+        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @9",
+                           "Circle clears the search and keeps the selected app"));
+        // "fef" matches nothing: Triangle edits the text and Cross clears it.
+        menu(script, 2);
+        type_fe();
+        script.push_back({10, 0, Direction::right});
+        script.push_back({10, 0, Direction::down});
+        script.push_back({10, confirm});
+        script.push_back({10, done});
+        then(script,
+             [](Model &model, View &)
+             { expect(model.shown_apps().empty() && !model.search().empty(), "nothing matches"); });
+        script.push_back({90, 0, Direction::none, "search-empty"});
+        script.push_back({30, triangle});
+        script.push_back({30, square}); // deletes the last letter
+        script.push_back({10, done});
+        then(script, shows("9 12 @9", "Triangle opens the search again"));
+        script.push_back({30, confirm});
+        script.push_back({120, 0});
+        expect(session("library", script, "") && started_app_id == 9, "Cross starts what was found");
+        script = {{30, next}, {90, 0}};
+        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @1", "the search is not kept"));
+        session("library", script, "");
+
         // The covers fetched are those of the rows on screen in the page's order.
         fake::world()[0].apps.clear();
         for (int i = 1; i <= 200; ++i)
             fake::world()[0].apps.push_back({i, "Game " + std::to_string(1000 - i)});
         prosperolight::host_preferences_remove(saved.hosts[0]);
         script = {{30, next}, {90, 0}};
-        menu(script, 3);
+        menu(script, 4);
         script.push_back({5, 0, Direction::up}); // Start: the grid is left, then entered again
         script.push_back({5, 0, Direction::down});
         for (int i = 0; i < 30; ++i)

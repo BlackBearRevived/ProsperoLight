@@ -92,6 +92,24 @@ int main(int, char **argv)
  assert(launcher::folded("STRASSE")==launcher::folded("stra\xC3\x9F" "e"));
  assert(launcher::folded("\xD0\x98\xD0\x93\xD0\xA0\xD0\x90")==launcher::folded("\xD0\xB8\xD0\xB3\xD1\x80\xD0\xB0"));
  assert(launcher::folded("ABC\xE3\x83")=="abc\xE3\x83"); // cut inside a character
+ assert(launcher::folded("Baldur\xE2\x80\x99s")==launcher::folded("baldur's"));
+ // ---- searching ----
+ {
+  const auto found=[&](Library &l,const char *text,int running=0)
+  {
+   std::string out;
+   for (unsigned i : launcher::arranged(l,apps,match(l,apps),running,0,launcher::folded(text)))
+    out+=(out.empty()?"":" ")+std::to_string(apps[i].id);
+   return out;
+  };
+  Library l;
+  assert(found(l,"")=="1 2 3 4 5" && found(l,"E")=="1 2 3 4 5");
+  assert(found(l,"ELA")=="2" && found(l,"\xC3\xA9l")=="2" && found(l,"top")=="3" && found(l,"zzz").empty());
+  assert(found(l,"d")=="1 3 5"); favour(l,apps[4]); assert(found(l,"d")=="5 1 3");
+  l.sort=Sort::name; assert(found(l,"d")=="5 3 1");
+  hide(l,apps[2]); assert(found(l,"d")=="5 1" && found(l,"d",3)=="5 3 1" && found(l,"echo",3)=="4");
+  l.show_hidden=true; assert(found(l,"d")=="5 3 1");
+ }
  // ---- the file ----
  {
   moonlight_config_host_t host{}; std::strcpy(host.address,"192.168.1.5");

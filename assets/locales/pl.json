@@ -555,5 +555,10 @@
   "Sort by recently played": "Sortuj według ostatnio granych",
   "Show hidden apps": "Pokaż ukryte aplikacje",
   "Every app is hidden": "Wszystkie aplikacje są ukryte",
-  "Show hidden apps to bring them back.": "Pokaż ukryte aplikacje, aby je przywrócić."
+  "Show hidden apps to bring them back.": "Pokaż ukryte aplikacje, aby je przywrócić.",
+  "Search": "Szukaj",
+  "Search: %s": "Wyszukiwanie: %s",
+  "Type any part of the app's name.": "Wpisz dowolną część nazwy aplikacji.",
+  "Clear search": "Wyczyść wyszukiwanie",
+  "No matching apps": "Brak pasujących aplikacji"
 }

@@ -555,5 +555,10 @@
   "Sort by recently played": "சமீபத்தில் ஆடியபடி அடுக்கு",
   "Show hidden apps": "மறைத்த செயலிகளைக் காட்டு",
   "Every app is hidden": "எல்லா செயலிகளும் மறைக்கப்பட்டுள்ளன",
-  "Show hidden apps to bring them back.": "மீட்டெடுக்க மறைத்த செயலிகளைக் காட்டவும்."
+  "Show hidden apps to bring them back.": "மீட்டெடுக்க மறைத்த செயலிகளைக் காட்டவும்.",
+  "Search": "தேடு",
+  "Search: %s": "தேடல்: %s",
+  "Type any part of the app's name.": "செயலியின் பெயரின் ஏதேனும் ஒரு பகுதியை உள்ளிடவும்.",
+  "Clear search": "தேடலை அழி",
+  "No matching apps": "பொருந்தும் செயலிகள் இல்லை"
 }

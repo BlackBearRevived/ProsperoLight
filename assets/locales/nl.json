@@ -555,5 +555,10 @@
   "Sort by recently played": "Sorteren op laatst gespeeld",
   "Show hidden apps": "Verborgen apps tonen",
   "Every app is hidden": "Alle apps zijn verborgen",
-  "Show hidden apps to bring them back.": "Toon verborgen apps om ze terug te halen."
+  "Show hidden apps to bring them back.": "Toon verborgen apps om ze terug te halen.",
+  "Search": "Zoeken",
+  "Search: %s": "Zoekopdracht: %s",
+  "Type any part of the app's name.": "Typ een deel van de naam van de app.",
+  "Clear search": "Zoekopdracht wissen",
+  "No matching apps": "Geen overeenkomende apps"
 }

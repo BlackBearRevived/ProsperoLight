@@ -555,5 +555,10 @@
   "Sort by recently played": "ڕیزکردن بە دوایین یاری",
   "Show hidden apps": "پیشاندانی بەرنامە شاراوەکان",
   "Every app is hidden": "هەموو بەرنامەکان شاراون",
-  "Show hidden apps to bring them back.": "بەرنامە شاراوەکان پیشان بدە بۆ گەڕاندنەوەیان."
+  "Show hidden apps to bring them back.": "بەرنامە شاراوەکان پیشان بدە بۆ گەڕاندنەوەیان.",
+  "Search": "گەڕان",
+  "Search: %s": "گەڕان: %s",
+  "Type any part of the app's name.": "هەر بەشێک لە ناوی بەرنامەکە بنووسە.",
+  "Clear search": "سڕینەوەی گەڕان",
+  "No matching apps": "هیچ بەرنامەیەکی هاوتا نییە"
 }

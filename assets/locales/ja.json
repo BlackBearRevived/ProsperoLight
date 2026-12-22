@@ -555,5 +555,10 @@
   "Sort by recently played": "最近プレイした順に並べる",
   "Show hidden apps": "非表示のアプリを表示",
   "Every app is hidden": "すべてのアプリが非表示です",
-  "Show hidden apps to bring them back.": "非表示のアプリを表示すると元に戻せます。"
+  "Show hidden apps to bring them back.": "非表示のアプリを表示すると元に戻せます。",
+  "Search": "検索",
+  "Search: %s": "検索: %s",
+  "Type any part of the app's name.": "アプリ名の一部を入力してください。",
+  "Clear search": "検索をクリア",
+  "No matching apps": "一致するアプリがありません"
 }

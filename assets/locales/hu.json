@@ -555,5 +555,10 @@
   "Sort by recently played": "Rendezés a legutóbb játszottak szerint",
   "Show hidden apps": "Rejtett alkalmazások megjelenítése",
   "Every app is hidden": "Minden alkalmazás rejtett",
-  "Show hidden apps to bring them back.": "A visszahozásukhoz jelenítsd meg a rejtett alkalmazásokat."
+  "Show hidden apps to bring them back.": "A visszahozásukhoz jelenítsd meg a rejtett alkalmazásokat.",
+  "Search": "Keresés",
+  "Search: %s": "Keresés: %s",
+  "Type any part of the app's name.": "Írd be az alkalmazás nevének egy részét.",
+  "Clear search": "Keresés törlése",
+  "No matching apps": "Nincs egyező alkalmazás"
 }

@@ -24,7 +24,7 @@ ProsperoLight aims to make PC game streaming feel natural on a PS5. The ideas be
 - More controller customization, including per-game profiles and remapping.
 - Improved touchpad-as-trackpad and motion-control experiences, where supported by the host.
 - Investigation of microphone, controller speaker and additional surround-audio paths.
-- Library search and per-app stream preference profiles.
+- Per-app stream preference profiles.
 
 Home-screen tiles for individual games shipped in 01.000.100. See [Home-screen forwarders](FORWARDER.md) for setup and supported launch arguments.
 

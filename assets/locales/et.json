@@ -555,5 +555,10 @@
   "Sort by recently played": "Järjesta viimati mängitu järgi",
   "Show hidden apps": "Näita peidetud rakendusi",
   "Every app is hidden": "Kõik rakendused on peidetud",
-  "Show hidden apps to bring them back.": "Näita peidetud rakendusi, et need tagasi tuua."
+  "Show hidden apps to bring them back.": "Näita peidetud rakendusi, et need tagasi tuua.",
+  "Search": "Otsi",
+  "Search: %s": "Otsing: %s",
+  "Type any part of the app's name.": "Sisesta mis tahes osa rakenduse nimest.",
+  "Clear search": "Tühjenda otsing",
+  "No matching apps": "Sobivaid rakendusi pole"
 }

@@ -1622,7 +1622,14 @@ int main(int argc, char **argv)
                 {60, 0, Direction::none, "offline"},
                 {10, 0, Direction::down},
                 {20, confirm, Direction::none, "add-row"},
-                {60, back, Direction::none, "add-prompt"},
+                {60, 0, Direction::none, "add-prompt"},
+                {15, 0, Direction::left},
+                {15, 0, Direction::left},
+                {15, 0, Direction::down},
+                {15, 0, Direction::down},
+                {15, confirm},
+                {15, confirm},
+                {30, back, Direction::none, "add-ipv6"},
             },
             "");
     {

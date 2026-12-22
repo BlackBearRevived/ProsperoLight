@@ -103,6 +103,16 @@ int main(int argc, char **argv)
         // The saved PC keeps its certificate until the launcher drops the old address.
         assert(host_pin_load(known, pem) == GS_OK && strcmp(pem, before) == 0);
     }
+    else if (strcmp(argv[3], "ipv6") == 0)
+    {
+        http_response_t response = {0};
+        assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        assert(http_get("::1", port, 1, pem, "/", &response) == GS_OK && response.length == 2);
+        assert(strcmp(http_last_ipv6(), "::1") == 0);
+        http_response_free(&response);
+    }
     else if (strcmp(argv[3], "proof") == 0)
     {
         // Independent SHA-1 and SHA-256 vectors over challenge || signature || secret.

@@ -95,6 +95,7 @@ api_get(gs_server_t *server, int https, http_response_t *response, const char *f
     char path[sizeof(server->identity->cert_hex) + 512];
     va_list arguments;
     int length;
+    int result;
 
     va_start(arguments, format);
     length = vsnprintf(path, sizeof(path), format, arguments);
@@ -104,8 +105,13 @@ api_get(gs_server_t *server, int https, http_response_t *response, const char *f
         gs_error = "NVHTTP request path is too long";
         return GS_INVALID;
     }
-    return http_get(server->address, https ? server->https_port : server->http_port, https,
-                    server->server_certificate_pem, path, response);
+    result = http_get(server->address, https ? server->https_port : server->http_port, https,
+                      server->server_certificate_pem, path, response);
+    // The stream looks the name up again; keep it on the address that works.
+    if (result == GS_OK)
+        snprintf(server->route, sizeof(server->route), "%s",
+                 http_last_ipv6()[0] ? http_last_ipv6() : server->address);
+    return result;
 }
 
 static int response_field(http_response_t *response, const char *field, char **output)
@@ -266,7 +272,7 @@ int gs_init(gs_server_t *server, client_identity_t *identity, const char *addres
     if (!server->paired)
         gs_error = "";
     LiInitializeServerInformation(&server->server_info);
-    server->server_info.address = server->address;
+    server->server_info.address = server->route;
     server->server_info.serverInfoAppVersion = server->app_version;
     server->server_info.serverInfoGfeVersion = server->gfe_version;
     server->server_info.serverCodecModeSupport = server->server_codec_mode_support;

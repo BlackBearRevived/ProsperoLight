@@ -336,9 +336,11 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
              metrics->decoded_fps_x100 / 100u, metrics->decoded_fps_x100 % 100u,
              metrics->rendering_fps_x100 / 100u, metrics->rendering_fps_x100 % 100u, flips);
 
-    char rtt[32] = "RTT N/A";
+    char rtt[48] = "RTT N/A";
     if (metrics->rtt_valid)
         snprintf(rtt, sizeof(rtt), "RTT %u ms +-%u", metrics->rtt_ms, metrics->rtt_variance_ms);
+    if (address_family[0])
+        snprintf(rtt + strlen(rtt), sizeof(rtt) - strlen(rtt), " | %s", address_family);
     snprintf(lines[3], sizeof(lines[3]), "Net     %s | %u.%u Mbps (peak %u.%u) | %u.%02uK pkt/s",
              rtt, metrics->bitrate_kbps / 1000u, (metrics->bitrate_kbps % 1000u) / 100u,
              metrics->peak_bitrate_kbps / 1000u, (metrics->peak_bitrate_kbps % 1000u) / 100u,

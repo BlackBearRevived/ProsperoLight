@@ -49,18 +49,21 @@ static size_t reply_length;
 static unsigned questions, answer_after, dns_lookups, sockets_open;
 static int dns_timeout, reply_pending;
 static uint32_t dns_address;
+static const char *dns_address6;
+static unsigned dns_lookups6;
+static int ipv6_routed;
 static struct sockaddr_in responder;
 
 int sceNetSocket(const char *name, int domain, int type, int protocol)
 {
     (void)name;
-    assert(domain == AF_INET && type == SOCK_DGRAM && protocol == IPPROTO_UDP);
+    assert(type == SOCK_DGRAM && protocol == IPPROTO_UDP);
     ++sockets_open;
-    return 77;
+    return domain == AF_INET6 ? 66 : 77;
 }
 int sceNetSocketClose(int socket_id)
 {
-    assert(socket_id == 77);
+    assert(socket_id == 77 || socket_id == 66);
     --sockets_open;
     return 0;
 }
@@ -106,6 +109,32 @@ int sceNetResolverStartNtoa(int resolver, const char *host, uint32_t *address, i
     dns_timeout = timeout;
     *address = dns_address;
     return dns_address ? 0 : -1;
+}
+int sceNetResolverStartNtoa6(int resolver, const char *host, void *address, int timeout,
+                             int retries, int flags)
+{
+    (void)resolver;
+    (void)host;
+    (void)retries;
+    (void)flags;
+    assert(timeout == 1000000);
+    ++dns_lookups6;
+    return dns_address6 && ipv6_parse(dns_address6, address) ? 0 : -1;
+}
+/* The console's own IPv6 address, when it has one that leads anywhere. */
+int sceNetConnect(int socket_id, const struct sockaddr *address, socklen_t length)
+{
+    assert(socket_id == 66 && address->sa_family == AF_INET6 &&
+           length == sizeof(struct sockaddr_in6));
+    return ipv6_routed ? 0 : -1;
+}
+int sceNetGetsockname(int socket_id, struct sockaddr *address, socklen_t *length)
+{
+    struct sockaddr_in6 local = {.sin6_family = AF_INET6};
+    assert(socket_id == 66 && *length == sizeof(local));
+    assert(ipv6_parse("2001:db8::5", (uint8_t *)&local.sin6_addr));
+    memcpy(address, &local, sizeof(local));
+    return 0;
 }
 int sceNetEpollControl(int epoll, int operation, int socket_id, struct sce_net_epoll_event *event)
 {
@@ -276,6 +305,68 @@ static void check_names(void)
     puts("Name lookup: mDNS, cache and DNS fallback PASS");
 }
 
+/* The addresses in order, as text: "203.0.113.5 2001:db8::10". */
+static void check_lookup(const char *name, int family, const char *expected)
+{
+    struct addrinfo hints = {.ai_family = family, .ai_socktype = SOCK_STREAM}, *result = NULL;
+    char list[160] = "", text[IPV6_TEXT_SIZE];
+    const int error = getaddrinfo(name, "47989", &hints, &result);
+    assert((error != 0) == !expected[0] && sockets_open == 0);
+    for (struct addrinfo *info = result; info; info = info->ai_next)
+    {
+        const int is_ipv6 = info->ai_family == AF_INET6;
+        const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6 *)info->ai_addr;
+        const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)info->ai_addr;
+        assert(info->ai_addr->sa_family == info->ai_family);
+        assert(info->ai_addrlen == (is_ipv6 ? sizeof(*ipv6) : sizeof(*ipv4)));
+        assert((is_ipv6 ? ipv6->sin6_port : ipv4->sin_port) == htons(47989));
+        assert(__inet_ntop(info->ai_family,
+                           is_ipv6 ? (const void *)&ipv6->sin6_addr : (const void *)&ipv4->sin_addr,
+                           text, sizeof(text)) == text);
+        if (list[0])
+            strcat(list, " ");
+        strcat(list, text);
+    }
+    freeaddrinfo(result);
+    assert(strcmp(list, expected) == 0);
+}
+
+static void check_ipv6(void)
+{
+    uint8_t bytes[16];
+    char text[IPV6_TEXT_SIZE];
+
+    /* libcurl takes every name for an address unless this says 0. */
+    assert(__inet_pton(AF_INET6, "prosperostore.net", bytes) == 0);
+    assert(__inet_pton(AF_INET6, "192.168.1.9", bytes) == 0);
+    assert(__inet_pton(AF_INET6, "2001:DB8:0::10", bytes) == 1 && bytes[15] == 0x10);
+    assert(__inet_ntop(AF_INET6, bytes, text, 5) == NULL && errno == ENOSPC);
+
+    /* Typed addresses need no lookup and stay in their family. */
+    dns_lookups = dns_lookups6 = 0;
+    check_lookup("2001:db8::10", AF_UNSPEC, "2001:db8::10");
+    check_lookup("2001:db8::10", AF_INET, "");
+    check_lookup("192.168.1.9", AF_INET6, "");
+    assert(dns_lookups == 0 && dns_lookups6 == 0);
+
+    /* Without IPv6 on the console, nothing changes. */
+    dns_address = inet_addr("203.0.113.5");
+    dns_address6 = "2001:db8::10";
+    check_lookup("pc.example.org", AF_UNSPEC, "203.0.113.5");
+    assert(dns_lookups == 1 && dns_lookups6 == 0);
+
+    ipv6_routed = 1;
+    check_lookup("pc.example.org", AF_UNSPEC, "203.0.113.5 2001:db8::10");
+    check_lookup("pc.example.org", AF_INET, "203.0.113.5");
+    assert(dns_lookups6 == 1);
+    check_lookup("pc.example.org", AF_INET6, "2001:db8::10");
+    dns_address = 0;
+    check_lookup("pc.example.org", AF_UNSPEC, "2001:db8::10");
+    dns_address6 = "fe80::1"; /* useless without a zone */
+    check_lookup("pc.example.org", AF_UNSPEC, "");
+    puts("IPv6 text, lookup and address order PASS");
+}
+
 int main(void)
 {
     native_errno = EIO;
@@ -318,4 +409,5 @@ int main(void)
     assert(ps5_network_metrics_read().packets == 0);
     puts("Socket stack/heap paths, cleanup and telemetry PASS");
     check_names();
+    check_ipv6();
 }

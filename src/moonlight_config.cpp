@@ -5,6 +5,7 @@
  */
 
 #include "moonlight_config.hpp"
+#include "ipv6_text.h"
 
 #include "app_storage.hpp"
 
@@ -827,15 +828,26 @@ bool moonlight_config_parse_endpoint(const char *text, char address[MOONLIGHT_CO
                                      uint16_t *http_port)
 {
     char parsed[MOONLIGHT_CONFIG_ADDRESS_SIZE] = {};
+    uint8_t ipv6[IPV6_BYTES];
     unsigned port = 0;
     const char *cursor;
 
     if (!text || !address || !http_port)
         return false;
     text = skip_spaces(text);
-    cursor = parse_ipv4(text, parsed);
-    if (!cursor || (*cursor != ':' && *skip_spaces(cursor)))
-        cursor = parse_hostname(text, parsed);
+    cursor = ipv6_endpoint(text, ipv6);
+    if (cursor)
+    {
+        if (!ipv6_is_usable(ipv6))
+            return false;
+        ipv6_format(ipv6, parsed);
+    }
+    else
+    {
+        cursor = parse_ipv4(text, parsed);
+        if (!cursor || (*cursor != ':' && *skip_spaces(cursor)))
+            cursor = parse_hostname(text, parsed);
+    }
     if (!cursor)
         return false;
     if (*cursor == ':')
@@ -889,7 +901,7 @@ static uint32_t merge_duplicates(moonlight_config_t *config, uint32_t index, boo
     return index;
 }
 
-bool moonlight_config_is_name(const char *address)
+bool moonlight_config_is_typed(const char *address)
 {
     char parsed[MOONLIGHT_CONFIG_ADDRESS_SIZE];
     const char *end = address ? parse_ipv4(address, parsed) : NULL;
@@ -919,9 +931,10 @@ int moonlight_config_upsert_host(moonlight_config_t *config, const char *address
         if (input_unique_id[0] && host->unique_id[0] &&
             strcmp(host->unique_id, input_unique_id) == 0)
         {
-            // A name the player typed outlives the address it has today: the
+            // A name or IPv6 address the player typed outlives the address it has today: the
             // entry of that address, if any, is folded into the named one.
-            if (moonlight_config_is_name(host->address) && !moonlight_config_is_name(input_address))
+            if (moonlight_config_is_typed(host->address) &&
+                !moonlight_config_is_typed(input_address))
             {
                 for (uint32_t other = 0; other < config->host_count; ++other)
                 {

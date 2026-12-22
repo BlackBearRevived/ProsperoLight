@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "forwarded_launch.hpp"
+#include "server_endpoint.h"
 #include "host_session_exit.hpp"
 #include "connecting_plate.hpp"
 #include "lan_http_report.hpp"
@@ -107,6 +109,20 @@ TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
     stream_overlay::host_mode = {2560, 1440, 119880, true};
     expect_hud_draws({}, 1);
     stream_overlay::host_mode = {};
+}
+
+TEST(Performance, HudShowsTheAddressFamily)
+{
+    native_agc_metrics_t metrics{};
+    metrics.rtt_valid = true;
+    metrics.rtt_ms = 1000;
+    metrics.rtt_variance_ms = 100;
+    stream_overlay::address_family = "IPv6";
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[3], "RTT 1000 ms +-100 | IPv6 | "), nullptr);
+    stream_overlay::address_family = "";
+    expect_hud_draws(metrics, 1);
+    EXPECT_EQ(std::strstr(stream_overlay::hud.text[3], "IPv"), nullptr);
 }
 
 TEST(Performance, HudRendersStreamBitratePacketAndPresentationMetrics)
@@ -3070,6 +3086,106 @@ TEST(Configuration, ParsesAHostNameWithAnOptionalPort)
         EXPECT_FALSE(moonlight_config_parse_endpoint(text.c_str(), address, &port)) << text;
 }
 
+TEST(Configuration, ParsesIPv6Endpoints)
+{
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 1;
+    const struct
+    {
+        const char *text, *address;
+        unsigned port;
+    } good[] = {
+        {"2001:db8::10", "2001:db8::10", 0},
+        {" 2001:0DB8:0:0:0:0:0:0010 ", "2001:db8::10", 0},
+        {"[2001:db8::10]", "2001:db8::10", 0},
+        {"[2001:db8::10]:48989", "2001:db8::10", 48989},
+        {"fd00:1:2:3:4:5:6:7", "fd00:1:2:3:4:5:6:7", 0},
+        {"2001:db8:0:1:0:0:0:1", "2001:db8:0:1::1", 0},
+        {"2001:0:0:1:0:0:1:1", "2001::1:0:0:1:1", 0},
+        {"2001:db8:0:1:1:1:1:1", "2001:db8:0:1:1:1:1:1", 0},
+        {"2001:db8::", "2001:db8::", 0},
+        {"64:ff9b::192.0.2.1", "64:ff9b::c000:201", 0},
+    };
+    for (const auto &item : good)
+    {
+        ASSERT_TRUE(moonlight_config_parse_endpoint(item.text, address, &port)) << item.text;
+        EXPECT_STREQ(address, item.address);
+        EXPECT_EQ(port, item.port) << item.text;
+        // The saved spelling reads back as itself.
+        ASSERT_TRUE(moonlight_config_parse_endpoint(item.address, address, &port));
+        EXPECT_STREQ(address, item.address);
+    }
+    for (const char *text : {"::",
+                             "::1",
+                             "fe80::1",
+                             "fe80::1%eth0",
+                             "ff02::1",
+                             "::ffff:192.168.1.5",
+                             "2001:db8",
+                             "2001:db8:::1",
+                             "2001::db8::1",
+                             "2001:db8::12345",
+                             "2001:db8::g",
+                             "2001:db8::1:",
+                             ":2001:db8::1",
+                             "1:2:3:4:5:6:7:8:9",
+                             "1:2:3:4:5:6:7::8",
+                             "1:2:3:4:5:6:7",
+                             "[2001:db8::10",
+                             "2001:db8::10]",
+                             "[2001:db8::10]:",
+                             "[2001:db8::10]:0",
+                             "[2001:db8::10]:65536",
+                             "[2001:db8::10]48989",
+                             "[pc.lan]:48989",
+                             "[192.168.1.5]:48989",
+                             "64:ff9b::192.0.2",
+                             "64:ff9b::192.0.2.256",
+                             "[]",
+                             "["})
+        EXPECT_FALSE(moonlight_config_parse_endpoint(text, address, &port)) << text;
+}
+
+TEST(Configuration, SavesAPcByIPv6AddressOnce)
+{
+    moonlight_config_t config{};
+    moonlight_config_defaults(&config);
+    char address[MOONLIGHT_CONFIG_ADDRESS_SIZE]{};
+    std::uint16_t port = 0;
+    for (const char *text : {"[2001:DB8::10]:48000", "[2001:db8:0:0::0010]:48000"})
+    {
+        ASSERT_TRUE(moonlight_config_parse_endpoint(text, address, &port));
+        ASSERT_EQ(moonlight_config_upsert_host(&config, address, port, "PC", "id", nullptr, true),
+                  0);
+    }
+    EXPECT_EQ(config.host_count, 1U);
+    // A search on the home network finds the same PC at its IPv4 address.
+    ASSERT_EQ(
+        moonlight_config_upsert_host(&config, "192.168.1.10", 48000, "PC", "id", nullptr, false),
+        0);
+    EXPECT_EQ(config.host_count, 1U);
+    EXPECT_STREQ(config.hosts[0].address, "2001:db8::10");
+
+    for (const char *pc : {"2001:db8::10", "2001:DB8:0::10", "[2001:db8::10]:48000"})
+        EXPECT_EQ(prosperolight::forwarded_host(config, pc), 0) << pc;
+    for (const char *pc : {"2001:db8::11", "[2001:db8::10]:47989"})
+        EXPECT_EQ(prosperolight::forwarded_host(config, pc), -1) << pc;
+}
+
+TEST(Configuration, ServerEndpointsAcceptIPv6)
+{
+    char host[128];
+    std::uint16_t port = 0;
+    ASSERT_TRUE(server_endpoint_parse("2001:DB8::10", host, sizeof(host), 48989, &port));
+    EXPECT_STREQ(host, "2001:db8::10");
+    EXPECT_EQ(port, 48989);
+    ASSERT_TRUE(server_endpoint_parse("[2001:db8::10]:48000", host, sizeof(host), 0, &port));
+    EXPECT_STREQ(host, "2001:db8::10");
+    EXPECT_EQ(port, 48000);
+    EXPECT_FALSE(server_endpoint_parse("[2001:db8::10]:x", host, sizeof(host), 0, &port));
+    EXPECT_FALSE(server_endpoint_parse("2001:db8::10", host, 8, 0, &port));
+}
+
 TEST(Configuration, SavesAPcByHostNameOnce)
 {
     moonlight_config_t config{};
@@ -3396,10 +3512,11 @@ TEST(Mdns, ReadsOnlyTheAddressesOfTheNameAsked)
 
 TEST(Configuration, AnIdentityMatchKeepsASavedName)
 {
-    EXPECT_TRUE(moonlight_config_is_name("my-pc.local"));
-    EXPECT_TRUE(moonlight_config_is_name("1pc"));
-    EXPECT_FALSE(moonlight_config_is_name("192.168.1.10"));
-    EXPECT_FALSE(moonlight_config_is_name(""));
+    EXPECT_TRUE(moonlight_config_is_typed("my-pc.local"));
+    EXPECT_TRUE(moonlight_config_is_typed("1pc"));
+    EXPECT_FALSE(moonlight_config_is_typed("192.168.1.10"));
+    EXPECT_FALSE(moonlight_config_is_typed(""));
+    EXPECT_TRUE(moonlight_config_is_typed("2001:db8::10"));
 
     moonlight_config_t config{};
     moonlight_config_defaults(&config);

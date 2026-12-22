@@ -8,6 +8,10 @@
 
 ### PCs
 
+- **PCs over IPv6 (#212).** **Add a PC** accepts IPv6 addresses such as `2001:db8::10` or `[2001:db8::10]:48989`, and DNS names that have one, to reach a PC whose connection has no public IPv4 address. A name with both kinds of address uses the one that answers. The on-screen keyboard has an **IPv6** layout, and detailed statistics show which one the stream uses. The PC's host must be set to listen on IPv6. See [USER_GUIDE.md](docs/USER_GUIDE.md#ipv6).
+
+- **An address that does not answer delays less (#212).** When a name has several addresses, ProsperoLight tries the next after a quarter of a second instead of after a whole timeout.
+
 - **`.local` names (#182).** **Add a PC** resolves names such as `my-pc.local` on the local network (mDNS), so they work when the router's DNS does not know them. The PC is found again after its address changes.
 
 - **A PC stays paired when its address changes (#182).** When a search finds a paired PC at a new address, ProsperoLight checks the PC's certificate there, then updates the saved address and keeps the pairing. A device that only repeats the PC's identity is listed on its own and changes nothing.

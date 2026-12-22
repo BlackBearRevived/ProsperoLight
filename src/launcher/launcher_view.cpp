@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "ipv6_text.h"
 #include "i18n.hpp"
 #include "launcher/launcher_view.hpp"
 
@@ -200,7 +201,8 @@ ui::Theme theme_by_id(const char *id)
 
 void format_endpoint(char *output, std::size_t capacity, const moonlight_config_host_t &host)
 {
-    std::snprintf(output, capacity, "%s:%u", host.address, moonlight_config_host_port(&host));
+    std::snprintf(output, capacity, "%s%s%s:%u", ipv6_open(host.address), host.address,
+                  ipv6_close(host.address), moonlight_config_host_port(&host));
 }
 
 const char *resolution_name(unsigned resolution)
@@ -252,7 +254,8 @@ std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, i
 }
 
 // An IP address is typed on the number pad. The letters are for a PC with a
-// name, such as a dynamic DNS name for a PC outside the home network.
+// name, such as a dynamic DNS name for a PC outside the home network. The third
+// has an IPv6 address's digits, and brackets for one with a port.
 std::vector<ui::KeyboardLayout> address_layouts()
 {
     ui::KeyboardLayout digits;
@@ -266,7 +269,13 @@ std::vector<ui::KeyboardLayout> address_layouts()
     letters.columns = 10;
     letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
     letters.add_row(address_controls(3, 3, 4));
-    return {digits, letters};
+
+    ui::KeyboardLayout ipv6;
+    ipv6.name = "IPv6";
+    ipv6.columns = 5;
+    ipv6.add_row("12345").add_row("67890").add_row("abcde").add_row("f:[].");
+    ipv6.add_row(address_controls(2, 1, 2));
+    return {digits, letters, ipv6};
 }
 
 // The keyboard offers only characters the host can receive. Shift changes the

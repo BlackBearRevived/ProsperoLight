@@ -112,20 +112,24 @@ extern "C"
     /* A PC is one Sunshine endpoint: an address and a port. http_port 0 means
        the port is not known: a saved PC at that address keeps its port and a
        new one gets the default. A PC known by its identity takes the new
-       address, but a saved name is never replaced by an IP address. A valid MAC replaces the saved value; NULL or
+       address, but a saved name or IPv6
+       address is never replaced by an IPv4 address. A valid MAC replaces the saved value; NULL or
        invalid data means no MAC update. */
     int moonlight_config_upsert_host(moonlight_config_t *config, const char *address,
                                      uint16_t http_port, const char *name, const char *unique_id,
                                      const uint8_t mac[MOONLIGHT_WOL_MAC_BYTES], bool manual);
-    /* Whether a saved address is a host name rather than an IP address. */
-    bool moonlight_config_is_name(const char *address);
+    /* Whether a saved address is one only a player enters: a host name or an IPv6
+       address. A search finds IPv4 addresses. */
+    bool moonlight_config_is_typed(const char *address);
     bool moonlight_config_remove_host(moonlight_config_t *config, uint32_t index);
     /* Returns the PC's new index (a PC already saved at that endpoint is merged), or -1. */
     int moonlight_config_set_host_port(moonlight_config_t *config, uint32_t index,
                                        uint16_t http_port);
     uint16_t moonlight_config_host_port(const moonlight_config_host_t *host);
-    /* "192.168.1.50", "my-pc.example.org" or either with ":48989"; without a
-       port, *http_port is 0. Names come back in lower case. */
+    /* "192.168.1.50", "my-pc.example.org" or either with ":48989", or
+       "2001:db8::10", which needs brackets before a port: "[2001:db8::10]:48989".
+       Without a port, *http_port is 0. Names and IPv6 addresses come back in one
+       spelling. Link-local, loopback and multicast IPv6 addresses are refused. */
     bool moonlight_config_parse_endpoint(const char *text,
                                          char address[MOONLIGHT_CONFIG_ADDRESS_SIZE],
                                          uint16_t *http_port);

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "ipv6_text.h"
 #include "i18n.hpp"
 #include "launcher/launcher_view.hpp"
 
@@ -203,7 +204,8 @@ ui::Theme theme_by_id(const char *id)
 
 void format_endpoint(char *output, std::size_t capacity, const moonlight_config_host_t &host)
 {
-    std::snprintf(output, capacity, "%s:%u", host.address, moonlight_config_host_port(&host));
+    std::snprintf(output, capacity, "%s%s%s:%u", ipv6_open(host.address), host.address,
+                  ipv6_close(host.address), moonlight_config_host_port(&host));
 }
 
 const char *resolution_name(unsigned resolution)
@@ -255,7 +257,8 @@ std::vector<ui::KeyboardKey> address_controls(int layout_span, int erase_span, i
 }
 
 // An IP address is typed on the number pad. The letters are for a PC with a
-// name, such as a dynamic DNS name for a PC outside the home network.
+// name, such as a dynamic DNS name for a PC outside the home network. The third
+// has an IPv6 address's digits, and brackets for one with a port.
 std::vector<ui::KeyboardLayout> address_layouts()
 {
     ui::KeyboardLayout digits;
@@ -269,7 +272,13 @@ std::vector<ui::KeyboardLayout> address_layouts()
     letters.columns = 10;
     letters.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl-").add_row("zxcvbnm.:");
     letters.add_row(address_controls(3, 3, 4));
-    return {digits, letters};
+
+    ui::KeyboardLayout ipv6;
+    ipv6.name = "IPv6";
+    ipv6.columns = 5;
+    ipv6.add_row("12345").add_row("67890").add_row("abcde").add_row("f:[].");
+    ipv6.add_row(address_controls(2, 1, 2));
+    return {digits, letters, ipv6};
 }
 
 // The keyboard offers only characters the host can receive. Shift changes the
@@ -715,6 +724,8 @@ void View::build()
                  "ignore this flag.");
     form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
         i18n::tr("Stop the game or app on the PC when leaving the stream.");
+    form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
+        i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
         .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
         .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
@@ -1269,6 +1280,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kOptimizeHost, host_settings.optimize);
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
+    form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
     form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
@@ -1279,8 +1291,8 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
     for (int id :
-         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display, kHostNetworkMode,
-          kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
+          kHostNetworkMode, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1423,6 +1435,7 @@ void View::apply_setting(int id)
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
+    case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
     case kFractionalRefresh:
@@ -1446,6 +1459,8 @@ void View::apply_setting(int id)
             preferences.optimize = form_.toggle_value(id);
         else if (id == kHostQuit)
             preferences.quit_host = form_.toggle_value(id);
+        else if (id == kHostWake)
+            preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
         else if (id == kMatchPs5Display)
@@ -2468,6 +2483,12 @@ void View::begin_forwarded(const std::string &app, const std::string &pc)
     load_progress_ = 0.0f;
     ui::Feedback silent;
     loader_.show(silent);
+}
+
+void View::show_forwarded_waking()
+{
+    if (forwarding_ && !launching_)
+        loader_.subtitle = i18n::tr("The PC may still take time to start.");
 }
 
 void View::end_forwarded()

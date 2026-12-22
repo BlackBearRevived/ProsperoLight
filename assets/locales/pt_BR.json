@@ -506,6 +506,8 @@
   "Console name": "Nome do console",
   "Sent to the PC the next time you pair.": "O nome será enviado ao PC no próximo pareamento.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Use de 1 a 32 caracteres (A–Z, a–z, 0–9, espaço, - ou _).",
+  "Wake PC at start": "Acordar PC ao iniciar",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Envia um pacote de ativação uma vez se este PC estiver offline ao iniciar o ProsperoLight.",
   "Use one-time PIN": "PIN de uso único",
   "One-time PIN": "PIN de uso único",
   "Create it in Apollo's web interface on the PC, under PIN.": "Crie-o na interface web do Apollo no PC, em PIN.",

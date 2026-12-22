@@ -12,6 +12,7 @@
 
 static bool reachable = true, list_available = false, paired = true;
 static int status_requests, list_requests;
+static int claim_result = GS_OK;
 static void *(*pair_worker)(void *);
 static std::string paired_name;
 static std::string paired_secret;
@@ -38,6 +39,11 @@ extern "C"
         server->paired = paired;
         server->current_game = paired ? 42 : 0;
         return reachable ? GS_OK : GS_IO_ERROR;
+    }
+    int gs_claim_endpoint(client_identity_t *, const char *, unsigned short, const char *,
+                          unsigned short, unsigned short)
+    {
+        return claim_result;
     }
     int gs_applist(gs_server_t *, app_entry_t **list)
     {
@@ -90,6 +96,17 @@ int main()
     reachable = false;
     assert(moonlight_backend_refresh(host, 47989, &state) == GS_IO_ERROR);
     assert(!state.online && !state.library_loaded && list_requests == 2);
+
+    // Only the certificate makes it the saved PC; silence is not proof.
+    const auto check = [&](int result)
+    {
+        claim_result = result;
+        return moonlight_backend_check_identity("desk.local", 47989, host, 47989, 47984);
+    };
+    assert(check(GS_OK) == MOONLIGHT_BACKEND_IDENTITY_VERIFIED);
+    assert(check(GS_WRONG_STATE) == MOONLIGHT_BACKEND_IDENTITY_UNPAIRED);
+    assert(check(GS_HOST_CERT_CHANGED) == MOONLIGHT_BACKEND_IDENTITY_REFUSED);
+    assert(check(GS_IO_ERROR) == MOONLIGHT_BACKEND_IDENTITY_REFUSED);
 
     // The worker may start long after the launcher has released its input.
     reachable = true;

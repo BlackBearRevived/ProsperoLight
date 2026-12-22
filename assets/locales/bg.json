@@ -506,6 +506,8 @@
   "Console name": "Име на конзолата",
   "Sent to the PC the next time you pair.": "Изпраща се на компютъра при следващото сдвояване.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Въведете 1–32 знака (A–Z, a–z, 0–9, интервал, - или _).",
+  "Wake PC at start": "Събуждане при стартиране",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Изпраща пакет за събуждане веднъж, ако компютърът е офлайн при стартиране на ProsperoLight.",
   "Use one-time PIN": "Еднократен PIN",
   "One-time PIN": "Еднократен PIN",
   "Create it in Apollo's web interface on the PC, under PIN.": "Създайте го в уеб интерфейса на Apollo на компютъра, в раздел PIN.",

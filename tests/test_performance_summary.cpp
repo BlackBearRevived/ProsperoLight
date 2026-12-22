@@ -13,6 +13,7 @@
 
 static std::string temporary_report, saved_report;
 STREAM_CONFIGURATION StreamConfig{};
+sockaddr_storage RemoteAddr{};
 extern "C" void prosperolight_debug_line(const char *, const char *, ...)
 {
 }
@@ -154,6 +155,7 @@ int main()
     state.stream_fps = 120;
     state.client_refresh_x100 = 11988;
     state.network_proposal = {"Auto", "unknown", 1392};
+    RemoteAddr.ss_family = AF_INET6;
     StreamConfig.streamingRemotely = STREAM_CFG_REMOTE;
     StreamConfig.packetSize = 1008;
     connection_loading_state_t loading{};
@@ -202,9 +204,8 @@ int main()
     assert(
         saved_report.find("\"network_mode_requested\":\"Auto\",\"network_route_probe\":\"unknown\","
                           "\"video_packet_size_proposed_bytes\":1392,") != std::string::npos);
-    assert(saved_report.find(
-               "\"network_mode_effective\":\"Remote\",\"video_packet_size_bytes\":1008,") !=
-           std::string::npos);
+    assert(saved_report.find("\"network_mode_effective\":\"Remote\",\"video_packet_size_bytes\":"
+                             "1008,\"network_address_family\":\"IPv6\",") != std::string::npos);
     const std::string original = saved_report;
     // The same summary reaches klog in bounded parts that concatenate back.
     std::string reconstructed;

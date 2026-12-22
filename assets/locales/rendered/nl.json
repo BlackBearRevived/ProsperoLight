@@ -506,6 +506,8 @@
   "Console name": "Consolenaam",
   "Sent to the PC the next time you pair.": "Wordt bij de volgende koppeling naar de pc gestuurd.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Gebruik 1–32 tekens (A–Z, a–z, 0–9, spatie, - of _).",
+  "Wake PC at start": "PC wekken bij starten",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Stuurt één keer een wekpakket als deze pc offline is wanneer ProsperoLight start.",
   "Use one-time PIN": "Eenmalige pincode",
   "One-time PIN": "Eenmalige pincode",
   "Create it in Apollo's web interface on the PC, under PIN.": "Maak deze in de webinterface van Apollo op de pc, onder PIN.",

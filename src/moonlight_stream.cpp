@@ -24,6 +24,8 @@
 #include "ps5_battery.hpp"
 #include "battery_preferences.hpp"
 
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <limits.h>
 #include <math.h>
 #include <pthread.h>
@@ -1058,10 +1060,11 @@ static void save_performance_summary(const native_renderer_state_t &state,
                            "\"video_packet_size_proposed_bytes\":%d,\n",
                            proposal.requested_mode, proposal.route_probe, proposal.packet_size);
     if (state.effective_network_mode)
-        ok = ok &&
-             report_append(report, sizeof(report), &length,
-                           "\"network_mode_effective\":\"%s\",\"video_packet_size_bytes\":%d,\n",
-                           state.effective_network_mode, state.video_packet_size);
+        ok = ok && report_append(report, sizeof(report), &length,
+                                 "\"network_mode_effective\":\"%s\",\"video_packet_size_bytes\":%d,"
+                                 "\"network_address_family\":\"%s\",\n",
+                                 state.effective_network_mode, state.video_packet_size,
+                                 stream_overlay::address_family);
     ok = ok &&
          report_append(
              report, sizeof(report), &length,
@@ -6021,15 +6024,18 @@ static void connection_stage_starting(int stage)
 
 // common-c owns this session copy and finalizes it during the RTSP handshake.
 extern "C" STREAM_CONFIGURATION StreamConfig;
+extern "C" struct sockaddr_storage RemoteAddr;
 
 static void record_negotiated_network(native_renderer_state_t &renderer)
 {
     renderer.effective_network_mode =
         StreamConfig.streamingRemotely == STREAM_CFG_REMOTE ? "Remote" : "LAN";
     renderer.video_packet_size = StreamConfig.packetSize;
-    prosperolight_debug_line("network", "requested=%s effective=%s video_packet_size=%d bytes",
-                             renderer.network_proposal.requested_mode,
-                             renderer.effective_network_mode, renderer.video_packet_size);
+    stream_overlay::address_family = RemoteAddr.ss_family == AF_INET6 ? "IPv6" : "IPv4";
+    prosperolight_debug_line(
+        "network", "requested=%s effective=%s family=%s video_packet_size=%d bytes",
+        renderer.network_proposal.requested_mode, renderer.effective_network_mode,
+        stream_overlay::address_family, renderer.video_packet_size);
 }
 
 static void connection_stage_complete(int stage)
@@ -6282,7 +6288,7 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         else
             preferences = prosperolight::host_preferences(&settings_host);
         network_proposal = prosperolight::configure_stream_network(
-            *configuration, preferences.network_mode, server->address, server->http_port);
+            *configuration, preferences.network_mode, server->route, server->http_port);
         if (gs_virtual_display_requested(preferences.extensions, preferences.display == 2,
                                          preferences.match_ps5_display,
                                          server->host_capabilities) &&

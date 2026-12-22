@@ -506,6 +506,8 @@
   "Console name": "Konsollnavn",
   "Sent to the PC the next time you pair.": "Sendes til PC-en neste gang du parer enhetene.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Bruk 1–32 tegn (A–Z, a–z, 0–9, mellomrom, - eller _).",
+  "Wake PC at start": "Vekk PC ved oppstart",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Sender en vekkepakke én gang hvis PC-en er frakoblet når ProsperoLight starter.",
   "Use one-time PIN": "Engangs-PIN",
   "One-time PIN": "Engangs-PIN",
   "Create it in Apollo's web interface on the PC, under PIN.": "Lag den i Apollos nettgrensesnitt på PC-en, under PIN.",

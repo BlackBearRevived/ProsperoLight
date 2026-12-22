@@ -506,6 +506,8 @@
   "Console name": "கன்சோலின் பெயர்",
   "Sent to the PC the next time you pair.": "அடுத்த முறை இணைக்கும்போது இந்தப் பெயர் கணினிக்கு அனுப்பப்படும்.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "1 முதல் 32 எழுத்துகளைப் பயன்படுத்தவும் (A–Z, a–z, 0–9, இடைவெளி, - அல்லது _).",
+  "Wake PC at start": "தொடக்கத்தில் PC-ஐ எழுப்பு",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "ProsperoLight தொடங்கும்போது இந்த PC இணையமின்றி இருந்தால், எழுப்பும் பாக்கெட்டை ஒருமுறை அனுப்பும்.",
   "Use one-time PIN": "ஒருமுறை PIN",
   "One-time PIN": "ஒருமுறை PIN",
   "Create it in Apollo's web interface on the PC, under PIN.": "கணினியில் Apollo இணைய இடைமுகத்தில் PIN பகுதியில் உருவாக்கவும்.",

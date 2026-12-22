@@ -288,6 +288,119 @@ int main(int argc, char **argv)
     fake::world() = {gaming, office, living};
     const std::vector<fake::Pc> initial_world = fake::world();
 
+    // ---- A saved PC found at another address (#182) ----
+    {
+        struct Saved
+        {
+            const char *address;
+            const char *identity;
+        };
+        const auto pc_at = [](const char *address, const char *certificate, bool paired)
+        {
+            fake::Pc pc;
+            pc.address = address;
+            pc.name = "Desk";
+            pc.identity = "desk-id";
+            pc.certificate = certificate;
+            pc.paired = paired;
+            return pc;
+        };
+        // Starts with one saved PC, searches, and lets every PC answer.
+        const auto search = [&](launcher::Model &model, const Saved &saved)
+        {
+            fake::erase_saved_file();
+            moonlight_config_t config{};
+            moonlight_config_defaults(&config);
+            config.host_count = 1;
+            std::snprintf(config.hosts[0].address, sizeof(config.hosts[0].address), "%s",
+                          saved.address);
+            std::snprintf(config.hosts[0].name, sizeof(config.hosts[0].name), "Desk");
+            std::snprintf(config.hosts[0].unique_id, sizeof(config.hosts[0].unique_id), "%s",
+                          saved.identity);
+            config.hosts[0].http_port = 47989;
+            expect(moonlight_config_save(&config), "a moved-PC config saves");
+            std::uint64_t now_ms = 1000;
+            model.Initialize(now_ms);
+            pump_until(model, now_ms, [&] { return model.backend_valid(); });
+            model.Refresh(true);
+            pump_until(model, now_ms, [&] { return model.busy() == launcher::Busy::none; });
+            // The other PCs are asked after the selected one.
+            pump_until(model, now_ms, [] { return false; }, 100);
+        };
+
+        {
+            // A new DHCP address: the pairing moves with the PC.
+            fake::pins() = {{"192.168.4.20:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.77", "real", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.77",
+                   "a paired PC is followed to its new address");
+            expect(model.backend().online && model.backend().paired,
+                   "the PC is still paired at its new address");
+            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
+                   "its certificate moved with it");
+        }
+        {
+            // Another device repeats the PC's identity.
+            fake::pins() = {{"192.168.4.20:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.66", "fake", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 2 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.20" &&
+                       std::string(model.config().hosts[0].unique_id) == "desk-id",
+                   "a copied identity does not move the saved PC");
+            expect(std::string(model.config().hosts[1].address) == "192.168.4.66" &&
+                       !model.config().hosts[1].unique_id[0],
+                   "the device that copied it is listed on its own");
+            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
+                   "the saved certificate stays where it was");
+        }
+        {
+            // A saved name is kept when a search finds the PC's address.
+            fake::pins() = {{"desk.local:47989", "real"}};
+            fake::world() = {pc_at("desk.local", "real", true),
+                             pc_at("192.168.4.20", "real", false)};
+            fake::world()[0].discoverable = false;
+            launcher::Model model;
+            search(model, {"desk.local", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "desk.local",
+                   "a search keeps the name of a saved PC");
+            expect(model.backend().paired, "the named PC stays paired");
+            expect(fake::pins() == std::map<std::string, std::string>{{"desk.local:47989", "real"}},
+                   "no certificate is left behind for the address");
+        }
+        {
+            // A name that does not answer here must not hide the address that does.
+            fake::pins() = {{"desk.example.org:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.20", "real", false)};
+            launcher::Model model;
+            search(model, {"desk.example.org", "desk-id"});
+            expect(model.config().host_count == 2 &&
+                       std::string(model.config().hosts[0].address) == "desk.example.org" &&
+                       std::string(model.config().hosts[1].address) == "192.168.4.20",
+                   "an unreachable name and the found address are both kept");
+            expect(model.host_status(1).online && model.host_status(1).paired,
+                   "the found address is already paired");
+        }
+        {
+            // Without a certificate there is nothing to protect: as before.
+            fake::pins().clear();
+            fake::world() = {pc_at("192.168.4.77", "real", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.77",
+                   "an unpaired PC is followed by its identity");
+        }
+        fake::pins().clear();
+        fake::world() = initial_world;
+        fake::erase_saved_file();
+    }
+
     // ---- Step 05: model persistence, worker wake jobs, and recovery timing ----
     {
         const std::uint8_t test_mac[MOONLIGHT_WOL_MAC_BYTES] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55};
@@ -341,12 +454,15 @@ int main(int argc, char **argv)
                 std::memcpy(pc.mac, test_mac, sizeof(test_mac));
             return pc;
         };
-        const auto start_model = [&](launcher::Model &model, std::uint64_t &now_ms)
+        const auto start_model =
+            [&](launcher::Model &model, std::uint64_t &now_ms, bool app_start = false)
         {
             fake::reset_wake();
             fake::reset_refresh_calls();
             model.set_wake_sender(fake::send_wake);
             model.Initialize(now_ms);
+            if (app_start)
+                model.ArmStartWake();
             pump_until(model, now_ms, [&] { return model.backend_valid(); });
             expect(model.backend_valid(), "the wake-test PC answered");
             if (model.backend_valid() && !model.backend().online)
@@ -618,6 +734,151 @@ int main(int argc, char **argv)
             pump_until(model, now_ms + 35000, [&] { return fake::refresh_calls() > 0; });
             expect(fake::refresh_calls() > 0, "normal health resumes after the deadline");
             model.Shutdown();
+        }
+
+        // "Wake PC at start": one packet for a confirmed offline PC, at the app's start only.
+        {
+            const auto set_wake_at_start = [&](bool enabled)
+            {
+                moonlight_config_t saved{};
+                expect(moonlight_config_load(&saved) != 0, "the wake-at-start PC is saved");
+                prosperolight::HostPreferences preferences;
+                preferences.wake_at_start = enabled;
+                expect(prosperolight::host_preferences_save(saved.hosts[0], preferences),
+                       "the wake-at-start setting saves");
+            };
+            const auto settle = [&](launcher::Model &model, std::uint64_t now_ms)
+            {
+                for (int i = 0; i < 20; ++i)
+                {
+                    model.Poll(now_ms);
+                    usleep(1000);
+                }
+            };
+            save_one_host(true, 47989);
+            set_wake_at_start(true);
+            {
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms, true);
+                pump_until(model, now_ms,
+                           [&] { return model.wake_state() == launcher::WakeState::checking; });
+                expect(fake::wake_sends() == 1 && model.start_wake_sent(),
+                       "the app's start wakes an offline PC");
+                // Still offline once the checks are over: it is not sent again.
+                for (int i = 1; i <= 40; ++i)
+                {
+                    model.Poll(now_ms + static_cast<std::uint64_t>(i) * 1000);
+                    usleep(1000);
+                }
+                expect(fake::wake_sends() == 1, "the start's wake packet is sent once");
+                model.Shutdown();
+            }
+            {
+                // As after a stream: the launcher opens again without arming it.
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms);
+                settle(model, now_ms);
+                expect(fake::wake_sends() == 0 && model.can_wake_selected(),
+                       "returning to the launcher never wakes the PC by itself");
+                model.Shutdown();
+            }
+            {
+                set_wake_at_start(false);
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                start_model(model, now_ms, true);
+                settle(model, now_ms);
+                expect(fake::wake_sends() == 0 && !model.start_wake_pending(),
+                       "nothing is sent while the setting is off");
+                model.Shutdown();
+                set_wake_at_start(true);
+            }
+            {
+                // Another selection calls it off.
+                save_two_hosts();
+                fake::world() = {wake_pc(false, true)};
+                std::uint64_t now_ms = 1000;
+                fake::reset_wake();
+                launcher::Model model;
+                model.set_wake_sender(fake::send_wake);
+                model.Initialize(now_ms);
+                model.ArmStartWake();
+                expect(model.start_wake_pending(), "the start waits for the PC's status");
+                model.SelectHost(1);
+                expect(!model.start_wake_pending(), "selecting another PC calls the wake off");
+                model.Shutdown();
+                save_one_host(true, 47989);
+            }
+            // A forwarded start outlasts its usual patience once the packet went out.
+            const auto forward = [&](launcher::Model &model, std::uint64_t &now_ms,
+                                     launcher::ForwardedStart &forwarded)
+            {
+                fake::reset_wake();
+                model.set_wake_sender(fake::send_wake);
+                model.Initialize(now_ms);
+                prosperolight::ForwardedLaunch launch;
+                launch.app = "Desktop";
+                forwarded.Begin(launch, now_ms);
+            };
+            const auto advance_until =
+                [&](launcher::Model &model, std::uint64_t &now_ms,
+                    launcher::ForwardedStart &forwarded, std::uint64_t end, std::string *reason)
+            {
+                auto step = launcher::ForwardedStart::Step::waiting;
+                while (now_ms < end && step == launcher::ForwardedStart::Step::waiting)
+                {
+                    now_ms += 250;
+                    model.Poll(now_ms);
+                    usleep(500);
+                    model.Poll(now_ms);
+                    step = forwarded.Advance(model, now_ms, reason);
+                }
+                return step;
+            };
+            for (const bool wakes : {true, false})
+            {
+                fake::world() = {wake_pc(false, true)};
+                fake::world()[0].apps.push_back({1, "Desktop"});
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                launcher::ForwardedStart forwarded;
+                std::string reason;
+                forward(model, now_ms, forwarded);
+                expect(advance_until(model, now_ms, forwarded, 60000, &reason) ==
+                               launcher::ForwardedStart::Step::waiting &&
+                           forwarded.waking() && fake::wake_sends() == 1,
+                       "a forwarded start wakes the PC and keeps waiting");
+                if (wakes)
+                    fake::set_pc_online(0, true);
+                const auto step = advance_until(model, now_ms, forwarded, 120000, &reason);
+                expect(step == (wakes ? launcher::ForwardedStart::Step::start
+                                      : launcher::ForwardedStart::Step::failed),
+                       "a forwarded start ends as the woken PC does");
+                model.Shutdown();
+            }
+            {
+                set_wake_at_start(false);
+                fake::world() = {wake_pc(false, true)};
+                fake::world()[0].apps.push_back({1, "Desktop"});
+                std::uint64_t now_ms = 1000;
+                launcher::Model model;
+                launcher::ForwardedStart forwarded;
+                std::string reason;
+                forward(model, now_ms, forwarded);
+                expect(advance_until(model, now_ms, forwarded, 60000, &reason) ==
+                               launcher::ForwardedStart::Step::failed &&
+                           now_ms <= 16500 && fake::wake_sends() == 0,
+                       "without the setting a forwarded start gives up as before");
+                model.Shutdown();
+            }
+            moonlight_config_t saved{};
+            if (moonlight_config_load(&saved))
+                prosperolight::host_preferences_remove(saved.hosts[0]);
         }
 
         // Selection, port, removal, reset, and shutdown each clear the window.
@@ -1284,7 +1545,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(13, true);
+            visit(14, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -1547,7 +1808,14 @@ int main(int argc, char **argv)
                 {60, 0, Direction::none, "offline"},
                 {10, 0, Direction::down},
                 {20, confirm, Direction::none, "add-row"},
-                {60, back, Direction::none, "add-prompt"},
+                {60, 0, Direction::none, "add-prompt"},
+                {15, 0, Direction::left},
+                {15, 0, Direction::left},
+                {15, 0, Direction::down},
+                {15, 0, Direction::down},
+                {15, confirm},
+                {15, confirm},
+                {30, back, Direction::none, "add-ipv6"},
             },
             "");
     {
@@ -2106,6 +2374,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
              down,
@@ -2225,6 +2494,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // PC commands
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -2244,7 +2514,7 @@ int main(int argc, char **argv)
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
     session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
+            {settings, down, right, right, enter, down, down, down, down, down, down, down, down, down,
              down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");

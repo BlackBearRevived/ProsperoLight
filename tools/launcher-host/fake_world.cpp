@@ -24,6 +24,7 @@ namespace
 
 std::mutex guard;
 std::vector<Pc> pcs;
+std::map<std::string, std::string> saved_pins;
 std::atomic<int> pair_state{MOONLIGHT_BACKEND_PAIR_IDLE};
 std::string pair_host;
 std::string pair_console_name;
@@ -75,7 +76,8 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     snapshot->main10_supported = pc->main10 ? 1u : 0u;
     snapshot->pyrowave_profiles = pc->pyrowave_profiles;
     std::snprintf(snapshot->name, sizeof(snapshot->name), "%s", pc->name.c_str());
-    std::snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "id-%s", pc->name.c_str());
+    std::snprintf(snapshot->unique_id, sizeof(snapshot->unique_id), "%s",
+                  pc->identity.empty() ? ("id-" + pc->name).c_str() : pc->identity.c_str());
     std::snprintf(snapshot->server_version, sizeof(snapshot->server_version), "7.1.431.-1");
     if (pc->paired && fetch_library)
     {
@@ -103,6 +105,11 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
 std::vector<Pc> &world()
 {
     return pcs;
+}
+
+std::map<std::string, std::string> &pins()
+{
+    return saved_pins;
 }
 
 void finish_pairing(bool accepted)
@@ -248,6 +255,22 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
     return describe(host, http_port, snapshot, false);
 }
 
+moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
+                                                              uint16_t known_port, const char *host,
+                                                              uint16_t http_port, uint16_t)
+{
+    std::lock_guard<std::mutex> lock(guard);
+    const auto pin = saved_pins.find(std::string(known_host) + ":" + std::to_string(known_port));
+    Pc *pc = find(host, http_port);
+    if (pin == saved_pins.end())
+        return MOONLIGHT_BACKEND_IDENTITY_UNPAIRED;
+    if (!pc || !pc->online || pc->certificate != pin->second)
+        return MOONLIGHT_BACKEND_IDENTITY_REFUSED;
+    saved_pins[std::string(host) + ":" + std::to_string(http_port)] = pc->certificate;
+    pc->paired = true;
+    return MOONLIGHT_BACKEND_IDENTITY_VERIFIED;
+}
+
 int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
                                  const char *one_time_pin, const char *passphrase)
 {
@@ -283,6 +306,7 @@ moonlight_backend_pair_state_t moonlight_backend_pair_poll(moonlight_backend_sna
 int moonlight_backend_forget_pin(const char *host, uint16_t port)
 {
     std::lock_guard<std::mutex> lock(guard);
+    saved_pins.erase(std::string(host) + ":" + std::to_string(port));
     if (Pc *pc = find(host, port))
         pc->paired = false;
     return 0;

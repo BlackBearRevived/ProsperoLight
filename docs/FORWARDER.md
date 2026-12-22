@@ -15,7 +15,7 @@ ProsperoLight does not make the tiles. Tools that follow the
 | Argument | Meaning |
 | --- | --- |
 | `--app <name or number>` | The app to start, as the Games page names it (`Steam Big Picture`), or its number in Sunshine. Required: without it the launcher opens as usual. |
-| `--pc <name or address>` | The saved PC to stream from: its name as the PCs page shows it, or its address, with the port when Sunshine does not use the default one (`192.168.1.50:48989`). Without it, the PC that was selected last. |
+| `--pc <name or address>` | The saved PC to stream from: its name as the PCs page shows it, or its address, with the port when Sunshine does not use the default one (`192.168.1.50:48989`, `[2001:db8::10]:48989`). Without it, the PC that was selected last. |
 | `--exit-after-stream` | When the stream ends normally, close ProsperoLight so the console returns to the home screen. Without it, the launcher opens. |
 
 Each value may also follow an equals sign (`--app=Desktop`). Names are compared whole and
@@ -62,7 +62,7 @@ PCs, their apps and box art under `/data/prosperolight/forwarder`:
 | `pcs/<key>.json` | One paired PC and the apps it lists. |
 | `posters/<key>/<id>.png` | One app's box art, as Sunshine sent it (usually 600x800). |
 
-`<key>` is the PC's address and port, as in `192.168.1.50_47989`. A PC's file looks like this:
+`<key>` is the PC's address and port, as in `192.168.1.50_47989`; the colons of an IPv6 address become `_`. A PC's file looks like this:
 
 ```json
 {
@@ -95,6 +95,9 @@ The code is in [`include/forwarder_catalog.hpp`](../include/forwarder_catalog.hp
 - The forwarded stream is started once. After it, ProsperoLight behaves as if it had been
   opened from its own tile.
 - The PC has to be saved and paired beforehand, from ProsperoLight itself.
+- A PC that does not answer within about 15 seconds opens the launcher instead. With **Wake PC
+  at start** on for that PC (Settings → PC settings), ProsperoLight wakes it and waits up to 90
+  seconds more.
 
 Parsing and matching are in [`include/forwarded_launch.hpp`](../include/forwarded_launch.hpp);
 the steps are in [`src/launcher/forwarded_start.hpp`](../src/launcher/forwarded_start.hpp).

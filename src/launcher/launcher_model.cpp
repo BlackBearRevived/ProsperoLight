@@ -230,6 +230,7 @@ void Model::ResetSelected()
     health_due_ms_ = 0;
     library_due_ms_ = 0;
     ClearWakeState();
+    start_wake_ = StartWake::off;
     selected_app_ = 0;
     artwork_wanted_.clear();
     artwork_asked_.clear();
@@ -552,6 +553,32 @@ void Model::WakeSelectedHost()
     ++revision_;
 }
 
+void Model::ArmStartWake()
+{
+    const moonlight_config_host_t *host = selected_host();
+    start_wake_ = !session_only_ && host && moonlight_wol_mac_is_valid(host->mac) &&
+                          prosperolight::host_preferences(host).wake_at_start
+                      ? StartWake::armed
+                      : StartWake::off;
+}
+
+// The selected PC answered, or did not: decides the start's wake once.
+void Model::AdvanceStartWake(bool online)
+{
+    if (start_wake_ != StartWake::armed)
+        return;
+    const HostStatus status = host_status(config_.selected_host);
+    if (!online && (!status.known || status.online))
+        return; // not confirmed offline yet
+    start_wake_ = StartWake::off;
+    // The setting may have been turned off since the start.
+    if (online || !can_wake_selected() ||
+        !prosperolight::host_preferences(selected_host()).wake_at_start)
+        return;
+    WakeSelectedHost();
+    start_wake_ = StartWake::sending;
+}
+
 bool Model::RequestStream()
 {
     auto reject = [&](const char *code, const char *title, const char *body)
@@ -635,6 +662,29 @@ void *Model::Worker(void *self)
     return nullptr;
 }
 
+// A PC answered with the identity of one saved at another address. Its certificate, not
+// its word, says whether it is that PC; then the pairing already works here.
+void Model::RecognizeSavedPc(const Job &job, JobResult *result)
+{
+    moonlight_backend_snapshot_t &state = result->snapshot;
+    if (session_only_ || !state.online || !state.unique_id[0])
+        return;
+    for (const moonlight_config_host_t &saved : job.saved)
+    {
+        if (std::strcmp(saved.unique_id, state.unique_id) != 0)
+            continue;
+        const auto identity =
+            moonlight_backend_check_identity(saved.address, moonlight_config_host_port(&saved),
+                                             job.host, job.port, state.https_port);
+        if (identity == MOONLIGHT_BACKEND_IDENTITY_VERIFIED && !state.paired)
+            result->result = job.kind == JobKind::refresh
+                                 ? moonlight_backend_refresh(job.host, job.port, &state)
+                                 : moonlight_backend_health(job.host, job.port, &state);
+        state.identity = identity;
+        return;
+    }
+}
+
 void Model::Run(const Job &job, JobResult *result)
 {
     const auto started = std::chrono::steady_clock::now();
@@ -671,10 +721,12 @@ void Model::Run(const Job &job, JobResult *result)
         break;
     case JobKind::refresh:
         result->result = moonlight_backend_refresh(job.host, job.port, &result->snapshot);
+        RecognizeSavedPc(job, result);
         break;
     case JobKind::health:
     case JobKind::sweep:
         result->result = moonlight_backend_health(job.host, job.port, &result->snapshot);
+        RecognizeSavedPc(job, result);
         break;
     case JobKind::wake:
         // The sender makes one pass and never sleeps or polls; recovery is
@@ -782,6 +834,17 @@ bool Model::StartNext()
         return false;
     }
 
+    if (next.kind == JobKind::refresh || next.kind == JobKind::health ||
+        next.kind == JobKind::sweep)
+    {
+        for (unsigned index = 0; index < config_.host_count; ++index)
+        {
+            const moonlight_config_host_t &host = config_.hosts[index];
+            if (host.unique_id[0] && (moonlight_config_host_port(&host) != next.port ||
+                                      std::strcmp(host.address, next.host) != 0))
+                next.saved.push_back(host);
+        }
+    }
     job_ = next;
     result_ = {};
     __atomic_store_n(&worker_done_, 0, __ATOMIC_RELEASE);
@@ -910,6 +973,8 @@ bool Model::ApplyWake(const Job &job, const JobResult &result)
     if (!IsSelected(job.host, job.port) || wake_state_ != WakeState::sending)
         return false;
     const bool sent = result.result == 0 && result.wake.successful_datagrams > 0;
+    if (start_wake_ == StartWake::sending)
+        start_wake_ = sent ? StartWake::sent : StartWake::off;
     if (sent)
     {
         wake_state_ = WakeState::checking;
@@ -1012,6 +1077,44 @@ bool Model::Remember(const char *host, std::uint16_t port,
            std::strcmp(before.running, status.running) != 0;
 }
 
+// Whether the PC at this endpoint may join the entry that has its identity.
+bool Model::BelongsToSavedPc(const char *host, std::uint16_t port,
+                             const moonlight_backend_snapshot_t &state) const
+{
+    for (unsigned index = 0; state.unique_id[0] && index < config_.host_count; ++index)
+    {
+        const moonlight_config_host_t &saved = config_.hosts[index];
+        if (std::strcmp(saved.unique_id, state.unique_id) != 0 ||
+            (moonlight_config_host_port(&saved) == port && std::strcmp(saved.address, host) == 0))
+            continue;
+        if (state.identity != MOONLIGHT_BACKEND_IDENTITY_VERIFIED &&
+            state.identity != MOONLIGHT_BACKEND_IDENTITY_UNPAIRED)
+            return false;
+        // A saved name or IPv6 address stays, so the PC must answer to it: one that only works from
+        // outside the home network would otherwise hide the address that works inside it.
+        if (moonlight_config_is_typed(saved.address) && !moonlight_config_is_typed(host) &&
+            !host_status(index).online)
+            return false;
+    }
+    return true;
+}
+
+// An entry that moved or was merged leaves its old address: so does its certificate.
+void Model::ForgetReplacedPins(const moonlight_config_t &before)
+{
+    for (unsigned index = 0; index < before.host_count; ++index)
+    {
+        const moonlight_config_host_t &old = before.hosts[index];
+        const std::uint16_t port = moonlight_config_host_port(&old);
+        bool kept = false;
+        for (unsigned now = 0; now < config_.host_count; ++now)
+            kept = kept || (moonlight_config_host_port(&config_.hosts[now]) == port &&
+                            std::strcmp(config_.hosts[now].address, old.address) == 0);
+        if (!kept)
+            (void)moonlight_backend_forget_pin(old.address, port);
+    }
+}
+
 // Stores what a PC said about itself. Sunshine's identity can merge two saved
 // entries into one, which moves indexes: the selection follows its PC.
 bool Model::Upsert(const char *host, std::uint16_t port, const moonlight_backend_snapshot_t &state)
@@ -1033,8 +1136,9 @@ bool Model::Upsert(const char *host, std::uint16_t port, const moonlight_backend
     const moonlight_config_t before = config_;
     const std::uint8_t *mac =
         state.mac_valid && moonlight_wol_mac_is_valid(state.mac) ? state.mac : nullptr;
+    const bool belongs = BelongsToSavedPc(host, port, state);
     const int index = moonlight_config_upsert_host(&config_, host, port, state.name,
-                                                   state.unique_id, mac, manual);
+                                                   belongs ? state.unique_id : "", mac, manual);
     if (index < 0)
         return false;
     const bool was_selected = selected_port == port && std::strcmp(selected_address, host) == 0;
@@ -1054,6 +1158,18 @@ bool Model::Upsert(const char *host, std::uint16_t port, const moonlight_backend
     if (std::memcmp(&before, &config_, sizeof(config_)) == 0)
         return false;
     Save();
+    if (!session_only_)
+        ForgetReplacedPins(before);
+    // The selected PC is now reached another way: ask it there.
+    if (const moonlight_config_host_t *selected = selected_host();
+        selected && selected_address[0] &&
+        (moonlight_config_host_port(selected) != selected_port ||
+         std::strcmp(selected->address, selected_address) != 0))
+    {
+        Copy(backend_.host, sizeof(backend_.host), selected->address);
+        backend_.http_port = moonlight_config_host_port(selected);
+        QueueSelectedRefresh();
+    }
     return true;
 }
 
@@ -1155,6 +1271,7 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
     // While it reconnects, the list keeps showing the PC as it was.
     if (success || !health_.Reconnecting())
         changed = Remember(job.host, job.port, backend_, backend_.online != 0) || changed;
+    AdvanceStartWake(success);
     return changed || !was_valid || was_reconnecting != health_.Reconnecting() ||
            was_wake_checking != (wake_state_ == WakeState::checking);
 }
@@ -1165,11 +1282,14 @@ void Model::PublishCatalog(const char *host, std::uint16_t port,
     // An unpaired PC answers without its apps: what was written before stays.
     if (session_only_ || !state.online || !state.paired)
         return;
-    const char *name = state.name;
+    const char *name = nullptr;
     for (std::uint32_t i = 0; i < config_.host_count; ++i)
         if (std::strcmp(config_.hosts[i].address, host) == 0 &&
-            moonlight_config_host_port(&config_.hosts[i]) == port && config_.hosts[i].name[0])
-            name = config_.hosts[i].name;
+            moonlight_config_host_port(&config_.hosts[i]) == port)
+            name = config_.hosts[i].name[0] ? config_.hosts[i].name : state.name;
+    // An answer can move its PC to another entry: that one's own refresh writes the file.
+    if (!name)
+        return;
     if (prosperolight::forwarder_catalog::publish_pc(name, host, port, state.apps))
         prosperolight_debug_line("catalog", "pc=%s:%u apps=%zu", host, port, state.apps.size());
 }

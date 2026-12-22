@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #pragma once
+#include "ipv6_text.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -28,12 +29,27 @@ static inline int server_port_parse(const char *text, uint16_t *port)
     return 1;
 }
 
-/* An optional suffix specifies the server HTTP port, not its Web UI port. */
+/* A host name, IPv4 address or IPv6 address, the last in brackets when a port follows.
+ * An optional suffix specifies the server HTTP port, not its Web UI port. */
 static inline int server_endpoint_parse(const char *input, char *host, size_t capacity,
                                         uint16_t fallback_port, uint16_t *port)
 {
     if (!input || !host || !port || !capacity || !input[0])
         return 0;
+    uint8_t address[IPV6_BYTES];
+    char text[IPV6_TEXT_SIZE];
+    uint16_t value = fallback_port ? fallback_port : 47989;
+    const char *rest = ipv6_endpoint(input, address);
+    if (rest)
+    {
+        ipv6_format(address, text);
+        if (strlen(text) >= capacity ||
+            (*rest && (*rest != ':' || !server_port_parse(rest + 1, &value))))
+            return 0;
+        memcpy(host, text, strlen(text) + 1);
+        *port = value;
+        return 1;
+    }
     const char *colon = strchr(input, ':');
     const size_t length = colon ? (size_t)(colon - input) : strlen(input);
     if (!length || length >= capacity)
@@ -41,7 +57,6 @@ static inline int server_endpoint_parse(const char *input, char *host, size_t ca
     for (size_t i = 0; i < length; ++i)
         if ((unsigned char)input[i] <= 32 || input[i] == '/' || input[i] == '[' || input[i] == ']')
             return 0;
-    uint16_t value = fallback_port ? fallback_port : 47989;
     if (colon && !server_port_parse(colon + 1, &value))
         return 0;
     memcpy(host, input, length);

@@ -8,6 +8,28 @@
 
 - **HDR tone mapping to your TV (#186).** **Settings → Picture calibration → HDR tone mapping** (off by default) fits an HDR stream to the peak brightness measured by the PS5's own HDR adjustment. When the PC's display is brighter than the TV, for example a virtual display that reports 1000 nits or more, highlights are rolled off smoothly instead of clipping; darker parts of the picture stay as they were, and nothing changes when the PC's display is not brighter. It works with HEVC and PyroWave, from the next stream. **TV peak brightness** replaces the measured value (400–4000 nits), and the panel beside these settings shows the PS5's calibration.
 
+### PCs
+
+- **PCs over IPv6 (#212).** **Add a PC** accepts IPv6 addresses such as `2001:db8::10` or `[2001:db8::10]:48989`, and DNS names that have one, to reach a PC whose connection has no public IPv4 address. A name with both kinds of address uses the one that answers. The on-screen keyboard has an **IPv6** layout, and detailed statistics show which one the stream uses. The PC's host must be set to listen on IPv6. See [USER_GUIDE.md](docs/USER_GUIDE.md#ipv6).
+
+- **An address that does not answer delays less (#212).** When a name has several addresses, ProsperoLight tries the next after a quarter of a second instead of after a whole timeout.
+
+- **`.local` names (#182).** **Add a PC** resolves names such as `my-pc.local` on the local network (mDNS), so they work when the router's DNS does not know them. The PC is found again after its address changes.
+
+- **A PC stays paired when its address changes (#182).** When a search finds a paired PC at a new address, ProsperoLight checks the PC's certificate there, then updates the saved address and keeps the pairing. A device that only repeats the PC's identity is listed on its own and changes nothing.
+
+- **A search keeps the name of a saved PC (#182).** A PC saved by host name no longer has its name replaced by the IP address a search finds, which also lost its pairing. If the name does not answer on this network, the address found is listed as well, already paired.
+
+### Launcher
+
+- **Wake the PC when ProsperoLight starts (#188).** **Settings → PC settings → Wake PC at start** (off by default, for each PC) sends Wake-on-LAN once when ProsperoLight starts and the last selected PC, or the one a forwarder names, is offline. A forwarder then waits up to 90 seconds for the PC instead of about 15. Returning to the launcher after a stream never wakes the PC. See [USER_GUIDE.md](docs/USER_GUIDE.md#wake-the-pc-when-prosperolight-starts).
+
+- **Forwarders wait for the app list.** A PC that came back while a forwarder was waiting could be reported as not having the app, because it answered before its app list arrived.
+
+- **Pair with a one-time PIN from Apollo (#176).** Create a one-time PIN in Apollo's web interface, then choose **Use one-time PIN** under PCs and type the PIN and its passphrase on the PS5. The button appears for unpaired Apollo PCs; **Pair this PC** still shows a PIN on the TV.
+
+- **Pairing works on the next try after a wrong PIN.** Hosts keep a failed attempt and refused the one after it. ProsperoLight now clears it first, and the message gives the real reason instead of "Sunshine does not support client-side unpair".
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

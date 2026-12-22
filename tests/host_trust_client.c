@@ -12,6 +12,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Only gs_init() needs these two; the test host sends no MAC address.
+int moonlight_wol_parse_mac(const char *text, uint8_t out_mac[MOONLIGHT_WOL_MAC_BYTES])
+{
+    (void)text;
+    (void)out_mac;
+    return 0;
+}
+
+void LiInitializeServerInformation(PSERVER_INFORMATION information)
+{
+    memset(information, 0, sizeof(*information));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 5);
@@ -52,7 +65,7 @@ int main(int argc, char **argv)
         strcpy(server.address, "127.0.0.1");
         http_init(&identity, 0);
         http_set_timeout_ms(2000);
-        assert(gs_pair(&server, "1234", "Den&updateState=0") == GS_INVALID);
+        assert(gs_pair(&server, "1234", "Den&updateState=0", NULL) == GS_INVALID);
         // Exercise the largest supported PEM together with an escaped name.
         // Padding only the in-memory copy leaves the saved identity untouched.
         size_t length = strlen(identity.cert_pem);
@@ -60,8 +73,24 @@ int main(int argc, char **argv)
         bytes_to_hex((const unsigned char *)identity.cert_pem, identity.cert_hex,
                      sizeof(identity.cert_pem) - 1);
         // The test host records the initial request and declines the PIN.
-        assert(gs_pair(&server, "1234", argv[4]) == GS_NOT_AUTHORIZED);
+        assert(gs_pair(&server, "1234", argv[4], NULL) == GS_NOT_AUTHORIZED);
         assert(!server.paired);
+    }
+    else if (strcmp(argv[3], "handshake") == 0)
+    {
+        // "PIN" or "PIN:passphrase". Reports whether the host offers one-time
+        // PINs, then the outcome, for the test host to compare.
+        char pin[5];
+        const char *passphrase = strchr(argv[4], ':');
+        snprintf(pin, sizeof(pin), "%.4s", argv[4]);
+        gs_server_t server;
+        http_init(&identity, 0);
+        http_set_timeout_ms(5000);
+        assert(gs_init(&server, &identity, "127.0.0.1", port) == GS_OK);
+        printf("one-time=%d\n", (server.host_capabilities & GS_HOST_ONE_TIME_PIN) != 0);
+        int result = gs_pair(&server, pin, "Living Room", passphrase ? passphrase + 1 : NULL);
+        assert((result == GS_OK) == server.paired);
+        printf("%s\n", server.paired ? "paired" : gs_error);
     }
     else if (strcmp(argv[3], "unpair") == 0)
     {
@@ -78,6 +107,40 @@ int main(int argc, char **argv)
             assert(result != GS_OK && pem[0]);
         else
             assert(result == GS_OK && !pem[0] && !server.paired);
+    }
+    else if (strncmp(argv[3], "claim", 5) == 0)
+    {
+        // A saved PC ("desk.local") seems to answer at 127.0.0.1.
+        char known[GS_HOST_PIN_PATH], before[GS_HOST_CERT_CAPACITY];
+        assert(host_pin_path(known, argv[1], "desk.local", 47989) == GS_OK);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        assert(host_pin_forget(known) == GS_OK);
+        assert(gs_claim_endpoint(&identity, "desk.local", 47989, "127.0.0.1", port, port) ==
+               GS_WRONG_STATE);
+        assert(host_pin_load(argv[4], before) == GS_OK && before[0]);
+        assert(host_pin_save(known, before) == GS_OK);
+        const bool own_pin = strcmp(argv[3], "claim-pinned") == 0;
+        if (!own_pin)
+            assert(host_pin_forget(path) == GS_OK);
+        const bool same = strcmp(argv[3], "claim-same") == 0;
+        const int result =
+            gs_claim_endpoint(&identity, "desk.local", 47989, "127.0.0.1", port, port);
+        assert(result == (same ? GS_OK : GS_HOST_CERT_CHANGED));
+        assert(host_pin_load(path, pem) == GS_OK);
+        assert(same ? strcmp(pem, before) == 0 : own_pin == (pem[0] != 0));
+        // The saved PC keeps its certificate until the launcher drops the old address.
+        assert(host_pin_load(known, pem) == GS_OK && strcmp(pem, before) == 0);
+    }
+    else if (strcmp(argv[3], "ipv6") == 0)
+    {
+        http_response_t response = {0};
+        assert(host_pin_load(argv[4], pem) == GS_OK && pem[0]);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        assert(http_get("::1", port, 1, pem, "/", &response) == GS_OK && response.length == 2);
+        assert(strcmp(http_last_ipv6(), "::1") == 0);
+        http_response_free(&response);
     }
     else if (strcmp(argv[3], "proof") == 0)
     {

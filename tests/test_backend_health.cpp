@@ -12,8 +12,10 @@
 
 static bool reachable = true, list_available = false, paired = true;
 static int status_requests, list_requests;
+static int claim_result = GS_OK;
 static void *(*pair_worker)(void *);
 static std::string paired_name;
+static std::string paired_secret;
 
 const char *gs_error = "timeout";
 extern "C"
@@ -38,6 +40,11 @@ extern "C"
         server->current_game = paired ? 42 : 0;
         return reachable ? GS_OK : GS_IO_ERROR;
     }
+    int gs_claim_endpoint(client_identity_t *, const char *, unsigned short, const char *,
+                          unsigned short, unsigned short)
+    {
+        return claim_result;
+    }
     int gs_applist(gs_server_t *, app_entry_t **list)
     {
         ++list_requests;
@@ -61,8 +68,9 @@ extern "C"
         std::memset(bytes, 0, size);
         return GS_OK;
     }
-    int gs_pair(gs_server_t *, const char[4], const char *name)
+    int gs_pair(gs_server_t *, const char pin[4], const char *name, const char *passphrase)
     {
+        paired_secret = passphrase ? std::string(pin) + "/" + passphrase : "";
         paired_name = name;
         paired = true;
         return GS_OK;
@@ -89,18 +97,50 @@ int main()
     assert(moonlight_backend_refresh(host, 47989, &state) == GS_IO_ERROR);
     assert(!state.online && !state.library_loaded && list_requests == 2);
 
+    // Only the certificate makes it the saved PC; silence is not proof.
+    const auto check = [&](int result)
+    {
+        claim_result = result;
+        return moonlight_backend_check_identity("desk.local", 47989, host, 47989, 47984);
+    };
+    assert(check(GS_OK) == MOONLIGHT_BACKEND_IDENTITY_VERIFIED);
+    assert(check(GS_WRONG_STATE) == MOONLIGHT_BACKEND_IDENTITY_UNPAIRED);
+    assert(check(GS_HOST_CERT_CHANGED) == MOONLIGHT_BACKEND_IDENTITY_REFUSED);
+    assert(check(GS_IO_ERROR) == MOONLIGHT_BACKEND_IDENTITY_REFUSED);
+
     // The worker may start long after the launcher has released its input.
     reachable = true;
     paired = false;
-    assert(moonlight_backend_pair_start(host, 47989, "Bad&name") == GS_INVALID);
+    assert(moonlight_backend_pair_start(host, 47989, "Bad&name", nullptr, nullptr) == GS_INVALID);
+    const std::string too_long(65, 'a');
+    for (const char *pin : {"", "123", "12345", "12a4"})
+        assert(moonlight_backend_pair_start(host, 47989, "PS5", pin, "pass") == GS_INVALID);
+    for (const char *passphrase : {"", "abc", too_long.c_str()})
+        assert(moonlight_backend_pair_start(host, 47989, "PS5", "1234", passphrase) == GS_INVALID);
+    assert(moonlight_backend_pair_start(host, 47989, "PS5", "1234", nullptr) == GS_INVALID);
+    assert(moonlight_backend_pair_start(host, 47989, "PS5", nullptr, "pass") == GS_INVALID);
     assert(!pair_worker);
     char name[] = "Living Room_1";
-    assert(moonlight_backend_pair_start(host, 47989, name) == GS_OK);
-    assert(moonlight_backend_pair_start(host, 47989, "Other PC") == GS_WRONG_STATE);
+    assert(moonlight_backend_pair_start(host, 47989, name, nullptr, nullptr) == GS_OK);
+    assert(moonlight_backend_pair_start(host, 47989, "Other PC", nullptr, nullptr) ==
+           GS_WRONG_STATE);
     name[0] = '\0';
     assert(pair_worker);
     pair_worker(nullptr);
     assert(paired_name == "Living Room_1");
     assert(moonlight_backend_pair_poll(&state, nullptr) == MOONLIGHT_BACKEND_PAIR_SUCCEEDED);
-    assert(state.paired && state.online);
+    assert(state.paired && state.online && paired_secret.empty());
+
+    // A one-time PIN from the PC: nothing to show, and both reach the handshake.
+    paired = false;
+    char pin[] = "0427", passphrase[] = "couch";
+    assert(moonlight_backend_pair_start(host, 47989, "PS5", pin, passphrase) == GS_OK);
+    pin[0] = passphrase[0] = '\0';
+    char shown[5] = "x";
+    assert(moonlight_backend_pair_poll(&state, shown) == MOONLIGHT_BACKEND_PAIR_PREPARING);
+    assert(!shown[0]);
+    pair_worker(nullptr);
+    assert(paired_secret == "0427/couch");
+    assert(moonlight_backend_pair_poll(&state, shown) == MOONLIGHT_BACKEND_PAIR_SUCCEEDED);
+    assert(!shown[0]);
 }

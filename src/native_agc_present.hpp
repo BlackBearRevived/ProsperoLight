@@ -33,6 +33,8 @@ struct HostMode
     bool matched;
 };
 inline HostMode host_mode{};
+// "IPv4" or "IPv6", once the connection is made.
+inline const char *address_family = "";
 } // namespace stream_overlay
 
 typedef struct native_agc_metrics

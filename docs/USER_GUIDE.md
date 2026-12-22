@@ -54,14 +54,47 @@ Profiles organize a household's settings. They do not lock other users out of sh
 Before pairing, open **Settings → General → Console name** to choose how your PS5 appears on the PC. ProsperoLight picks a name such as `PS5-3F9A` once and saves it with your settings. Use **About** to check which console you are managing on the PC.
 
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
-2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IPv4 address.
+2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IP address or host name.
 3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
+   With Apollo you can start on the PC instead: see [One-time PIN](#one-time-pin-apollo).
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
+
+### One-time PIN (Apollo)
+
+Create the PIN on the PC first, then finish pairing from the couch:
+
+1. In Apollo's web interface, open **PIN**, choose the one-time PIN (OTP) tab and enter a passphrase of at least 4 letters or digits. Apollo shows a 4-digit PIN that works once, for 3 minutes. If you also enter a device name there, Apollo uses it instead of the console name.
+2. In ProsperoLight, select the PC under **PCs** and choose **Use one-time PIN**. Type the PIN, then the passphrase. Capital letters matter.
+
+If the PIN or passphrase does not match, try again: the PIN stays valid until its 3 minutes are over. ProsperoLight does not save or log either of them.
+
+The button appears for an unpaired Apollo PC. Sunshine has no one-time PINs, and Vibepollo's web interface cannot create one, so those PCs show **Pair**.
 
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+
+### Host names and changing addresses
+
+**Add a PC** takes an IPv4 address, an [IPv6 address](#ipv6) or a host name, with a port such as `:48989` if the PC does not use the default one. A name ending in `.local`, such as `my-pc.local`, is looked up on the local network with mDNS, so the router does not need to know it. Windows, macOS and Linux with Avahi answer to their computer name followed by `.local`. mDNS does not cross routers, VLANs or most VPNs: use an address or a DNS name there.
+
+If a PC saved by IP address gets a new one, search for PCs again. ProsperoLight recognizes the PC, checks that it still has the certificate you paired with, then updates the saved address and keeps the pairing. A PC with another certificate is listed separately and the saved one stays as it was.
+
+A PC saved by name keeps that name when a search finds it. If the name does not answer on the current network, for example a public DNS name used at home, the list also shows the address that was found. The pairing works for both.
+
+### IPv6
+
+Use IPv6 to reach a PC whose internet connection has no public IPv4 address. The console needs an IPv6 address of its own from the router. Streaming on the home network works as before without it.
+
+- **Address:** enter `2001:db8::10`, or `[2001:db8::10]:48989` with a port. The **IPv6** layout of the on-screen keyboard has the digits, letters and brackets. Link-local addresses (`fe80::…`) are not supported.
+- **Host name:** a DNS name can have an IPv4 and an IPv6 address. ProsperoLight tries IPv4 first and IPv6 a quarter of a second later, then streams over the one that answered. `.local` names use IPv4 only.
+- **On the PC:** Sunshine, Apollo and Vibepollo listen on IPv4 only by default. Set **Address family** to **IPv4+IPv6** in the web interface (**Configuration → Network**), or `address_family = both` in the configuration file, and restart the host.
+- **Firewall:** IPv6 has no port forwarding. Allow the host's ports to the PC's IPv6 address in the router's firewall and in the PC's own: TCP 47984, 47989 and 48010, and UDP 47998 to 48000 with the default port. Do not open 47990, the web interface.
+
+Many PCs change their temporary IPv6 address daily. Use the stable one, or a dynamic DNS name.
+
+A PC saved by IPv6 address keeps it when a search finds the PC's IPv4 address. PC search and Wake-on-LAN use IPv4. Detailed statistics show **IPv4** or **IPv6** in the **Link** row.
 
 ### Naming your console
 
@@ -77,7 +110,7 @@ Sunshine normally uses **47989** as its base port. Discovered hosts advertise th
 
 ProsperoLight can wake a saved PC after learning a valid MAC from Sunshine. Pair with Sunshine first, then refresh the selected PC while it is awake; the MAC is stored in configuration and survives restart. Sunshine exposes the real MAC to authorized HTTPS clients, while unpaired HTTP `/serverinfo` returns a zero placeholder that ProsperoLight ignores. An older configuration that migrates to version 9 starts with no saved MAC, so each saved PC must answer a paired refresh once while awake before it can be awakened later.
 
-When a saved PC is known offline and has a valid learned MAC, the primary PC button changes from **Try again** to **Wake PC**. Confirming it sends IPv4 Wake-on-LAN packets in the background and changes the button to disabled **Checking**. Without a learned MAC, **Try again** performs the normal refresh and no wake packet is sent. ProsperoLight never wakes a PC automatically before connecting and never offers wake while the PC is online.
+When a saved PC is known offline and has a valid learned MAC, the primary PC button changes from **Try again** to **Wake PC**. Confirming it sends IPv4 Wake-on-LAN packets in the background and changes the button to disabled **Checking**. Without a learned MAC, **Try again** performs the normal refresh and no wake packet is sent. ProsperoLight never offers wake while the PC is online, and wakes a PC by itself only with the setting below.
 
 The sender uses the selected PC's configured IPv4 address or resolved IPv4 result when available, limited broadcast `255.255.255.255`, and active non-loopback IPv4 interface broadcast addresses. It sends the standard 102-byte magic packet to deduplicated ports: `9`, `47009`, Sunshine HTTP base + `9`, `10`, `11`, `13`, and `21`. Port `7` is not used, and no `/24` or other subnet size is assumed. Routed/VLAN broadcasts, IPv6, and router or relay configuration are outside this implementation.
 
@@ -86,6 +119,15 @@ The PC must already support wake from the selected power state. Check firmware/B
 After a successful send, ProsperoLight checks the selected PC every second for up to 30 seconds, then returns to its normal health cadence. **Wake packet sent** only confirms that at least one complete 102-byte datagram left the console. It does not prove that the PC woke. The PC waking and the launcher returning online are separate observations; if it does not appear, the launcher stops checking rather than asserting that wake failed.
 
 A deliberate port change treats the endpoint as a different Sunshine instance and clears its saved identity and MAC until a refresh identifies it again. Missing or malformed `<mac>` data in a later response never erases a valid stored MAC. See [Troubleshooting](TROUBLESHOOTING.md#wake-pc-is-missing-or-the-pc-does-not-wake).
+
+#### Wake the PC when ProsperoLight starts
+
+Turn on **Settings → PC settings → Wake PC at start** for a PC you want woken automatically. It is **off by default** and set for each PC. When ProsperoLight starts and that PC is offline, it sends the same packets as **Wake PC**, once:
+
+- Only the PC last selected is woken, or the one a [forwarder](FORWARDER.md) names. Other saved PCs are left alone.
+- The PC must have a learned MAC. ProsperoLight first checks three times that the PC does not answer, so the packet can take several seconds to go out.
+- It happens once each time the app starts. Coming back to the launcher after a stream never wakes the PC, so you can put it to sleep from the stream. If the PS5 rests with ProsperoLight open, resuming it may not count as a start.
+- A forwarder waits up to 90 seconds after the packet for the PC to answer, instead of giving up after about 15.
 
 ### Multiple controllers
 
@@ -204,7 +246,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
-You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
 
 Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
 
@@ -222,11 +264,11 @@ Choose **Fractional refresh rates** for this PC.
 
 Open detailed statistics to check the request. For example, **Host mode: 2560x1440 @ 119.88 (matched)** means the client requested that mode. Check the PC's display settings to verify the applied mode. If the PS5 reports no refresh rate, the client uses the stream FPS.
 
-**Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
+**Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, or the PC is reached over IPv6, Moonlight uses its own address-based detection: a public IPv6 address counts as remote, and its packets are limited to 1184 bytes. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 
-With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode and final packet size.
+With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote`, or `IPv6` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode, address family and final packet size.
 
-The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective` and `video_packet_size_bytes` appear only after a successful handshake.
+The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective`, `network_address_family` and `video_packet_size_bytes` appear only after a successful handshake.
 
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
 

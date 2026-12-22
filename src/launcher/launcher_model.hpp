@@ -31,6 +31,7 @@ struct HostStatus
     bool known = false; // false until the PC has answered or failed once
     bool online = false;
     bool paired = false;
+    bool one_time_pin = false; // the PC can create a PIN to be typed here
     unsigned app_count = 0;
     int current_app_id = 0;
     char running[64] = {}; // name of the app Sunshine is running, when it is in the list
@@ -215,6 +216,11 @@ class Model
     {
         return pairing_pin_;
     }
+    // The PIN came from the PC: there is none to show. Stays set until the next pairing.
+    bool pairing_with_one_time_pin() const
+    {
+        return one_time_pairing_;
+    }
     float pairing_seconds_left() const;
 
     // ---- requests ----
@@ -225,7 +231,9 @@ class Model
         Notify(kind, std::move(title), std::move(body), seconds);
     }
     void Refresh(bool discover);
-    void StartPairing();
+    // With a one-time PIN and its passphrase from the PC, or without either to
+    // show a PIN that is typed on the PC.
+    void StartPairing(const char *one_time_pin = nullptr, const char *passphrase = nullptr);
     void Unpair();
     void RemoveHost();
     // On failure *error says what to type instead.
@@ -237,6 +245,20 @@ class Model
     // Queues one non-blocking wake request for the selected offline PC. Does
     // nothing when can_wake_selected() is false or a wake is already active.
     void WakeSelectedHost();
+    // Wakes the selected PC once if it turns out to be offline, when its
+    // settings ask for it. Called at the app's start only; selecting another
+    // PC, or an answer from this one, calls it off.
+    void ArmStartWake();
+    // The start's wake packet is still to be decided on or sent.
+    bool start_wake_pending() const
+    {
+        return start_wake_ == StartWake::armed || start_wake_ == StartWake::sending;
+    }
+    // The start's wake packet went out to the selected PC.
+    bool start_wake_sent() const
+    {
+        return start_wake_ == StartWake::sent;
+    }
     // True when the stream may start; otherwise a notice says why not.
     bool RequestStream();
     bool ResolveStreamOptions(moonlight_stream_options_t &options, std::string &error) const;
@@ -312,6 +334,8 @@ class Model
         bool announce = false;     // tell the player when the PC does not answer
         bool catalog_only = false; // box art for the forwarder catalog: saved, not shown
         Picture picture;           // box art already fetched: decoded, not asked for again
+        // The other saved PCs, to recognize one that has moved to this address.
+        std::vector<moonlight_config_host_t> saved;
     };
     struct JobResult
     {
@@ -331,12 +355,14 @@ class Model
     };
     static void *Worker(void *self);
     void Run(const Job &job, JobResult *result);
+    void RecognizeSavedPc(const Job &job, JobResult *result);
     bool StartNext();
     void Apply(const Job &job, JobResult &result);
     void ApplyDiscovery(const JobResult &result);
     bool ApplySelected(const Job &job, const JobResult &result);
     bool ApplyWake(const Job &job, const JobResult &result);
     void ClearWakeState();
+    void AdvanceStartWake(bool online);
     void PollPairing();
     void QueueSelectedRefresh(bool announce = false);
     void QueueSweep();
@@ -347,6 +373,9 @@ class Model
     bool Remember(const char *host, std::uint16_t port, const moonlight_backend_snapshot_t &state,
                   bool online);
     bool Upsert(const char *host, std::uint16_t port, const moonlight_backend_snapshot_t &state);
+    bool BelongsToSavedPc(const char *host, std::uint16_t port,
+                          const moonlight_backend_snapshot_t &state) const;
+    void ForgetReplacedPins(const moonlight_config_t &before);
     void Notify(NoticeKind kind, std::string title, std::string body = {}, float seconds = 0.0f);
     // Writes the PC's app list where forwarder tools read it.
     void PublishCatalog(const char *host, std::uint16_t port,
@@ -364,6 +393,14 @@ class Model
     std::uint64_t now_ms_ = 0;
     WakeState wake_state_ = WakeState::none;
     std::uint64_t wake_check_deadline_ms_ = 0;
+    enum class StartWake : std::uint8_t
+    {
+        off,
+        armed,   // waiting to learn whether the PC is offline
+        sending, // the packet is queued or on its way
+        sent,
+    };
+    StartWake start_wake_ = StartWake::off;
     unsigned selected_app_ = 0;
     unsigned revision_ = 1;
     std::vector<StatusEntry> statuses_;
@@ -417,6 +454,10 @@ class Model
     moonlight_backend_pair_state_t pairing_state_ = MOONLIGHT_BACKEND_PAIR_IDLE;
     std::uint64_t pairing_started_ms_ = 0;
     char pairing_pin_[5] = {};
+    // Kept only until the pairing worker has them; never saved or logged.
+    std::string one_time_pin_;
+    std::string one_time_passphrase_;
+    bool one_time_pairing_ = false;
 
     bool save_pending_ = false;
     std::uint64_t save_due_ms_ = 0;

@@ -7,7 +7,8 @@
 // Turns "start this app on that PC" into the launcher's own actions: select
 // the PC, wait for it to answer, select the app. The caller then starts the
 // stream exactly as a press on Start does. It gives up with a sentence for the
-// player when the PC is unknown, silent, unpaired or without that app.
+// player when the PC is unknown, silent, unpaired or without that app. A PC
+// that was sent a wake packet at the start gets longer to answer.
 #pragma once
 
 #include "forwarded_launch.hpp"
@@ -38,6 +39,7 @@ class ForwardedStart
         launch_ = std::move(launch);
         active_ = launch_.requested();
         selected_ = false;
+        waking_ = false;
         deadline_ms_ = now_ms + patience_ms;
     }
 
@@ -50,6 +52,12 @@ class ForwardedStart
     const prosperolight::ForwardedLaunch &launch() const
     {
         return launch_;
+    }
+
+    // A wake packet went out and the PC has not answered yet.
+    bool waking() const
+    {
+        return active_ && waking_;
     }
 
     bool exit_after_stream() const
@@ -71,6 +79,7 @@ class ForwardedStart
                                 : "\"" + launch_.pc + "\" " + i18n::tr("is not a saved PC."));
             if (static_cast<std::uint32_t>(host) != model.config().selected_host)
                 model.SelectHost(static_cast<unsigned>(host));
+            model.ArmStartWake();
             selected_ = true;
             return Step::waiting;
         }
@@ -84,12 +93,22 @@ class ForwardedStart
             if (!backend.paired)
                 return Fail(message, pc + " " + i18n::tr("is not paired with this PS5."));
             const int app = prosperolight::forwarded_app(backend, launch_.app);
+            // A PC that just came back answers before its app list has arrived.
+            if (app < 0 && !backend.library_loaded && now_ms < deadline_ms_)
+                return Step::waiting;
             if (app < 0)
                 return Fail(message, "\"" + launch_.app + "\" " + i18n::tr("was not found on") +
                                          " " + pc + ".");
             model.SelectApp(static_cast<unsigned>(app));
             active_ = false;
             return Step::start;
+        }
+        if (model.start_wake_pending())
+            return Step::waiting;
+        if (!waking_ && model.start_wake_sent())
+        {
+            waking_ = true;
+            deadline_ms_ = now_ms + kWakePatienceMs;
         }
         // An offline answer is not final: the PC may be waking or reconnecting.
         if (now_ms >= deadline_ms_)
@@ -99,6 +118,8 @@ class ForwardedStart
 
   private:
     static constexpr std::uint64_t kPatienceMs = 15000;
+    // From the wake packet: a PC that was shut down has to start first.
+    static constexpr std::uint64_t kWakePatienceMs = 90000;
 
     static std::string PcName(const Model &model)
     {
@@ -119,6 +140,7 @@ class ForwardedStart
     prosperolight::ForwardedLaunch launch_;
     bool active_ = false;
     bool selected_ = false;
+    bool waking_ = false;
     std::uint64_t deadline_ms_ = 0;
 };
 

@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdatomic.h>
 #include "ps5_network_metrics.h"
+#include "../../include/ipv6_text.h"
 #include "../../include/mdns_packet.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +77,8 @@ int sceNetResolverCreate(const char *name, int pool, int flags);
 int sceNetResolverDestroy(int resolver);
 int sceNetResolverStartNtoa(int resolver, const char *host, uint32_t *address,
                             int timeout_microseconds, int retries, int flags);
+int sceNetResolverStartNtoa6(int resolver, const char *host, void *address,
+                             int timeout_microseconds, int retries, int flags);
 int sceNetSend(int socket, const void *buffer, size_t length, int flags);
 int sceNetSendto(int socket, const void *buffer, size_t length, int flags,
                  const struct sockaddr *address, socklen_t address_length);
@@ -500,12 +503,11 @@ static int parse_ipv4(const char *text, unsigned char octets[4])
 int __inet_pton(int family, const char *text, void *address)
 {
     unsigned char octets[4];
-    /* No IPv6 here, so no text is a valid IPv6 address: 0, not an error.
-     * libcurl asks this to tell a host name from an address, and took -1 for
-     * "an IPv6 address": it then sent no server name and compared the
-     * certificate with an address, so every HTTPS request failed. */
+    /* A host name is 0, "not an address", never an error: libcurl asks this to
+     * tell them apart, and takes anything else for an IPv6 address. It then
+     * sends no server name, and every HTTPS request fails. */
     if (family == AF_INET6)
-        return 0;
+        return text && address && ipv6_parse(text, address);
     if (family != AF_INET) {
         errno = EAFNOSUPPORT;
         return -1;
@@ -520,8 +522,9 @@ const char *__inet_ntop(int family, const void *address, char *text,
                         socklen_t length)
 {
     const unsigned char *octets = address;
+    char ipv6[IPV6_TEXT_SIZE];
     int written;
-    if (family != AF_INET) {
+    if (family != AF_INET && family != AF_INET6) {
         errno = EAFNOSUPPORT;
         return NULL;
     }
@@ -529,8 +532,13 @@ const char *__inet_ntop(int family, const void *address, char *text,
         errno = EINVAL;
         return NULL;
     }
-    written = snprintf(text, length, "%u.%u.%u.%u", octets[0], octets[1],
-                       octets[2], octets[3]);
+    if (family == AF_INET6) {
+        ipv6_format(octets, ipv6);
+        written = snprintf(text, length, "%s", ipv6);
+    }
+    else
+        written = snprintf(text, length, "%u.%u.%u.%u", octets[0], octets[1],
+                           octets[2], octets[3]);
     if (written < 0 || (socklen_t)written >= length) {
         errno = ENOSPC;
         return NULL;
@@ -569,6 +577,8 @@ enum {
 struct resolved {
     uint32_t addresses[RESOLVED_ADDRESSES]; /* network byte order */
     unsigned count;
+    uint8_t address6[IPV6_BYTES]; /* tried after the IPv4 ones */
+    int has_address6;
 };
 
 static uint64_t monotonic_ms(void)
@@ -706,12 +716,36 @@ static int resolve_mdns(const char *name, struct resolved *result)
     return found;
 }
 
-static int resolve_dns(const char *name, int timeout_microseconds, int retries,
+/* Whether the console has an IPv6 address and a way out of its network. A UDP
+ * connect picks the route without sending anything. */
+static int has_ipv6_route(void)
+{
+    static const uint8_t anywhere[IPV6_BYTES] = {0x20, [15] = 1};
+    struct sockaddr_in6 address = {0};
+    struct sockaddr_in6 local = {0};
+    socklen_t length = sizeof(local);
+    int routed;
+    const int socket_id = sceNetSocket("moonlight-route6", AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    if (socket_id < 0)
+        return 0;
+#ifndef __linux__ // Host-only adapter tests use Linux sockaddr_in6.
+    address.sin6_len = sizeof(address);
+#endif
+    address.sin6_family = AF_INET6;
+    address.sin6_port = htons(9);
+    memcpy(&address.sin6_addr, anywhere, sizeof(anywhere));
+    routed = sceNetConnect(socket_id, (const struct sockaddr *)&address, sizeof(address)) >= 0 &&
+             sceNetGetsockname(socket_id, (struct sockaddr *)&local, &length) >= 0 &&
+             local.sin6_family == AF_INET6 && ipv6_is_usable((const uint8_t *)&local.sin6_addr);
+    sceNetSocketClose(socket_id);
+    return routed;
+}
+
+static int resolve_dns(const char *name, int family, int timeout_microseconds, int retries,
                        struct resolved *result)
 {
     int pool = sceNetPoolCreate("moonlight-dns", 0x4000, 0);
     int resolver;
-    int resolve_result;
     if (pool < 0)
         return EAI_MEMORY;
     resolver = sceNetResolverCreate("moonlight-dns", pool, 0);
@@ -719,82 +753,122 @@ static int resolve_dns(const char *name, int timeout_microseconds, int retries,
         sceNetPoolDestroy(pool);
         return EAI_FAIL;
     }
-    resolve_result = sceNetResolverStartNtoa(resolver, name, &result->addresses[0],
-                                             timeout_microseconds, retries, 0);
+    if (family != AF_INET6)
+        result->count = sceNetResolverStartNtoa(resolver, name, &result->addresses[0],
+                                                timeout_microseconds, retries, 0) >= 0;
+    /* A DNS server that never answers for IPv6 costs a second, once. */
+    if (family == AF_INET6 || (family == AF_UNSPEC && has_ipv6_route()))
+        result->has_address6 =
+            sceNetResolverStartNtoa6(resolver, name, result->address6, 1000000,
+                                     result->count ? 0 : retries, 0) >= 0 &&
+            ipv6_is_usable(result->address6);
     sceNetResolverDestroy(resolver);
     sceNetPoolDestroy(pool);
-    if (resolve_result < 0)
-        return EAI_NONAME;
-    result->count = 1;
-    return 0;
+    return result->count || result->has_address6 ? 0 : EAI_NONAME;
 }
 
-static int resolve_name(const char *name, struct resolved *result)
+static int resolve_name(const char *name, int family, struct resolved *result)
 {
     if (!is_local_name(name))
-        return resolve_dns(name, 5000000, 2, result);
+        return resolve_dns(name, family, 5000000, 2, result);
+    if (family == AF_INET6)
+        return EAI_NONAME;
     if (resolve_mdns(name, result))
         return 0;
     /* Some routers serve .local names themselves. They answer at once, and a
      * PC that is off must not hold up the checks of the others. */
-    return resolve_dns(name, 1000000, 1, result);
+    return resolve_dns(name, AF_INET, 1000000, 1, result);
+}
+
+/* Appends one address to the list; 0 when there is no memory. */
+static int append_address(struct addrinfo ***tail, int family, const void *bytes,
+                          uint16_t network_port, const struct addrinfo *hints)
+{
+    union {
+        struct sockaddr_in ipv4;
+        struct sockaddr_in6 ipv6;
+    } *address;
+    struct addrinfo *info = calloc(1, sizeof(*info) + sizeof(*address));
+    if (!info)
+        return 0;
+    address = (void *)(info + 1);
+    if (family == AF_INET6) {
+        info->ai_addrlen = sizeof(address->ipv6);
+        address->ipv6.sin6_family = AF_INET6;
+        address->ipv6.sin6_port = network_port;
+        memcpy(&address->ipv6.sin6_addr, bytes, IPV6_BYTES);
+    }
+    else {
+        info->ai_addrlen = sizeof(address->ipv4);
+        address->ipv4.sin_family = AF_INET;
+        address->ipv4.sin_port = network_port;
+        memcpy(&address->ipv4.sin_addr, bytes, sizeof(address->ipv4.sin_addr));
+    }
+    info->ai_addr = (struct sockaddr *)address;
+#ifndef __linux__ // Host-only adapter tests use Linux socket addresses.
+    info->ai_addr->sa_len = (uint8_t)info->ai_addrlen;
+#endif
+    info->ai_family = family;
+    info->ai_socktype = hints ? hints->ai_socktype : 0;
+    info->ai_protocol = hints ? hints->ai_protocol : 0;
+    **tail = info;
+    *tail = &info->ai_next;
+    return 1;
 }
 
 int getaddrinfo(const char *node, const char *service,
                 const struct addrinfo *hints, struct addrinfo **result)
 {
-    struct resolved resolved = {{0}, 1};
+    struct resolved resolved = {.count = 1};
     struct addrinfo **tail = result;
     unsigned char octets[4];
     uint16_t network_port;
+    int complete = 1;
     int family = hints ? hints->ai_family : AF_UNSPEC;
 
     if (!result)
         return EAI_FAIL;
     *result = NULL;
-    if (family != AF_UNSPEC && family != AF_INET)
+    if (family != AF_UNSPEC && family != AF_INET && family != AF_INET6)
         return EAI_FAMILY;
     if (!parse_port(service, &network_port))
         return EAI_SERVICE;
 
     if (!node) {
+        if (family == AF_INET6)
+            return EAI_FAMILY;
         if (!hints || !(hints->ai_flags & AI_PASSIVE)) {
             static const unsigned char loopback[4] = {127, 0, 0, 1};
             memcpy(&resolved.addresses[0], loopback, sizeof(loopback));
         }
     }
+    else if (ipv6_parse(node, resolved.address6)) {
+        if (family == AF_INET)
+            return EAI_NONAME;
+        resolved.count = 0;
+        resolved.has_address6 = 1;
+    }
     else if (parse_ipv4(node, octets)) {
+        if (family == AF_INET6)
+            return EAI_NONAME;
         memcpy(&resolved.addresses[0], octets, sizeof(octets));
     }
     else {
-        const int error = resolve_name(node, &resolved);
+        int error;
+        resolved.count = 0;
+        error = resolve_name(node, family, &resolved);
         if (error)
             return error;
     }
 
-    for (unsigned i = 0; i < resolved.count; ++i) {
-        struct sockaddr_in *address;
-        struct addrinfo *info = calloc(1, sizeof(*info) + sizeof(*address));
-        if (!info) {
-            freeaddrinfo(*result);
-            *result = NULL;
-            return EAI_MEMORY;
-        }
-        address = (struct sockaddr_in *)(info + 1);
-#ifndef __linux__ // Host-only adapter tests use Linux sockaddr_in.
-        address->sin_len = sizeof(*address);
-#endif
-        address->sin_family = AF_INET;
-        address->sin_port = network_port;
-        address->sin_addr.s_addr = resolved.addresses[i];
-
-        info->ai_family = AF_INET;
-        info->ai_socktype = hints ? hints->ai_socktype : 0;
-        info->ai_protocol = hints ? hints->ai_protocol : 0;
-        info->ai_addrlen = sizeof(*address);
-        info->ai_addr = (struct sockaddr *)address;
-        *tail = info;
-        tail = &info->ai_next;
+    for (unsigned i = 0; i < resolved.count && complete; ++i)
+        complete = append_address(&tail, AF_INET, &resolved.addresses[i], network_port, hints);
+    if (complete && resolved.has_address6)
+        complete = append_address(&tail, AF_INET6, resolved.address6, network_port, hints);
+    if (!complete) {
+        freeaddrinfo(*result);
+        *result = NULL;
+        return EAI_MEMORY;
     }
     return 0;
 }

@@ -180,7 +180,8 @@ for the keyboard controls and how the host uses the name.
 
 ### Custom server port
 
-Use **Add PC** and enter `IPv4:HTTP-port`, for example `192.168.1.5:48000`.
+Use **Add PC** and enter `IPv4:HTTP-port`, for example `192.168.1.5:48000`, or
+`[IPv6]:HTTP-port`, for example `[2001:db8::10]:48000`.
 This is the HTTP port (47989 by default), not the browser administration port.
 The selected PC's address always shows its port. Automatic discovery retains
 explicitly saved endpoints; the port is not a global streaming setting.

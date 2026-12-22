@@ -143,7 +143,7 @@ STREAM_ARCHIVES := build/stream-deps/libmoonlight-common-c.a \
 	build/stream-deps/libopus.a build/stream-deps/libmbedtls.a \
 	build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
 STREAM_INPUTS := deps.json $(wildcard patches/moonlight-common-c/*.patch patches/mbedtls/*.patch patches/opus/*.patch) tools/build-stream-deps.sh tools/native-toolchain.sh \
-	include/console_name.h include/mdns_packet.h include/server_endpoint.h $(wildcard src/gamestream/* platform/ps5/*) \
+	include/console_name.h include/ipv6_text.h include/mdns_packet.h include/server_endpoint.h $(wildcard src/gamestream/* platform/ps5/*) \
 	$(wildcard third_party/moonlight-common-c/src/* third_party/moonlight-common-c/enet/*) \
 	$(wildcard third_party/mbedtls/library/* third_party/mbedtls/include/mbedtls/*) \
 	$(wildcard third_party/opus/src/* third_party/opus/include/*)
@@ -275,7 +275,7 @@ test-host-trust:
 	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
 		-ffunction-sections -Wl,--gc-sections -Isrc/gamestream -Ithird_party/moonlight-common-c/src \
 		-Ithird_party/mbedtls/include tests/host_trust_client.c src/gamestream/client.c src/gamestream/mini_xml.c \
-		src/gamestream/server_commands.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/gs_log.c src/gamestream/certgen.c \
+		src/gamestream/server_commands.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
 		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
 	@python3 tests/paired_host_tls.py build/tests/host_trust_client
 
@@ -356,6 +356,9 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@clang -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -fvisibility=hidden \
 		tests/test_socket_metrics.c -Wl,--gc-sections -o build/tests/socket_metrics
 	@build/tests/socket_metrics
+	@clang -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror \
+		tests/test_tcp_connect.c -o build/tests/tcp_connect
+	@build/tests/tcp_connect
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_stream_network.cpp $(HOST_TEST_LDFLAGS) -o build/tests/stream_network
 	@build/tests/stream_network

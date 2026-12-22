@@ -37,6 +37,8 @@ extern "C"
     {
         SERVER_INFORMATION server_info;
         char address[128];
+        // Where to stream: `address`, or the IPv6 address it last answered on.
+        char route[128];
         unsigned short http_port;
         unsigned short https_port;
         bool paired;

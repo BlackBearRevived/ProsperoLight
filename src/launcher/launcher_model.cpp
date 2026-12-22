@@ -1053,9 +1053,9 @@ bool Model::BelongsToSavedPc(const char *host, std::uint16_t port,
         if (state.identity != MOONLIGHT_BACKEND_IDENTITY_VERIFIED &&
             state.identity != MOONLIGHT_BACKEND_IDENTITY_UNPAIRED)
             return false;
-        // A saved name stays, so the PC must answer to it: a name that only works from outside
-        // the home network would otherwise hide the address that works inside it.
-        if (moonlight_config_is_name(saved.address) && !moonlight_config_is_name(host) &&
+        // A saved name or IPv6 address stays, so the PC must answer to it: one that only works from
+        // outside the home network would otherwise hide the address that works inside it.
+        if (moonlight_config_is_typed(saved.address) && !moonlight_config_is_typed(host) &&
             !host_status(index).online)
             return false;
     }

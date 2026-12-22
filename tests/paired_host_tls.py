@@ -5,6 +5,7 @@
 import hashlib
 import http.server
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests += 1
+        self.server.host = self.headers["Host"]
         self.send_response(200)
         self.send_header("Content-Length", "2")
         self.end_headers()
@@ -23,6 +25,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+class IPv6Server(http.server.HTTPServer):
+    address_family = socket.AF_INET6
+
+
+def has_ipv6():
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
 
 
 class PairingHandler(Handler):
@@ -83,6 +98,20 @@ def main(binary, root):
             client("get", "trusted")  # the pairing works at the new address
             client("claim-pinned", certs[1])  # paired here as another PC
             assert server.requests == 3
+            if has_ipv6():
+                with IPv6Server(("::1", 0), Handler) as six:
+                    six.requests = 0
+                    six.socket = ctx.wrap_socket(six.socket, server_side=True)
+                    thread = threading.Thread(target=six.serve_forever, daemon=True)
+                    thread.start()
+                    try:
+                        client("ipv6", certs[0], six.server_port)
+                        assert six.host == f"[::1]:{six.server_port}"
+                    finally:
+                        six.shutdown()
+                        thread.join()
+            else:
+                print("IPv6 TLS request SKIPPED: this machine has no IPv6 loopback")
             client("save", certs[0])
             identity = [(root / name).read_bytes() for name in ("cert.pem", "key.pem")]
             with http.server.HTTPServer(("127.0.0.1", 0), PairingHandler) as other:

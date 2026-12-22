@@ -32,6 +32,7 @@ struct Pc
     std::string name;
     bool online = true;
     bool paired = true;
+    bool pairing_rejected = false; // it was paired, and the PC forgot this console
     bool discoverable = true;
     bool hevc = true;
     bool main10 = true;

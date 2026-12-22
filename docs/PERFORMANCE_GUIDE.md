@@ -35,6 +35,25 @@ The original analysis modeled a 4K HEVC decode cost of approximately 3.7 ms plus
 
 For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120** may be decode-limited even at lower bitrates: use HEVC or reduce resolution rather than assuming that frame pacing will solve throughput limits.
 
+## Bitrate suggestions
+
+When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**.
+
+| What the stream showed | What you see |
+| --- | --- |
+| Frames lost in at least 10% of the seconds, or at least 1% of all frames lost over three or more seconds | **The network limited this stream.** A lower bitrate |
+| Decoding slower than the frame rate allows in at least 10% of the seconds, without that much loss | **The PS5's decoder limited this stream.** A lower bitrate |
+| Trouble in at most 2% of the seconds, and the busiest ten seconds used at least 90% of the setting | A higher bitrate, up to the limit below |
+| Anything else | No suggestion |
+
+- The first five seconds are left out, and at least 60 more are needed.
+- About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.
+- A stream that used less than 30% of its setting gets no lower suggestion: its bitrate was not the problem.
+- A lower suggestion is three quarters of the setting, or of what the stream used if that is less.
+- A higher one is a quarter more, never above 80 Mbps for HEVC over 90 FPS, 110 Mbps for other HEVC, 80 Mbps for H.264 or 500 Mbps for PyroWave. H.264 at 4K above 60 FPS never gets one.
+
+These thresholds are cautious first choices based on the limits on this page, not the result of a separate study. A stream started from a home screen shortcut that closes ProsperoLight afterwards shows no suggestion. With **Diagnostic logs** on, the session log has a `bitrate` line with the measurements and the reason, also when nothing is suggested; please include it if a suggestion looks wrong.
+
 ## PyroWave network guidance
 
 PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.

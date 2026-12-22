@@ -42,6 +42,7 @@
 #include <opus_multistream.h>
 
 #include "moonlight_stream.hpp"
+#include "bitrate_suggestion.hpp"
 #include "host_session_exit.hpp"
 #include "stream_profile.hpp"
 #include "frame_cadence.hpp"
@@ -760,6 +761,7 @@ typedef struct native_renderer_state
     moonlight::RecentCount recent_fec_recovered, recent_fec_failed, recent_invalid;
     moonlight::RecentCount recent_frames_lost, recent_frames_seen;
     moonlight::WindowedTiming decode_window, queue_window, reassembly_window;
+    moonlight::StreamTally tally; // decode owner, for the bitrate suggestion
     // Presentation worker: one-second submit and wait windows for the overlay.
     moonlight::WindowedTiming present_window, present_wait_window;
     moonlight::CatchUpGuard catchup;
@@ -2895,6 +2897,10 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     state->recent_frames_seen.update(network_enqueue_us, frames_seen);
     state->decoder_drop_share.update(network_enqueue_us, state->drops.decoder, frames_seen);
     state->packet_rate.update(network_enqueue_us, state->rtp_packet_count);
+    state->tally.update(
+        arrival_us,
+        {state->stream_bytes, state->access_units, state->drops.network, state->drops.decoder},
+        state->decode_window.last_p95_us, 1000000u / state->stream_fps);
     if (!state->access_units || rate_updated)
         state->rtt_valid = LiGetEstimatedRttInfo(&state->rtt_ms, &state->rtt_variance_ms);
     if (decode_unit->frameHostProcessingLatency)
@@ -7489,6 +7495,11 @@ done:
         metrics->callback_to_flip_average_us =
             renderer.latency_calls ? renderer.callback_to_flip_total_us / renderer.latency_calls
                                    : 0;
+        metrics->tally = renderer.tally.tally;
+#if PROSPEROLIGHT_PYROWAVE
+        if (use_pyrowave)
+            metrics->tally = prosperolight::pyrowave::stream_tally();
+#endif
         snprintf(metrics->error, sizeof(metrics->error), "%s", stream_error);
     }
 #if PROSPEROLIGHT_TEST_LAB

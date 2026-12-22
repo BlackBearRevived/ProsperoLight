@@ -89,14 +89,38 @@ int main(int argc,char **argv) {
  FILE *four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
  assert(fwrite(bad,1,sizeof(bad),four)==sizeof(bad));fclose(four);
  assert(!prosperolight::host_preferences(&a).commands);
- // Version 4 (PC commands) still reads, with waking at start off; the setting round-trips.
+ // Version 4 (PC commands) still reads, with waking at start off and the global bitrate for every
+ // codec; the settings round-trip.
  const unsigned char v4[]={'P','L','H',4,1,2,1,80,0,1,1,2,1,2,1,1};
  four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
  assert(fwrite(v4,1,sizeof(v4),four)==sizeof(v4));fclose(four);
  p=prosperolight::host_preferences(&a);
- assert(p.commands && p.commands_confirm==1 && p.scale==80 && !p.wake_at_start);
+ using Bitrates=std::array<unsigned,3>;
+ assert(p.commands && p.commands_confirm==1 && p.scale==80 && (p.bitrate_mbps==Bitrates{}));
+ // Each codec keeps its own bitrate, for this PC only; one past the slider's end is refused.
+ p.bitrate_mbps={40,300,1000};assert(prosperolight::host_preferences_save(a,p));
+ assert((prosperolight::host_preferences(&a).bitrate_mbps==Bitrates{40,300,1000}));
+ assert(prosperolight::host_preferences(&a).commands);
+ moonlight_config_host_t c{};strcpy(c.address,"192.168.1.7");
+ assert((prosperolight::host_preferences(&c).bitrate_mbps==Bitrates{}));
+ p.bitrate_mbps[1]=1001;assert(!prosperolight::host_preferences_save(a,p));
+ assert(prosperolight::host_preferences(&a).bitrate_mbps[1]==300);
+ p.bitrate_mbps={};
+ const unsigned char bad6[]={'P','L','H',6,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,233,3,0,0};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(bad6,1,sizeof(bad6),four)==sizeof(bad6));fclose(four);
+ assert(!prosperolight::host_preferences(&a).commands);
+ // Version 5 (waking at start) still reads, with the global bitrate for every codec.
+ const unsigned char v5[]={'P','L','H',5,1,2,1,80,0,1,1,2,1,2,1,1,1};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(v5,1,sizeof(v5),four)==sizeof(v5));fclose(four);
+ p=prosperolight::host_preferences(&a);
+ assert(p.wake_at_start && p.commands && p.scale==80 && (p.bitrate_mbps==Bitrates{}));
+ p.wake_at_start=false;p.bitrate_mbps={40,0,0};assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);assert(!p.wake_at_start && (p.bitrate_mbps==Bitrates{40,0,0}));
  p.wake_at_start=true;assert(prosperolight::host_preferences_save(a,p));
  p=prosperolight::host_preferences(&a);assert(p.wake_at_start && p.commands && p.scale==80);
+ assert((p.bitrate_mbps==Bitrates{40,0,0}));p.bitrate_mbps={};
  assert(!prosperolight::host_preferences(&b).wake_at_start);
  const unsigned char bad5[]={'P','L','H',5,1,2,1,80,0,1,1,2,1,2,1,1,2};
  four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);

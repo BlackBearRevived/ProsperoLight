@@ -16,6 +16,7 @@
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_panel.hpp"
 #include "host_commands.hpp"
+#include "bitrate_suggestion.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "mdns_packet.h"
@@ -4528,6 +4529,138 @@ void expect_rgb(const float *rgb, float r, float g, float b)
     EXPECT_NEAR(rgb[1], g, 1e-4f);
     EXPECT_NEAR(rgb[2], b, 1e-4f);
 }
+
+moonlight_stream_options_t BitrateOptions(unsigned codec, unsigned resolution, unsigned fps,
+                                          unsigned mbps)
+{
+    moonlight_stream_options_t options{};
+    options.video_codec = codec;
+    options.stream_resolution = resolution;
+    options.stream_fps = fps;
+    options.bitrate_kbps = mbps * 1000u;
+    return options;
+}
+
+// Ten minutes that used the whole setting without trouble; a test then spoils it.
+moonlight_stream_tally_t CleanTally(unsigned mbps)
+{
+    moonlight_stream_tally_t tally{};
+    tally.seconds = 600;
+    tally.frames = 600u * 60u;
+    tally.sustained_kbps = mbps * 800u;
+    return tally;
+}
+
+TEST(BitrateSuggestion, LossSuggestsLessAndNamesTheNetwork)
+{
+    const auto options =
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, 60, 100);
+    auto tally = CleanTally(100);
+    tally.lossy_seconds = 90;
+    tally.lost_frames = 90;
+    // Decoding suffers from lost frames too: the network is the cause to name.
+    tally.slow_decode_seconds = 90;
+    const auto suggestion = moonlight::suggest_bitrate(tally, options);
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::Network);
+    EXPECT_EQ(suggestion.codec, MOONLIGHT_VIDEO_CODEC_HEVC);
+    EXPECT_EQ(suggestion.current_mbps, 100u);
+    EXPECT_EQ(suggestion.suggested_mbps, 70u);
+}
+
+TEST(BitrateSuggestion, SlowDecodingSuggestsAKnownSmoothBitrate)
+{
+    auto tally = CleanTally(200);
+    tally.slow_decode_seconds = 120;
+    const auto suggestion = moonlight::suggest_bitrate(
+        tally,
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, 120, 200));
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::Decoder);
+    EXPECT_EQ(suggestion.suggested_mbps, 80u);
+}
+
+TEST(BitrateSuggestion, ShortIdleAndUnclearStreamsSuggestNothing)
+{
+    const auto options =
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, 60, 80);
+    auto brief = CleanTally(80);
+    brief.seconds = 59;
+    brief.lossy_seconds = 30;
+    EXPECT_EQ(moonlight::suggest_bitrate(brief, options).reason,
+              moonlight::BitrateReason::TooShort);
+    EXPECT_EQ(moonlight::suggest_bitrate({}, options).suggested_mbps, 0u);
+
+    auto idle = CleanTally(10);
+    idle.lossy_seconds = 100;
+    EXPECT_EQ(moonlight::suggest_bitrate(idle, options).reason, moonlight::BitrateReason::TooIdle);
+    EXPECT_EQ(moonlight::suggest_bitrate(idle, options).suggested_mbps, 0u);
+
+    auto unclear = CleanTally(80);
+    unclear.lossy_seconds = 30;
+    EXPECT_EQ(moonlight::suggest_bitrate(unclear, options).reason,
+              moonlight::BitrateReason::Unclear);
+    EXPECT_EQ(moonlight::suggest_bitrate(unclear, options).suggested_mbps, 0u);
+
+    const auto below = moonlight::suggest_bitrate(CleanTally(40), options);
+    EXPECT_EQ(below.reason, moonlight::BitrateReason::BelowSetting);
+    EXPECT_EQ(below.suggested_mbps, 0u);
+}
+
+TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
+{
+    const auto suggest = [](unsigned codec, unsigned resolution, unsigned fps, unsigned mbps)
+    {
+        return moonlight::suggest_bitrate(CleanTally(mbps),
+                                          BitrateOptions(codec, resolution, fps, mbps));
+    };
+    constexpr unsigned k4K = MOONLIGHT_STREAM_RESOLUTION_2160P;
+    auto suggestion = suggest(MOONLIGHT_VIDEO_CODEC_HEVC, k4K, 60, 40);
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::Headroom);
+    EXPECT_EQ(suggestion.suggested_mbps, 50u);
+    EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_HEVC, k4K, 120, 70).suggested_mbps, 80u);
+    suggestion = suggest(MOONLIGHT_VIDEO_CODEC_HEVC, k4K, 120, 80);
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::AtLimit);
+    EXPECT_EQ(suggestion.suggested_mbps, 0u);
+    // H.264 at 4K above 60 FPS can drop frames at any bitrate.
+    EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_H264, k4K, 120, 20).suggested_mbps, 0u);
+    EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_PYROWAVE, k4K, 120, 450).suggested_mbps, 500u);
+}
+
+TEST(BitrateSuggestion, HdrInH264CountsAsHevc)
+{
+    EXPECT_EQ(moonlight::streamed_codec(MOONLIGHT_VIDEO_CODEC_H264, true),
+              MOONLIGHT_VIDEO_CODEC_HEVC);
+    EXPECT_EQ(moonlight::streamed_codec(MOONLIGHT_VIDEO_CODEC_H264, false),
+              MOONLIGHT_VIDEO_CODEC_H264);
+    EXPECT_EQ(moonlight::streamed_codec(MOONLIGHT_VIDEO_CODEC_PYROWAVE, true),
+              MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+}
+
+TEST(BitrateSuggestion, TallyCountsTroubledSecondsAfterTheWarmup)
+{
+    moonlight::StreamTally tally;
+    moonlight::StreamTally::Totals totals;
+    // 60 frames of 12,500 bytes a second: 6,000 kbps, then 12,000 for ten seconds.
+    for (unsigned second = 0; second <= 35; ++second)
+    {
+        for (unsigned frame = 0; frame < 60; ++frame)
+        {
+            const uint64_t now = 1000000u + second * 1000000u + frame * 16667u;
+            const bool slow = second == 2 || second == 20;
+            tally.update(now, totals, slow ? 20000 : 4000, 16667);
+            totals.bytes += second >= 20 && second < 30 ? 25000 : 12500;
+            ++totals.frames;
+        }
+        // One loss inside the warm-up, two after it.
+        totals.lost += second == 1 || second == 12 || second == 14 ? 1 : 0;
+    }
+    EXPECT_NEAR(tally.tally.seconds, 31u, 1u);
+    EXPECT_EQ(tally.tally.lossy_seconds, 2u);
+    EXPECT_EQ(tally.tally.lost_frames, 2u);
+    EXPECT_GE(tally.tally.slow_decode_seconds, 1u);
+    EXPECT_LE(tally.tally.slow_decode_seconds, 2u);
+    EXPECT_NEAR(tally.tally.sustained_kbps, 12000u, 700u);
+}
+
 } // namespace
 
 TEST(HdrToneMapping, CurveKeepsMidtonesAndEndsAtTheTvPeak)

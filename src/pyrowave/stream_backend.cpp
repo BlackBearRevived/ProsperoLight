@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <new>
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "bitrate_suggestion.hpp"
 #include "native_agc_present.hpp"
 #include "stream_overlay.hpp"
 #include "stream_backend.hpp"
@@ -95,6 +96,8 @@ struct Session
     std::atomic<uint64_t> rtp_packets{0}, fec_recovered{0}, fec_failed{0}, invalid_packets{0};
     // Newest host frame number seen, lost frames included; -1 before the first frame.
     std::atomic<int64_t> last_frame_number{-1};
+    std::atomic<uint64_t> missing{0}; // frames that never arrived, from gaps in the numbers
+    moonlight::StreamTally tally;     // worker only
     uint32_t host_latency_frames{}, host_latency_min_tenths_ms{}, host_latency_max_tenths_ms{};
     uint64_t host_latency_total_tenths_ms{};
     size_t high_water{};
@@ -102,6 +105,7 @@ struct Session
     std::atomic<uint64_t> submit_total_us{0}, submit_max_us{0}, allocation_failures{0};
 };
 std::unique_ptr<Session> session;
+moonlight_stream_tally_t last_tally{};
 void (*error_callback)(int) = nullptr;
 std::atomic<uint64_t> presented_count{0};
 std::atomic<uint64_t> confirmed_unique_count{0};
@@ -991,6 +995,11 @@ void *worker(void *)
                 hud.decode_average_us = uint64_t(samples ? decode_ms * 1000 / samples : 0);
                 hud.decoder_load_permille = unsigned(hud.decode_average_us * s.fps / 1000);
                 bandwidth.update(now, s.bytes.load(std::memory_order_relaxed));
+                // A frame with lost packets still shows, damaged; one without its base does not.
+                s.tally.update(now,
+                               {s.bytes.load(), s.incoming.load(),
+                                s.missing.load() + s.partial.load() + s.rejected.load(), 0},
+                               hud.decode_average_us, 1000000u / s.fps);
                 hud.bitrate_kbps = bandwidth.average_kbps;
                 hud.peak_bitrate_kbps = bandwidth.peak_kbps;
                 packet_rate.update(now, s.rtp_packets.load(std::memory_order_relaxed));
@@ -1243,6 +1252,9 @@ int submit(PDECODE_UNIT unit)
         }
         session->decisions.record(frame.number, frame.rtp_timestamp, frame.queued_us, 0, "arrival");
         ++session->incoming;
+        const int64_t newest = session->last_frame_number.load();
+        if (newest >= 0 && frame.number > newest + 1)
+            session->missing += uint64_t(frame.number - newest - 1);
         session->last_frame_number.store(frame.number);
         session->bytes += offset;
         session->queue.push_back(std::move(frame));
@@ -1282,6 +1294,7 @@ void cleanup()
                                      : 0),
             (unsigned long long)session->submit_max_us.load(),
             (unsigned long long)session->allocation_failures.load());
+        last_tally = session->tally.tally;
         requested_hdr = false;
         session->backend.reset();
         session->context.reset();
@@ -1292,6 +1305,10 @@ void cleanup()
                          "streaming again");
         log_line("PyroWave VideoOut handoff complete: rc=%08x", unsigned(release_result));
     }
+}
+moonlight_stream_tally_t stream_tally()
+{
+    return last_tally;
 }
 void set_output_size(unsigned width, unsigned height)
 {
@@ -1311,6 +1328,7 @@ void prepare_callbacks(void (*on_error)(int), bool vsync, bool tv_safe, unsigned
     error_callback = on_error;
     presented_count = 0;
     confirmed_unique_count = 0;
+    last_tally = {};
     receive_deadline.clear();
     // The patched moonlight-common-c callback is registered before
     // LiStartConnection(). Unpaced explicitly disables deadline pressure.

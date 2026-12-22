@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "bitrate_suggestion.hpp"
 #include "moonlight_backend.hpp"
 #include "moonlight_config.hpp"
 #include "moonlight_discovery.hpp"
@@ -78,6 +79,14 @@ enum class Busy
     unpairing,
     stopping,
     waking,
+    testing, // the connection check
+};
+
+// What a connection check of one PC found.
+struct ConnectionCheck
+{
+    std::string name;
+    moonlight_connection_check_t result{};
 };
 
 // The wake request is queued/running, then the launcher watches for recovery.
@@ -268,6 +277,22 @@ class Model
         return config_;
     }
     void SettingsChanged();
+    // The codec the settings stream with, and the bitrate they give the selected PC:
+    // its own for that codec, or the global one.
+    unsigned stream_codec() const
+    {
+        return moonlight::streamed_codec(config_.video_codec, config_.hdr_enabled != 0);
+    }
+    unsigned stream_bitrate_mbps() const;
+    // The saved PC at this address, or null.
+    const moonlight_config_host_t *FindHost(const std::string &address, std::uint16_t port) const;
+    // Saves a suggested bitrate for its PC and codec only.
+    bool SaveSuggestedBitrate(const moonlight::BitrateOffer &offer);
+
+    // Asks the selected PC a few short questions; it starts and stops nothing.
+    void CheckConnection();
+    // The answer, once.
+    bool TakeConnectionCheck(ConnectionCheck *check);
 
     // ---- box art ----
     void set_artwork_decoder(ArtworkDecoder decoder)
@@ -321,6 +346,7 @@ class Model
         stop,
         artwork,
         update, // is there a newer version: once, when idle
+        check,  // the connection check of the selected PC
     };
     using Picture = std::shared_ptr<const std::vector<unsigned char>>;
     struct Job
@@ -346,6 +372,7 @@ class Model
         ArtworkImage image;
         Picture picture;
         moonlight_wol_send_result wake{};
+        moonlight_connection_check_t check{};
     };
     struct StatusEntry
     {
@@ -381,6 +408,8 @@ class Model
     void PublishCatalog(const char *host, std::uint16_t port,
                         const moonlight_backend_snapshot_t &state);
     void Save();
+    ConnectionCheck checked_;
+    bool check_ready_ = false;
 
     moonlight_config_t config_{};
     std::string console_name_;

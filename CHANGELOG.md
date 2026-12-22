@@ -30,6 +30,10 @@
 
 - **Pairing works on the next try after a wrong PIN.** Hosts keep a failed attempt and refused the one after it. ProsperoLight now clears it first, and the message gives the real reason instead of "Sunshine does not support client-side unpair".
 
+- **A bitrate for each PC and codec, suggested from real streams (#183).** **PC settings → Bitrate** sets the bitrate for that PC and the selected codec; H.264, HEVC and PyroWave each keep their own. It starts on **Use global setting**, so nothing changes after updating. When a stream of at least a minute ends, the launcher can suggest another value and says why: the network limited it, the PS5's decoder limited it, or it ran well right up to the setting. **Use for this PC** saves it for that PC and the codec that was streamed; **Not now** changes nothing. Short, idle and unclear streams give no suggestion. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions).
+
+- **Check connection (#183).** **PCs → Check connection** reports whether the PC's HTTP and HTTPS ports answer, whether the pairing is still accepted, and the response time over ten short requests. It starts and closes nothing on the PC, and does not measure speed.
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

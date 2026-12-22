@@ -53,6 +53,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <string>
 #include <set>
 #include <unistd.h>
@@ -161,7 +162,8 @@ struct Step
     const char *capture = nullptr;
     std::uint32_t hold = 0;
     void (*before)() = nullptr; // changes the pretend network before the step
-    void (*check)(launcher::Model &, launcher::View &) = nullptr; // after the input frame
+    // after the input frame
+    std::function<void(launcher::Model &, launcher::View &)> check = nullptr;
 };
 
 int failures = 0;
@@ -195,6 +197,17 @@ void pump_until(launcher::Model &model, std::uint64_t now_ms, Done done, int lim
 }
 
 } // namespace
+
+// What a stream of the selected PC in HEVC at 80 Mbps would suggest.
+moonlight::BitrateOffer suggestion_for(const launcher::Model &model,
+                                       moonlight::BitrateReason reason)
+{
+    const moonlight_config_host_t *host = model.selected_host();
+    return {host->address,
+            moonlight_config_host_port(host),
+            {reason, MOONLIGHT_VIDEO_CODEC_HEVC, 80,
+             reason == moonlight::BitrateReason::Headroom ? 100u : 60u}};
+}
 
 int main(int argc, char **argv)
 {
@@ -1546,7 +1559,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(14, true);
+            visit(15, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -1619,8 +1632,24 @@ int main(int argc, char **argv)
                      {20, back},
                      {20, 0, Direction::right},
                      {20, confirm, Direction::none, "dialog"},
+                     {20, back},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, confirm},
+                     {80, 0, Direction::none, "check"},
                      {20, back}},
                     "");
+            for (const auto reason :
+                 {moonlight::BitrateReason::Network, moonlight::BitrateReason::Decoder,
+                  moonlight::BitrateReason::Headroom})
+                session(("layout-bitrate-" + locale).c_str(),
+                        {{60, 0},
+                         {1, 0, Direction::none, nullptr, 0, nullptr,
+                          [reason](launcher::Model &model, launcher::View &view)
+                          { view.suggest_bitrate(suggestion_for(model, reason)); }},
+                         {60, 0, Direction::none, moonlight::bitrate_reason_name(reason)},
+                         {20, back}},
+                        "");
             session(("layout-pairing-" + locale).c_str(),
                     {{60, 0, Direction::down}, // Office-PC is not paired
                      {60, confirm},
@@ -1792,8 +1821,10 @@ int main(int argc, char **argv)
                 {10, back},
                 {20, 0, Direction::right},
                 {20, 0, Direction::right},
+                {20, 0, Direction::right},
                 {20, confirm},
                 {40, 0, Direction::none, "remove-hold", confirm},
+                {20, 0, Direction::left},
                 {20, 0, Direction::left},
                 {20, 0, Direction::left},
                 {20, 0, Direction::left},
@@ -1826,6 +1857,106 @@ int main(int argc, char **argv)
         expect(fake::world()[1].paired, "the PIN pairs Office-PC");
         expect(fake::world()[1].paired_console_name == "Gg 5",
                "pairing after a restart sends the saved console name");
+    }
+
+    // ---- the connection check: every verdict, and nothing starts or stops on the PC ----
+    {
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        saved.selected_host = 0;
+        (void)moonlight_config_save(&saved);
+        const int running = fake::world()[0].current_app;
+        const auto check = [&](const char *name, const char *title)
+        {
+            session("connection-check",
+                    {{90, 0},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, 0, Direction::right},
+                     {20, confirm},
+                     {80, 0, Direction::none, name, 0, nullptr,
+                      [title](launcher::Model &, launcher::View &view)
+                      { expect(view.dialog_title() == title, title); }},
+                     {30, confirm, Direction::none, nullptr, 0, nullptr,
+                      [](launcher::Model &, launcher::View &view)
+                      { expect(view.dialog_title().empty(), "Close ends the connection check"); }}},
+                    "");
+        };
+        check("works", "The connection works");
+        fake::world()[0].paired = false;
+        check("not-paired", "This PC is not paired");
+        fake::world()[0].pairing_rejected = true;
+        check("rejected", "The PC no longer accepts this pairing");
+        fake::world()[0].paired = true;
+        fake::world()[0].pairing_rejected = false;
+        fake::set_pc_online(0, false);
+        check("offline", "The PC is not answering");
+        fake::set_pc_online(0, true);
+        expect(fake::world()[0].current_app == running, "a connection check leaves the app alone");
+    }
+
+    // ---- the bitrate a stream suggests: only "Use for this PC" changes anything ----
+    {
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        const moonlight_config_host_t host = saved.hosts[0];
+        const auto before = prosperolight::host_preferences(&host).bitrate_mbps;
+        const auto offer = [&](moonlight::BitrateReason reason, const Step &answer)
+        {
+            session("bitrate-suggestion",
+                    {{60, 0},
+                     {1, 0, Direction::none, nullptr, 0, nullptr,
+                      [reason](launcher::Model &model, launcher::View &view)
+                      { view.suggest_bitrate(suggestion_for(model, reason)); }},
+                     {60, 0, Direction::none, moonlight::bitrate_reason_name(reason), 0, nullptr,
+                      [](launcher::Model &, launcher::View &view)
+                      { expect(!view.dialog_title().empty(), "a suggestion is asked about"); }},
+                     answer,
+                     {30, confirm},
+                     {60, 0, Direction::none, nullptr, 0, nullptr,
+                      [](launcher::Model &, launcher::View &view) {
+                          expect(view.dialog_title().empty(), "a suggestion is asked about once");
+                      }}},
+                    "");
+        };
+        offer(moonlight::BitrateReason::Decoder, {10, 0});
+        expect(prosperolight::host_preferences(&host).bitrate_mbps == before,
+               "Not now changes nothing");
+        offer(moonlight::BitrateReason::Network, {10, 0, Direction::right});
+        auto expected = before;
+        expected[MOONLIGHT_VIDEO_CODEC_HEVC] = 60;
+        expect(prosperolight::host_preferences(&host).bitrate_mbps == expected,
+               "Use for this PC changes the streamed codec only");
+        expect(prosperolight::host_preferences(&saved.hosts[1]).bitrate_mbps ==
+                   std::array<unsigned, 3>{},
+               "a suggestion leaves other PCs alone");
+        moonlight_config_t after;
+        (void)moonlight_config_load(&after);
+        expect(after.bitrate_mbps == saved.bitrate_mbps, "a suggestion keeps the global bitrate");
+        session("bitrate-effective",
+                {{60, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      moonlight_stream_options_t options{};
+                      std::string error;
+                      auto &config = model.settings();
+                      config.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+                      expect(model.ResolveStreamOptions(options, error) &&
+                                 options.bitrate_kbps == 60000,
+                             "a stream uses this PC's bitrate for its codec");
+                      config.video_codec = MOONLIGHT_VIDEO_CODEC_H264;
+                      config.hdr_enabled = 0;
+                      expect(model.ResolveStreamOptions(options, error) &&
+                                 options.bitrate_kbps == config.bitrate_mbps * 1000u,
+                             "another codec uses the global bitrate");
+                  }}},
+                "");
+        (void)moonlight_config_save(&after);
+        auto restored = prosperolight::host_preferences(&host);
+        restored.bitrate_mbps = {};
+        expect(prosperolight::host_preferences_save(host, restored), "forget the suggestion");
     }
 
     // ---- a one-time PIN created on an Apollo PC ----
@@ -2246,6 +2377,7 @@ int main(int argc, char **argv)
                 down,
                 down,
                 down,
+                down,
                 enter,
                 picture("host-quit-on"),
                 leave,
@@ -2372,6 +2504,10 @@ int main(int argc, char **argv)
              right,
              picture("remote-network"),
              down,
+             right,
+             right, // 20 Mbps for H.264
+             picture("host-bitrate"),
+             down,
              down,
              down,
              down,
@@ -2437,6 +2573,8 @@ int main(int argc, char **argv)
            "PC settings action saves the selected host's extension choices");
     expect(per_pc.network_mode == prosperolight::NetworkMode::Remote,
            "PC settings saves Remote for the selected host");
+    expect(per_pc.bitrate_mbps == std::array<unsigned, 3>{20, 0, 0},
+           "PC settings saves a bitrate for the selected codec only");
     expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
            "PC settings save display matching and Always without losing the manual mode");
     // Reopen a topic from its own tile. The last adjustment row and a
@@ -2502,6 +2640,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // PC commands
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -2521,7 +2660,8 @@ int main(int argc, char **argv)
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
     session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down, down,
+            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
+             down, down,
              down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");
@@ -2529,7 +2669,8 @@ int main(int argc, char **argv)
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
     expect(!reset_pc.extensions && reset_pc.scale == 100 && !reset_pc.quit_host &&
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
-               reset_pc.network_mode == prosperolight::NetworkMode::Auto,
+               reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
+               reset_pc.bitrate_mbps == std::array<unsigned, 3>{},
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,

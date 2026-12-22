@@ -255,6 +255,27 @@ int moonlight_backend_health(const char *host, uint16_t http_port,
     return describe(host, http_port, snapshot, false);
 }
 
+int moonlight_backend_check(const char *host, uint16_t http_port,
+                            moonlight_connection_check_t *check)
+{
+    std::lock_guard<std::mutex> lock(guard);
+    *check = {};
+    check->http_port = http_port ? http_port : 47989;
+    check->https_port = static_cast<uint16_t>(check->http_port - 5);
+    const fake::Pc *pc = find(host, http_port);
+    if (!pc || !pc->online)
+        return -1;
+    check->http_answers = check->https_answers = 1;
+    check->pairing = pc->paired             ? MOONLIGHT_CHECK_PAIRING_VALID
+                     : pc->pairing_rejected ? MOONLIGHT_CHECK_PAIRING_INVALID
+                                            : MOONLIGHT_CHECK_PAIRING_NONE;
+    check->requests = check->answers = 10;
+    check->average_us = 3100;
+    check->minimum_us = 2000;
+    check->maximum_us = 6400;
+    return 0;
+}
+
 moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
                                                               uint16_t known_port, const char *host,
                                                               uint16_t http_port, uint16_t)

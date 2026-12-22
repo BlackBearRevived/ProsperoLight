@@ -379,6 +379,7 @@ int main(int argc, char **argv)
 #endif
 
     char stream_error[192]{};
+    moonlight::BitrateOffer bitrate_offer;
     bool first_start = true;
     unsigned streams = 0;
     unsigned launcher_failures = 0;
@@ -386,7 +387,9 @@ int main(int argc, char **argv)
     for (;;)
     {
         launcher::Selection selection;
-        const launcher::Result result = launcher::Run(&selection, stream_error, first_start);
+        const launcher::Result result = launcher::Run(
+            &selection, stream_error,
+            bitrate_offer.suggestion.suggested_mbps ? &bitrate_offer : nullptr, first_start);
         first_start = false;
         stream_error[0] = '\0';
         if (result == launcher::Result::update_exit || result == launcher::Result::app_exit)
@@ -426,6 +429,7 @@ int main(int argc, char **argv)
             Log("[PL] main: the launcher could not run; waiting to be closed");
             KeepProcessAlive();
         }
+        bitrate_offer = {};
         launcher_failures = 0;
         awaiting_display_handoff = false;
 
@@ -472,6 +476,19 @@ int main(int argc, char **argv)
         Log(line);
         const int stream_result = moonlight_stream_run(&options, &metrics);
         std::snprintf(stream_error, sizeof(stream_error), "%s", metrics.error);
+        bitrate_offer = {selection.host, selection.host_port,
+                         moonlight::suggest_bitrate(metrics.tally, options)};
+        prosperolight_debug_line(
+            "bitrate",
+            "reason=%s codec=%u setting=%u suggested=%u Mbps | seconds=%u lossy=%u slow_decode=%u "
+            "frames=%llu lost=%llu sustained=%u kbps",
+            moonlight::bitrate_reason_name(bitrate_offer.suggestion.reason),
+            bitrate_offer.suggestion.codec, bitrate_offer.suggestion.current_mbps,
+            bitrate_offer.suggestion.suggested_mbps, metrics.tally.seconds,
+            metrics.tally.lossy_seconds, metrics.tally.slow_decode_seconds,
+            static_cast<unsigned long long>(metrics.tally.frames),
+            static_cast<unsigned long long>(metrics.tally.lost_frames),
+            metrics.tally.sustained_kbps);
         const bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
                                   selection.hdr_enabled != 0 ||
                                   moonlight::presentation_mode() == 2u;

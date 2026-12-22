@@ -12,6 +12,9 @@
 
 static bool reachable = true, list_available = false, paired = true;
 static int status_requests, list_requests;
+// The connection check: what each port does, and every how many requests one is lost.
+static bool https_open = true, pinned = true, https_fails = false;
+static int plain_requests, lost_every;
 static int claim_result = GS_OK;
 static void *(*pair_worker)(void *);
 static std::string paired_name;
@@ -36,9 +39,32 @@ extern "C"
     int gs_init(gs_server_t *server, client_identity_t *, const char *, unsigned short)
     {
         ++status_requests;
+        std::snprintf(server->address, sizeof(server->address), "%s", "192.0.2.1");
+        server->http_port = 47989;
+        server->https_port = reachable ? 47984 : 0;
+        if (pinned)
+            std::snprintf(server->server_certificate_pem, sizeof(server->server_certificate_pem),
+                          "%s", "pin");
+        if (reachable && https_fails)
+            return GS_IO_ERROR;
         server->paired = paired;
         server->current_game = paired ? 42 : 0;
         return reachable ? GS_OK : GS_IO_ERROR;
+    }
+    int http_get(const char *, unsigned short port, int use_tls, const char *, const char *path,
+                 http_response_t *)
+    {
+        assert(port == 47989 && !use_tls && std::strncmp(path, "/serverinfo", 11) == 0);
+        ++plain_requests;
+        return lost_every && plain_requests % lost_every == 0 ? GS_IO_ERROR : GS_OK;
+    }
+    int http_probe(const char *, unsigned short port)
+    {
+        assert(port == 47984);
+        return https_open ? GS_OK : GS_IO_ERROR;
+    }
+    void http_response_free(http_response_t *)
+    {
     }
     int gs_claim_endpoint(client_identity_t *, const char *, unsigned short, const char *,
                           unsigned short, unsigned short)
@@ -143,4 +169,37 @@ int main()
     assert(paired_secret == "0427/couch");
     assert(moonlight_backend_pair_poll(&state, shown) == MOONLIGHT_BACKEND_PAIR_SUCCEEDED);
     assert(!shown[0]);
+
+    // The connection check asks for the PC's status only: no app list, no launch.
+    const int lists = list_requests;
+    moonlight_connection_check_t connection{};
+    assert(moonlight_backend_check(host, 0, &connection) == GS_OK);
+    assert(connection.http_port == 47989 && connection.https_port == 47984);
+    assert(connection.http_answers && connection.https_answers);
+    assert(connection.pairing == MOONLIGHT_CHECK_PAIRING_VALID);
+    assert(connection.requests == 10 && connection.answers == 10 && plain_requests == 10);
+    assert(connection.minimum_us <= connection.average_us &&
+           connection.average_us <= connection.maximum_us);
+    // Paired here, refused by the PC; then never paired.
+    paired = false;
+    assert(moonlight_backend_check(host, 47989, &connection) == GS_OK);
+    assert(connection.pairing == MOONLIGHT_CHECK_PAIRING_INVALID);
+    pinned = false;
+    assert(moonlight_backend_check(host, 47989, &connection) == GS_OK);
+    assert(connection.pairing == MOONLIGHT_CHECK_PAIRING_NONE);
+    // A closed HTTPS port leaves the pairing unknown; lost answers are counted.
+    pinned = https_fails = true;
+    https_open = false;
+    lost_every = 5;
+    plain_requests = 0;
+    assert(moonlight_backend_check(host, 47989, &connection) != GS_OK);
+    assert(connection.http_answers && !connection.https_answers);
+    assert(connection.pairing == MOONLIGHT_CHECK_PAIRING_UNKNOWN);
+    assert(connection.requests == 10 && connection.answers == 8);
+    // A PC that is off is not asked ten more times.
+    reachable = false;
+    plain_requests = 0;
+    assert(moonlight_backend_check(host, 47989, &connection) != GS_OK);
+    assert(!connection.http_answers && !connection.answers && plain_requests == 0);
+    assert(list_requests == lists);
 }

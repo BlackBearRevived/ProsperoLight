@@ -75,6 +75,7 @@ enum FormId
     kHostWake,
     kToneMapping,
     kPeakBrightness,
+    kHostBitrate,
 };
 
 // A page is a range of rows in the same form. The language picker uses its

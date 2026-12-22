@@ -480,7 +480,8 @@ audio::SoundBank &Sounds()
 
 } // namespace
 
-Result Run(Selection *selection, const char *stream_error, bool first_start)
+Result Run(Selection *selection, const char *stream_error,
+           const moonlight::BitrateOffer *suggestion, bool first_start)
 {
     const std::int64_t opened_at = sys::monotonic_us();
     // The screen's thread gets its own core while the launcher runs; the
@@ -606,6 +607,8 @@ Result Run(Selection *selection, const char *stream_error, bool first_start)
             view.set_storage(StorageFolders());
             view.set_first_start(first_start);
             view.show_stream_error(stream_error);
+            if (suggestion)
+                view.suggest_bitrate(*suggestion);
             // What the app was started with is acted on once, by the first launcher.
             ForwardedStart forwarded;
             if (first_start)

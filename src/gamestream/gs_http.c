@@ -412,6 +412,16 @@ static int parse_http_status(const char *line, int *status)
     return 0;
 }
 
+int http_probe(const char *host, unsigned short port)
+{
+    http_connection_t connection;
+    const int result = connection_open(&connection, host, port, 0, NULL);
+
+    if (result == GS_OK)
+        connection_close(&connection);
+    return result;
+}
+
 int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
              const char *path, http_response_t *response)
 {

@@ -505,5 +505,7 @@
   "Shared profile": "פרופיל משותף",
   "Console name": "שם הקונסולה",
   "Sent to the PC the next time you pair.": "השם יישלח למחשב בצימוד הבא.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "יש להזין בין 1 ל-32 תווים (A–Z, a–z, 0–9, רווח, - או _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "יש להזין בין 1 ל-32 תווים (A–Z, a–z, 0–9, רווח, - או _).",
+  "Wake PC at start": "העיר מחשב בהפעלה",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "שולח מנת התעוררות פעם אחת אם המחשב לא מקוון כאשר ProsperoLight מופעל."
 }

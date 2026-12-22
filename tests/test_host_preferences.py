@@ -89,6 +89,19 @@ int main(int argc,char **argv) {
  FILE *four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
  assert(fwrite(bad,1,sizeof(bad),four)==sizeof(bad));fclose(four);
  assert(!prosperolight::host_preferences(&a).commands);
+ // Version 4 (PC commands) still reads, with waking at start off; the setting round-trips.
+ const unsigned char v4[]={'P','L','H',4,1,2,1,80,0,1,1,2,1,2,1,1};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(v4,1,sizeof(v4),four)==sizeof(v4));fclose(four);
+ p=prosperolight::host_preferences(&a);
+ assert(p.commands && p.commands_confirm==1 && p.scale==80 && !p.wake_at_start);
+ p.wake_at_start=true;assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);assert(p.wake_at_start && p.commands && p.scale==80);
+ assert(!prosperolight::host_preferences(&b).wake_at_start);
+ const unsigned char bad5[]={'P','L','H',5,1,2,1,80,0,1,1,2,1,2,1,1,2};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(bad5,1,sizeof(bad5),four)==sizeof(bad5));fclose(four);
+ assert(!prosperolight::host_preferences(&a).wake_at_start && !prosperolight::host_preferences(&a).commands);
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);
  FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);

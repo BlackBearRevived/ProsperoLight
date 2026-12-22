@@ -230,6 +230,7 @@ void Model::ResetSelected()
     health_due_ms_ = 0;
     library_due_ms_ = 0;
     ClearWakeState();
+    start_wake_ = StartWake::off;
     selected_app_ = 0;
     artwork_wanted_.clear();
     artwork_asked_.clear();
@@ -547,6 +548,32 @@ void Model::WakeSelectedHost()
     wake_state_ = WakeState::sending;
     wake_check_deadline_ms_ = 0;
     ++revision_;
+}
+
+void Model::ArmStartWake()
+{
+    const moonlight_config_host_t *host = selected_host();
+    start_wake_ = !session_only_ && host && moonlight_wol_mac_is_valid(host->mac) &&
+                          prosperolight::host_preferences(host).wake_at_start
+                      ? StartWake::armed
+                      : StartWake::off;
+}
+
+// The selected PC answered, or did not: decides the start's wake once.
+void Model::AdvanceStartWake(bool online)
+{
+    if (start_wake_ != StartWake::armed)
+        return;
+    const HostStatus status = host_status(config_.selected_host);
+    if (!online && (!status.known || status.online))
+        return; // not confirmed offline yet
+    start_wake_ = StartWake::off;
+    // The setting may have been turned off since the start.
+    if (online || !can_wake_selected() ||
+        !prosperolight::host_preferences(selected_host()).wake_at_start)
+        return;
+    WakeSelectedHost();
+    start_wake_ = StartWake::sending;
 }
 
 bool Model::RequestStream()
@@ -939,6 +966,8 @@ bool Model::ApplyWake(const Job &job, const JobResult &result)
     if (!IsSelected(job.host, job.port) || wake_state_ != WakeState::sending)
         return false;
     const bool sent = result.result == 0 && result.wake.successful_datagrams > 0;
+    if (start_wake_ == StartWake::sending)
+        start_wake_ = sent ? StartWake::sent : StartWake::off;
     if (sent)
     {
         wake_state_ = WakeState::checking;
@@ -1234,6 +1263,7 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
     // While it reconnects, the list keeps showing the PC as it was.
     if (success || !health_.Reconnecting())
         changed = Remember(job.host, job.port, backend_, backend_.online != 0) || changed;
+    AdvanceStartWake(success);
     return changed || !was_valid || was_reconnecting != health_.Reconnecting() ||
            was_wake_checking != (wake_state_ == WakeState::checking);
 }

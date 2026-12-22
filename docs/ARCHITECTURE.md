@@ -86,8 +86,11 @@ HTTP base port, and MAC. The worker calls `moonlight_wol_send()`, which makes
 one non-blocking pass over a deduplicated IPv4 target/port plan and emits the
 102-byte magic packet. A complete send enters a separate packet-sent state and
 schedules one-second health checks for at most 30 seconds; the sender contains
-no sleep or retry loop and packet emission never claims that the PC woke. There
-is no automatic wake-before-connect path.
+no sleep or retry loop and packet emission never claims that the PC woke. The
+only automatic wake is `Model::ArmStartWake()`, called by the first launcher of
+the process and by a forwarded start: if the selected PC's `wake_at_start`
+preference is on, the first confirmed offline status queues one wake job. An
+answer from the PC or another selection disarms it.
 
 The launcher and the stream never own the display together. `main.cpp` runs
 the launcher until the player starts a stream; the launcher then stops its

@@ -505,5 +505,7 @@
   "Shared profile": "共享配置文件",
   "Console name": "主机名称",
   "Sent to the PC the next time you pair.": "下次配对时会将此名称发送到电脑。",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "请输入 1–32 个字符（A–Z、a–z、0–9、空格、- 或 _）。"
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "请输入 1–32 个字符（A–Z、a–z、0–9、空格、- 或 _）。",
+  "Wake PC at start": "启动时唤醒计算机",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "如果 ProsperoLight 启动时此计算机离线，则发送一次唤醒数据包。"
 }

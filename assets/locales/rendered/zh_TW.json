@@ -506,6 +506,8 @@
   "Console name": "主機名稱",
   "Sent to the PC the next time you pair.": "下次配對時會將此名稱傳送至電腦。",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "請輸入 1 到 32 個字元（A–Z、a–z、0–9、空格、- 或 _）。",
+  "Wake PC at start": "啟動時喚醒電腦",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "如果 ProsperoLight 啟動時此電腦離線，則傳送一次喚醒封包。",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

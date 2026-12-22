@@ -237,6 +237,20 @@ class Model
     // Queues one non-blocking wake request for the selected offline PC. Does
     // nothing when can_wake_selected() is false or a wake is already active.
     void WakeSelectedHost();
+    // Wakes the selected PC once if it turns out to be offline, when its
+    // settings ask for it. Called at the app's start only; selecting another
+    // PC, or an answer from this one, calls it off.
+    void ArmStartWake();
+    // The start's wake packet is still to be decided on or sent.
+    bool start_wake_pending() const
+    {
+        return start_wake_ == StartWake::armed || start_wake_ == StartWake::sending;
+    }
+    // The start's wake packet went out to the selected PC.
+    bool start_wake_sent() const
+    {
+        return start_wake_ == StartWake::sent;
+    }
     // True when the stream may start; otherwise a notice says why not.
     bool RequestStream();
     bool ResolveStreamOptions(moonlight_stream_options_t &options, std::string &error) const;
@@ -340,6 +354,7 @@ class Model
     bool ApplySelected(const Job &job, const JobResult &result);
     bool ApplyWake(const Job &job, const JobResult &result);
     void ClearWakeState();
+    void AdvanceStartWake(bool online);
     void PollPairing();
     void QueueSelectedRefresh(bool announce = false);
     void QueueSweep();
@@ -370,6 +385,14 @@ class Model
     std::uint64_t now_ms_ = 0;
     WakeState wake_state_ = WakeState::none;
     std::uint64_t wake_check_deadline_ms_ = 0;
+    enum class StartWake : std::uint8_t
+    {
+        off,
+        armed,   // waiting to learn whether the PC is offline
+        sending, // the packet is queued or on its way
+        sent,
+    };
+    StartWake start_wake_ = StartWake::off;
     unsigned selected_app_ = 0;
     unsigned revision_ = 1;
     std::vector<StatusEntry> statuses_;

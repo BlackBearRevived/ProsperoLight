@@ -27,6 +27,8 @@ struct HostPreferences
     // 0: always, 1: only commands marked "Ask before running", 2: never.
     bool commands = false;
     unsigned commands_confirm = 0;
+    // Sends Wake-on-LAN once when ProsperoLight starts and this PC is offline.
+    bool wake_at_start = false;
 };
 // The per-PC file name: prosperolight-pc-<hash of the PC's identity><suffix>.
 inline std::string host_setting_path(const moonlight_config_host_t &host, bool identity,
@@ -63,19 +65,21 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[16]{};
+    unsigned char b[17]{};
     const auto size = std::fread(b, 1, sizeof(b), f);
     const bool ok = std::fgetc(f) == EOF && !std::ferror(f) &&
                     ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) ||
-                     (b[3] == 3 && size == 14) || (b[3] == 4 && size == 16));
+                     (b[3] == 3 && size == 14) || (b[3] == 4 && size == 16) ||
+                     (b[3] == 5 && size == 17));
     std::fclose(f);
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
-        b[13] > 2 || b[14] > 1 || b[15] > 2)
+        b[13] > 2 || b[14] > 1 || b[15] > 2 || b[16] > 1)
         return false;
     p = {b[4] != 0,  b[5],      b[6],       b[7],
          b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13],     b[14] != 0, b[15]};
+         b[12] != 0, b[13],     b[14] != 0, b[15],
+         b[16] != 0};
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -103,7 +107,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               4,
+                               5,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
@@ -115,7 +119,8 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.match_ps5_display),
                                static_cast<unsigned char>(p.fractional_refresh),
                                static_cast<unsigned char>(p.commands),
-                               static_cast<unsigned char>(p.commands_confirm)};
+                               static_cast<unsigned char>(p.commands_confirm),
+                               static_cast<unsigned char>(p.wake_at_start)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

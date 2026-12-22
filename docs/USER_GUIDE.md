@@ -98,7 +98,7 @@ Sunshine normally uses **47989** as its base port. Discovered hosts advertise th
 
 ProsperoLight can wake a saved PC after learning a valid MAC from Sunshine. Pair with Sunshine first, then refresh the selected PC while it is awake; the MAC is stored in configuration and survives restart. Sunshine exposes the real MAC to authorized HTTPS clients, while unpaired HTTP `/serverinfo` returns a zero placeholder that ProsperoLight ignores. An older configuration that migrates to version 9 starts with no saved MAC, so each saved PC must answer a paired refresh once while awake before it can be awakened later.
 
-When a saved PC is known offline and has a valid learned MAC, the primary PC button changes from **Try again** to **Wake PC**. Confirming it sends IPv4 Wake-on-LAN packets in the background and changes the button to disabled **Checking**. Without a learned MAC, **Try again** performs the normal refresh and no wake packet is sent. ProsperoLight never wakes a PC automatically before connecting and never offers wake while the PC is online.
+When a saved PC is known offline and has a valid learned MAC, the primary PC button changes from **Try again** to **Wake PC**. Confirming it sends IPv4 Wake-on-LAN packets in the background and changes the button to disabled **Checking**. Without a learned MAC, **Try again** performs the normal refresh and no wake packet is sent. ProsperoLight never offers wake while the PC is online, and wakes a PC by itself only with the setting below.
 
 The sender uses the selected PC's configured IPv4 address or resolved IPv4 result when available, limited broadcast `255.255.255.255`, and active non-loopback IPv4 interface broadcast addresses. It sends the standard 102-byte magic packet to deduplicated ports: `9`, `47009`, Sunshine HTTP base + `9`, `10`, `11`, `13`, and `21`. Port `7` is not used, and no `/24` or other subnet size is assumed. Routed/VLAN broadcasts, IPv6, and router or relay configuration are outside this implementation.
 
@@ -107,6 +107,15 @@ The PC must already support wake from the selected power state. Check firmware/B
 After a successful send, ProsperoLight checks the selected PC every second for up to 30 seconds, then returns to its normal health cadence. **Wake packet sent** only confirms that at least one complete 102-byte datagram left the console. It does not prove that the PC woke. The PC waking and the launcher returning online are separate observations; if it does not appear, the launcher stops checking rather than asserting that wake failed.
 
 A deliberate port change treats the endpoint as a different Sunshine instance and clears its saved identity and MAC until a refresh identifies it again. Missing or malformed `<mac>` data in a later response never erases a valid stored MAC. See [Troubleshooting](TROUBLESHOOTING.md#wake-pc-is-missing-or-the-pc-does-not-wake).
+
+#### Wake the PC when ProsperoLight starts
+
+Turn on **Settings → PC settings → Wake PC at start** for a PC you want woken automatically. It is **off by default** and set for each PC. When ProsperoLight starts and that PC is offline, it sends the same packets as **Wake PC**, once:
+
+- Only the PC last selected is woken, or the one a [forwarder](FORWARDER.md) names. Other saved PCs are left alone.
+- The PC must have a learned MAC. ProsperoLight first checks three times that the PC does not answer, so the packet can take several seconds to go out.
+- It happens once each time the app starts. Coming back to the launcher after a stream never wakes the PC, so you can put it to sleep from the stream. If the PS5 rests with ProsperoLight open, resuming it may not count as a start.
+- A forwarder waits up to 90 seconds after the packet for the PC to answer, instead of giving up after about 15.
 
 ### Multiple controllers
 
@@ -224,7 +233,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
-You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate, codec and bitrate apply across PCs.
 
 Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
 

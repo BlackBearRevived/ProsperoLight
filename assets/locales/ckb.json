@@ -505,5 +505,7 @@
   "Shared profile": "پرۆفایلی هاوبەش",
   "Console name": "ناوی کۆنسۆڵ",
   "Sent to the PC the next time you pair.": "لە جووتکردنی داهاتوودا بۆ کۆمپیوتەر دەنێردرێت.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "لە 1 تا 32 کاراکتەر بەکاربهێنە (A–Z, a–z, 0–9، بۆشایی، - یان _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "لە 1 تا 32 کاراکتەر بەکاربهێنە (A–Z, a–z, 0–9، بۆشایی، - یان _).",
+  "Wake PC at start": "بەئاگاهێنانەوەی PC لە دەستپێکدا",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "ئەگەر PC لە کاتی دەستپێکردنی ProsperoLight دەرەوەی تۆڕ بێت، یەک جار پاکەتی بەئاگاهێنانەوە دەنێرێت."
 }

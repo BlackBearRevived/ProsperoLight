@@ -505,5 +505,7 @@
   "Shared profile": "Közös profil",
   "Console name": "Konzol neve",
   "Sent to the PC the next time you pair.": "A következő párosításkor a számítógép megkapja ezt a nevet.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Adj meg 1–32 karaktert (A–Z, a–z, 0–9, szóköz, - vagy _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Adj meg 1–32 karaktert (A–Z, a–z, 0–9, szóköz, - vagy _).",
+  "Wake PC at start": "PC ébresztése indításkor",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Egyszer ébresztőcsomagot küld, ha a számítógép offline a ProsperoLight indításakor."
 }

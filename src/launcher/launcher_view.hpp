@@ -137,6 +137,8 @@ class View
     void begin_forwarded(const std::string &app, const std::string &pc);
     // It did not start: the launcher appears, as it is.
     void end_forwarded();
+    // The connecting screen says why this takes longer: the PC was sent a wake packet.
+    void show_forwarded_waking();
     bool forwarding() const
     {
         return forwarding_;

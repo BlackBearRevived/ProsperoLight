@@ -711,6 +711,8 @@ void View::build()
                  "ignore this flag.");
     form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
         i18n::tr("Stop the game or app on the PC when leaving the stream.");
+    form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
+        i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
         .add_choice(kHostExtensions, i18n::tr("Host extensions"), {i18n::tr("Off"), "Vibepollo"}, 0)
         .description = i18n::tr("Vibepollo only. Off preserves standard Sunshine requests.");
@@ -1231,6 +1233,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kOptimizeHost, host_settings.optimize);
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
+    form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
     form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
@@ -1241,8 +1244,8 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
     for (int id :
-         {kMuteHost, kOptimizeHost, kHostQuit, kHostExtensions, kMatchPs5Display, kHostNetworkMode,
-          kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
+          kHostNetworkMode, kHostReset, kHostCommands, kHostCommandsConfirm, kHostCommandsReset})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1385,6 +1388,7 @@ void View::apply_setting(int id)
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
+    case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
     case kFractionalRefresh:
@@ -1408,6 +1412,8 @@ void View::apply_setting(int id)
             preferences.optimize = form_.toggle_value(id);
         else if (id == kHostQuit)
             preferences.quit_host = form_.toggle_value(id);
+        else if (id == kHostWake)
+            preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
         else if (id == kMatchPs5Display)
@@ -2385,6 +2391,12 @@ void View::begin_forwarded(const std::string &app, const std::string &pc)
     load_progress_ = 0.0f;
     ui::Feedback silent;
     loader_.show(silent);
+}
+
+void View::show_forwarded_waking()
+{
+    if (forwarding_ && !launching_)
+        loader_.subtitle = i18n::tr("The PC may still take time to start.");
 }
 
 void View::end_forwarded()

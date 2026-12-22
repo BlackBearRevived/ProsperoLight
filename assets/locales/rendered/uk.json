@@ -506,6 +506,8 @@
   "Console name": "Назва консолі",
   "Sent to the PC the next time you pair.": "Під час наступного сполучення назву буде надіслано на ПК.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введіть від 1 до 32 символів (A–Z, a–z, 0–9, пробіл, - або _).",
+  "Wake PC at start": "Будити ПК під час запуску",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Один раз надсилає пакет пробудження, якщо ПК поза мережею під час запуску ProsperoLight.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

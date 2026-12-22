@@ -555,5 +555,10 @@
   "Sort by recently played": "Сортувати за нещодавно зіграними",
   "Show hidden apps": "Показувати приховані програми",
   "Every app is hidden": "Усі програми приховано",
-  "Show hidden apps to bring them back.": "Покажіть приховані програми, щоб повернути їх."
+  "Show hidden apps to bring them back.": "Покажіть приховані програми, щоб повернути їх.",
+  "Search": "Пошук",
+  "Search: %s": "Пошук: %s",
+  "Type any part of the app's name.": "Введіть будь-яку частину назви програми.",
+  "Clear search": "Очистити пошук",
+  "No matching apps": "Немає відповідних програм"
 }

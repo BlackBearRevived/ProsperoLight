@@ -555,5 +555,10 @@
   "Sort by recently played": "เรียงตามที่เล่นล่าสุด",
   "Show hidden apps": "แสดงแอปที่ซ่อน",
   "Every app is hidden": "แอปทั้งหมดถูกซ่อน",
-  "Show hidden apps to bring them back.": "แสดงแอปที่ซ่อนเพื่อนำกลับมา"
+  "Show hidden apps to bring them back.": "แสดงแอปที่ซ่อนเพื่อนำกลับมา",
+  "Search": "ค้นหา",
+  "Search: %s": "ค้นหา: %s",
+  "Type any part of the app's name.": "พิมพ์ส่วนใดก็ได้ของชื่อแอป",
+  "Clear search": "ล้างการค้นหา",
+  "No matching apps": "ไม่มีแอปที่ตรงกัน"
 }

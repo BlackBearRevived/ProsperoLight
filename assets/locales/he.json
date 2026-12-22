@@ -555,5 +555,10 @@
   "Sort by recently played": "מיון לפי שוחקו לאחרונה",
   "Show hidden apps": "הצגת יישומים מוסתרים",
   "Every app is hidden": "כל היישומים מוסתרים",
-  "Show hidden apps to bring them back.": "יש להציג יישומים מוסתרים כדי להחזיר אותם."
+  "Show hidden apps to bring them back.": "יש להציג יישומים מוסתרים כדי להחזיר אותם.",
+  "Search": "חיפוש",
+  "Search: %s": "חיפוש: %s",
+  "Type any part of the app's name.": "יש להקליד חלק כלשהו משם היישום.",
+  "Clear search": "ניקוי החיפוש",
+  "No matching apps": "אין יישומים תואמים"
 }

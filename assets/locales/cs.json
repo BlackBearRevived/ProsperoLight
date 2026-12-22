@@ -555,5 +555,10 @@
   "Sort by recently played": "Řadit podle naposledy hraných",
   "Show hidden apps": "Zobrazit skryté aplikace",
   "Every app is hidden": "Všechny aplikace jsou skryté",
-  "Show hidden apps to bring them back.": "Zobrazte skryté aplikace a vraťte je zpět."
+  "Show hidden apps to bring them back.": "Zobrazte skryté aplikace a vraťte je zpět.",
+  "Search": "Hledat",
+  "Search: %s": "Hledání: %s",
+  "Type any part of the app's name.": "Zadejte libovolnou část názvu aplikace.",
+  "Clear search": "Zrušit hledání",
+  "No matching apps": "Žádné odpovídající aplikace"
 }

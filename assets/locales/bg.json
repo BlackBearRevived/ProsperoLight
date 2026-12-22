@@ -555,5 +555,10 @@
   "Sort by recently played": "Подреди по последно играни",
   "Show hidden apps": "Показвай скритите приложения",
   "Every app is hidden": "Всички приложения са скрити",
-  "Show hidden apps to bring them back.": "Покажете скритите приложения, за да ги върнете."
+  "Show hidden apps to bring them back.": "Покажете скритите приложения, за да ги върнете.",
+  "Search": "Търсене",
+  "Search: %s": "Търсене: %s",
+  "Type any part of the app's name.": "Въведете част от името на приложението.",
+  "Clear search": "Изчисти търсенето",
+  "No matching apps": "Няма съвпадащи приложения"
 }

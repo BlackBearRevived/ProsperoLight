@@ -159,6 +159,7 @@ void Model::SelectApp(unsigned index)
     selected_app_ = index;
     if (std::find(shown_apps_.begin(), shown_apps_.end(), index) == shown_apps_.end())
     {
+        search_.clear();
         asked_app_ = backend_.apps[index].id;
         ArrangeApps();
         ++revision_;
@@ -207,8 +208,8 @@ void Model::ArrangeApps()
     app_entries_ = prosperolight::game_library::match(library_, backend_.apps, &moved);
     if (moved && host && kept)
         (void)prosperolight::game_library::save(*host, library_);
-    shown_apps_ =
-        arranged(library_, backend_.apps, app_entries_, backend_.current_app_id, asked_app_);
+    shown_apps_ = arranged(library_, backend_.apps, app_entries_, backend_.current_app_id,
+                           asked_app_, folded(search_.c_str()));
 }
 
 void Model::ArrangeAround(const moonlight_backend_app_t &app, unsigned position)
@@ -231,7 +232,28 @@ void Model::ArrangeAround(const moonlight_backend_app_t &app, unsigned position)
     else if (!shown_apps_.empty())
         selected_app_ = shown_apps_[std::min<std::size_t>(position, shown_apps_.size() - 1)];
     else
+    {
+        // Nothing listed: the app is still the selected one when the list comes back.
         selected_app_ = 0;
+        for (unsigned index = 0; index < backend_.apps.size(); ++index)
+            if (backend_.apps[index].id == app.id &&
+                std::strcmp(backend_.apps[index].name, app.name) == 0)
+                selected_app_ = index;
+    }
+}
+
+void Model::SetSearch(const std::string &text)
+{
+    const std::size_t first = text.find_first_not_of(' ');
+    const std::string wanted = first == std::string::npos
+                                   ? std::string()
+                                   : text.substr(first, text.find_last_not_of(' ') - first + 1);
+    if (wanted == search_)
+        return;
+    const moonlight_backend_app_t app = SelectedApp();
+    search_ = wanted;
+    ArrangeAround(app, 0);
+    ++revision_;
 }
 
 bool Model::KeepLibrary(prosperolight::game_library::Library changed)
@@ -368,6 +390,7 @@ void Model::ResetSelected()
     start_wake_ = StartWake::off;
     selected_app_ = 0;
     asked_app_ = 0;
+    search_.clear();
     ArrangeApps();
     artwork_wanted_.clear();
     artwork_asked_.clear();

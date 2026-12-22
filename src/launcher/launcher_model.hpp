@@ -237,6 +237,13 @@ class Model
     // Each is saved for this PC at once. On failure a notice says so and nothing changes.
     void SetSort(prosperolight::game_library::Sort sort);
     void SetShowHidden(bool show);
+    // Lists only the apps whose name contains the text, until it is empty or another PC is
+    // selected. Not saved.
+    void SetSearch(const std::string &text);
+    const std::string &search() const
+    {
+        return search_;
+    }
     // These two are about the selected app.
     void SetFavourite(bool favourite);
     void SetHidden(bool hidden);
@@ -468,6 +475,7 @@ class Model
     std::string library_path_;
     std::vector<int> app_entries_;
     std::vector<unsigned> shown_apps_;
+    std::string search_;
     int asked_app_ = 0; // selected although it is hidden, by a forwarder: listed too
     unsigned revision_ = 1;
     std::vector<StatusEntry> statuses_;

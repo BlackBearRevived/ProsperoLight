@@ -555,5 +555,10 @@
   "Sort by recently played": "Ordina per giocati di recente",
   "Show hidden apps": "Mostra app nascoste",
   "Every app is hidden": "Tutte le app sono nascoste",
-  "Show hidden apps to bring them back.": "Mostra le app nascoste per recuperarle."
+  "Show hidden apps to bring them back.": "Mostra le app nascoste per recuperarle.",
+  "Search": "Cerca",
+  "Search: %s": "Ricerca: %s",
+  "Type any part of the app's name.": "Scrivi una parte del nome dell'app.",
+  "Clear search": "Cancella ricerca",
+  "No matching apps": "Nessuna app corrispondente"
 }

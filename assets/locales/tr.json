@@ -555,5 +555,10 @@
   "Sort by recently played": "Son oynananlara göre sırala",
   "Show hidden apps": "Gizli uygulamaları göster",
   "Every app is hidden": "Tüm uygulamalar gizli",
-  "Show hidden apps to bring them back.": "Geri getirmek için gizli uygulamaları göster."
+  "Show hidden apps to bring them back.": "Geri getirmek için gizli uygulamaları göster.",
+  "Search": "Ara",
+  "Search: %s": "Arama: %s",
+  "Type any part of the app's name.": "Uygulama adının herhangi bir bölümünü yaz.",
+  "Clear search": "Aramayı temizle",
+  "No matching apps": "Eşleşen uygulama yok"
 }

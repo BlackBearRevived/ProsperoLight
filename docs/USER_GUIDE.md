@@ -75,7 +75,7 @@ On builds after 1.000.200, if you choose a different app while one is running, t
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
 
-### Favourites, hidden apps and sorting
+### Favourites, hidden apps, sorting and search
 
 Press **Triangle** on the **Games** page to open the menu of the selected app:
 
@@ -83,10 +83,13 @@ Press **Triangle** on the **Games** page to open the menu of the selected app:
 | --- | --- |
 | **Add to favourites** / **Remove from favourites** | A favourite has a star and comes before the other apps in every order |
 | **Hide this app** / **Unhide this app** | Leaves the app out of the page. The running app is always listed |
+| **Search** | Opens the on-screen keyboard, then lists only the apps whose name contains the text |
 | **Sort in the PC's order** | The order Sunshine lists them in (the default) |
 | **Sort by name** | Alphabetical, ignoring case and accents |
 | **Sort by recently played** | The last app you started from this PS5 first. Apps not started yet follow in the PC's order |
 | **Show hidden apps** | Lists hidden apps too, marked **Hidden**, so you can unhide them |
+
+A search ignores case and accents and finds hidden apps only while they are shown. **Circle** on the page clears it, as does searching for nothing. It is not kept when you choose another PC, start a stream or close ProsperoLight. The keyboard types Latin letters, digits and `' - : .` only. In the keyboard, **Square** deletes, **L1** types a space and **Options** searches.
 
 If every app is hidden, the page says so and **Cross** shows them again.
 
@@ -176,11 +179,11 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | --- | --- |
 | D-pad / left stick | Navigate PCs, games and settings |
 | Cross | Select, pair, launch or confirm |
-| Circle | Close a prompt or go back one level |
+| Circle | Close a prompt, clear a search or go back one level |
 | Hold Circle for 2 seconds on the PCs page | Close ProsperoLight; release to cancel |
 | Square | Stop the running host application |
 | Triangle on the PCs page | Rediscover Sunshine hosts |
-| Triangle on the Games page | Favourite or hide the selected app, sort the page, show hidden apps |
+| Triangle on the Games page | Favourite or hide the selected app, search, sort the page, show hidden apps |
 | L1 / R1 | Switch launcher pages |
 | Options | Open the Settings grid |
 

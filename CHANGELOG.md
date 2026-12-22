@@ -22,7 +22,9 @@
 
 ### Launcher
 
-- **Favourites, hidden apps and sorting on the Games page (#181).** Press **Triangle** on **Games** to add the selected app to your favourites, hide it, sort the page in the PC's order, by name or by recently played, or show hidden apps. Favourites come first in every order. The choices are kept on the PS5 for each PC and change nothing on the PC; forwarders can still start a hidden app. Triangle still searches for PCs on the **PCs** page. See [USER_GUIDE.md](docs/USER_GUIDE.md#favourites-hidden-apps-and-sorting).
+- **Search on the Games page (#181).** Press **Triangle** on **Games** and choose **Search** to list only the apps whose name contains what you type, ignoring case and accents. **Circle** clears the search.
+
+- **Favourites, hidden apps and sorting on the Games page (#181).** Press **Triangle** on **Games** to add the selected app to your favourites, hide it, sort the page in the PC's order, by name or by recently played, or show hidden apps. Favourites come first in every order. The choices are kept on the PS5 for each PC and change nothing on the PC; forwarders can still start a hidden app. Triangle still searches for PCs on the **PCs** page. See [USER_GUIDE.md](docs/USER_GUIDE.md#favourites-hidden-apps-sorting-and-search).
 
 - **Wake the PC when ProsperoLight starts (#188).** **Settings → PC settings → Wake PC at start** (off by default, for each PC) sends Wake-on-LAN once when ProsperoLight starts and the last selected PC, or the one a forwarder names, is offline. A forwarder then waits up to 90 seconds for the PC instead of about 15. Returning to the launcher after a stream never wakes the PC. See [USER_GUIDE.md](docs/USER_GUIDE.md#wake-the-pc-when-prosperolight-starts).
 

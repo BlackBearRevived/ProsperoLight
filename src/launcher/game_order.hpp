@@ -41,16 +41,21 @@ inline std::string folded(const char *name)
                 c = static_cast<char>(c - 'A' + 'a');
     }
     std::free(mapped);
+    // Stores write "Baldur\u2019s"; keyboards type "Baldur's".
+    static constexpr char kCurly[] = "\xE2\x80\x99";
+    for (std::size_t at = out.find(kCurly); at != std::string::npos; at = out.find(kCurly, at))
+        out.replace(at, sizeof(kCurly) - 1, "'");
     return out;
 }
 
 // The positions in `apps` the page lists, in its order. Favourites come first in every order.
 // Hidden apps are left out unless shown; the running one, and one a forwarder asked for, never
-// are. `entries` is what game_library::match() found for each app.
+// are. `entries` is what game_library::match() found for each app. With a `search`, a folded()
+// text, only apps whose name contains it are listed.
 template <typename App>
 std::vector<unsigned> arranged(const prosperolight::game_library::Library &library,
                                const std::vector<App> &apps, const std::vector<int> &entries,
-                               int running_id, int asked_id)
+                               int running_id, int asked_id, const std::string &search = {})
 {
     using prosperolight::game_library::Sort;
     struct Row
@@ -76,8 +81,10 @@ std::vector<unsigned> arranged(const prosperolight::game_library::Library &libra
             row.favourite = entry.favourite;
             row.played = entry.played;
         }
-        if (library.sort == Sort::name)
+        if (library.sort == Sort::name || !search.empty())
             row.name = folded(apps[i].name);
+        if (row.name.find(search) == std::string::npos)
+            continue;
         rows.push_back(std::move(row));
     }
     std::stable_sort(rows.begin(), rows.end(),

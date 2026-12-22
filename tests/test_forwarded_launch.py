@@ -106,6 +106,11 @@ class ForwardedLaunchTests(unittest.TestCase):
         self.assertIn("if (first_start)", launcher.split("ForwardedStart forwarded;")[1][:400])
         self.assertIn("prosperolight::pending_forwarded_launch() = {};", launcher)
 
+    def test_the_pc_is_woken_at_the_first_start_only(self):
+        launcher = (ROOT / "src/launcher/launcher_ps5.cpp").read_text()
+        self.assertEqual(launcher.count("ArmStartWake"), 1)
+        self.assertIn("if (first_start)\n                model.ArmStartWake();", launcher)
+
     def test_it_goes_straight_to_the_connecting_screen(self):
         launcher = (ROOT / "src/launcher/launcher_ps5.cpp").read_text()
         view = (ROOT / "src/launcher/launcher_view.cpp").read_text()

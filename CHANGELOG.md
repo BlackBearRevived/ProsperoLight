@@ -6,6 +6,12 @@
 
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
+### Launcher
+
+- **Wake the PC when ProsperoLight starts (#188).** **Settings → PC settings → Wake PC at start** (off by default, for each PC) sends Wake-on-LAN once when ProsperoLight starts and the last selected PC, or the one a forwarder names, is offline. A forwarder then waits up to 90 seconds for the PC instead of about 15. Returning to the launcher after a stream never wakes the PC. See [USER_GUIDE.md](docs/USER_GUIDE.md#wake-the-pc-when-prosperolight-starts).
+
+- **Forwarders wait for the app list.** A PC that came back while a forwarder was waiting could be reported as not having the app, because it answered before its app list arrived.
+
 ## 1.000.380
 
 ### Upgrading from 1.000.350

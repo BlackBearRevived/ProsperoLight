@@ -505,5 +505,7 @@
   "Shared profile": "Komuna profilo",
   "Console name": "Nomo de la konzolo",
   "Sent to the PC the next time you pair.": "La nomo estos sendita al la komputilo ĉe la sekva parigo.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Uzu 1–32 signojn (A–Z, a–z, 0–9, spaceton, - aŭ _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Uzu 1–32 signojn (A–Z, a–z, 0–9, spaceton, - aŭ _).",
+  "Wake PC at start": "Veki komputilon ĉe starto",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Sendas vekan pakaĵon unufoje, se la komputilo estas senreta kiam ProsperoLight startas."
 }

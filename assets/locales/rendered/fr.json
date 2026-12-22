@@ -506,6 +506,8 @@
   "Console name": "Nom de la console",
   "Sent to the PC the next time you pair.": "Ce nom sera envoyé au PC lors de la prochaine association.",
   "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Utilisez 1 à 32 caractères (A–Z, a–z, 0–9, espace, - ou _).",
+  "Wake PC at start": "Réveiller le PC au démarrage",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Envoie une fois un paquet de réveil si ce PC est hors ligne au démarrage de ProsperoLight.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

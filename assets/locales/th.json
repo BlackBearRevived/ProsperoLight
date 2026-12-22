@@ -505,5 +505,7 @@
   "Shared profile": "โปรไฟล์ที่ใช้ร่วมกัน",
   "Console name": "ชื่อคอนโซล",
   "Sent to the PC the next time you pair.": "ชื่อนี้จะส่งไปยังพีซีเมื่อจับคู่ครั้งถัดไป",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "ใช้ 1–32 อักขระ (A–Z, a–z, 0–9, เว้นวรรค, - หรือ _)"
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "ใช้ 1–32 อักขระ (A–Z, a–z, 0–9, เว้นวรรค, - หรือ _)",
+  "Wake PC at start": "ปลุก PC เมื่อเริ่ม",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "ส่งแพ็กเก็ตปลุกหนึ่งครั้ง หาก PC นี้ออฟไลน์เมื่อ ProsperoLight เริ่มทำงาน"
 }

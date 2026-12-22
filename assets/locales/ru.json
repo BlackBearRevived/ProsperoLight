@@ -505,5 +505,7 @@
   "Shared profile": "Общий профиль",
   "Console name": "Имя консоли",
   "Sent to the PC the next time you pair.": "При следующем сопряжении это имя будет отправлено на ПК.",
-  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введите от 1 до 32 символов (A–Z, a–z, 0–9, пробел, - или _)."
+  "Use 1–32 characters (A–Z, a–z, 0–9, space, - or _).": "Введите от 1 до 32 символов (A–Z, a–z, 0–9, пробел, - или _).",
+  "Wake PC at start": "Будить ПК при запуске",
+  "Sends a wake packet once if this PC is offline when ProsperoLight starts.": "Один раз отправляет пакет пробуждения, если ПК не в сети при запуске ProsperoLight."
 }

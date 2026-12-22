@@ -543,5 +543,17 @@
   "Answering": "பதிலளிக்கிறது",
   "Valid": "செல்லும்",
   "Response time": "பதில் நேரம்",
-  "Requests answered": "கிடைத்த பதில்கள்"
+  "Requests answered": "கிடைத்த பதில்கள்",
+  "Menu": "பட்டி",
+  "Hidden": "மறைக்கப்பட்டது",
+  "Add to favourites": "பிடித்தவற்றில் சேர்",
+  "Remove from favourites": "பிடித்தவற்றிலிருந்து நீக்கு",
+  "Hide this app": "இந்த செயலியை மறை",
+  "Unhide this app": "இந்த செயலியை மீண்டும் காட்டு",
+  "Sort in the PC's order": "PC வரிசையில் அடுக்கு",
+  "Sort by name": "பெயர்படி அடுக்கு",
+  "Sort by recently played": "சமீபத்தில் ஆடியபடி அடுக்கு",
+  "Show hidden apps": "மறைத்த செயலிகளைக் காட்டு",
+  "Every app is hidden": "எல்லா செயலிகளும் மறைக்கப்பட்டுள்ளன",
+  "Show hidden apps to bring them back.": "மீட்டெடுக்க மறைத்த செயலிகளைக் காட்டவும்."
 }

@@ -543,5 +543,17 @@
   "Answering": "Svarar",
   "Valid": "Giltig",
   "Response time": "Svarstid",
-  "Requests answered": "Besvarade förfrågningar"
+  "Requests answered": "Besvarade förfrågningar",
+  "Menu": "Meny",
+  "Hidden": "Dold",
+  "Add to favourites": "Lägg till i favoriter",
+  "Remove from favourites": "Ta bort från favoriter",
+  "Hide this app": "Dölj den här appen",
+  "Unhide this app": "Sluta dölja den här appen",
+  "Sort in the PC's order": "Sortera som på datorn",
+  "Sort by name": "Sortera efter namn",
+  "Sort by recently played": "Sortera efter senast spelade",
+  "Show hidden apps": "Visa dolda appar",
+  "Every app is hidden": "Alla appar är dolda",
+  "Show hidden apps to bring them back.": "Visa dolda appar för att få tillbaka dem."
 }

@@ -6,6 +6,7 @@
 
 #include "forwarder_catalog.hpp"
 #include "i18n.hpp"
+#include "launcher/game_order.hpp"
 #include "launcher/launcher_model.hpp"
 #include "console_name_preferences.hpp"
 #include "host_preferences.hpp"
@@ -153,8 +154,140 @@ Busy Model::busy() const
 
 void Model::SelectApp(unsigned index)
 {
-    if (index < backend_.app_count)
-        selected_app_ = index;
+    if (index >= backend_.app_count)
+        return;
+    selected_app_ = index;
+    if (std::find(shown_apps_.begin(), shown_apps_.end(), index) == shown_apps_.end())
+    {
+        asked_app_ = backend_.apps[index].id;
+        ArrangeApps();
+        ++revision_;
+    }
+}
+
+// ---- the Games page's list ----------------------------------------------
+
+unsigned Model::selected_position() const
+{
+    const auto at = std::find(shown_apps_.begin(), shown_apps_.end(), selected_app_);
+    return at == shown_apps_.end() ? 0u : static_cast<unsigned>(at - shown_apps_.begin());
+}
+
+bool Model::is_favourite(unsigned index) const
+{
+    return index < app_entries_.size() && app_entries_[index] >= 0 &&
+           library_.entries[static_cast<std::size_t>(app_entries_[index])].favourite;
+}
+
+bool Model::is_hidden(unsigned index) const
+{
+    return index < app_entries_.size() && app_entries_[index] >= 0 &&
+           library_.entries[static_cast<std::size_t>(app_entries_[index])].hidden;
+}
+
+moonlight_backend_app_t Model::SelectedApp() const
+{
+    return selected_app_ < backend_.apps.size() ? backend_.apps[selected_app_]
+                                                : moonlight_backend_app_t{};
+}
+
+void Model::ArrangeApps()
+{
+    const moonlight_config_host_t *host = selected_host();
+    const bool kept = host && !session_only_;
+    const std::string path = kept ? prosperolight::host_games_path(*host) : std::string();
+    // The path changes with the PC, and when the PC's identity becomes known.
+    if (path != library_path_)
+    {
+        library_ = host && kept ? prosperolight::game_library::load(*host)
+                                : prosperolight::game_library::Library{};
+        library_path_ = path;
+    }
+    bool moved = false;
+    app_entries_ = prosperolight::game_library::match(library_, backend_.apps, &moved);
+    if (moved && host && kept)
+        (void)prosperolight::game_library::save(*host, library_);
+    shown_apps_ =
+        arranged(library_, backend_.apps, app_entries_, backend_.current_app_id, asked_app_);
+}
+
+void Model::ArrangeAround(const moonlight_backend_app_t &app, unsigned position)
+{
+    ArrangeApps();
+    int same_app = -1;
+    int same_name = -1;
+    for (unsigned index : shown_apps_)
+    {
+        const moonlight_backend_app_t &shown = backend_.apps[index];
+        if (std::strcmp(shown.name, app.name) != 0)
+            continue;
+        if (shown.id == app.id)
+            same_app = static_cast<int>(index);
+        else
+            same_name = static_cast<int>(index);
+    }
+    if (same_app >= 0 || same_name >= 0)
+        selected_app_ = static_cast<unsigned>(same_app >= 0 ? same_app : same_name);
+    else if (!shown_apps_.empty())
+        selected_app_ = shown_apps_[std::min<std::size_t>(position, shown_apps_.size() - 1)];
+    else
+        selected_app_ = 0;
+}
+
+bool Model::KeepLibrary(prosperolight::game_library::Library changed)
+{
+    const moonlight_config_host_t *host = selected_host();
+    if (!host || session_only_)
+        return false;
+    if (!prosperolight::game_library::save(*host, changed))
+    {
+        Notify(NoticeKind::error, i18n::tr("Settings were not saved"),
+               i18n::tr("The console refused the file."));
+        return false;
+    }
+    const moonlight_backend_app_t app = SelectedApp();
+    const unsigned position = selected_position();
+    library_ = std::move(changed);
+    ArrangeAround(app, position);
+    ++revision_;
+    return true;
+}
+
+void Model::SetSort(prosperolight::game_library::Sort sort)
+{
+    prosperolight::game_library::Library changed = library_;
+    changed.sort = sort;
+    (void)KeepLibrary(std::move(changed));
+}
+
+void Model::SetShowHidden(bool show)
+{
+    prosperolight::game_library::Library changed = library_;
+    changed.show_hidden = show;
+    (void)KeepLibrary(std::move(changed));
+}
+
+void Model::SetFavourite(bool favourite)
+{
+    const moonlight_backend_app_t app = SelectedApp();
+    prosperolight::game_library::Library changed = library_;
+    if (prosperolight::game_library::edit(changed, app.id, app.name, [favourite](auto &entry)
+                                          { entry.favourite = favourite; }))
+        (void)KeepLibrary(std::move(changed));
+}
+
+void Model::SetHidden(bool hidden)
+{
+    const moonlight_backend_app_t app = SelectedApp();
+    prosperolight::game_library::Library changed = library_;
+    if (!prosperolight::game_library::edit(changed, app.id, app.name,
+                                           [hidden](auto &entry) { entry.hidden = hidden; }))
+        return;
+    const int asked = asked_app_;
+    if (hidden && asked_app_ == app.id)
+        asked_app_ = 0;
+    if (!KeepLibrary(std::move(changed)))
+        asked_app_ = asked;
 }
 
 float Model::pairing_seconds_left() const
@@ -234,6 +367,8 @@ void Model::ResetSelected()
     ClearWakeState();
     start_wake_ = StartWake::off;
     selected_app_ = 0;
+    asked_app_ = 0;
+    ArrangeApps();
     artwork_wanted_.clear();
     artwork_asked_.clear();
     artwork_ready_.clear();
@@ -1087,14 +1222,15 @@ void Model::PollPairing()
     {
         // A failed attempt still tells whether the PC is online.
         const std::string name = backend_.name;
+        const moonlight_backend_app_t app = SelectedApp();
+        const unsigned position = selected_position();
         backend_ = completed;
         library_due_ms_ = now_ms_ + kLibraryRefreshMs;
         if (!backend_.name[0])
             Copy(backend_.name, sizeof(backend_.name), name.c_str());
         backend_valid_ = true;
         health_due_ms_ = now_ms_ + health_.Record(backend_.online != 0);
-        if (selected_app_ >= backend_.app_count)
-            selected_app_ = 0;
+        ArrangeAround(app, position);
     }
     (void)Remember(host, completed.http_port, completed, completed.online != 0);
     if (paired)
@@ -1278,6 +1414,8 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
 {
     const bool was_valid = backend_valid_;
     const bool was_reconnecting = health_.Reconnecting();
+    const moonlight_backend_app_t app = SelectedApp();
+    const unsigned position = selected_position();
     bool changed = false;
     const bool success = result.snapshot.online != 0;
     health_due_ms_ = now_ms_ + health_.Record(success);
@@ -1336,8 +1474,8 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
         Copy(backend_.error, sizeof(backend_.error), error);
     }
     backend_valid_ = true;
-    if (selected_app_ >= backend_.app_count)
-        selected_app_ = 0;
+    if (changed)
+        ArrangeAround(app, position);
     // While it reconnects, the list keeps showing the PC as it was.
     if (success || !health_.Reconnecting())
         changed = Remember(job.host, job.port, backend_, backend_.online != 0) || changed;

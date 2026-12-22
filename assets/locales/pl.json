@@ -543,5 +543,17 @@
   "Answering": "Odpowiada",
   "Valid": "Ważne",
   "Response time": "Czas odpowiedzi",
-  "Requests answered": "Żądania z odpowiedzią"
+  "Requests answered": "Żądania z odpowiedzią",
+  "Menu": "Menu",
+  "Hidden": "Ukryta",
+  "Add to favourites": "Dodaj do ulubionych",
+  "Remove from favourites": "Usuń z ulubionych",
+  "Hide this app": "Ukryj tę aplikację",
+  "Unhide this app": "Przestań ukrywać tę aplikację",
+  "Sort in the PC's order": "Sortuj jak na komputerze",
+  "Sort by name": "Sortuj według nazwy",
+  "Sort by recently played": "Sortuj według ostatnio granych",
+  "Show hidden apps": "Pokaż ukryte aplikacje",
+  "Every app is hidden": "Wszystkie aplikacje są ukryte",
+  "Show hidden apps to bring them back.": "Pokaż ukryte aplikacje, aby je przywrócić."
 }

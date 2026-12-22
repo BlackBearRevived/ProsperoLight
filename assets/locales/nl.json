@@ -543,5 +543,17 @@
   "Answering": "Antwoordt",
   "Valid": "Geldig",
   "Response time": "Reactietijd",
-  "Requests answered": "Beantwoorde verzoeken"
+  "Requests answered": "Beantwoorde verzoeken",
+  "Menu": "Menu",
+  "Hidden": "Verborgen",
+  "Add to favourites": "Toevoegen aan favorieten",
+  "Remove from favourites": "Verwijderen uit favorieten",
+  "Hide this app": "Deze app verbergen",
+  "Unhide this app": "Deze app niet meer verbergen",
+  "Sort in the PC's order": "Sorteren zoals op de pc",
+  "Sort by name": "Sorteren op naam",
+  "Sort by recently played": "Sorteren op laatst gespeeld",
+  "Show hidden apps": "Verborgen apps tonen",
+  "Every app is hidden": "Alle apps zijn verborgen",
+  "Show hidden apps to bring them back.": "Toon verborgen apps om ze terug te halen."
 }

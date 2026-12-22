@@ -543,5 +543,17 @@
   "Answering": "وەڵام دەداتەوە",
   "Valid": "دروستە",
   "Response time": "کاتی وەڵام",
-  "Requests answered": "وەڵامەکان"
+  "Requests answered": "وەڵامەکان",
+  "Menu": "پێڕست",
+  "Hidden": "شاراوە",
+  "Add to favourites": "زیادکردن بۆ دڵخوازەکان",
+  "Remove from favourites": "لابردن لە دڵخوازەکان",
+  "Hide this app": "شاردنەوەی ئەم بەرنامەیە",
+  "Unhide this app": "دەرخستنەوەی ئەم بەرنامەیە",
+  "Sort in the PC's order": "ڕیزکردن بە ڕیزی کۆمپیوتەر",
+  "Sort by name": "ڕیزکردن بە ناو",
+  "Sort by recently played": "ڕیزکردن بە دوایین یاری",
+  "Show hidden apps": "پیشاندانی بەرنامە شاراوەکان",
+  "Every app is hidden": "هەموو بەرنامەکان شاراون",
+  "Show hidden apps to bring them back.": "بەرنامە شاراوەکان پیشان بدە بۆ گەڕاندنەوەیان."
 }

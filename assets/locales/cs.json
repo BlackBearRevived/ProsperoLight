@@ -543,5 +543,17 @@
   "Answering": "Odpovídá",
   "Valid": "Platné",
   "Response time": "Doba odezvy",
-  "Requests answered": "Zodpovězené požadavky"
+  "Requests answered": "Zodpovězené požadavky",
+  "Menu": "Nabídka",
+  "Hidden": "Skryto",
+  "Add to favourites": "Přidat k oblíbeným",
+  "Remove from favourites": "Odebrat z oblíbených",
+  "Hide this app": "Skrýt tuto aplikaci",
+  "Unhide this app": "Zrušit skrytí aplikace",
+  "Sort in the PC's order": "Řadit podle pořadí v PC",
+  "Sort by name": "Řadit podle názvu",
+  "Sort by recently played": "Řadit podle naposledy hraných",
+  "Show hidden apps": "Zobrazit skryté aplikace",
+  "Every app is hidden": "Všechny aplikace jsou skryté",
+  "Show hidden apps to bring them back.": "Zobrazte skryté aplikace a vraťte je zpět."
 }

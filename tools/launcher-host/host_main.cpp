@@ -24,6 +24,7 @@
 #include "console_name.h"
 #include "host_preferences.hpp"
 #include "host_commands.hpp"
+#include "game_library.hpp"
 #include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
@@ -2207,6 +2208,147 @@ int main(int argc, char **argv)
         (void)moonlight_config_load(&saved);
         saved.selected_host = 0;
         (void)moonlight_config_save(&saved);
+    }
+
+    // ---- the Games page's menu: favourites, hidden apps, sort orders (#181) ----
+    {
+        using prosperolight::game_library::Sort;
+        using Model = launcher::Model;
+        using View = launcher::View;
+        // The listed apps by number, in the page's order, and the selected one.
+        const auto listed = [](const Model &model)
+        {
+            std::string out;
+            for (unsigned index : model.shown_apps())
+                out += std::to_string(model.backend().apps[index].id) + " ";
+            return out + "@" + std::to_string(model.backend().apps[model.selected_app()].id);
+        };
+        const auto shows = [&](const char *expected, const char *what)
+        {
+            return [&, expected, what](Model &model, View &)
+            {
+                const std::string now = listed(model);
+                if (now != expected)
+                    std::fprintf(stderr, "listed %s, expected %s\n", now.c_str(), expected);
+                expect(now == expected, what);
+            };
+        };
+        // Opens the menu and moves down to a row (0 favourite, 1 hide, 2-4 sort, 5 show hidden).
+        const auto menu = [&](std::vector<Step> &script, int row, const char *capture = nullptr)
+        {
+            script.push_back({10, triangle});
+            for (int i = 0; i < row; ++i)
+                script.push_back({4, 0, Direction::down});
+            script.push_back({30, confirm, Direction::none, capture});
+            script.push_back({10, 0});
+        };
+        const auto then = [](std::vector<Step> &script,
+                             std::function<void(launcher::Model &, launcher::View &)> check)
+        {
+            Step step{5, 0};
+            step.check = std::move(check);
+            script.push_back(std::move(step));
+        };
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        prosperolight::host_preferences_remove(saved.hosts[0]);
+        const std::vector<fake::App> pc_apps = fake::world()[0].apps;
+
+        std::vector<Step> script = {{30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
+        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
+        menu(script, 0, "menu");
+        then(script, shows("3 1 2 4 5 6 7 8 9 10 11 12 @3",
+                           "a favourite comes first and stays selected"));
+        script.push_back({5, 0, Direction::right});
+        script.push_back({5, 0, Direction::right});
+        menu(script, 1);
+        then(script, shows("3 1 4 5 6 7 8 9 10 11 12 @4",
+                           "hiding an app selects the one that takes its place"));
+        menu(script, 3);
+        then(script, shows("3 12 8 1 4 7 5 9 6 11 10 @4", "names sort without case and accents"));
+        // The same app stays selected when the PC's own list changes under it.
+        script.push_back({5, 0, Direction::none, nullptr, 0, []
+                          {
+                              auto &apps = fake::world()[0].apps;
+                              std::reverse(apps.begin(), apps.end());
+                              for (fake::App &app : apps)
+                                  if (app.id == 3)
+                                      app.id = 33; // a new cover on the PC
+                          }});
+        then(script, [](Model &model, View &) { model.Refresh(false); });
+        script.push_back({60, 0});
+        then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @4",
+                           "a changed list keeps the selection and the favourite"));
+        menu(script, 5);
+        then(script, shows("33 12 8 1 4 7 2 5 9 6 11 10 @4", "hidden apps can be shown"));
+        script.push_back({90, 0, Direction::none, "sorted"});
+        menu(script, 5);
+        script.push_back({30, confirm});
+        script.push_back({120, 0});
+        expect(session("library", script, "") && started_app_id == 4,
+               "Cross starts the app shown as selected, not the one at its place on the PC");
+
+        // Another start of the launcher: everything was kept. A stream was recorded meanwhile.
+        (void)moonlight_config_load(&saved);
+        expect(prosperolight::game_library::record_start(saved.hosts[0], 7, "Hollow Signal", 1000),
+               "a started stream is recorded");
+        script = {{30, next}, {90, 0}};
+        then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @33", "the choices survive a restart"));
+        menu(script, 4);
+        then(script, shows("33 7 12 11 10 9 8 6 5 4 1 @33",
+                           "recently played apps follow the favourites, then the PC's order"));
+        session("library", script, "");
+
+        // The menu closes when its app leaves the PC's list, instead of acting on another.
+        script = {{30, next}, {90, 0}, {20, triangle}};
+        script.push_back({5, 0, Direction::none, nullptr, 0,
+                          []
+                          {
+                              auto &apps = fake::world()[0].apps;
+                              std::erase_if(apps, [](const fake::App &app) { return app.id == 33; });
+                          }});
+        then(script, [](Model &model, View &) { model.Refresh(false); });
+        script.push_back({60, 0});
+        script.push_back({30, confirm});
+        script.push_back({120, 0});
+        expect(session("library", script, "") && started_app_id == 7,
+               "Cross starts the app selected next: the menu closed with its app");
+        fake::world()[0].apps = pc_apps;
+
+        // A forwarder can start a hidden app, and the forwarder list still names every app.
+        prosperolight::pending_forwarded_launch() = {"gaming-pc", "Lumen Drift", false};
+        expect(session("library", {{220, 0}}, "") && started_app_id == 2,
+               "a forwarder starts a hidden app");
+
+        // Every app hidden: the page says so, and Cross brings them back.
+        script = {{30, next}, {90, 0}};
+        for (int i = 0; i < 11; ++i)
+            menu(script, 1);
+        then(script,
+             [](Model &model, View &)
+             { expect(model.shown_apps().empty(), "every app can be hidden"); });
+        script.push_back({40, confirm, Direction::none, "all-hidden"});
+        then(script,
+             [](Model &model, View &)
+             { expect(model.shown_apps().size() == 12, "Cross shows the hidden apps again"); });
+        session("library", script, "");
+
+        // The covers fetched are those of the rows on screen in the page's order.
+        fake::world()[0].apps.clear();
+        for (int i = 1; i <= 200; ++i)
+            fake::world()[0].apps.push_back({i, "Game " + std::to_string(1000 - i)});
+        prosperolight::host_preferences_remove(saved.hosts[0]);
+        script = {{30, next}, {90, 0}};
+        menu(script, 3);
+        script.push_back({5, 0, Direction::up}); // Start: the grid is left, then entered again
+        script.push_back({5, 0, Direction::down});
+        for (int i = 0; i < 30; ++i)
+            script.push_back({3, 0, Direction::down});
+        script.push_back({90, 0, Direction::none, "sorted-end"});
+        session("library", script, "");
+
+        fake::world()[0].apps = pc_apps;
+        prosperolight::host_preferences_remove(saved.hosts[0]);
     }
 
     // ---- back from a stream that failed ----

@@ -23,6 +23,7 @@
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 #include "user_profiles.hpp"
 
@@ -677,6 +678,24 @@ void View::build()
         temperature.description = i18n::tr("Negative is cooler (bluer), positive warmer (redder).");
         form_.add_action(kPictureReset, i18n::tr("Reset picture")).description =
             i18n::tr("SDR only, for H.264, HEVC and PyroWave, from the next stream.");
+    }
+    {
+        using namespace prosperolight::hdr;
+        form_.add_toggle(kToneMapping, i18n::tr("HDR tone mapping"), false).description =
+            i18n::tr("Softens HDR highlights the TV cannot show instead of clipping them. HEVC "
+                     "and PyroWave, from the next stream.");
+        // One step below the lowest peak is Auto.
+        ui::FormRow &peak = form_.add_slider(
+            kPeakBrightness, i18n::tr("TV peak brightness"), float(kPeakMinimum - kPeakStep),
+            float(kPeakMinimum - kPeakStep), float(kPeakMaximum), float(kPeakStep));
+        peak.format = [](float value)
+        {
+            const long nits = std::lround(value);
+            return nits < long(kPeakMinimum) ? std::string(i18n::tr("Auto"))
+                                             : std::to_string(nits) + " nits";
+        };
+        peak.description = i18n::tr("Auto uses the PS5's HDR calibration. Set a value by hand if "
+                                    "highlights still look wrong.");
     }
     menu_.finish(SettingsMenu::picture, i18n::tr("Picture calibration"), form_);
 
@@ -1364,6 +1383,13 @@ void View::sync_settings_from_config()
         form_.set_slider(kSaturation, static_cast<float>(calibration.saturation));
         form_.set_slider(kTemperature, static_cast<float>(calibration.temperature));
     }
+    {
+        using namespace prosperolight::hdr;
+        const auto tone = load();
+        hdr_display_ = system_luminance();
+        form_.set_toggle(kToneMapping, tone.enabled);
+        form_.set_slider(kPeakBrightness, float(tone.peak ? tone.peak : kPeakMinimum - kPeakStep));
+    }
 
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE
     const bool native = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
@@ -1634,6 +1660,18 @@ void View::apply_setting(int id)
                          i18n::tr("Try again."));
         sync_settings_from_config();
         return;
+    case kToneMapping:
+    case kPeakBrightness:
+    {
+        const long peak = std::lround(form_.slider_value(kPeakBrightness));
+        if (!prosperolight::hdr::save(
+                {form_.toggle_value(kToneMapping),
+                 peak < long(prosperolight::hdr::kPeakMinimum) ? 0u : unsigned(peak)}))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
     case kProfiles:
         profile_result(profiles::set_enabled(form_.choice_index(id) != 0), i18n::tr("Profiles"));
         form_.set_choice(id, profiles::enabled() ? 1 : 0);
@@ -3095,7 +3133,8 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     list.push_clip(kProfilePanel);
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
-    if (menu_.tile == SettingsMenu::picture)
+    if (menu_.tile == SettingsMenu::picture && form_.focus_id() != kToneMapping &&
+        form_.focus_id() != kPeakBrightness)
         draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
     else if (menu_.tile == SettingsMenu::stream)
     {

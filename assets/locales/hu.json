@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Írjon be legalább 4 karaktert",
   "Checking the one-time PIN": "Egyszeri PIN ellenőrzése",
   "The PIN or passphrase did not match.": "A PIN vagy a jelmondat nem egyezik.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Nincs kész egyszeri PIN. Előbb hozza létre az Apollóban."
+  "No one-time PIN is ready. Create one in Apollo first.": "Nincs kész egyszeri PIN. Előbb hozza létre az Apollóban.",
+  "HDR tone mapping": "HDR-tónusleképezés",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Levágás helyett lágyítja azokat a HDR-csúcsfényeket, amelyeket a tévé nem tud megjeleníteni. HEVC és PyroWave, a következő streamtől.",
+  "TV peak brightness": "A tévé csúcsfényereje",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Az Automatikus a PS5 HDR-kalibrációját használja. Ha a csúcsfények még mindig rosszak, adj meg értéket kézzel.",
+  "PS5 HDR calibration": "PS5 HDR-kalibráció",
+  "Full screen": "Teljes képernyő",
+  "Black level": "Feketeszint"
 }

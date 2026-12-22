@@ -34,6 +34,7 @@
 #include "ControllerDualSenseAudio.h"
 #include "ControllerMic.h"
 #include "ps5_battery_report.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 
 #include <gtest/gtest.h>
@@ -4528,6 +4529,87 @@ void expect_rgb(const float *rgb, float r, float g, float b)
     EXPECT_NEAR(rgb[2], b, 1e-4f);
 }
 } // namespace
+
+TEST(HdrToneMapping, CurveKeepsMidtonesAndEndsAtTheTvPeak)
+{
+    namespace hdr = prosperolight::hdr;
+    EXPECT_NEAR(hdr::pq_from_nits(100.0f), 0.5081f, 1e-4f);
+    EXPECT_NEAR(hdr::pq_from_nits(1000.0f), 0.7518f, 1e-4f);
+    EXPECT_NEAR(hdr::pq_from_nits(10000.0f), 1.0f, 1e-5f);
+    for (const unsigned source : {1000u, 1499u, 4000u, 10000u})
+        for (const unsigned target : {400u, 637u, 981u})
+        {
+            const auto c = hdr::curve(source, target);
+            ASSERT_TRUE(c.active());
+            const float peak = hdr::pq_from_nits(float(source)),
+                        tv = hdr::pq_from_nits(float(target));
+            EXPECT_NEAR(hdr::apply(c, peak), tv, 1e-5f);
+            // Content above the host display's peak stops at the TV's peak as well.
+            EXPECT_NEAR(hdr::apply(c, 1.0f), tv, 1e-5f);
+            EXPECT_FLOAT_EQ(hdr::apply(c, c.knee * 0.5f), c.knee * 0.5f);
+            // No step or kink at the knee, and brighter never becomes darker.
+            const float near = 0.03f * c.third;
+            EXPECT_NEAR(hdr::apply(c, c.knee + near), c.knee + near, 0.02f * near + 1e-6f);
+            float last = -1.0f;
+            for (int i = 0; i <= 1023; ++i)
+            {
+                const float x = float(i) / 1023.0f, y = hdr::apply(c, x);
+                EXPECT_GE(y, last - 1e-6f);
+                EXPECT_LE(y, x + 1e-6f);
+                last = y;
+            }
+        }
+}
+
+TEST(HdrToneMapping, DoesNothingUnlessTheHostPeakIsAboveTheTvPeak)
+{
+    namespace hdr = prosperolight::hdr;
+    for (const auto &c : {hdr::curve(600, 981), hdr::curve(981, 981), hdr::curve(0, 981),
+                          hdr::curve(1000, 0), hdr::Curve{}})
+    {
+        EXPECT_FALSE(c.active());
+        for (int i = 0; i <= 1023; ++i)
+            EXPECT_EQ(hdr::apply(c, float(i) / 1023.0f), float(i) / 1023.0f);
+    }
+}
+
+TEST(HdrToneMapping, TargetComesFromTheOverrideOrTheConsole)
+{
+    namespace hdr = prosperolight::hdr;
+    const float defaults[3] = {637.3f, 981.1f, 0.125f};
+    const auto display = hdr::checked_luminance(defaults);
+    EXPECT_FLOAT_EQ(display.peak, 981.1f);
+    EXPECT_FLOAT_EQ(display.full_screen, 637.3f);
+    EXPECT_FLOAT_EQ(display.black, 0.125f);
+    EXPECT_EQ(hdr::target_peak({false, 700}, display), 0u);
+    EXPECT_EQ(hdr::target_peak({true, 0}, display), 981u);
+    EXPECT_EQ(hdr::target_peak({true, 700}, display), 700u);
+    EXPECT_EQ(hdr::target_peak({true, 0}, {}), 0u);
+    const float bad[][3] = {
+        {0, 0, 0}, {600, 20000, 0}, {-1, 800, 0}, {600, 800, 90}, {NAN, 800, 0}};
+    for (const auto &values : bad)
+        EXPECT_FALSE(hdr::checked_luminance(values).known());
+}
+
+TEST(HdrToneMapping, PreferenceRoundTripsAndRejectsOtherRecords)
+{
+    namespace hdr = prosperolight::hdr;
+    unsigned char bytes[8];
+    for (const hdr::Settings &settings : {hdr::Settings{}, hdr::Settings{true, 0},
+                                          hdr::Settings{true, 4000}, hdr::Settings{false, 700}})
+    {
+        hdr::encode(settings, bytes);
+        EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), settings);
+    }
+    EXPECT_EQ(hdr::decode(bytes, 7), hdr::Settings{});
+    bytes[5] = 1;
+    bytes[6] = 0;
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), hdr::Settings{});
+    hdr::encode({true, 9000}, bytes);
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), (hdr::Settings{true, 4000}));
+    bytes[3] = 2;
+    EXPECT_EQ(hdr::decode(bytes, sizeof(bytes)), hdr::Settings{});
+}
 
 TEST(Calibration, NeutralSettingsLeaveEveryColourAlone)
 {

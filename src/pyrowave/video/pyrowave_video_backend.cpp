@@ -3,6 +3,7 @@
 #include "pyrowave_video_backend.hpp"
 #include "ps5_presentation_stats.hpp"
 #include "video_calibration.hpp"
+#include "hdr_tone_mapping.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
 #endif
@@ -241,6 +242,14 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
         fail("decode frame");
     vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 1);
     vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 2);
+    if (renderer_.conversion.blue_extent[3] != 0.0f)
+    {
+        // Read per frame: the host reports its display's peak only after connecting.
+        const auto tone = prosperolight::hdr::stream_curve();
+        renderer_.conversion.tone[0] = tone.knee;
+        renderer_.conversion.tone[1] = tone.inverse;
+        renderer_.conversion.tone[2] = tone.third;
+    }
     renderer_.render(c_.cmd, *output_, index);
     vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 3);
     VK_OK(vkEndCommandBuffer(c_.cmd));

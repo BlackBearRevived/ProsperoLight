@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Введите не менее 4 символов",
   "Checking the one-time PIN": "Проверка одноразового PIN",
   "The PIN or passphrase did not match.": "PIN или кодовая фраза не совпадает.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Нет одноразового PIN. Сначала создайте его в Apollo."
+  "No one-time PIN is ready. Create one in Apollo first.": "Нет одноразового PIN. Сначала создайте его в Apollo.",
+  "HDR tone mapping": "Тональная компрессия HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Смягчает яркие участки HDR, которые телевизор не может показать, вместо их обрезки. HEVC и PyroWave, со следующего стрима.",
+  "TV peak brightness": "Пиковая яркость телевизора",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "«Авто» использует калибровку HDR на PS5. Задайте значение вручную, если яркие участки всё ещё выглядят неправильно.",
+  "PS5 HDR calibration": "Калибровка HDR на PS5",
+  "Full screen": "Полный экран",
+  "Black level": "Уровень чёрного"
 }

@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Introduza pelo menos 4 caracteres",
   "Checking the one-time PIN": "A verificar o PIN de utilização única",
   "The PIN or passphrase did not match.": "O PIN ou a frase-passe não coincide.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Nenhum PIN de utilização única. Crie-o primeiro no Apollo."
+  "No one-time PIN is ready. Create one in Apollo first.": "Nenhum PIN de utilização única. Crie-o primeiro no Apollo.",
+  "HDR tone mapping": "Mapeamento de tons HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Suaviza os realces HDR que a TV não consegue mostrar em vez de os cortar. HEVC e PyroWave, a partir da próxima transmissão.",
+  "TV peak brightness": "Brilho máximo da TV",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Auto usa a calibração HDR da PS5. Define um valor à mão se os realces continuarem errados.",
+  "PS5 HDR calibration": "Calibração HDR da PS5",
+  "Full screen": "Ecrã inteiro",
+  "Black level": "Nível de preto"
 }

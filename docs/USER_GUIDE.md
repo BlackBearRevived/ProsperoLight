@@ -204,7 +204,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 
 | Left | Center | Right |
 | --- | --- | --- |
-| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments and live test pattern |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
 | **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
 | **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
@@ -235,6 +235,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Microphone passthrough / volume** | Off by default. Sends your microphone (the controller's, or a headset's) to the PC as the DualSense microphone; needs a Vibepollo host with controller microphone support. Volume is 0–200%, 100% by default, limited instead of clipping. The stream menu's Settings can also mute it for that stream |
 | **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
 | **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
+| **HDR tone mapping / TV peak brightness** | Off by default. Rolls off HDR highlights brighter than the TV can show; see [HDR tone mapping](PERFORMANCE_GUIDE.md#hdr-tone-mapping). Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
 | **Show statistics at stream start** | Off by default. Touchpad + R1 cycles statistics for the current stream. |
 | **Statistics graphs** | On by default. Adds the [Graphs page](PERFORMANCE_GUIDE.md#graphs) to the statistics cycle. |

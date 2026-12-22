@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Typ minstens 4 tekens",
   "Checking the one-time PIN": "Eenmalige pincode controleren",
   "The PIN or passphrase did not match.": "De pincode of wachtwoordzin klopt niet.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Geen eenmalige pincode klaar. Maak die eerst in Apollo."
+  "No one-time PIN is ready. Create one in Apollo first.": "Geen eenmalige pincode klaar. Maak die eerst in Apollo.",
+  "HDR tone mapping": "HDR-tonemapping",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Verzacht HDR-hooglichten die de tv niet kan tonen in plaats van ze af te kappen. HEVC en PyroWave, vanaf de volgende stream.",
+  "TV peak brightness": "Piekhelderheid van de tv",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Auto gebruikt de HDR-kalibratie van de PS5. Stel zelf een waarde in als hooglichten er nog verkeerd uitzien.",
+  "PS5 HDR calibration": "HDR-kalibratie van de PS5",
+  "Full screen": "Volledig scherm",
+  "Black level": "Zwartniveau"
 }

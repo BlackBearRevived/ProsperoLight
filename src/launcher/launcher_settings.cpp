@@ -54,6 +54,7 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
     const bool extensions = form.choice_index(kHostExtensions) == 1;
     const bool match = form.toggle_value(kMatchPs5Display);
     const bool commands = form.toggle_value(kHostCommands);
+    const bool tone_mapping = form.toggle_value(kToneMapping);
     const int current = entering ? page.last_id : form.focus_id();
     int target = current;
     for (int i = 0; i < form.row_count(); ++i)
@@ -76,6 +77,8 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
                  id == kVrrImmediateFlips || id == kVrrReflip) &&
                 !vrr)
                 parent = kPacing;
+            if (id == kPeakBrightness && !tone_mapping)
+                parent = kToneMapping;
             if (parent)
             {
                 visible = false;
@@ -747,6 +750,29 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         fact(kPacing, 188.0f, form_.choice_text(kPacing));
         fact(kVsync, 241.0f, on_off(form_.toggle_value(kVsync)));
         note(296.0f, form_.row(kPacing)->description);
+        break;
+    }
+    case SettingsMenu::picture: // The SDR rows show the test pattern instead.
+    {
+        const auto nits = [](float value, int decimals)
+        {
+            char text[32];
+            std::snprintf(text, sizeof(text), "%.*f nits", decimals, double(value));
+            return std::string(text);
+        };
+        const auto measured = [&](float offset, const char *name, const std::string &value)
+        {
+            const float lane = std::min(0.55f * width, paint.label_width(value, 24.0f));
+            paint.bounded_body(name, left, top + offset, 24.0f, t.text_muted, width - lane - 24.0f);
+            paint.bounded_label(value, right, top + offset, 24.0f, t.text, lane, gfx::Align::right);
+        };
+        caption(i18n::tr("PS5 HDR calibration"));
+        heading(hdr_display_.known() ? nits(hdr_display_.peak, 0) : i18n::tr("Unknown"));
+        if (hdr_display_.known())
+        {
+            measured(135.0f, i18n::tr("Full screen"), nits(hdr_display_.full_screen, 0));
+            measured(188.0f, i18n::tr("Black level"), nits(hdr_display_.black, 3));
+        }
         break;
     }
     case SettingsMenu::audio:

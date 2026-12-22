@@ -517,5 +517,12 @@
   "Type at least 4 characters": "请至少输入 4 个字符",
   "Checking the one-time PIN": "正在验证一次性 PIN",
   "The PIN or passphrase did not match.": "PIN 或口令不匹配。",
-  "No one-time PIN is ready. Create one in Apollo first.": "没有可用的一次性 PIN。请先在 Apollo 中创建。"
+  "No one-time PIN is ready. Create one in Apollo first.": "没有可用的一次性 PIN。请先在 Apollo 中创建。",
+  "HDR tone mapping": "HDR 色调映射",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "柔化电视无法显示的 HDR 高光，而不是直接截断。适用于 HEVC 和 PyroWave，从下次串流开始生效。",
+  "TV peak brightness": "电视峰值亮度",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "自动使用 PS5 的 HDR 校准。如果高光仍然不正常，请手动设置数值。",
+  "PS5 HDR calibration": "PS5 HDR 校准",
+  "Full screen": "全屏",
+  "Black level": "黑电平"
 }

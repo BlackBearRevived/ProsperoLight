@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Τουλάχιστον 4 χαρακτήρες",
   "Checking the one-time PIN": "Έλεγχος PIN μίας χρήσης",
   "The PIN or passphrase did not match.": "Το PIN ή το συνθηματικό δεν ταιριάζει.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Δεν υπάρχει PIN μίας χρήσης. Δημιουργήστε το πρώτα στο Apollo."
+  "No one-time PIN is ready. Create one in Apollo first.": "Δεν υπάρχει PIN μίας χρήσης. Δημιουργήστε το πρώτα στο Apollo.",
+  "HDR tone mapping": "Τονική αντιστοίχιση HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Απαλύνει τα φωτεινά σημεία HDR που δεν μπορεί να δείξει η τηλεόραση, αντί να τα αποκόπτει. HEVC και PyroWave, από την επόμενη ροή.",
+  "TV peak brightness": "Μέγιστη φωτεινότητα TV",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Το Αυτόματο χρησιμοποιεί τη βαθμονόμηση HDR του PS5. Ορίστε τιμή μόνοι σας αν τα φωτεινά σημεία δεν φαίνονται σωστά.",
+  "PS5 HDR calibration": "Βαθμονόμηση HDR του PS5",
+  "Full screen": "Πλήρης οθόνη",
+  "Black level": "Επίπεδο μαύρου"
 }

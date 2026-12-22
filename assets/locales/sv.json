@@ -517,5 +517,12 @@
   "Type at least 4 characters": "Skriv minst 4 tecken",
   "Checking the one-time PIN": "Kontrollerar engångs-PIN",
   "The PIN or passphrase did not match.": "PIN-koden eller lösenfrasen stämmer inte.",
-  "No one-time PIN is ready. Create one in Apollo first.": "Ingen engångs-PIN är klar. Skapa den i Apollo först."
+  "No one-time PIN is ready. Create one in Apollo first.": "Ingen engångs-PIN är klar. Skapa den i Apollo först.",
+  "HDR tone mapping": "HDR-tonmappning",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "Mjukar upp HDR-högdagrar som TV:n inte kan visa i stället för att klippa dem. HEVC och PyroWave, från nästa ström.",
+  "TV peak brightness": "TV:ns högsta ljusstyrka",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "Auto använder PS5:ans HDR-kalibrering. Ange ett värde själv om högdagrarna fortfarande ser fel ut.",
+  "PS5 HDR calibration": "HDR-kalibrering på PS5",
+  "Full screen": "Helskärm",
+  "Black level": "Svartnivå"
 }

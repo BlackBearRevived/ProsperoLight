@@ -517,5 +517,12 @@
   "Type at least 4 characters": "कम से कम 4 अक्षर टाइप करें",
   "Checking the one-time PIN": "वन-टाइम PIN की जाँच",
   "The PIN or passphrase did not match.": "PIN या पासफ़्रेज़ मेल नहीं खाता।",
-  "No one-time PIN is ready. Create one in Apollo first.": "वन-टाइम PIN तैयार नहीं है। पहले Apollo में बनाएँ।"
+  "No one-time PIN is ready. Create one in Apollo first.": "वन-टाइम PIN तैयार नहीं है। पहले Apollo में बनाएँ।",
+  "HDR tone mapping": "HDR टोन मैपिंग",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "जो HDR चमक टीवी नहीं दिखा सकता, उसे काटने के बजाय नरम करता है। HEVC और PyroWave, अगली स्ट्रीम से।",
+  "TV peak brightness": "टीवी की अधिकतम चमक",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "ऑटो PS5 का HDR कैलिब्रेशन इस्तेमाल करता है। चमक अब भी गलत दिखे तो मान खुद चुनें।",
+  "PS5 HDR calibration": "PS5 HDR कैलिब्रेशन",
+  "Full screen": "पूरी स्क्रीन",
+  "Black level": "काले का स्तर"
 }

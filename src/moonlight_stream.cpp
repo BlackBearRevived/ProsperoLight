@@ -8,6 +8,7 @@
 
 #include "client_preferences.hpp"
 #include "video_calibration.hpp"
+#include "hdr_tone_mapping.hpp"
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
@@ -6120,6 +6121,8 @@ static void connection_set_hdr_mode(bool enabled)
     std::atomic_fetch_add_explicit(&host_hdr_transitions, 1u, std::memory_order_relaxed);
     if (enabled)
         metadata_valid = LiGetHdrMetadata(&metadata) ? 1 : 0;
+    prosperolight::hdr::stream_source.store(metadata_valid ? metadata.maxDisplayLuminance : 0u,
+                                            std::memory_order_relaxed);
 #if PROSPEROLIGHT_PYROWAVE
     prosperolight::pyrowave::set_hdr_mode(enabled, metadata_valid ? &metadata : nullptr);
 #endif
@@ -6131,6 +6134,10 @@ static void connection_set_hdr_mode(bool enabled)
              metadata_valid ? 1u : 0u, metadata.maxDisplayLuminance, metadata.minDisplayLuminance,
              metadata.maxContentLightLevel, metadata.maxFrameAverageLightLevel);
     (void)lan_http_report_text(receipt);
+    prosperolight_debug_line("stream", "HDR tone mapping: host_peak=%u tv_peak=%u active=%d",
+                             metadata_valid ? unsigned(metadata.maxDisplayLuminance) : 0u,
+                             prosperolight::hdr::stream_target.load(std::memory_order_relaxed),
+                             prosperolight::hdr::stream_curve().active() ? 1 : 0);
 }
 
 static ConnListenerControllerSpeakerPcm moonlight_speaker_callback = nullptr;
@@ -6553,6 +6560,20 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                  "temperature=%d",
                                  calibration.brightness, calibration.contrast,
                                  calibration.saturation, calibration.temperature);
+    }
+    {
+        // The host's peak follows in connection_set_hdr_mode().
+        namespace hdr = prosperolight::hdr;
+        const auto settings = hdr::load();
+        const auto display = hdr::system_luminance();
+        hdr::stream_source.store(0, std::memory_order_relaxed);
+        hdr::stream_target.store(hdr::target_peak(settings, display), std::memory_order_relaxed);
+        prosperolight_debug_line("stream",
+                                 "HDR calibration known=%d peak=%.0f full_screen=%.0f black=%.4f "
+                                 "tone_mapping=%d override=%u",
+                                 display.known() ? 1 : 0, double(display.peak),
+                                 double(display.full_screen), double(display.black),
+                                 settings.enabled ? 1 : 0, settings.peak);
     }
     // H.264 and HEVC keep their automatic size (4K above 1080p, else 1080p)
     // unless the player chose 1080p or 1440p, or asked to match the stream.

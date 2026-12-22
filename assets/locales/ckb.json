@@ -517,5 +517,12 @@
   "Type at least 4 characters": "لانیکەم 4 پیت بنووسە",
   "Checking the one-time PIN": "پشکنینی PIN ی یەکجارە",
   "The PIN or passphrase did not match.": "PIN یان تێپەڕەوشە هەڵەیە.",
-  "No one-time PIN is ready. Create one in Apollo first.": "PIN ی یەکجارە لە Apollo ئامادە نییە."
+  "No one-time PIN is ready. Create one in Apollo first.": "PIN ی یەکجارە لە Apollo ئامادە نییە.",
+  "HDR tone mapping": "گونجاندنی ڕووناکی HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "ئەو ڕووناکییە بەهێزانەی HDR نەرم دەکاتەوە کە تەلەفزیۆنەکە ناتوانێت پیشانیان بدات. HEVC و PyroWave، لە پەخشی داهاتووەوە.",
+  "TV peak brightness": "بەرزترین ڕووناکی تەلەفزیۆن",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "خۆکار ڕێکخستنی HDR ی PS5 بەکاردەهێنێت. ئەگەر ڕووناکییەکان هێشتا هەڵە دیار بوون، بە دەست دایبنێ.",
+  "PS5 HDR calibration": "ڕێکخستنی HDR ی PS5",
+  "Full screen": "پڕ بە شاشە",
+  "Black level": "ئاستی ڕەش"
 }

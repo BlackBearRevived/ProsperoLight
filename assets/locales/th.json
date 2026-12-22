@@ -517,5 +517,12 @@
   "Type at least 4 characters": "พิมพ์อย่างน้อย 4 ตัวอักษร",
   "Checking the one-time PIN": "กำลังตรวจสอบ PIN ใช้ครั้งเดียว",
   "The PIN or passphrase did not match.": "PIN หรือวลีรหัสผ่านไม่ตรงกัน",
-  "No one-time PIN is ready. Create one in Apollo first.": "ยังไม่มี PIN ใช้ครั้งเดียว สร้างใน Apollo ก่อน"
+  "No one-time PIN is ready. Create one in Apollo first.": "ยังไม่มี PIN ใช้ครั้งเดียว สร้างใน Apollo ก่อน",
+  "HDR tone mapping": "การปรับโทนสี HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "ลดความจ้าของส่วนสว่าง HDR ที่ทีวีแสดงไม่ได้แทนการตัดทิ้ง ใช้กับ HEVC และ PyroWave ตั้งแต่สตรีมถัดไป",
+  "TV peak brightness": "ความสว่างสูงสุดของทีวี",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "อัตโนมัติใช้การปรับเทียบ HDR ของ PS5 ตั้งค่าเองหากส่วนสว่างยังดูไม่ถูกต้อง",
+  "PS5 HDR calibration": "การปรับเทียบ HDR ของ PS5",
+  "Full screen": "เต็มหน้าจอ",
+  "Black level": "ระดับสีดำ"
 }

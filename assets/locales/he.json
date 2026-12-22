@@ -517,5 +517,12 @@
   "Type at least 4 characters": "הקלידו לפחות 4 תווים",
   "Checking the one-time PIN": "בודק את ה-PIN החד-פעמי",
   "The PIN or passphrase did not match.": "ה-PIN או ביטוי הסיסמה שגויים.",
-  "No one-time PIN is ready. Create one in Apollo first.": "אין PIN חד-פעמי מוכן ב-Apollo."
+  "No one-time PIN is ready. Create one in Apollo first.": "אין PIN חד-פעמי מוכן ב-Apollo.",
+  "HDR tone mapping": "מיפוי גוונים HDR",
+  "Softens HDR highlights the TV cannot show instead of clipping them. HEVC and PyroWave, from the next stream.": "מרכך אזורים בהירים ב-HDR שהטלוויזיה לא יכולה להציג במקום לחתוך אותם. HEVC ו-PyroWave, מהסטרימינג הבא.",
+  "TV peak brightness": "בהירות שיא של הטלוויזיה",
+  "Auto uses the PS5's HDR calibration. Set a value by hand if highlights still look wrong.": "אוטומטי משתמש בכיול ה-HDR של ה-PS5. הגדירו ערך ידנית אם האזורים הבהירים עדיין נראים שגויים.",
+  "PS5 HDR calibration": "כיול HDR של PS5",
+  "Full screen": "מסך מלא",
+  "Black level": "רמת שחור"
 }

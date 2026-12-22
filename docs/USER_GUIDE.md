@@ -54,7 +54,7 @@ Profiles organize a household's settings. They do not lock other users out of sh
 Before pairing, open **Settings → General → Console name** to choose how your PS5 appears on the PC. ProsperoLight picks a name such as `PS5-3F9A` once and saves it with your settings. Use **About** to check which console you are managing on the PC.
 
 1. Start Sunshine on your PC and ensure its streaming services are reachable from the PS5.
-2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IPv4 address.
+2. Open ProsperoLight, choose a discovered PC under **PCs**, or choose **Add a PC** and enter its IP address or host name.
 3. Select **Pair this PC**. Enter the PIN on the PC's **PIN** page within about two minutes. If the PC requires a device name, copy the console name shown with the PIN. If the field is optional, leave it blank to use the name sent by ProsperoLight.
 4. Open **Games**, choose **Desktop** or another application, and launch it with **Cross**.
 5. End a session with **Touchpad + L1**. ProsperoLight returns to the launcher; by default, the host app keeps running so it can be resumed.
@@ -62,6 +62,27 @@ Before pairing, open **Settings → General → Console name** to choose how you
 On builds after 1.000.200, if you choose a different app while one is running, the launcher identifies both apps. Choose **Cancel** to keep the current session, **Quit and switch** to stop the running app and launch the target, or **Resume stream** when the running app is in the library. Quitting the app can lose unsaved progress.
 
 You can save up to eight PCs. On builds with per-PC certificate pins, hold **Cross** on **Remove** to delete the selected local entry and its pin. **Unpair** keeps the entry and removes its pin. On hosts without a client-side unpair route, revoke the PS5 in the host’s paired-client list if you also want to remove the host’s authorization. Removing or unpairing one PC preserves access to the others. A host advertising itself on the LAN may appear again after a new discovery scan.
+
+### Host names and changing addresses
+
+**Add a PC** takes an IPv4 address, an [IPv6 address](#ipv6) or a host name, with a port such as `:48989` if the PC does not use the default one. A name ending in `.local`, such as `my-pc.local`, is looked up on the local network with mDNS, so the router does not need to know it. Windows, macOS and Linux with Avahi answer to their computer name followed by `.local`. mDNS does not cross routers, VLANs or most VPNs: use an address or a DNS name there.
+
+If a PC saved by IP address gets a new one, search for PCs again. ProsperoLight recognizes the PC, checks that it still has the certificate you paired with, then updates the saved address and keeps the pairing. A PC with another certificate is listed separately and the saved one stays as it was.
+
+A PC saved by name keeps that name when a search finds it. If the name does not answer on the current network, for example a public DNS name used at home, the list also shows the address that was found. The pairing works for both.
+
+### IPv6
+
+Use IPv6 to reach a PC whose internet connection has no public IPv4 address. The console needs an IPv6 address of its own from the router. Streaming on the home network works as before without it.
+
+- **Address:** enter `2001:db8::10`, or `[2001:db8::10]:48989` with a port. The **IPv6** layout of the on-screen keyboard has the digits, letters and brackets. Link-local addresses (`fe80::…`) are not supported.
+- **Host name:** a DNS name can have an IPv4 and an IPv6 address. ProsperoLight tries IPv4 first and IPv6 a quarter of a second later, then streams over the one that answered. `.local` names use IPv4 only.
+- **On the PC:** Sunshine, Apollo and Vibepollo listen on IPv4 only by default. Set **Address family** to **IPv4+IPv6** in the web interface (**Configuration → Network**), or `address_family = both` in the configuration file, and restart the host.
+- **Firewall:** IPv6 has no port forwarding. Allow the host's ports to the PC's IPv6 address in the router's firewall and in the PC's own: TCP 47984, 47989 and 48010, and UDP 47998 to 48000 with the default port. Do not open 47990, the web interface.
+
+Many PCs change their temporary IPv6 address daily. Use the stable one, or a dynamic DNS name.
+
+A PC saved by IPv6 address keeps it when a search finds the PC's IPv4 address. PC search and Wake-on-LAN use IPv4. Detailed statistics show **IPv4** or **IPv6** in the **Link** row.
 
 ### Naming your console
 
@@ -230,11 +251,11 @@ Choose **Fractional refresh rates** for this PC.
 
 Open detailed statistics to check the request. For example, **Host mode: 2560x1440 @ 119.88 (matched)** means the client requested that mode. Check the PC's display settings to verify the applied mode. If the PS5 reports no refresh rate, the client uses the stream FPS.
 
-**Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, Moonlight uses its own address-based detection. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
+**Network mode** defaults to **Auto** for each PC, including PCs saved by earlier versions. Auto uses the route to the PC. It starts with 1392-byte video packets on a directly connected LAN and 1024-byte packets on a detected IPv4 VPN or routed subnet. If the console cannot identify the route, or the PC is reached over IPv6, Moonlight uses its own address-based detection: a public IPv6 address counts as remote, and its packets are limited to 1184 bytes. Choose **Remote** for a VPN that looks local to the console, or **LAN** to force the larger packets on a routed home network.
 
-With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode and final packet size.
+With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/debug-trace.txt`. Once the client loads the PC’s settings, it records the requested mode, route probe result and proposed video packet size before asking the host to launch or resume the app. For Auto, the probe reports `LAN`, `Remote`, or `IPv6` or `unknown` (Moonlight will decide). Manual modes report `skipped`. After the RTSP handshake succeeds, a second entry records the effective mode, address family and final packet size.
 
-The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective` and `video_packet_size_bytes` appear only after a successful handshake.
+The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective`, `network_address_family` and `video_packet_size_bytes` appear only after a successful handshake.
 
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
 

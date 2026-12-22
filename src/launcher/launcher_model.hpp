@@ -326,6 +326,8 @@ class Model
         bool announce = false;     // tell the player when the PC does not answer
         bool catalog_only = false; // box art for the forwarder catalog: saved, not shown
         Picture picture;           // box art already fetched: decoded, not asked for again
+        // The other saved PCs, to recognize one that has moved to this address.
+        std::vector<moonlight_config_host_t> saved;
     };
     struct JobResult
     {
@@ -345,6 +347,7 @@ class Model
     };
     static void *Worker(void *self);
     void Run(const Job &job, JobResult *result);
+    void RecognizeSavedPc(const Job &job, JobResult *result);
     bool StartNext();
     void Apply(const Job &job, JobResult &result);
     void ApplyDiscovery(const JobResult &result);
@@ -362,6 +365,9 @@ class Model
     bool Remember(const char *host, std::uint16_t port, const moonlight_backend_snapshot_t &state,
                   bool online);
     bool Upsert(const char *host, std::uint16_t port, const moonlight_backend_snapshot_t &state);
+    bool BelongsToSavedPc(const char *host, std::uint16_t port,
+                          const moonlight_backend_snapshot_t &state) const;
+    void ForgetReplacedPins(const moonlight_config_t &before);
     void Notify(NoticeKind kind, std::string title, std::string body = {}, float seconds = 0.0f);
     // Writes the PC's app list where forwarder tools read it.
     void PublishCatalog(const char *host, std::uint16_t port,

@@ -5,15 +5,13 @@
  */
 
 #include "moonlight_discovery.hpp"
+#include "mdns_packet.h"
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#define DNS_PTR 12U
-#define DNS_SRV 33U
-#define DNS_HEADER_SIZE 12U
 #define NET_AF_INET 2
 #define NET_SOCK_DGRAM 2
 #define NET_IPPROTO_UDP 17
@@ -21,7 +19,6 @@
 #define NET_SO_NBIO 0x1200
 #define NET_EPOLLIN 0x00000001U
 #define NET_EPOLL_CTL_ADD 1
-#define MDNS_PORT 5353U
 #define MDNS_WAIT_US 150000
 #define MDNS_WAIT_ROUNDS 5
 #define NET_IPV4(a, b, c, d)                                                                       \
@@ -68,79 +65,9 @@ extern "C"
     int sceNetEpollDestroy(int epoll);
 }
 
-static uint16_t read_u16(const uint8_t *data)
-{
-    return (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
-}
-
 static uint16_t big_endian_u16(uint16_t value)
 {
     return (uint16_t)((value << 8) | (value >> 8));
-}
-
-static int ascii_equal(const char *left, const char *right)
-{
-    while (*left && *right)
-    {
-        unsigned char a = (unsigned char)*left++;
-        unsigned char b = (unsigned char)*right++;
-        if (a >= 'A' && a <= 'Z')
-            a = (unsigned char)(a + ('a' - 'A'));
-        if (b >= 'A' && b <= 'Z')
-            b = (unsigned char)(b + ('a' - 'A'));
-        if (a != b)
-            return 0;
-    }
-    return *left == *right;
-}
-
-static int read_name(const uint8_t *packet, size_t length, size_t *cursor, char *output,
-                     size_t capacity)
-{
-    size_t position = *cursor;
-    size_t return_position = 0;
-    size_t written = 0;
-    unsigned jumps = 0;
-
-    if (!capacity)
-        return 0;
-    while (position < length && jumps <= length)
-    {
-        uint8_t label_length = packet[position++];
-        if (label_length == 0)
-        {
-            if (!return_position)
-                return_position = position;
-            output[written] = 0;
-            *cursor = return_position;
-            return 1;
-        }
-        if ((label_length & 0xc0U) == 0xc0U)
-        {
-            uint16_t pointer;
-            if (position >= length)
-                return 0;
-            pointer = (uint16_t)(((label_length & 0x3fU) << 8) | packet[position++]);
-            if (pointer >= length)
-                return 0;
-            if (!return_position)
-                return_position = position;
-            position = pointer;
-            ++jumps;
-            continue;
-        }
-        if ((label_length & 0xc0U) != 0 || position + label_length > length)
-            return 0;
-        if (written && written + 1 < capacity)
-            output[written++] = '.';
-        while (label_length--)
-        {
-            if (written + 1 < capacity)
-                output[written++] = (char)packet[position];
-            ++position;
-        }
-    }
-    return 0;
 }
 
 static int ascii_ends_with(const char *text, const char *suffix)

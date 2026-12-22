@@ -288,6 +288,119 @@ int main(int argc, char **argv)
     fake::world() = {gaming, office, living};
     const std::vector<fake::Pc> initial_world = fake::world();
 
+    // ---- A saved PC found at another address (#182) ----
+    {
+        struct Saved
+        {
+            const char *address;
+            const char *identity;
+        };
+        const auto pc_at = [](const char *address, const char *certificate, bool paired)
+        {
+            fake::Pc pc;
+            pc.address = address;
+            pc.name = "Desk";
+            pc.identity = "desk-id";
+            pc.certificate = certificate;
+            pc.paired = paired;
+            return pc;
+        };
+        // Starts with one saved PC, searches, and lets every PC answer.
+        const auto search = [&](launcher::Model &model, const Saved &saved)
+        {
+            fake::erase_saved_file();
+            moonlight_config_t config{};
+            moonlight_config_defaults(&config);
+            config.host_count = 1;
+            std::snprintf(config.hosts[0].address, sizeof(config.hosts[0].address), "%s",
+                          saved.address);
+            std::snprintf(config.hosts[0].name, sizeof(config.hosts[0].name), "Desk");
+            std::snprintf(config.hosts[0].unique_id, sizeof(config.hosts[0].unique_id), "%s",
+                          saved.identity);
+            config.hosts[0].http_port = 47989;
+            expect(moonlight_config_save(&config), "a moved-PC config saves");
+            std::uint64_t now_ms = 1000;
+            model.Initialize(now_ms);
+            pump_until(model, now_ms, [&] { return model.backend_valid(); });
+            model.Refresh(true);
+            pump_until(model, now_ms, [&] { return model.busy() == launcher::Busy::none; });
+            // The other PCs are asked after the selected one.
+            pump_until(model, now_ms, [] { return false; }, 100);
+        };
+
+        {
+            // A new DHCP address: the pairing moves with the PC.
+            fake::pins() = {{"192.168.4.20:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.77", "real", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.77",
+                   "a paired PC is followed to its new address");
+            expect(model.backend().online && model.backend().paired,
+                   "the PC is still paired at its new address");
+            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
+                   "its certificate moved with it");
+        }
+        {
+            // Another device repeats the PC's identity.
+            fake::pins() = {{"192.168.4.20:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.66", "fake", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 2 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.20" &&
+                       std::string(model.config().hosts[0].unique_id) == "desk-id",
+                   "a copied identity does not move the saved PC");
+            expect(std::string(model.config().hosts[1].address) == "192.168.4.66" &&
+                       !model.config().hosts[1].unique_id[0],
+                   "the device that copied it is listed on its own");
+            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
+                   "the saved certificate stays where it was");
+        }
+        {
+            // A saved name is kept when a search finds the PC's address.
+            fake::pins() = {{"desk.local:47989", "real"}};
+            fake::world() = {pc_at("desk.local", "real", true),
+                             pc_at("192.168.4.20", "real", false)};
+            fake::world()[0].discoverable = false;
+            launcher::Model model;
+            search(model, {"desk.local", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "desk.local",
+                   "a search keeps the name of a saved PC");
+            expect(model.backend().paired, "the named PC stays paired");
+            expect(fake::pins() == std::map<std::string, std::string>{{"desk.local:47989", "real"}},
+                   "no certificate is left behind for the address");
+        }
+        {
+            // A name that does not answer here must not hide the address that does.
+            fake::pins() = {{"desk.example.org:47989", "real"}};
+            fake::world() = {pc_at("192.168.4.20", "real", false)};
+            launcher::Model model;
+            search(model, {"desk.example.org", "desk-id"});
+            expect(model.config().host_count == 2 &&
+                       std::string(model.config().hosts[0].address) == "desk.example.org" &&
+                       std::string(model.config().hosts[1].address) == "192.168.4.20",
+                   "an unreachable name and the found address are both kept");
+            expect(model.host_status(1).online && model.host_status(1).paired,
+                   "the found address is already paired");
+        }
+        {
+            // Without a certificate there is nothing to protect: as before.
+            fake::pins().clear();
+            fake::world() = {pc_at("192.168.4.77", "real", false)};
+            launcher::Model model;
+            search(model, {"192.168.4.20", "desk-id"});
+            expect(model.config().host_count == 1 &&
+                       std::string(model.config().hosts[0].address) == "192.168.4.77",
+                   "an unpaired PC is followed by its identity");
+        }
+        fake::pins().clear();
+        fake::world() = initial_world;
+        fake::erase_saved_file();
+    }
+
     // ---- Step 05: model persistence, worker wake jobs, and recovery timing ----
     {
         const std::uint8_t test_mac[MOONLIGHT_WOL_MAC_BYTES] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55};
@@ -1657,7 +1770,14 @@ int main(int argc, char **argv)
                 {60, 0, Direction::none, "offline"},
                 {10, 0, Direction::down},
                 {20, confirm, Direction::none, "add-row"},
-                {60, back, Direction::none, "add-prompt"},
+                {60, 0, Direction::none, "add-prompt"},
+                {15, 0, Direction::left},
+                {15, 0, Direction::left},
+                {15, 0, Direction::down},
+                {15, 0, Direction::down},
+                {15, confirm},
+                {15, confirm},
+                {30, back, Direction::none, "add-ipv6"},
             },
             "");
     {

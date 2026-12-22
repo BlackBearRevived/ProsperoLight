@@ -108,7 +108,10 @@ StreamNetworkProposal configure_stream_network(STREAM_CONFIGURATION &config, Net
 {
     NetworkMode mode = requested;
     const char *probe = "skipped";
-    if (requested == NetworkMode::Auto)
+    if (requested == NetworkMode::Auto && std::strchr(host, ':'))
+        // An IPv6 address does not tell a LAN from the internet; Moonlight decides.
+        probe = "IPv6";
+    else if (requested == NetworkMode::Auto)
     {
         mode = stream_network_route(host, port);
         probe = mode == NetworkMode::Auto ? "unknown" : network_mode_name(mode);

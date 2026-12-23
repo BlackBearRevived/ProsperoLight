@@ -310,6 +310,16 @@ ui::KeyboardLayout passphrase_layout()
     return keys;
 }
 
+// A search ignores case and accents, so there is no shift.
+ui::KeyboardLayout search_layout()
+{
+    ui::KeyboardLayout keys;
+    keys.add_row("1234567890").add_row("qwertyuiop").add_row("asdfghjkl'").add_row("zxcvbnm-:.");
+    keys.add_row({control_key(ui::KeyKind::space, 5), control_key(ui::KeyKind::backspace, 2),
+                  control_key(ui::KeyKind::done, 3)});
+    return keys;
+}
+
 void draw_console_name(ui::Painter &paint, const char *name, float x, float y, float width,
                        gfx::Align align)
 {
@@ -578,8 +588,20 @@ void View::build()
     apps_.style.exits.up = true;
     apps_.style.scroll_thumb = false;
     apps_.set_bounds({kMargin - 14.0f, 528.0f, kRight - kMargin + 28.0f, 426.0f});
-    apps_.art = [this](ui::Canvas &canvas, const Rect &art, float radius, const ui::CardItem &item,
-                       float) { draw_app_art(canvas, art, radius, item); };
+    apps_.art =
+        [this](ui::Canvas &canvas, const Rect &art, float radius, const ui::CardItem &item, float)
+    {
+        draw_app_art(canvas, art, radius, item);
+        if (std::find(favourites_.begin(), favourites_.end(), item.tag) == favourites_.end())
+            return;
+        const float cx = art.x + art.w - 26.0f;
+        const float cy = art.y + 26.0f;
+        canvas.list.circle(cx, cy, 18.0f, Color::rgb(0x000000, 0.62f));
+        canvas.list.star(cx, cy + 0.5f, 12.0f, Color::rgb(0xffcf5c));
+    };
+    app_menu_.style.width = 560.0f;
+    app_menu_.style.side = ui::MenuSide::right;
+    app_menu_.style.close_on_check = true;
 
     start_.style.role = ui::ButtonRole::primary;
     start_.glyph = ui::Button::cross;
@@ -958,6 +980,21 @@ void View::build()
                                                     .shift = Action::north,
                                                     .done = Action::menu};
 
+    search_prompt_.style.width = 1020.0f;
+    search_prompt_.style.max_length = 32;
+    search_prompt_.style.auto_capital = false;
+    search_prompt_.style.allow_empty = true; // shows every app again
+    search_prompt_.style.buttons = false;
+    search_prompt_.set_title(i18n::tr("Search"));
+    search_prompt_.field.set_helper(i18n::tr("Type any part of the app's name."));
+    search_prompt_.keyboard.set_layouts({search_layout()});
+    search_prompt_.keyboard.style.space_label = i18n::tr("Space");
+    search_prompt_.keyboard.style.done_label.clear();
+    search_prompt_.keyboard.style.type = audio::Cue::slider;
+    search_prompt_.keyboard.style.erase = audio::Cue::toggle;
+    search_prompt_.keyboard.style.bindings = {
+        .backspace = Action::west, .space = Action::page_prev, .done = Action::menu};
+
     one_time_pin_prompt_.style.width = 720.0f;
     one_time_pin_prompt_.style.max_length = ONE_TIME_PIN_LENGTH;
     one_time_pin_prompt_.style.auto_capital = false;
@@ -1052,6 +1089,8 @@ void View::restyle()
     start_.style.theme = t;
     stop_.style.theme = t;
     shelf_.style.theme = t;
+    app_menu_.style.theme = t;
+    search_prompt_.style.theme = t;
     no_apps_.style.theme = t;
     loading_apps_.style.theme = t;
     form_.style.theme = t;
@@ -1260,9 +1299,12 @@ void View::sync_games()
         for (const Artwork &art : artwork_)
             released_.push_back(art.texture);
         artwork_.clear();
+        app_menu_.dismiss();
+        search_prompt_.dismiss();
     }
     std::vector<ui::CardItem> items;
-    for (unsigned index = 0; index < backend.app_count; ++index)
+    favourites_.clear();
+    for (unsigned index : model_.shown_apps())
     {
         const moonlight_backend_app_t &app = backend.apps[index];
         ui::CardItem item;
@@ -1270,6 +1312,10 @@ void View::sync_games()
         item.tag = app.id;
         if (backend.current_app_id == app.id)
             item.badge = i18n::tr("Running");
+        else if (model_.is_hidden(index))
+            item.badge = i18n::tr("Hidden");
+        if (model_.is_favourite(index))
+            favourites_.push_back(app.id);
         if (const Artwork *art = artwork(app.id))
         {
             item.texture = art->texture;
@@ -1282,10 +1328,20 @@ void View::sync_games()
     const int count = static_cast<int>(items.size());
     apps_.set_items(std::move(items));
     if (count > 0)
-        apps_.set_focus(std::min(static_cast<int>(model_.selected_app()), count - 1), true);
+        apps_.set_focus(static_cast<int>(model_.selected_position()), true);
     if (count > 0 && !had_apps)
         apps_.enter();
     shelf_.set_count(count);
+    shelf_.title = i18n::tr("Apps on this PC");
+    if (!model_.search().empty())
+    {
+        char title[160];
+        std::snprintf(title, sizeof(title), i18n::tr("Search: %s"), model_.search().c_str());
+        shelf_.title = title;
+    }
+    // The menu is about one app: it goes when a new list selects another.
+    if (count == 0 || backend.apps[model_.selected_app()].id != app_menu_id_)
+        app_menu_.dismiss();
     if (count == 0 && games_zone_ != 0)
     {
         games_zone_ = 0;
@@ -1893,13 +1949,16 @@ void View::request_artwork()
     const moonlight_backend_snapshot_t &backend = model_.backend();
     if (screen_ != 1 || backend.app_count == 0)
         return;
-    const unsigned row = model_.selected_app() / kColumns;
+    const std::vector<unsigned> &shown = model_.shown_apps();
+    const unsigned shown_count = static_cast<unsigned>(shown.size());
+    const unsigned row = model_.selected_position() / kColumns;
     const unsigned first = row * kColumns;
-    const unsigned last = std::min(backend.app_count, first + 2 * kColumns);
-    for (unsigned index = first; index < last; ++index)
+    const unsigned last = std::min(shown_count, first + 2 * kColumns);
+    for (unsigned position = first; position < last; ++position)
     {
-        if (!artwork(backend.apps[index].id))
-            model_.RequestArtwork(backend.apps[index].id);
+        const int app_id = backend.apps[shown[position]].id;
+        if (!artwork(app_id))
+            model_.RequestArtwork(app_id);
     }
     while (artwork_.size() > kPostersKept)
     {
@@ -1910,11 +1969,11 @@ void View::request_artwork()
         for (std::size_t at = 0; at < artwork_.size(); ++at)
         {
             unsigned rows = UINT_MAX;
-            for (unsigned index = 0; index < backend.app_count; ++index)
+            for (unsigned position = 0; position < shown_count; ++position)
             {
-                if (backend.apps[index].id == artwork_[at].app_id)
+                if (backend.apps[shown[position]].id == artwork_[at].app_id)
                 {
-                    const unsigned its_row = index / kColumns;
+                    const unsigned its_row = position / kColumns;
                     rows = its_row > row ? its_row - row : row - its_row;
                     break;
                 }
@@ -2231,6 +2290,18 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
             reset_dialog_.choice() == 1)
             apply_setting(form_.focus_id());
     }
+    else if (search_prompt_.is_open())
+    {
+        if (search_prompt_.handle(input, feedback) == ui::Event::activated)
+            model_.SetSearch(search_prompt_.text());
+    }
+    else if (app_menu_.is_open())
+    {
+        const ui::Event event = app_menu_.handle(input, feedback);
+        if (event == ui::Event::activated || event == ui::Event::changed)
+            run_app_menu(app_menu_.items()[static_cast<std::size_t>(app_menu_.focus())].tag,
+                         feedback);
+    }
     else if (input.is_pressed(Action::page_next) || input.is_pressed(Action::page_prev))
     {
         const int direction = input.is_pressed(Action::page_next) ? 1 : -1;
@@ -2242,6 +2313,14 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         feedback.play(audio::Cue::tab, 1.08f);
         show(2, &feedback);
+    }
+    else if (input.is_pressed(Action::north) && screen_ == 1 && !apps_.items().empty())
+    {
+        open_app_menu(feedback);
+    }
+    else if (input.is_pressed(Action::north) && screen_ == 1 && no_matches())
+    {
+        search_prompt_.open(feedback, model_.search());
     }
     else if (input.is_pressed(Action::north))
     {
@@ -2256,6 +2335,11 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     else if (screen_ == 2)
     {
         update_settings(input, feedback);
+    }
+    else if (input.is_pressed(Action::back) && screen_ == 1 && !model_.search().empty())
+    {
+        feedback.play(audio::Cue::back);
+        model_.SetSearch({});
     }
     else if (input.is_pressed(Action::back) && screen_ != 0)
     {
@@ -2289,6 +2373,8 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     start_.update(dt);
     stop_.update(dt);
     shelf_.update(dt);
+    app_menu_.update(dt);
+    search_prompt_.update(dt);
     no_apps_.update(dt);
     loading_apps_.update(dt);
     form_.update(dt);
@@ -2332,7 +2418,8 @@ bool View::quiet() const
            !console_name_prompt_.is_open() && !one_time_pin_prompt_.is_open() &&
            !passphrase_prompt_.is_open() && !unpair_dialog_.is_open() &&
            !switch_dialog_.is_open() && !reset_dialog_.is_open() && !copy_from_.is_open() &&
-           !bitrate_dialog_.is_open() && !check_dialog_.is_open();
+           !bitrate_dialog_.is_open() && !check_dialog_.is_open() && !app_menu_.is_open() &&
+           !search_prompt_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -2614,7 +2701,11 @@ void View::update_games(const InputFrame &input, ui::Feedback &feedback)
         if (input.is_pressed(Action::confirm))
         {
             const moonlight_backend_snapshot_t &backend = model_.backend();
-            if (!model_.selected_host())
+            if (no_matches())
+                model_.SetSearch({});
+            else if (all_hidden())
+                model_.SetShowHidden(true);
+            else if (!model_.selected_host())
                 show(0, &feedback);
             else if (model_.backend_valid() && backend.online && !backend.paired)
                 model_.StartPairing();
@@ -2629,7 +2720,7 @@ void View::update_games(const InputFrame &input, ui::Feedback &feedback)
         const ui::Event event = apps_.handle(input, feedback);
         if (event == ui::Event::moved)
         {
-            model_.SelectApp(static_cast<unsigned>(apps_.focus()));
+            model_.SelectApp(model_.shown_apps()[static_cast<std::size_t>(apps_.focus())]);
             const moonlight_backend_snapshot_t &backend = model_.backend();
             start_.label = backend.apps[model_.selected_app()].id == backend.current_app_id
                                ? i18n::tr("Resume stream")
@@ -2667,6 +2758,101 @@ void View::update_games(const InputFrame &input, ui::Feedback &feedback)
     {
         model_.StopApp();
         set_games_zone(1, feedback);
+    }
+}
+
+// The PC has apps, and the player hid every one of them.
+bool View::all_hidden() const
+{
+    return model_.backend().app_count != 0 && model_.shown_apps().empty() &&
+           model_.search().empty();
+}
+
+// The search leaves out every app.
+bool View::no_matches() const
+{
+    return model_.backend().app_count != 0 && model_.shown_apps().empty() &&
+           !model_.search().empty();
+}
+
+enum AppMenuItem
+{
+    kMenuFavourite,
+    kMenuHide,
+    kMenuSearch,
+    kMenuSortHost,
+    kMenuSortName,
+    kMenuSortRecent,
+    kMenuShowHidden,
+};
+
+void View::open_app_menu(ui::Feedback &feedback)
+{
+    using prosperolight::game_library::Sort;
+    const unsigned app = model_.selected_app();
+    const auto item = [](int tag, const char *label)
+    {
+        ui::MenuItem made;
+        made.tag = tag;
+        made.label = label;
+        return made;
+    };
+    const auto choice = [&](int tag, const char *label, bool checked)
+    {
+        ui::MenuItem made = item(tag, label);
+        made.checkable = true;
+        made.checked = checked;
+        return made;
+    };
+    ui::MenuItem line;
+    line.separator = true;
+    app_menu_.set_items({
+        item(kMenuFavourite, model_.is_favourite(app) ? i18n::tr("Remove from favourites")
+                                                      : i18n::tr("Add to favourites")),
+        item(kMenuHide,
+             model_.is_hidden(app) ? i18n::tr("Unhide this app") : i18n::tr("Hide this app")),
+        line,
+        item(kMenuSearch, i18n::tr("Search")),
+        line,
+        choice(kMenuSortHost, i18n::tr("Sort in the PC's order"), model_.sort() == Sort::host),
+        choice(kMenuSortName, i18n::tr("Sort by name"), model_.sort() == Sort::name),
+        choice(kMenuSortRecent, i18n::tr("Sort by recently played"), model_.sort() == Sort::recent),
+        line,
+        choice(kMenuShowHidden, i18n::tr("Show hidden apps"), model_.show_hidden()),
+    });
+    app_menu_id_ = model_.backend().apps[app].id;
+    app_menu_.open(apps_.cell_rect(apps_.focus()), feedback);
+}
+
+void View::run_app_menu(int tag, ui::Feedback &feedback)
+{
+    using prosperolight::game_library::Sort;
+    const unsigned app = model_.selected_app();
+    switch (tag)
+    {
+    case kMenuFavourite:
+        model_.SetFavourite(!model_.is_favourite(app));
+        break;
+    case kMenuHide:
+        model_.SetHidden(!model_.is_hidden(app));
+        break;
+    case kMenuSearch:
+        search_prompt_.open(feedback, model_.search());
+        break;
+    case kMenuSortHost:
+        model_.SetSort(Sort::host);
+        break;
+    case kMenuSortName:
+        model_.SetSort(Sort::name);
+        break;
+    case kMenuSortRecent:
+        model_.SetSort(Sort::recent);
+        break;
+    case kMenuShowHidden:
+        model_.SetShowHidden(!model_.show_hidden());
+        break;
+    default:
+        break;
     }
 }
 
@@ -2854,6 +3040,8 @@ void View::draw(Frame &frame) const
     // Modal layers. The blurred copy holds the backdrop only, so they are
     // drawn solid and hide what is under them.
     ui::Canvas above{list, fonts_, 0, clock_};
+    app_menu_.draw(above);
+    search_prompt_.draw(above);
     toasts_.draw(above);
     draw_pairing(above);
     port_prompt_.draw(above);
@@ -3011,14 +3199,20 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
         hints[count++] = {ui::Button::dpad, i18n::tr("Choose")};
         if (!apps_.items().empty())
             hints[count++] = {ui::Button::cross, i18n::tr("Start")};
-        else
-            hints[count++] = {ui::Button::cross, !host ? i18n::tr("PCs")
+        else if (!no_matches()) // Circle's hint says it
+            hints[count++] = {ui::Button::cross, all_hidden() ? i18n::tr("Show hidden apps")
+                                                 : !host      ? i18n::tr("PCs")
                                                  : backend.online && !backend.paired
                                                      ? i18n::tr("Pair")
                                                      : i18n::tr("Try again")};
         if (backend.current_app_id)
             hints[count++] = {ui::Button::square, i18n::tr("Stop app")};
-        hints[count++] = {ui::Button::circle, i18n::tr("PCs")};
+        if (!apps_.items().empty())
+            hints[count++] = {ui::Button::triangle, i18n::tr("Menu")};
+        else if (no_matches())
+            hints[count++] = {ui::Button::triangle, i18n::tr("Search")};
+        hints[count++] = {ui::Button::circle,
+                          model_.search().empty() ? i18n::tr("PCs") : i18n::tr("Clear search")};
     }
     else if (screen_ == 2)
     {
@@ -3204,7 +3398,7 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
     {
         paint.heading(i18n::tr("Games"), kMargin - 2.0f, 212.0f, 52.0f, ink);
         const bool waiting = host && (!model_.backend_valid() || model_.busy() == Busy::refreshing);
-        if (waiting)
+        if (waiting && !all_hidden() && !no_matches())
         {
             loading_apps_.draw(canvas);
             paint.body(i18n::tr("Asking the PC for its apps"), 960.0f, 610.0f, 26.0f, quiet,
@@ -3212,7 +3406,21 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
             return;
         }
         ui::EmptyState state = no_apps_;
-        if (!host)
+        if (no_matches())
+        {
+            char title[160];
+            std::snprintf(title, sizeof(title), i18n::tr("Search: %s"), model_.search().c_str());
+            state.title = i18n::tr("No matching apps");
+            state.body = title;
+            state.action = i18n::tr("Clear search");
+        }
+        else if (all_hidden())
+        {
+            state.title = i18n::tr("Every app is hidden");
+            state.body = i18n::tr("Show hidden apps to bring them back.");
+            state.action = i18n::tr("Show hidden apps");
+        }
+        else if (!host)
         {
             state.title = i18n::tr("No PC selected");
             state.body = i18n::tr("Choose a PC first, or add one by its address.");

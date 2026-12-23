@@ -547,5 +547,22 @@
   "Answering": "Answering",
   "Valid": "Valid",
   "Response time": "Response time",
-  "Requests answered": "Requests answered"
+  "Requests answered": "Requests answered",
+  "Menu": "Menu",
+  "Hidden": "Hidden",
+  "Add to favourites": "Add to favourites",
+  "Remove from favourites": "Remove from favourites",
+  "Hide this app": "Hide this app",
+  "Unhide this app": "Unhide this app",
+  "Sort in the PC's order": "Sort in the PC's order",
+  "Sort by name": "Sort by name",
+  "Sort by recently played": "Sort by recently played",
+  "Show hidden apps": "Show hidden apps",
+  "Every app is hidden": "Every app is hidden",
+  "Show hidden apps to bring them back.": "Show hidden apps to bring them back.",
+  "Search": "Search",
+  "Search: %s": "Search: %s",
+  "Type any part of the app's name.": "Type any part of the app's name.",
+  "Clear search": "Clear search",
+  "No matching apps": "No matching apps"
 }

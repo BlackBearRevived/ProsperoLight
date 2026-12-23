@@ -547,5 +547,22 @@
   "Answering": "जवाब दे रहा है",
   "Valid": "मान्य",
   "Response time": "जवाब का समय",
-  "Requests answered": "जवाब मिले"
+  "Requests answered": "जवाब मिले",
+  "Menu": "मेन्यू",
+  "Hidden": "छिपा हुआ",
+  "Add to favourites": "पसंदीदा में जोड़ें",
+  "Remove from favourites": "पसंदीदा से हटाएँ",
+  "Hide this app": "यह ऐप छिपाएँ",
+  "Unhide this app": "यह ऐप फिर दिखाएँ",
+  "Sort in the PC's order": "PC के क्रम में लगाएँ",
+  "Sort by name": "नाम के अनुसार लगाएँ",
+  "Sort by recently played": "हाल में खेले गए के अनुसार लगाएँ",
+  "Show hidden apps": "छिपे हुए ऐप दिखाएँ",
+  "Every app is hidden": "सभी ऐप छिपे हुए हैं",
+  "Show hidden apps to bring them back.": "वापस लाने के लिए छिपे हुए ऐप दिखाएँ।",
+  "Search": "खोजें",
+  "Search: %s": "खोज: %s",
+  "Type any part of the app's name.": "ऐप के नाम का कोई भी हिस्सा लिखें।",
+  "Clear search": "खोज साफ़ करें",
+  "No matching apps": "कोई मेल खाता ऐप नहीं"
 }

@@ -547,5 +547,22 @@
   "Answering": "Відповідає",
   "Valid": "Дійсне",
   "Response time": "Час відповіді",
-  "Requests answered": "Отримано відповідей"
+  "Requests answered": "Отримано відповідей",
+  "Menu": "Меню",
+  "Hidden": "Приховано",
+  "Add to favourites": "Додати до обраного",
+  "Remove from favourites": "Вилучити з обраного",
+  "Hide this app": "Приховати цю програму",
+  "Unhide this app": "Повернути цю програму",
+  "Sort in the PC's order": "Сортувати як на ПК",
+  "Sort by name": "Сортувати за назвою",
+  "Sort by recently played": "Сортувати за нещодавно зіграними",
+  "Show hidden apps": "Показувати приховані програми",
+  "Every app is hidden": "Усі програми приховано",
+  "Show hidden apps to bring them back.": "Покажіть приховані програми, щоб повернути їх.",
+  "Search": "Пошук",
+  "Search: %s": "Пошук: %s",
+  "Type any part of the app's name.": "Введіть будь-яку частину назви програми.",
+  "Clear search": "Очистити пошук",
+  "No matching apps": "Немає відповідних програм"
 }

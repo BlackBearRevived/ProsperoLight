@@ -225,6 +225,10 @@ class View
     void open_connection_check(const ConnectionCheck &check, hui::ui::Feedback &feedback);
     void update_games(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void set_games_zone(int zone, hui::ui::Feedback &feedback);
+    bool all_hidden() const;
+    bool no_matches() const;
+    void open_app_menu(hui::ui::Feedback &feedback);
+    void run_app_menu(int tag, hui::ui::Feedback &feedback);
     void launch(hui::ui::Feedback &feedback);
     void begin_stream(hui::ui::Feedback &feedback);
     bool launch_target_matches() const;
@@ -297,6 +301,10 @@ class View
     hui::ui::EmptyState no_apps_;
     hui::ui::Spinner loading_apps_;
     int games_zone_ = 0;
+    hui::ui::Menu app_menu_; // Triangle: the selected app, and how the page is sorted
+    int app_menu_id_ = 0;
+    hui::ui::InputPrompt search_prompt_;
+    std::vector<int> favourites_; // the listed apps drawn with a star, by id
     std::vector<Artwork> artwork_;
     std::vector<std::uint32_t> released_;
     std::string art_host_;

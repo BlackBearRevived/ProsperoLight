@@ -547,5 +547,22 @@
   "Answering": "Απαντά",
   "Valid": "Έγκυρη",
   "Response time": "Χρόνος απόκρισης",
-  "Requests answered": "Απαντημένα αιτήματα"
+  "Requests answered": "Απαντημένα αιτήματα",
+  "Menu": "Μενού",
+  "Hidden": "Κρυφό",
+  "Add to favourites": "Προσθήκη στα αγαπημένα",
+  "Remove from favourites": "Αφαίρεση από τα αγαπημένα",
+  "Hide this app": "Απόκρυψη εφαρμογής",
+  "Unhide this app": "Επανεμφάνιση εφαρμογής",
+  "Sort in the PC's order": "Ταξινόμηση με τη σειρά του PC",
+  "Sort by name": "Ταξινόμηση κατά όνομα",
+  "Sort by recently played": "Ταξινόμηση κατά πρόσφατα παιγμένα",
+  "Show hidden apps": "Εμφάνιση κρυφών εφαρμογών",
+  "Every app is hidden": "Όλες οι εφαρμογές είναι κρυφές",
+  "Show hidden apps to bring them back.": "Εμφανίστε τις κρυφές εφαρμογές για να τις επαναφέρετε.",
+  "Search": "Αναζήτηση",
+  "Search: %s": "Αναζήτηση: %s",
+  "Type any part of the app's name.": "Πληκτρολογήστε μέρος του ονόματος της εφαρμογής.",
+  "Clear search": "Εκκαθάριση αναζήτησης",
+  "No matching apps": "Καμία εφαρμογή δεν ταιριάζει"
 }

@@ -84,6 +84,7 @@ PCs, their apps and box art under `/data/prosperolight/forwarder`:
   selected PC's list. An app may have no file yet.
 - Files are replaced whole, so a reader never sees half of one.
 - `name` and `address` are what `--pc` takes; an app's `name` or `id` is what `--app` takes.
+- Apps hidden on the Games page are listed too, and a tile can start them.
 - The list exists only when ProsperoLight has its `/data/prosperolight` folder.
 
 The code is in [`include/forwarder_catalog.hpp`](../include/forwarder_catalog.hpp).

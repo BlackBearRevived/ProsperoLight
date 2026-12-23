@@ -547,5 +547,22 @@
   "Answering": "Respondas",
   "Valid": "Valida",
   "Response time": "Respondotempo",
-  "Requests answered": "Responditaj petoj"
+  "Requests answered": "Responditaj petoj",
+  "Menu": "Menuo",
+  "Hidden": "Kaŝita",
+  "Add to favourites": "Aldoni al favoratoj",
+  "Remove from favourites": "Forigi el favoratoj",
+  "Hide this app": "Kaŝi ĉi tiun aplikaĵon",
+  "Unhide this app": "Malkaŝi ĉi tiun aplikaĵon",
+  "Sort in the PC's order": "Ordigi laŭ la komputilo",
+  "Sort by name": "Ordigi laŭ nomo",
+  "Sort by recently played": "Ordigi laŭ laste luditaj",
+  "Show hidden apps": "Montri kaŝitajn aplikaĵojn",
+  "Every app is hidden": "Ĉiuj aplikaĵoj estas kaŝitaj",
+  "Show hidden apps to bring them back.": "Montru kaŝitajn aplikaĵojn por rehavi ilin.",
+  "Search": "Serĉi",
+  "Search: %s": "Serĉo: %s",
+  "Type any part of the app's name.": "Tajpu iun parton de la nomo de la aplikaĵo.",
+  "Clear search": "Forviŝi serĉon",
+  "No matching apps": "Neniu kongrua aplikaĵo"
 }

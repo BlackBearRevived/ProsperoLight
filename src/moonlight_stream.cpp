@@ -12,6 +12,7 @@
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
+#include "game_library.hpp"
 #include "host_commands.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
@@ -6404,11 +6405,11 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         gs_error = "Requested Sunshine app was not found";
         return GS_INVALID;
     }
+    moonlight_config_host_t settings_host{};
+    snprintf(settings_host.address, sizeof(settings_host.address), "%s", server->address);
+    snprintf(settings_host.unique_id, sizeof(settings_host.unique_id), "%s", server->unique_id);
+    settings_host.http_port = server->http_port;
     {
-        moonlight_config_host_t settings_host{};
-        snprintf(settings_host.address, sizeof(settings_host.address), "%s", server->address);
-        snprintf(settings_host.unique_id, sizeof(settings_host.unique_id), "%s", server->unique_id);
-        settings_host.http_port = server->http_port;
         if (overrides && overrides->enabled)
         {
             preferences = {overrides->extensions != 0,
@@ -6503,6 +6504,10 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
         }
         return result;
     }
+    // For the Games page's "recently played" order.
+    if (!overrides || !overrides->enabled)
+        (void)prosperolight::game_library::record_start(settings_host, target_id, target_name,
+                                                        static_cast<int64_t>(time(nullptr)));
     return GS_OK;
 }
 

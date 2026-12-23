@@ -564,5 +564,14 @@
   "Search: %s": "Wyszukiwanie: %s",
   "Type any part of the app's name.": "Wpisz dowolną część nazwy aplikacji.",
   "Clear search": "Wyczyść wyszukiwanie",
-  "No matching apps": "Brak pasujących aplikacji"
+  "No matching apps": "Brak pasujących aplikacji",
+  "Disconnect when idle": "Rozłącz przy bezczynności",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Kończy transmisję po takim czasie bez sterowania. Wcześniej przez 60 sekund widać ostrzeżenie.",
+  "On idle": "Przy bezczynności",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "Rozłącz pozostawia grę włączoną na PC. Zakończ grę ją zamyka.",
+  "%u min": "%u min",
+  "Disconnecting in %u s": "Rozłączenie za %u s",
+  "Quitting the game in %u s": "Zamknięcie gry za %u s",
+  "Press any button to keep streaming": "Naciśnij dowolny przycisk, aby kontynuować",
+  "No input for %u minutes.": "Brak sterowania przez %u min."
 }

@@ -564,5 +564,14 @@
   "Search: %s": "Arama: %s",
   "Type any part of the app's name.": "Uygulama adının herhangi bir bölümünü yaz.",
   "Clear search": "Aramayı temizle",
-  "No matching apps": "Eşleşen uygulama yok"
+  "No matching apps": "Eşleşen uygulama yok",
+  "Disconnect when idle": "Boştayken bağlantıyı kes",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Bu süre boyunca giriş olmazsa yayını bitirir. Önce 60 saniyelik bir uyarı gösterilir.",
+  "On idle": "Boştayken",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "Bağlantıyı kes, oyunu PC'de açık bırakır. Oyundan çık, oyunu kapatır.",
+  "%u min": "%u dk",
+  "Disconnecting in %u s": "Bağlantı %u sn içinde kesilecek",
+  "Quitting the game in %u s": "Oyun %u sn içinde kapatılacak",
+  "Press any button to keep streaming": "Devam etmek için herhangi bir düğmeye bas",
+  "No input for %u minutes.": "%u dakikadır giriş yok."
 }

@@ -564,5 +564,14 @@
   "Search: %s": "검색: %s",
   "Type any part of the app's name.": "앱 이름의 일부를 입력하세요.",
   "Clear search": "검색 지우기",
-  "No matching apps": "일치하는 앱이 없습니다"
+  "No matching apps": "일치하는 앱이 없습니다",
+  "Disconnect when idle": "미사용 시 연결 끊기",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "이 시간 동안 입력이 없으면 스트리밍을 종료합니다. 먼저 60초 동안 경고를 표시합니다.",
+  "On idle": "미사용 시 동작",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "연결 끊기는 PC에서 게임을 계속 실행합니다. 게임 종료는 게임을 닫습니다.",
+  "%u min": "%u분",
+  "Disconnecting in %u s": "%u초 후 연결을 끊습니다",
+  "Quitting the game in %u s": "%u초 후 게임을 종료합니다",
+  "Press any button to keep streaming": "계속하려면 아무 버튼이나 누르세요",
+  "No input for %u minutes.": "%u분 동안 입력이 없었습니다."
 }

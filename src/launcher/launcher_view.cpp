@@ -784,6 +784,24 @@ void View::build()
                  "ignore this flag.");
     form_.add_toggle(kHostQuit, i18n::tr("Quit host app after stream"), false).description =
         i18n::tr("Stop the game or app on the PC when leaving the stream.");
+    {
+        std::vector<std::string> times{i18n::tr("Off")};
+        for (unsigned index = 1; index < prosperolight::idle::kTimeoutCount; ++index)
+        {
+            char time[48];
+            std::snprintf(time, sizeof(time), i18n::tr("%u min"),
+                          prosperolight::idle::kMinutes[index]);
+            times.emplace_back(time);
+        }
+        form_.add_choice(kHostIdle, i18n::tr("Disconnect when idle"), times, 0).description =
+            i18n::tr("Ends the stream after this long without input. A 60-second warning comes "
+                     "first.");
+    }
+    form_
+        .add_choice(kHostIdleAction, i18n::tr("On idle"),
+                    {i18n::tr("Disconnect"), i18n::tr("Quit game")}, 0)
+        .description =
+        i18n::tr("Disconnect keeps the game running on the PC. Quit game closes it.");
     form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
         i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
@@ -1378,6 +1396,8 @@ void View::sync_settings_from_config()
     form_.set_toggle(kOptimizeHost, host_settings.optimize);
     form_.set_choice(kHostNetworkMode, static_cast<int>(host_settings.network_mode));
     form_.set_toggle(kHostQuit, host_settings.quit_host);
+    form_.set_choice(kHostIdle, static_cast<int>(host_settings.idle_timeout));
+    form_.set_choice(kHostIdleAction, host_settings.idle_quit ? 1 : 0);
     form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
@@ -1390,7 +1410,7 @@ void View::sync_settings_from_config()
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
     for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions,
                    kMatchPs5Display, kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands,
-                   kHostCommandsConfirm, kHostCommandsReset})
+                   kHostCommandsConfirm, kHostCommandsReset, kHostIdle, kHostIdleAction})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1547,6 +1567,8 @@ void View::apply_setting(int id)
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
+    case kHostIdle:
+    case kHostIdleAction:
     case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
@@ -1572,6 +1594,12 @@ void View::apply_setting(int id)
             preferences.optimize = form_.toggle_value(id);
         else if (id == kHostQuit)
             preferences.quit_host = form_.toggle_value(id);
+        else if (id == kHostIdle)
+            preferences.idle_timeout = static_cast<unsigned>(
+                std::clamp(form_.choice_index(id), 0,
+                           static_cast<int>(prosperolight::idle::kTimeoutCount) - 1));
+        else if (id == kHostIdleAction)
+            preferences.idle_quit = form_.choice_index(id) == 1;
         else if (id == kHostWake)
             preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
@@ -2050,6 +2078,19 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         show(1, nullptr);
         toasts_.push(ui::StatusKind::danger, i18n::tr("The stream ended"), pending_error_, 10.0f);
         pending_error_.clear();
+    }
+    if (idle_toast_ && (input.pressed != 0 || input.nav != Direction::none))
+    {
+        toasts_.dismiss(idle_toast_);
+        idle_toast_ = 0;
+    }
+    if (pending_idle_ && age_ > 0.6f)
+    {
+        char body[128];
+        std::snprintf(body, sizeof(body), i18n::tr("No input for %u minutes."), pending_idle_);
+        show(1, nullptr);
+        idle_toast_ = toasts_.push(ui::StatusKind::info, i18n::tr("The stream ended"), body, -1.0f);
+        pending_idle_ = 0;
     }
     if (model_.revision() != seen_revision_)
         sync();

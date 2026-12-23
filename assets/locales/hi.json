@@ -564,5 +564,14 @@
   "Search: %s": "खोज: %s",
   "Type any part of the app's name.": "ऐप के नाम का कोई भी हिस्सा लिखें।",
   "Clear search": "खोज साफ़ करें",
-  "No matching apps": "कोई मेल खाता ऐप नहीं"
+  "No matching apps": "कोई मेल खाता ऐप नहीं",
+  "Disconnect when idle": "निष्क्रिय होने पर डिस्कनेक्ट",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "इतने समय तक कोई इनपुट न होने पर स्ट्रीम बंद करता है। पहले 60 सेकंड की चेतावनी आती है।",
+  "On idle": "निष्क्रिय होने पर",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "डिस्कनेक्ट करने पर गेम PC पर चलता रहता है। गेम बंद करें उसे बंद कर देता है।",
+  "%u min": "%u मिनट",
+  "Disconnecting in %u s": "%u सेकंड में डिस्कनेक्ट होगा",
+  "Quitting the game in %u s": "%u सेकंड में गेम बंद होगा",
+  "Press any button to keep streaming": "जारी रखने के लिए कोई भी बटन दबाएँ",
+  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।"
 }

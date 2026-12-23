@@ -564,5 +564,14 @@
   "Search: %s": "Search: %s",
   "Type any part of the app's name.": "Type any part of the app's name.",
   "Clear search": "Clear search",
-  "No matching apps": "No matching apps"
+  "No matching apps": "No matching apps",
+  "Disconnect when idle": "Disconnect when idle",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Ends the stream after this long without input. A 60-second warning comes first.",
+  "On idle": "On idle",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "Disconnect keeps the game running on the PC. Quit game closes it.",
+  "%u min": "%u min",
+  "Disconnecting in %u s": "Disconnecting in %u s",
+  "Quitting the game in %u s": "Quitting the game in %u s",
+  "Press any button to keep streaming": "Press any button to keep streaming",
+  "No input for %u minutes.": "No input for %u minutes."
 }

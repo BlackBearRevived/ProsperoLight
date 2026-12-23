@@ -45,6 +45,7 @@
 #include "moonlight_stream.hpp"
 #include "bitrate_suggestion.hpp"
 #include "host_session_exit.hpp"
+#include "idle_disconnect.hpp"
 #include "stream_profile.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
@@ -4630,8 +4631,13 @@ static void ps5_physical_input_poll(ps5_physical_input_state_t *state)
             count = (int)(sizeof(state->keyboard_samples_batch) /
                           sizeof(state->keyboard_samples_batch[0]));
         for (int index = 0; index < count; ++index)
-            ps5_physical_process_keyboard(state, &state->keyboards[slot],
-                                          &state->keyboard_samples_batch[index]);
+        {
+            ps5_keyboard_state_t &sample = state->keyboard_samples_batch[index];
+            if (sample.connected && !sample.intercepted)
+                prosperolight::idle::monitor.keyboard((unsigned)slot, sample.modifiers,
+                                                      sample.keys);
+            ps5_physical_process_keyboard(state, &state->keyboards[slot], &sample);
+        }
     }
     for (size_t slot = 0; slot < sizeof(state->mouse_handles) / sizeof(state->mouse_handles[0]);
          ++slot)
@@ -4653,8 +4659,14 @@ static void ps5_physical_input_poll(ps5_physical_input_state_t *state)
                               sizeof(state->mouse_samples_batch[0]));
             state->mouse_samples += (uint32_t)count;
             for (int index = 0; index < count; ++index)
-                ps5_physical_process_mouse(state, &state->mouse_buttons[slot],
-                                           &state->mouse_samples_batch[index]);
+            {
+                ps5_mouse_data_t &sample = state->mouse_samples_batch[index];
+                if (sample.connected)
+                    prosperolight::idle::monitor.mouse((unsigned)slot, sample.buttons,
+                                                       sample.x_axis, sample.y_axis, sample.wheel,
+                                                       sample.tilt);
+                ps5_physical_process_mouse(state, &state->mouse_buttons[slot], &sample);
+            }
         }
     }
 }
@@ -5932,6 +5944,12 @@ static void ps5_controller_gyro_send(ps5_controller_state_t *state)
         state->gyro.Pause();
         return;
     }
+    if (panel_model.gyro_mode != ModeAlways && prosperolight::idle::monitor.holding(0))
+    {
+        // The L2 that is held cancelled the idle countdown: it does not aim.
+        state->gyro.Pause();
+        return;
+    }
     const Movement move =
         state->gyro.Take(kSensitivities[panel_model.gyro_sensitivity], panel_model.gyro_invert);
     if (move.dx == 0 && move.dy == 0)
@@ -5988,6 +6006,7 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
     for (int index = 0; index < kept; ++index)
     {
         ps5_pad_sample_t *sample = states[index];
+        prosperolight::idle::monitor.pad(0, *sample);
         controller_event_t event;
         uint32_t raw_buttons = sample->buttons;
         uint32_t mouse_buttons;
@@ -6114,6 +6133,35 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
         }
     }
     ps5_controller_gyro_send(state);
+}
+
+/* Counts the time without input, and shows or takes away the countdown. True once
+ * the countdown has run out: the stream then ends as the menu's Disconnect or Quit
+ * game does, whatever "Quit host app after stream" says. Called before each poll. */
+static bool stream_idle_expired(ps5_controller_state_t *state, bool quit_game)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    const bool warned = s.countdown != 0;
+    const unsigned seconds = prosperolight::idle::monitor.tick(monotonic_us());
+
+    if (prosperolight::idle::monitor.expired())
+    {
+        (void)lan_http_report_text(quit_game ? "Idle: no input, quitting the game"
+                                             : "Idle: no input, disconnecting");
+        panel_model.quit_request = quit_game ? 1 : 0;
+        state->requested_stop = 1;
+        return true;
+    }
+    if (seconds != s.countdown)
+    {
+        if (warned != (seconds != 0))
+            (void)lan_http_report_text(seconds ? "Idle: countdown started"
+                                               : "Idle: countdown cancelled by input");
+        s.countdown = (uint8_t)seconds;
+        s.countdown_quits = quit_game;
+        panel_publish(state);
+    }
+    return false;
 }
 
 static void ps5_controller_stop(ps5_controller_state_t *state)
@@ -6561,6 +6609,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     int stream_started = 0;
     int identity_initialized = 0;
     int session_started = 0;
+    uint32_t idle_minutes = 0; // the idle time that ended the stream
     auto host_exit = moonlight::HostSessionExit::Interrupted;
     prosperolight::HostPreferences session_preferences;
     int controller_result = -1;
@@ -7153,6 +7202,16 @@ configure_stream:
                     synthetic_motion_next_us = now + UINT64_C(16667);
             }
         }
+        // Idle time counts from the first picture, not from connecting.
+        if (!prosperolight::idle::monitor.enabled() && session_preferences.idle_timeout &&
+            std::atomic_load_explicit(&renderer.presented, std::memory_order_relaxed) != 0)
+            prosperolight::idle::monitor.start(
+                prosperolight::idle::kMinutes[session_preferences.idle_timeout], input_poll_us);
+        if (stream_idle_expired(&controller, session_preferences.idle_quit))
+        {
+            idle_minutes = prosperolight::idle::kMinutes[session_preferences.idle_timeout];
+            break;
+        }
         if (controller_ready)
             ps5_controller_poll(&controller);
         const uint16_t pads_before = prosperolight::dualsense::ActiveMask();
@@ -7198,6 +7257,7 @@ configure_stream:
                                                  : 0;
     if (user_stop && !terminated && !first_frame_timed_out)
         host_exit = moonlight::HostSessionExit::PlayerDisconnect;
+    prosperolight::idle::monitor.stop();
     if (controller_ready)
         ps5_controller_stop(&controller);
     if (physical_input_ready)
@@ -7628,6 +7688,7 @@ done:
             metrics->tally = prosperolight::pyrowave::stream_tally();
 #endif
         snprintf(metrics->error, sizeof(metrics->error), "%s", stream_error);
+        metrics->idle_minutes = result == 0 ? idle_minutes : 0;
     }
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active() && result == 0 &&

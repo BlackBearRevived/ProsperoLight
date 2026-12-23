@@ -564,5 +564,14 @@
   "Search: %s": "ค้นหา: %s",
   "Type any part of the app's name.": "พิมพ์ส่วนใดก็ได้ของชื่อแอป",
   "Clear search": "ล้างการค้นหา",
-  "No matching apps": "ไม่มีแอปที่ตรงกัน"
+  "No matching apps": "ไม่มีแอปที่ตรงกัน",
+  "Disconnect when idle": "ตัดการเชื่อมต่อเมื่อไม่ใช้งาน",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "จบสตรีมเมื่อไม่มีการป้อนข้อมูลนานเท่านี้ โดยจะเตือนก่อน 60 วินาที",
+  "On idle": "เมื่อไม่ใช้งาน",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "ตัดการเชื่อมต่อ: เกมยังทำงานบนพีซี ออกจากเกม: ปิดเกม",
+  "%u min": "%u นาที",
+  "Disconnecting in %u s": "จะตัดการเชื่อมต่อใน %u วินาที",
+  "Quitting the game in %u s": "จะออกจากเกมใน %u วินาที",
+  "Press any button to keep streaming": "กดปุ่มใดก็ได้เพื่อเล่นต่อ",
+  "No input for %u minutes.": "ไม่มีการป้อนข้อมูลนาน %u นาที"
 }

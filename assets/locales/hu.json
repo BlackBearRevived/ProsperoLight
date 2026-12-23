@@ -564,5 +564,14 @@
   "Search: %s": "Keresés: %s",
   "Type any part of the app's name.": "Írd be az alkalmazás nevének egy részét.",
   "Clear search": "Keresés törlése",
-  "No matching apps": "Nincs egyező alkalmazás"
+  "No matching apps": "Nincs egyező alkalmazás",
+  "Disconnect when idle": "Leválasztás tétlenség esetén",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Ennyi bevitel nélküli idő után leállítja a közvetítést. Előtte 60 másodperces figyelmeztetés jelenik meg.",
+  "On idle": "Tétlenség esetén",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "A Leválasztás után a játék tovább fut a PC-n. A Kilépés a játékból bezárja.",
+  "%u min": "%u perc",
+  "Disconnecting in %u s": "Leválasztás %u mp múlva",
+  "Quitting the game in %u s": "Kilépés a játékból %u mp múlva",
+  "Press any button to keep streaming": "A folytatáshoz nyomj meg egy gombot",
+  "No input for %u minutes.": "Nem volt bevitel %u percig."
 }

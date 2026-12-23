@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The panel shown over a running stream: stream menu, on-screen keyboard,
- * shortcuts, in-game settings, the shortcut editor and the PC's commands.
+ * shortcuts, in-game settings, the shortcut editor and the PC's commands. The idle
+ * countdown uses the same surface and stands in for an open panel while it runs.
  *
  * The controller thread owns the panel and publishes a snapshot of it; the
  * presentation worker (native AGC or the PyroWave renderer) draws the snapshot
@@ -206,6 +207,9 @@ struct Snapshot
     // list show, and the command whose options are open.
     uint8_t commands, commands_confirm, show_hidden;
     uint8_t command_rows, command_shortcuts, command_open;
+    // Seconds left before an idle stream ends (0: no countdown), and whether that
+    // quits the game.
+    uint8_t countdown, countdown_quits;
     char status[256]; // UTF-8; translated text can take 3-4 bytes a character
 };
 
@@ -247,7 +251,8 @@ inline void publish(const Snapshot &snapshot, const prosperolight::shortcuts::Cu
         if (custom)
             detail::custom = *custom;
     }
-    detail::visible.store(snapshot.kind != Kind::none, std::memory_order_release);
+    detail::visible.store(snapshot.kind != Kind::none || snapshot.countdown != 0,
+                          std::memory_order_release);
     detail::generation.fetch_add(1u, std::memory_order_release);
 }
 

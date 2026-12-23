@@ -1534,6 +1534,7 @@ int main(int argc, char **argv)
             host.extensions = true;
             host.match_ps5_display = false;
             host.commands = true;
+            host.idle_timeout = 5;
             expect(prosperolight::host_preferences_save(layout.hosts[layout.selected_host], host),
                    "layout Vibepollo selection");
 
@@ -1560,7 +1561,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(15, true);
+            visit(17, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -2702,6 +2703,11 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             right, // Disconnect when idle: 10 min shows On idle.
+             down,
+             right, // Quit game
+             picture("idle"),
+             down,
              down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
@@ -2766,8 +2772,20 @@ int main(int argc, char **argv)
            "PC settings saves Remote for the selected host");
     expect(per_pc.bitrate_mbps == std::array<unsigned, 3>{20, 0, 0},
            "PC settings saves a bitrate for the selected codec only");
+    expect(per_pc.idle_timeout == 1 && per_pc.idle_quit,
+           "PC settings save the idle time and what it does");
     expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
            "PC settings save display matching and Always without losing the manual mode");
+    // Why a stream ended is still there when the player comes back, and goes
+    // away with their first press.
+    session("idle-end",
+            {{60, 0},
+             {1, 0, Direction::none, nullptr, 0, nullptr,
+              [](launcher::Model &, launcher::View &view) { view.show_stream_idle(30); }},
+             {1200, 0, Direction::none, "notice"},
+             right,
+             {60, 0, Direction::none, "dismissed"}},
+            "");
     // Reopen a topic from its own tile. The last adjustment row and a
     // dismissed question must both leave the stored picture intact.
     session("picture-reset",
@@ -2832,7 +2850,9 @@ int main(int argc, char **argv)
              down,
              down,
              down,
-             down, // PC commands
+             down,
+             down,
+             down, // Reset PC settings, past the two idle rows
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
               [](launcher::Model &model, launcher::View &)
@@ -2852,7 +2872,7 @@ int main(int argc, char **argv)
 
     session("reset-pc",
             {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
-             down, down,
+             down, down, down, down,
              down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");
@@ -2861,7 +2881,8 @@ int main(int argc, char **argv)
     expect(!reset_pc.extensions && reset_pc.scale == 100 && !reset_pc.quit_host &&
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
                reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
-               reset_pc.bitrate_mbps == std::array<unsigned, 3>{},
+               reset_pc.bitrate_mbps == std::array<unsigned, 3>{} && reset_pc.idle_timeout == 0 &&
+               !reset_pc.idle_quit,
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,

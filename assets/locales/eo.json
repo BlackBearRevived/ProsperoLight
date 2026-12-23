@@ -564,5 +564,14 @@
   "Search: %s": "Serĉo: %s",
   "Type any part of the app's name.": "Tajpu iun parton de la nomo de la aplikaĵo.",
   "Clear search": "Forviŝi serĉon",
-  "No matching apps": "Neniu kongrua aplikaĵo"
+  "No matching apps": "Neniu kongrua aplikaĵo",
+  "Disconnect when idle": "Malkonekti dum senaktiveco",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Finas la elsendon post tiom da tempo sen enigo. Unue aperas 60-sekunda averto.",
+  "On idle": "Dum senaktiveco",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "Malkonekti lasas la ludon funkcii en la komputilo. Ĉesigi ludon fermas ĝin.",
+  "%u min": "%u min",
+  "Disconnecting in %u s": "Malkonekto post %u s",
+  "Quitting the game in %u s": "La ludo ĉesos post %u s",
+  "Press any button to keep streaming": "Premu iun ajn butonon por daŭrigi",
+  "No input for %u minutes.": "Neniu enigo dum %u minutoj."
 }

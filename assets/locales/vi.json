@@ -564,5 +564,14 @@
   "Search: %s": "Tìm kiếm: %s",
   "Type any part of the app's name.": "Nhập một phần bất kỳ của tên ứng dụng.",
   "Clear search": "Xóa tìm kiếm",
-  "No matching apps": "Không có ứng dụng phù hợp"
+  "No matching apps": "Không có ứng dụng phù hợp",
+  "Disconnect when idle": "Ngắt kết nối khi không dùng",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Kết thúc luồng sau khoảng thời gian này nếu không có thao tác. Cảnh báo 60 giây sẽ hiện trước.",
+  "On idle": "Khi không dùng",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "Ngắt kết nối vẫn để trò chơi chạy trên PC. Thoát trò chơi sẽ đóng nó.",
+  "%u min": "%u phút",
+  "Disconnecting in %u s": "Ngắt kết nối sau %u giây",
+  "Quitting the game in %u s": "Thoát trò chơi sau %u giây",
+  "Press any button to keep streaming": "Nhấn nút bất kỳ để tiếp tục",
+  "No input for %u minutes.": "Không có thao tác trong %u phút."
 }

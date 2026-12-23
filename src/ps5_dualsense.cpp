@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "ps5_dualsense.hpp"
+#include "idle_disconnect.hpp"
 #include "ps5_waveform.hpp"
 #include "ps5_speaker.hpp"
 #include "ps5_battery.hpp"
@@ -885,6 +886,7 @@ void Poll()
                 for (int n = 0; n < kept; ++n)
                 {
                     PadSample forwarded = *states[n];
+                    idle::monitor.pad(i, forwarded);
                     const bool suppressed = (forwarded.buttons & 0x80000000u) != 0;
                     const uint32_t chords = !suppressed && (forwarded.buttons & 0x100000u)
                                                 ? forwarded.buttons & 0xc00u

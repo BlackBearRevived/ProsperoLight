@@ -379,6 +379,7 @@ int main(int argc, char **argv)
 #endif
 
     char stream_error[192]{};
+    unsigned idle_minutes = 0;
     moonlight::BitrateOffer bitrate_offer;
     bool first_start = true;
     unsigned streams = 0;
@@ -388,10 +389,11 @@ int main(int argc, char **argv)
     {
         launcher::Selection selection;
         const launcher::Result result = launcher::Run(
-            &selection, stream_error,
+            &selection, stream_error, idle_minutes,
             bitrate_offer.suggestion.suggested_mbps ? &bitrate_offer : nullptr, first_start);
         first_start = false;
         stream_error[0] = '\0';
+        idle_minutes = 0;
         if (result == launcher::Result::update_exit || result == launcher::Result::app_exit)
         {
 #if PROSPEROLIGHT_TEST_LAB
@@ -476,6 +478,7 @@ int main(int argc, char **argv)
         Log(line);
         const int stream_result = moonlight_stream_run(&options, &metrics);
         std::snprintf(stream_error, sizeof(stream_error), "%s", metrics.error);
+        idle_minutes = metrics.idle_minutes;
         bitrate_offer = {selection.host, selection.host_port,
                          moonlight::suggest_bitrate(metrics.tally, options)};
         prosperolight_debug_line(

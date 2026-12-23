@@ -31,6 +31,8 @@
 #define KEYBOARD_HEIGHT 496u
 #define DOCK_WIDTH 576u
 #define DOCK_HEIGHT 1080u
+#define NOTICE_WIDTH 960u
+#define NOTICE_HEIGHT 112u
 // One allocation holds whichever overlay is shown, the largest being the keyboard.
 #define OVERLAY_SURFACE_BYTES (KEYBOARD_WIDTH * KEYBOARD_HEIGHT * 3u / 2u)
 static_assert(DOCK_WIDTH * DOCK_HEIGHT <= KEYBOARD_WIDTH * KEYBOARD_HEIGHT,
@@ -1734,12 +1736,35 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
     }
 }
 
+/* The idle countdown: what happens and when, and how to keep the stream. */
+inline void panel_draw_countdown(Canvas &c, const stream_panel::Snapshot &s)
+{
+    const float width = (float)NOTICE_WIDTH, room = width - 48.0f;
+    char title[256];
+    snprintf(title, sizeof(title),
+             stream_panel::text(s.countdown_quits ? stream_text::IdleQuitting
+                                                  : stream_text::IdleDisconnecting),
+             (unsigned)s.countdown);
+    const char *keep = stream_panel::text(stream_text::IdleKeep);
+    c.text_centered(title, 24.0f, room, 20.0f, panel_fit_glyph(title, room, 28.0f), palette::warn);
+    c.text_centered(keep, 24.0f, room, 68.0f, panel_fit_glyph(keep, room, 20.0f), palette::text);
+}
+
 /* Draws the published panel and records its layout in panel_surface: the keyboard
- * across the bottom, the other panels in the dock at the right. */
+ * across the bottom, the other panels in the dock at the right. The idle countdown
+ * takes their place, at the top. */
 inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot &s,
                                   const prosperolight::shortcuts::CustomList &custom, int hdr,
                                   bool tv_safe = false)
 {
+    if (s.countdown)
+    {
+        panel_surface = {NOTICE_WIDTH, NOTICE_HEIGHT, Anchor::top, kPanelAlpha};
+        Canvas canvas(surface, NOTICE_WIDTH, NOTICE_HEIGHT, hdr != 0);
+        canvas.clear(palette::dock);
+        panel_draw_countdown(canvas, s);
+        return;
+    }
     const bool keyboard =
         s.kind == stream_panel::Kind::keyboard || s.kind == stream_panel::Kind::editor;
     panel_surface =

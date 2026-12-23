@@ -480,7 +480,7 @@ audio::SoundBank &Sounds()
 
 } // namespace
 
-Result Run(Selection *selection, const char *stream_error,
+Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes,
            const moonlight::BitrateOffer *suggestion, bool first_start)
 {
     const std::int64_t opened_at = sys::monotonic_us();
@@ -607,6 +607,7 @@ Result Run(Selection *selection, const char *stream_error,
             view.set_storage(StorageFolders());
             view.set_first_start(first_start);
             view.show_stream_error(stream_error);
+            view.show_stream_idle(idle_minutes);
             if (suggestion)
                 view.suggest_bitrate(*suggestion);
             // What the app was started with is acted on once, by the first launcher.

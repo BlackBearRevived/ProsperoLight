@@ -564,5 +564,14 @@
   "Search: %s": "חיפוש: %s",
   "Type any part of the app's name.": "יש להקליד חלק כלשהו משם היישום.",
   "Clear search": "ניקוי החיפוש",
-  "No matching apps": "אין יישומים תואמים"
+  "No matching apps": "אין יישומים תואמים",
+  "Disconnect when idle": "ניתוק בחוסר פעילות",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "מסיים את השידור אחרי פרק זמן כזה ללא קלט. לפני כן מוצגת אזהרה של 60 שניות.",
+  "On idle": "בחוסר פעילות",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "התנתקות משאירה את המשחק פועל במחשב. יציאה מהמשחק סוגרת אותו.",
+  "%u min": "%u דק׳",
+  "Disconnecting in %u s": "ניתוק בעוד %u שנ׳",
+  "Quitting the game in %u s": "המשחק ייסגר בעוד %u שנ׳",
+  "Press any button to keep streaming": "לחצו על כפתור כלשהו כדי להמשיך",
+  "No input for %u minutes.": "אין קלט כבר %u דקות."
 }

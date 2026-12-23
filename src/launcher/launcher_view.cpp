@@ -673,6 +673,8 @@ void View::build()
         .add_choice(kVrrTiming, i18n::tr("VRR timing"),
                     {i18n::tr("Low Latency"), i18n::tr("Balanced"), i18n::tr("Smooth")}, 1)
         .description = i18n::tr("VRR only: latency or smoothness.");
+    form_.add_toggle(kVrrStandardRate, i18n::tr("VRR at 60 Hz"), false).description =
+        i18n::tr("Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.");
     form_.add_toggle(kVrrNearFloor, i18n::tr("VRR repeat near minimum"), false).description =
         i18n::tr("Experimental: repeat only to stay above the TV's VRR minimum.");
     form_.add_toggle(kVrrHostRequest, i18n::tr("Ask PC for VRR"), false).description =
@@ -1447,10 +1449,12 @@ void View::sync_settings_from_config()
         form_.set_toggle(kVrrNearFloor, (options & moonlight::kVrrOptionRepeatNearFloor) != 0);
         form_.set_toggle(kVrrHostRequest, (options & moonlight::kVrrOptionRequestHostVrr) != 0);
         form_.set_toggle(kVrrImmediateFlips, (options & moonlight::kVrrOptionImmediateFlips) != 0);
+        form_.set_toggle(kVrrStandardRate, (options & moonlight::kVrrOptionStandardRate) != 0);
         const bool vrr = moonlight::presentation_mode() == 2;
         const bool pyrowave_vrr = vrr && config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE;
         form_.row(kVrrReflip)->disabled = !pyrowave_vrr;
         form_.row(kVrrImmediateFlips)->disabled = !pyrowave_vrr;
+        form_.row(kVrrStandardRate)->disabled = !vrr;
         form_.row(kVrrNearFloor)->disabled = !vrr;
         form_.row(kVrrHostRequest)->disabled = !vrr;
     }
@@ -1689,10 +1693,12 @@ void View::apply_setting(int id)
     case kVrrNearFloor:
     case kVrrHostRequest:
     case kVrrImmediateFlips:
+    case kVrrStandardRate:
     {
         const unsigned option = id == kVrrReflip           ? moonlight::kVrrOptionReflipRepeats
                                 : id == kVrrNearFloor      ? moonlight::kVrrOptionRepeatNearFloor
                                 : id == kVrrImmediateFlips ? moonlight::kVrrOptionImmediateFlips
+                                : id == kVrrStandardRate   ? moonlight::kVrrOptionStandardRate
                                                            : moonlight::kVrrOptionRequestHostVrr;
         unsigned options = moonlight::vrr_options() & ~option;
         if (form_.toggle_value(id))

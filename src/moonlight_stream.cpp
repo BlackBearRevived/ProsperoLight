@@ -3553,8 +3553,8 @@ static void *video_present_thread(void *context)
     } decision_lifetime(state, &decisions);
     moonlight::VrrRepeatPolicy vrr_repeats;
     vrr_repeats.reset(state->stream_fps);
-    // The VRR ceiling is the configured mode: 59.94 Hz where 120 Hz is refused or lowers the
-    // resolution.
+    // The VRR ceiling is the configured mode: 59.94 Hz where 120 Hz is refused or the user keeps
+    // VRR at 60 Hz.
     vrr_repeats.configure(stream_vrr_profile, native_agc_configured_refresh_x100());
     vrr_repeats.set_repeat_near_floor(stream_presentation_mode == 2 &&
                                       moonlight::vrr_option(moonlight::kVrrOptionRepeatNearFloor));
@@ -3700,6 +3700,32 @@ static void *video_present_thread(void *context)
                                                  : 0))
         {
             decisions.record(current.frame, current.pts_us, monotonic_us(), 0, "drop-age");
+            state->frames.release(current.slot);
+            if (current.trace)
+                current.trace->outcome = 2;
+            ++state->not_displayed;
+            state->mailbox.take(&current);
+        }
+        // At the 59.94 Hz ceiling, a picture facing a long wait gives way to the next one.
+        while (stream_presentation_mode && native_agc_vrr_active() && !state->stop_presenting)
+        {
+            const uint64_t now = monotonic_us();
+            const uint64_t until = vrr_repeats.replacement_deadline(now);
+            if (!state->mailbox.full && now < until)
+            {
+                timespec timeout{};
+                clock_gettime(CLOCK_REALTIME, &timeout);
+                timeout.tv_nsec += (until - now) * 1000u;
+                timeout.tv_sec += timeout.tv_nsec / 1000000000;
+                timeout.tv_nsec %= 1000000000;
+                while (!state->mailbox.full && !state->stop_presenting &&
+                       pthread_cond_timedwait(&state->wake, &state->lock, &timeout) == 0)
+                {
+                }
+            }
+            if (!until || !state->mailbox.full)
+                break;
+            decisions.record(current.frame, current.pts_us, monotonic_us(), until, "drop-behind");
             state->frames.release(current.slot);
             if (current.trace)
                 current.trace->outcome = 2;

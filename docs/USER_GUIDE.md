@@ -290,6 +290,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC can have its own value; see [Settings for each PC](#settings-for-each-pc) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
+| **VRR at 60 Hz** | Off by default, Paced+VRR only. Streams up to 60 FPS use VRR at 60 Hz instead of 120 Hz. Turn it on when the TV switches to 1440p for a 4K stream, because it has 4K at 60 Hz but not at 120 Hz. On a 4K120 TV leave it off: 120 Hz has lower latency |
 | **VRR immediate flips** | On by default, PyroWave with Paced+VRR only. Shows a frame at once while the TV is idle instead of waiting for a vblank, which keeps capped frame rates such as 60 FPS evenly spaced. Turn it off for the previous behaviour |
 | **VRR re-flip repeats / repeat near minimum / Ask PC for VRR** | Experimental, off by default, Paced+VRR only. Re-flip (PyroWave) repeats by showing the same buffer again instead of drawing it; near minimum repeats only to stay above the TV's ~48 Hz VRR floor and shows 50–59 FPS once per frame instead of doubling it; Ask PC for VRR sends the host VRR request when **Host VRR** is left at Host default |
 | **V-Sync** | Saved independently and applies in every pacing mode, Paced+VRR included. Off shows each frame at once, with lower latency and possible tearing |

@@ -257,6 +257,12 @@ bounded `prosperolight-launcher.log` fallback (8 MiB, current/previous launch).
 CSV rings and native per-picture traces have their own bounded capacities;
 see [measurement limits](frame-pacing-measurements.md).
 
+Paced+VRR asks for 119.88 Hz at every frame rate, because a frame is scanned out and
+can be replaced sooner there. A TV with 4K60 and 1440p120 but no 4K120 is then sent
+1440p. The app cannot detect this: `sceVideoOutGetResolutionStatus` still reports
+3840x2160 at 119.88 Hz. **VRR at 60 Hz** keeps streams up to 60 FPS at 59.94 Hz. VRR
+also runs at 59.94 Hz when 119.88 Hz is refused.
+
 ### Source-clock frame pacing
 
 Unpaced keeps the latest-frame policy without an extra software wait. Fixed Paced and fixed fallback use FramePacing, which learns source cadence and limits its readiness reserve to the smaller of 10 ms and one source interval. Active Paced+VRR uses VrrRepeatPolicy instead, with a source-PTS timeline mapped onto the local monotonic clock. Its Low Latency / Balanced / Smooth profiles cap intentional reserve at 0 / 8 / 16 ms; the effective reserve is the maximum of readiness and attributable output-feedback estimates, not their sum. The ready queue holds at most two decoded native images. Old decoded images are discarded only when a decoded successor exists; compressed H.264/HEVC references are preserved.
@@ -368,6 +374,14 @@ Fixed Paced requests nominal 60 Hz for requested FPS ≤60 and 120 Hz above 60,
 with fractional refresh-slot placement when VSync is active and the rates do
 not divide evenly. Unpaced has no cadence timer. Neither uses active VRR's
 source-dependent repeat factors; rejected VRR requests use fixed pacing.
+
+At the 59.94 Hz ceiling, repeats wait until 20.5 ms after the last picture, just
+before the 48 Hz minimum, and 50–59 FPS is shown once per frame, because a repeat
+occupies the display for a whole 60 FPS frame. A 60.00 FPS source is also slightly
+faster than this ceiling, so waiting time builds up. A picture that would wait 14 ms
+or longer for its slot is held for the next one and skipped when that arrives (the
+trace records `drop-behind`). If none arrives, it is shown, so the last picture
+before a pause is kept. At exactly 60 FPS this skips one frame about every 14 s.
 
 See [the repeatable test matrix](PACING_TEST_MATRIX.md) for host stimuli,
 automatic FTP collection, boundary cases and hardware-validation limits, and

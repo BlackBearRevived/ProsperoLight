@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HDR için HEVC seçildi",
   "VRR repeat near minimum": "VRR alt sınırında tekrarla",
   "Ask PC for VRR": "PC'den VRR iste",
+  "VRR at 60 Hz": "60 Hz'de VRR",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "60 FPS'ye kadar: 4K'yı 60 Hz'de destekleyen, 120 Hz'de desteklemeyen TV'ler için.",
   "VRR immediate flips": "VRR karelerini hemen göster",
   "VRR re-flip repeats": "VRR karelerini tekrar göster",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Sunshine'ın kodladığı görüntü. TV çıkışını Ekran ve VRR'den ayarlayın.",

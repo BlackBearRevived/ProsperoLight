@@ -4,6 +4,10 @@
 
 ### Streaming
 
+- **VRR at 60 Hz for TVs without 4K120.** New switch **Settings → Display & VRR → VRR at 60 Hz** (off by default, Paced+VRR only) keeps streams up to 60 FPS at 60 Hz. Turn it on when a 4K stream switches the TV to 1440p at 120 Hz. In 1.000.380 ProsperoLight tried to detect such TVs by itself, but the PS5 reports 4K to the app even while it sends 1440p, so the check never worked. On a 4K120 TV leave the switch off: nothing changes there.
+
+- **Lower, steadier latency with VRR at 60 Hz.** A PC sends 60 FPS slightly faster than the TV's 59.94 Hz, so frames queued up until one was dropped, and latency rose and fell by tens of milliseconds. ProsperoLight now skips a frame as soon as it would wait most of a refresh, about one every 14 seconds, and no longer repeats a picture when the next one is only slightly late.
+
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
 - **Disconnect when idle (#184).** **Settings → PC settings → Disconnect when idle** (off by default, for each PC) ends the stream after 10, 20, 30, 60 or 120 minutes without input. A 60-second countdown shows over the picture first; any button, key, click or movement cancels it, and that input is not sent to the game. **On idle** chooses whether the game keeps running on the PC (**Disconnect**, the default) or is closed (**Quit game**). Stick drift, a held button, controller motion and controllers nobody touches do not count as input. See [USER_GUIDE.md](docs/USER_GUIDE.md#disconnect-when-idle).

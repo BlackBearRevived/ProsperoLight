@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HDR க்கு HEVC தேர்ந்தெடுக்கப்பட்டது",
   "VRR repeat near minimum": "குறைந்தபட்ச VRR அருகே மீண்டும் காட்டு",
   "Ask PC for VRR": "கணினியிடம் VRR கோரு",
+  "VRR at 60 Hz": "VRR at 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.",
   "VRR immediate flips": "VRR உடனடி காட்சி",
   "VRR re-flip repeats": "VRR மறுகாட்சி",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Sunshine குறியாக்கும் படம். டிவி வெளியீட்டை திரை மற்றும் VRR இல் அமைக்கவும்.",

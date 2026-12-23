@@ -91,7 +91,13 @@ int main(int,char **argv) {
     // VRR switches (#93): own file, immediate flips On by default, the others
     // Off, unknown bits refused.
     assert(moonlight::vrr_options()==moonlight::kVrrOptionImmediateFlips);
-    assert(!moonlight::save_vrr_options(1u<<4));
+    assert(!moonlight::save_vrr_options(1u<<5));
+    // VRR takes 119.88 Hz unless the user keeps it at 60 Hz; above 60 FPS always.
+    for(unsigned fps : {30u,60u}) {
+        assert(moonlight::vrr_wants_high_refresh(fps,moonlight::kVrrOptionsDefault));
+        assert(!moonlight::vrr_wants_high_refresh(fps,moonlight::kVrrOptionStandardRate));
+    }
+    assert(moonlight::vrr_wants_high_refresh(90,moonlight::kVrrOptionStandardRate));
     {
         // A version 3 file from before the default changed gains immediate flips.
         FILE *legacy=std::fopen(storage::setting_file("prosperolight-vrr-options.bin").c_str(),"wb");

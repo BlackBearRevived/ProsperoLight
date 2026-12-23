@@ -2586,6 +2586,9 @@ int main(int argc, char **argv)
                 picture("vrr-timing"),
                 down,
                 enter,
+                picture("vrr-60hz"),
+                down,
+                enter,
                 picture("vrr-near-floor"),
                 down,
                 down,
@@ -2649,8 +2652,9 @@ int main(int argc, char **argv)
                "choosing H.264 turns HDR off");
         expect(moonlight::presentation_mode() == 2u, "the new pacing row persists Paced+VRR");
         expect(moonlight::vrr_options() ==
-                   (moonlight::kVrrOptionRepeatNearFloor | moonlight::kVrrOptionImmediateFlips),
-               "VRR repeat near minimum persists; without PyroWave, re-flip stays off and "
+                   (moonlight::kVrrOptionStandardRate | moonlight::kVrrOptionRepeatNearFloor |
+                    moonlight::kVrrOptionImmediateFlips),
+               "VRR at 60 Hz and repeat near minimum persist; without PyroWave, re-flip stays off and "
                "immediate flips keep their default");
         expect(saved.host_count &&
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,

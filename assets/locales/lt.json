@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HDR pasirinktas HEVC",
   "VRR repeat near minimum": "Kartoti prie VRR minimumo",
   "Ask PC for VRR": "Prašyti kompiuterio įjungti VRR",
+  "VRR at 60 Hz": "VRR esant 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Iki 60 FPS: televizoriams su 4K esant 60 Hz, bet ne 120 Hz.",
   "VRR immediate flips": "Rodyti VRR kadrus iškart",
   "VRR re-flip repeats": "Pakartotinai rodyti VRR kadrus",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "„Sunshine“ koduojamas vaizdas. TV išvestį nustatykite skiltyje „Ekranas ir VRR“.",

@@ -231,6 +231,49 @@ int main() {
         lfc.presented(1000000);
         assert(lfc.idle_deadline()>=1000000+lfc.display_floor_us());
     }
+    // A 59.94 Hz repeat costs a whole frame: tolerate late pictures, and
+    // show 50--59 FPS once per frame without the option.
+    standard.presented(1000000);
+    assert(standard.repeat_near_floor() && standard.idle_deadline()==1020500);
+    // Too long a wait: hold the picture for a newer one, but only until the
+    // VRR minimum, so that a last picture is still shown.
+    assert(standard.replacement_deadline(1002684)==1020500);
+    assert(standard.replacement_deadline(1002685)==0);
+    for(unsigned fps : {50u,55u}) {
+        moonlight::VrrRepeatPolicy single;
+        single.reset(fps);
+        single.configure(1,5994);
+        assert(single.repeat_factor()==1);
+    }
+    for(unsigned fps : {30u,60u,120u}) {
+        moonlight::VrrRepeatPolicy fast;
+        fast.reset(fps);
+        fast.configure(1,11988);
+        fast.presented(1000000);
+        assert(!fast.repeat_near_floor() && !fast.replacement_deadline(1000000));
+    }
+    // 60.00 FPS at the 59.94 Hz ceiling for a minute: the wait stays under one
+    // refresh, few pictures are skipped, and scanout stays above 48 Hz.
+    {
+        moonlight::VrrRepeatPolicy v;
+        v.reset(60);
+        v.configure(1,5994);
+        uint64_t last=0; unsigned skipped=0;
+        const auto arrival=[](uint64_t f) { return 1000000+f*1000000/60+f*7%5*400; };
+        for(uint64_t f=1;f<3600;f++) {
+            uint64_t now=std::max(arrival(f),last);
+            const uint64_t until=v.replacement_deadline(now);
+            if(until && arrival(f+1)<=until) { ++f; ++skipped; now=std::max(arrival(f),last); }
+            v.observe_picture(f*1000000/60,uint32_t(f));
+            if(last) assert(v.idle_deadline()>=now);
+            const uint64_t shown=std::max(now,v.picture_target(now));
+            assert(shown-arrival(f)<16700);
+            assert(!last || (shown-last>=16684 && shown-last<=20833));
+            v.presented(shown);
+            last=shown;
+        }
+        assert(skipped>=2 && skipped<=8);
+    }
     moonlight::VrrRepeatPolicy slow;
     slow.reset(30);
     slow.configure(1,11988);

@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HEVC selected for HDR",
   "VRR repeat near minimum": "VRR repeat near minimum",
   "Ask PC for VRR": "Ask PC for VRR",
+  "VRR at 60 Hz": "VRR at 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.",
   "VRR immediate flips": "VRR immediate flips",
   "VRR re-flip repeats": "VRR re-flip repeats",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "The picture Sunshine encodes. Set the TV output in Display & VRR.",

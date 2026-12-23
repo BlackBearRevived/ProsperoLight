@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HEVC kiválasztva a HDR-hez",
   "VRR repeat near minimum": "Ismétlés a VRR minimuma közelében",
   "Ask PC for VRR": "VRR kérése a PC-től",
+  "VRR at 60 Hz": "VRR 60 Hz-en",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "60 FPS-ig: 4K-t 60 Hz-en igen, de 120 Hz-en nem tudó tévékhez.",
   "VRR immediate flips": "Azonnali VRR-megjelenítés",
   "VRR re-flip repeats": "Ismételt VRR-megjelenítés",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "A Sunshine által kódolt kép. A TV-kimenetet a Kijelző és VRR alatt állíthatja be.",

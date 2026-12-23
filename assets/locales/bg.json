@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "Избран е HEVC за HDR",
   "VRR repeat near minimum": "Повторение близо до минимума на VRR",
   "Ask PC for VRR": "Заявка за VRR към компютъра",
+  "VRR at 60 Hz": "VRR при 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "До 60 FPS: за телевизори с 4K при 60 Hz, но не при 120 Hz.",
   "VRR immediate flips": "Незабавно показване с VRR",
   "VRR re-flip repeats": "Повторно показване с VRR",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Картината, кодирана от Sunshine. Настройте изхода за телевизора в „Екран и VRR“.",

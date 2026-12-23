@@ -481,6 +481,8 @@
   "HEVC selected for HDR": "HEVC بۆ HDR هەڵبژێردرا",
   "VRR repeat near minimum": "دووبارەکردنەوە لە نزیک کەمترین VRR",
   "Ask PC for VRR": "داوای VRR لە کۆمپیوتەر بکە",
+  "VRR at 60 Hz": "VRR at 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.",
   "VRR immediate flips": "پیشاندانی دەستبەجێی VRR",
   "VRR re-flip repeats": "دووبارە پیشاندانی VRR",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "وێنەکە Sunshine کۆدی دەکات. دەرچوونی تەلەفزیۆن لە پیشاندان و VRR ڕێک بخە.",

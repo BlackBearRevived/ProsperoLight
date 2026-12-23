@@ -90,7 +90,11 @@ enum VrrOption : unsigned
     // A vblank-latched flip on an idle VRR display waits for its own refresh,
     // which turned steady 60 FPS into 8/34 ms scanout pairs.
     kVrrOptionImmediateFlips = 1u << 3,
-    kVrrOptionsMask = (1u << 4) - 1,
+    // Up to 60 FPS, use VRR at 59.94 Hz instead of 119.88 Hz. A TV with 4K60 and
+    // 1440p120 but no 4K120 is sent 1440p at 119.88 Hz, and VideoOut still
+    // reports 3840x2160, so the app cannot find this out by itself.
+    kVrrOptionStandardRate = 1u << 4,
+    kVrrOptionsMask = (1u << 5) - 1,
     kVrrOptionsDefault = kVrrOptionImmediateFlips,
 };
 inline unsigned vrr_options()
@@ -111,6 +115,11 @@ inline unsigned vrr_options()
 inline bool vrr_option(unsigned option)
 {
     return (vrr_options() & option) != 0;
+}
+// Whether Paced+VRR asks VideoOut for 119.88 Hz. Both presenters use this.
+inline bool vrr_wants_high_refresh(unsigned fps, unsigned options)
+{
+    return fps > 60 || (options & kVrrOptionStandardRate) == 0;
 }
 inline bool save_vrr_options(unsigned options)
 {

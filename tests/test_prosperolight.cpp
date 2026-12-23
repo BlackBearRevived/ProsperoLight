@@ -15,6 +15,7 @@
 #include "moonlight_touchpad_mouse.hpp"
 #include "ps5_audio_layout.hpp"
 #include "moonlight_stream_keyboard.hpp"
+#include "idle_disconnect.hpp"
 #include "stream_panel.hpp"
 #include "host_commands.hpp"
 #include "bitrate_suggestion.hpp"
@@ -2038,6 +2039,314 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
         stream_overlay::place({400, 600, stream_overlay::Anchor::top_left}, 3840, 2160, true);
     EXPECT_EQ(card.x, 160u);
     EXPECT_EQ(card.y, 104u);
+}
+
+TEST(StreamPanel, IdleCountdownTakesTheSurfaceFromAnOpenPanel)
+{
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    stream_panel::publish(s, nullptr);
+    EXPECT_FALSE(stream_panel::visible());
+    for (stream_panel::Kind kind : {stream_panel::Kind::none, stream_panel::Kind::menu})
+        for (uint8_t quits = 0; quits < 2; ++quits)
+        {
+            s.kind = kind;
+            s.countdown = 60;
+            s.countdown_quits = quits;
+            stream_panel::publish(s, nullptr);
+            EXPECT_TRUE(stream_panel::visible());
+            stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, false);
+            const auto &layout = stream_overlay::panel_surface;
+            EXPECT_EQ(layout.width, NOTICE_WIDTH);
+            EXPECT_EQ(layout.height, NOTICE_HEIGHT);
+            EXPECT_EQ(layout.anchor, stream_overlay::Anchor::top);
+            const auto ink =
+                std::count_if(surface.begin(), surface.begin() + NOTICE_WIDTH * NOTICE_HEIGHT,
+                              [](uint8_t y) { return y > 150u; });
+            EXPECT_GT(ink, 500);
+        }
+    s = {};
+    stream_panel::publish(s, nullptr);
+    EXPECT_FALSE(stream_panel::visible());
+}
+
+namespace
+{
+constexpr uint64_t kIdleSecond = prosperolight::idle::kSecondUs;
+
+prosperolight::dualsense::PadSample idle_pad(uint32_t buttons = 0, uint8_t left_x = 128)
+{
+    prosperolight::dualsense::PadSample sample{};
+    sample.connected = 1;
+    sample.connected_count = 1;
+    sample.buttons = buttons;
+    sample.left_x = left_x;
+    sample.left_y = sample.right_x = sample.right_y = 128;
+    return sample;
+}
+void idle_touch(prosperolight::dualsense::PadSample &sample, uint8_t id, uint16_t x)
+{
+    sample.touches[sample.touch_count].id = id;
+    sample.touches[sample.touch_count].x = x;
+    sample.touches[sample.touch_count].y = 500;
+    ++sample.touch_count;
+}
+// A monitor of ten minutes that has seen every controller at rest.
+struct IdleStream
+{
+    prosperolight::idle::Monitor monitor;
+    uint64_t now = 5 * kIdleSecond;
+
+    IdleStream()
+    {
+        monitor.start(10, now);
+        send(idle_pad());
+    }
+    // Moves on, and returns the countdown's seconds.
+    unsigned wait(uint64_t seconds)
+    {
+        now += seconds * kIdleSecond;
+        return monitor.tick(now);
+    }
+    // What is left of the sample for the PC.
+    prosperolight::dualsense::PadSample send(prosperolight::dualsense::PadSample sample,
+                                             unsigned index = 0)
+    {
+        monitor.pad(index, sample);
+        return sample;
+    }
+    // Whether the sample restarts the idle time.
+    bool counts(const prosperolight::dualsense::PadSample &sample, unsigned index = 0)
+    {
+        EXPECT_EQ(wait(599), 0u);
+        send(sample, index);
+        const bool counted = wait(1) == 0;
+        // Back to a fresh idle time for the next question.
+        monitor.start(10, now);
+        send(idle_pad());
+        return counted;
+    }
+};
+} // namespace
+
+TEST(IdleDisconnect, CountsDownForAMinuteAndThenExpires)
+{
+    IdleStream stream;
+    EXPECT_EQ(stream.wait(599), 0u);
+    EXPECT_FALSE(stream.monitor.warning());
+    EXPECT_EQ(stream.wait(1), 60u);
+    EXPECT_TRUE(stream.monitor.warning());
+    EXPECT_EQ(stream.wait(1), 59u);
+    EXPECT_EQ(stream.wait(58), 1u);
+    EXPECT_FALSE(stream.monitor.expired());
+    EXPECT_EQ(stream.wait(1), 0u);
+    EXPECT_TRUE(stream.monitor.expired());
+}
+
+TEST(IdleDisconnect, AStalledLoopStillShowsTheWholeCountdown)
+{
+    IdleStream stream;
+    EXPECT_EQ(stream.wait(3600), 60u);
+    EXPECT_FALSE(stream.monitor.expired());
+}
+
+TEST(IdleDisconnect, OffTouchesNothing)
+{
+    prosperolight::idle::Monitor monitor;
+    monitor.start(0, 0);
+    EXPECT_FALSE(monitor.enabled());
+    EXPECT_EQ(monitor.tick(UINT64_C(1000000000000)), 0u);
+    auto sample = idle_pad(MOONLIGHT_PS5_PAD_OPTIONS, 3);
+    idle_touch(sample, 1, 100);
+    const auto before = sample;
+    monitor.pad(0, sample);
+    EXPECT_EQ(std::memcmp(&before, &sample, sizeof(sample)), 0);
+    EXPECT_FALSE(monitor.expired());
+}
+
+TEST(IdleDisconnect, OnlyRealControllerInputCounts)
+{
+    IdleStream stream;
+    EXPECT_TRUE(stream.counts(idle_pad(MOONLIGHT_PS5_PAD_OPTIONS)));
+    EXPECT_TRUE(stream.counts(idle_pad(0, 200)));
+    auto trigger = idle_pad();
+    trigger.right_trigger = 80;
+    EXPECT_TRUE(stream.counts(trigger));
+    // The same state again, noise at rest, motion, and a controller nobody touches.
+    EXPECT_FALSE(stream.counts(idle_pad()));
+    EXPECT_FALSE(stream.counts(idle_pad(0, 128 + prosperolight::idle::kAnalogThreshold)));
+    auto moved = idle_pad();
+    moved.angular_velocity[0] = 5.0f;
+    moved.acceleration[1] = 2.0f;
+    EXPECT_FALSE(stream.counts(moved));
+    EXPECT_FALSE(stream.counts(idle_pad(), 1));
+    // The console's own interface, and a controller that leaves or joins.
+    EXPECT_FALSE(stream.counts(idle_pad(prosperolight::idle::kIntercepted | 0x4000u)));
+    EXPECT_FALSE(stream.counts(prosperolight::dualsense::PadSample{}));
+    auto joined = idle_pad(0, 255);
+    joined.connected_count = 2;
+    EXPECT_FALSE(stream.counts(joined));
+}
+
+TEST(IdleDisconnect, AHeldButtonAndAStuckStickDoNotKeepTheStreamAlive)
+{
+    IdleStream stream;
+    for (int second = 0; second < 600; ++second)
+    {
+        stream.send(idle_pad(MOONLIGHT_PS5_PAD_OPTIONS, 220));
+        const unsigned shown = stream.wait(1);
+        EXPECT_EQ(shown, second == 599 ? 60u : 0u);
+    }
+}
+
+TEST(IdleDisconnect, AFingerCountsOnceItMoves)
+{
+    IdleStream stream;
+    auto resting = idle_pad();
+    idle_touch(resting, 7, 900);
+    EXPECT_FALSE(stream.counts(resting));
+
+    stream.send(resting);
+    auto slid = idle_pad();
+    idle_touch(slid, 7, 900 + prosperolight::idle::kTouchThreshold);
+    stream.send(slid);
+    EXPECT_EQ(stream.wait(600), 60u);
+
+    // A slow drag adds up from where the finger landed.
+    IdleStream slow;
+    slow.send(resting);
+    slow.wait(300);
+    for (uint16_t x = 900; x <= 1010; x += 10)
+    {
+        auto step = idle_pad();
+        idle_touch(step, 7, x);
+        slow.send(step);
+    }
+    EXPECT_EQ(slow.wait(300), 0u);
+}
+
+TEST(IdleDisconnect, ThePressThatCancelsNeverReachesTheGame)
+{
+    for (unsigned index : {0u, 1u})
+    {
+        IdleStream stream;
+        stream.send(idle_pad(), index);
+        EXPECT_EQ(stream.wait(600), 60u);
+        auto kept = stream.send(idle_pad(MOONLIGHT_PS5_PAD_OPTIONS, 255), index);
+        EXPECT_EQ(kept.buttons, 0u);
+        EXPECT_EQ(kept.left_x, 128u);
+        EXPECT_TRUE(stream.monitor.holding(index));
+        EXPECT_FALSE(stream.monitor.holding(1u - index));
+        EXPECT_FALSE(stream.monitor.warning());
+        EXPECT_EQ(stream.wait(1), 0u);
+        // Held, joined by another button, then partly let go: still kept.
+        EXPECT_EQ(stream.send(idle_pad(MOONLIGHT_PS5_PAD_OPTIONS | 0x4000u, 255), index).buttons,
+                  0u);
+        EXPECT_EQ(stream.send(idle_pad(0x4000u, 255), index).buttons, 0u);
+        EXPECT_EQ(stream.send(idle_pad(0, 255), index).left_x, 128u);
+        // Let go, the next press is the game's.
+        stream.send(idle_pad(), index);
+        EXPECT_FALSE(stream.monitor.holding(index));
+        kept = stream.send(idle_pad(0x4000u, 255), index);
+        EXPECT_EQ(kept.buttons, 0x4000u);
+        EXPECT_EQ(kept.left_x, 255u);
+        EXPECT_EQ(stream.wait(599), 0u);
+        EXPECT_EQ(stream.wait(1), 60u);
+    }
+}
+
+TEST(IdleDisconnect, AButtonSomethingRestsOnDoesNotHoldTheControllerBack)
+{
+    IdleStream stream;
+    stream.send(idle_pad(0x400u, 200));
+    EXPECT_EQ(stream.wait(600), 60u);
+    EXPECT_EQ(stream.send(idle_pad(0x400u | 0x4000u, 200)).buttons, 0u);
+    // Back to how it rested, or to the centre, the controller is let through.
+    EXPECT_EQ(stream.send(idle_pad(0x400u, 200)).buttons, 0x400u);
+    EXPECT_EQ(stream.wait(600), 60u);
+    EXPECT_EQ(stream.send(idle_pad(0x400u | 0x4000u, 200)).buttons, 0u);
+    EXPECT_EQ(stream.send(idle_pad(0, 128)).left_x, 128u);
+    EXPECT_EQ(stream.send(idle_pad(0x4000u)).buttons, 0x4000u);
+}
+
+TEST(IdleDisconnect, ASwipeThatCancelsNeverReachesTheGame)
+{
+    IdleStream stream;
+    EXPECT_EQ(stream.wait(600), 60u);
+    auto down = idle_pad();
+    idle_touch(down, 3, 400);
+    EXPECT_EQ(stream.send(down).touch_count, 0u);
+    EXPECT_TRUE(stream.monitor.warning());
+    auto slid = idle_pad();
+    idle_touch(slid, 3, 700);
+    EXPECT_EQ(stream.send(slid).touch_count, 0u);
+    EXPECT_FALSE(stream.monitor.warning());
+    EXPECT_EQ(stream.send(slid).touch_count, 0u);
+    stream.send(idle_pad());
+    auto next = idle_pad();
+    idle_touch(next, 4, 700);
+    EXPECT_EQ(stream.send(next).touch_count, 1u);
+}
+
+TEST(IdleDisconnect, KeysCountWhenTheyChangeAndTheCancellingKeyIsKept)
+{
+    IdleStream stream;
+    const auto type = [&](uint32_t modifiers, uint16_t first, uint16_t second = 0)
+    {
+        uint16_t keys[16] = {first, second};
+        stream.monitor.keyboard(0, modifiers, keys);
+        return std::array<uint32_t, 3>{modifiers, keys[0], keys[1]};
+    };
+    using Sent = std::array<uint32_t, 3>;
+    stream.wait(300);
+    EXPECT_EQ(type(0, 4), (Sent{0, 4, 0}));
+    // A key that stays down, or only changes places in the report, is not new input.
+    stream.wait(300);
+    type(0, 0, 4);
+    EXPECT_EQ(stream.wait(300), 60u);
+    EXPECT_EQ(type(2, 4, 5), (Sent{0, 0, 0}));
+    EXPECT_FALSE(stream.monitor.warning());
+    EXPECT_EQ(type(2, 4), (Sent{0, 0, 0}));
+    EXPECT_EQ(type(0, 4), (Sent{0, 4, 0}));
+    EXPECT_EQ(type(2, 5), (Sent{2, 5, 0}));
+}
+
+TEST(IdleDisconnect, MouseShakeIsNotInputAndTheCancellingClickIsKept)
+{
+    IdleStream stream;
+    struct Sent
+    {
+        uint32_t buttons;
+        int32_t x, y, wheel, tilt;
+    };
+    const auto mouse = [&](Sent sent)
+    {
+        stream.monitor.mouse(0, sent.buttons, sent.x, sent.y, sent.wheel, sent.tilt);
+        return sent;
+    };
+    for (int second = 0; second < 599; ++second)
+    {
+        EXPECT_EQ(mouse({0, 1, -1, 0, 0}).x, 1);
+        EXPECT_EQ(stream.wait(1), 0u);
+    }
+    EXPECT_EQ(stream.wait(1), 60u);
+    // Movement during the countdown stays here, and enough of it cancels.
+    EXPECT_EQ(mouse({0, 3, 0, 0, 0}).x, 0);
+    EXPECT_TRUE(stream.monitor.warning());
+    EXPECT_EQ(mouse({0, 9, 0, 0, 0}).x, 0);
+    EXPECT_FALSE(stream.monitor.warning());
+    EXPECT_EQ(mouse({0, 9, 0, 0, 0}).x, 9);
+    // A click that cancels is kept until the button is up.
+    EXPECT_EQ(stream.wait(600), 60u);
+    EXPECT_EQ(mouse({1, 0, 0, 0, 0}).buttons, 0u);
+    EXPECT_EQ(mouse({1, 4, 0, 0, 0}).buttons, 0u);
+    mouse({0, 0, 0, 0, 0});
+    EXPECT_EQ(mouse({1, 0, 0, 0, 0}).buttons, 1u);
+    // The wheel counts at once.
+    EXPECT_EQ(stream.wait(600), 60u);
+    EXPECT_EQ(mouse({1, 0, 0, 1, 0}).wheel, 0);
+    EXPECT_FALSE(stream.monitor.warning());
 }
 
 TEST(StreamPanel, PcCommandPagesDrawTheirRowsAndWhyNone)

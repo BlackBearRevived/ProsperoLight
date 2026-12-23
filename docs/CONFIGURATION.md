@@ -283,6 +283,14 @@ The setting is saved with that PC’s preferences in
 `config/prosperolight-host-quit.bin` supplies the default until a PC has its
 own saved preferences.
 
+### Disconnect when idle
+
+**Disconnect when idle** (Off by default, or 10, 20, 30, 60 or 120 minutes) and
+**On idle** (Disconnect by default, or Quit game) are saved with the same PC
+preferences. **On idle** decides an idle stop on its own; **Quit host app after
+stream** does not apply to it. See the
+[user guide](USER_GUIDE.md#disconnect-when-idle).
+
 ### Games page
 
 Favourites, hidden apps, play times and the sort order of each PC are in

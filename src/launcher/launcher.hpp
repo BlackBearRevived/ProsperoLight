@@ -59,9 +59,10 @@ enum class Result
 // Opens the display, the controller and the sound, runs the launcher until
 // the player starts a stream, then closes all three again: the stream owns
 // the display, the controllers and the audio port while it runs.
-// stream_error is what ended the last stream, or an empty text; suggestion is the
-// bitrate that stream suggests, or null.
-Result Run(Selection *selection, const char *stream_error,
+// stream_error is what ended the last stream, or an empty text; idle_minutes is the
+// time without input that ended it, or 0; suggestion is the bitrate that stream
+// suggests, or null.
+Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes,
            const moonlight::BitrateOffer *suggestion, bool first_start);
 
 } // namespace launcher

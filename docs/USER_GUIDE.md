@@ -226,6 +226,21 @@ It is **off by default**. Open the stream menu (Touchpad + Options) and choose *
 - Gyro aiming stops while the stream menu, the on-screen keyboard or the PS5's own menus are open.
 - **Use either this or Steam Input's gyro to mouse, not both.** ProsperoLight still sends the controller's motion to a PC that asks for it, so with both on the mouse moves twice.
 
+### Disconnect when idle
+
+Turn on **Settings → PC settings → Disconnect when idle** to end a stream you walked away from. It is **off by default** and set for each PC: choose 10, 20, 30, 60 or 120 minutes. The time starts at the first picture and starts again with every input.
+
+When the time is up, a 60-second countdown shows at the top of the picture. Press any button to keep streaming. That press is not sent to the game, and the idle time starts again. If nothing happens, the stream ends and the launcher says why.
+
+**On idle** chooses what happens to the game:
+
+- **Disconnect** (default) keeps it running on the PC, so you can resume it.
+- **Quit game** closes it on the PC. Unsaved progress is lost.
+
+This choice applies to idle stops whatever **Quit host app after stream** says.
+
+Buttons, sticks, triggers and the touchpad of any controller count as input, and so do a keyboard and a mouse connected to the PS5. A button that stays held, stick drift, a finger at rest, controller motion, the microphone, and a controller that connects or disconnects do not. A long video or cutscene without input does reach the limit, so pick a time that is longer than those.
+
 ### PC commands (Apollo and Vibepollo)
 
 Apollo and Vibepollo can run commands on the PC that you set up in their web page (**Server Commands**), such as sleep, lock or restarting Steam. ProsperoLight can run them during a stream. It is **off by default** for each PC: turn on **PC commands** under **Settings → PC settings**. The stream menu then has a **PC commands** row with the PC's commands, in the PC's order. Stock Sunshine has no commands, and the page says so.
@@ -295,7 +310,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
-You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
 
 **Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
 

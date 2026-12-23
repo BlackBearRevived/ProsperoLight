@@ -564,5 +564,14 @@
   "Search: %s": "搜索：%s",
   "Type any part of the app's name.": "输入应用名称的任意部分。",
   "Clear search": "清除搜索",
-  "No matching apps": "没有匹配的应用"
+  "No matching apps": "没有匹配的应用",
+  "Disconnect when idle": "空闲时断开连接",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "在此时间内没有输入则结束串流，结束前会显示 60 秒警告。",
+  "On idle": "空闲时操作",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "“断开连接”会让游戏继续在电脑上运行。“退出游戏”会关闭游戏。",
+  "%u min": "%u 分钟",
+  "Disconnecting in %u s": "%u 秒后断开连接",
+  "Quitting the game in %u s": "%u 秒后退出游戏",
+  "Press any button to keep streaming": "按任意键继续串流",
+  "No input for %u minutes.": "已有 %u 分钟没有输入。"
 }

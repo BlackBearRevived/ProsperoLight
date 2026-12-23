@@ -564,5 +564,14 @@
   "Search: %s": "Пошук: %s",
   "Type any part of the app's name.": "Введіть будь-яку частину назви програми.",
   "Clear search": "Очистити пошук",
-  "No matching apps": "Немає відповідних програм"
+  "No matching apps": "Немає відповідних програм",
+  "Disconnect when idle": "Від'єднувати за бездіяльності",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "Завершує трансляцію, якщо стільки часу немає введення. Спершу 60 секунд показується попередження.",
+  "On idle": "За бездіяльності",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "«Від'єднатися» залишає гру запущеною на ПК. «Вийти з гри» закриває її.",
+  "%u min": "%u хв",
+  "Disconnecting in %u s": "Від'єднання через %u с",
+  "Quitting the game in %u s": "Вихід із гри через %u с",
+  "Press any button to keep streaming": "Натисніть будь-яку кнопку, щоб продовжити",
+  "No input for %u minutes.": "Немає введення вже %u хв."
 }

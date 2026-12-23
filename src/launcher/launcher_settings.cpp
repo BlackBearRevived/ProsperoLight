@@ -55,6 +55,7 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
     const bool match = form.toggle_value(kMatchPs5Display);
     const bool commands = form.toggle_value(kHostCommands);
     const bool tone_mapping = form.toggle_value(kToneMapping);
+    const bool idle = form.choice_index(kHostIdle) > 0;
     const int current = entering ? page.last_id : form.focus_id();
     int target = current;
     for (int i = 0; i < form.row_count(); ++i)
@@ -73,6 +74,8 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
                 parent = kMatchPs5Display;
             if ((id == kHostCommandsConfirm || id == kHostCommandsReset) && !commands)
                 parent = kHostCommands;
+            if (id == kHostIdleAction && !idle)
+                parent = kHostIdle;
             if ((id == kVrrTiming || id == kVrrNearFloor || id == kVrrHostRequest ||
                  id == kVrrImmediateFlips || id == kVrrReflip) &&
                 !vrr)

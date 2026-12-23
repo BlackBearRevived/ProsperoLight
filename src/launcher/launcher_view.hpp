@@ -97,6 +97,12 @@ class View
     void set_players(int count);
     // A stream that ended with an error: shown once, on the Games screen.
     void show_stream_error(const char *message);
+    // A stream that ended after this many minutes without input. The notice stays
+    // until the player is back and presses something. 0 shows nothing.
+    void show_stream_idle(unsigned minutes)
+    {
+        pending_idle_ = minutes;
+    }
     // The bitrate the last stream suggests: asked about once, when nothing else is open.
     void suggest_bitrate(const moonlight::BitrateOffer &offer)
     {
@@ -381,6 +387,8 @@ class View
     bool start_stream_ = false;
     hui::ui::ToastStack toasts_;
     std::string pending_error_;
+    unsigned pending_idle_ = 0;
+    int idle_toast_ = 0;
 };
 
 } // namespace launcher

@@ -126,6 +126,24 @@ int main(int argc,char **argv) {
  four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
  assert(fwrite(bad5,1,sizeof(bad5),four)==sizeof(bad5));fclose(four);
  assert(!prosperolight::host_preferences(&a).wake_at_start && !prosperolight::host_preferences(&a).commands);
+ // Idle disconnect round-trips and is off in version 6 files; a time past the list is refused.
+ const unsigned char v6[]={'P','L','H',6,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,44,1,0,0};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(v6,1,sizeof(v6),four)==sizeof(v6));fclose(four);
+ p=prosperolight::host_preferences(&a);
+ assert(p.wake_at_start && (p.bitrate_mbps==Bitrates{40,300,0}) && p.idle_timeout==0 && !p.idle_quit);
+ p.idle_timeout=5;p.idle_quit=true;assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);
+ assert(p.idle_timeout==5 && p.idle_quit && p.quit_host && (p.bitrate_mbps==Bitrates{40,300,0}));
+ assert(prosperolight::host_preferences(&b).idle_timeout==0);
+ p.idle_timeout=6;assert(!prosperolight::host_preferences_save(a,p));p.idle_timeout=0;
+ assert(prosperolight::host_preferences(&a).idle_timeout==5);
+ for(int at : {23,24}) {
+  unsigned char bad7[25]={'P','L','H',7,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,44,1,0,0,0,0};bad7[at]=6;
+  four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+  assert(fwrite(bad7,1,sizeof(bad7),four)==sizeof(bad7));fclose(four);
+  assert(!prosperolight::host_preferences(&a).commands);
+ }
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);
  FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);

@@ -564,5 +564,14 @@
   "Search: %s": "தேடல்: %s",
   "Type any part of the app's name.": "செயலியின் பெயரின் ஏதேனும் ஒரு பகுதியை உள்ளிடவும்.",
   "Clear search": "தேடலை அழி",
-  "No matching apps": "பொருந்தும் செயலிகள் இல்லை"
+  "No matching apps": "பொருந்தும் செயலிகள் இல்லை",
+  "Disconnect when idle": "செயலற்றபோது துண்டி",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "இவ்வளவு நேரம் உள்ளீடு இல்லையெனில் ஸ்ட்ரீமை முடிக்கும். முதலில் 60 விநாடி எச்சரிக்கை வரும்.",
+  "On idle": "செயலற்றபோது",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "துண்டி: விளையாட்டு PC-யில் தொடர்ந்து இயங்கும். விளையாட்டை மூடு: அது மூடப்படும்.",
+  "%u min": "%u நிமிடம்",
+  "Disconnecting in %u s": "%u விநாடியில் துண்டிக்கப்படும்",
+  "Quitting the game in %u s": "%u விநாடியில் விளையாட்டு மூடப்படும்",
+  "Press any button to keep streaming": "தொடர ஏதேனும் பொத்தானை அழுத்தவும்",
+  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை."
 }

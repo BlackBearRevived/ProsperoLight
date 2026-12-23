@@ -564,5 +564,14 @@
   "Search: %s": "گەڕان: %s",
   "Type any part of the app's name.": "هەر بەشێک لە ناوی بەرنامەکە بنووسە.",
   "Clear search": "سڕینەوەی گەڕان",
-  "No matching apps": "هیچ بەرنامەیەکی هاوتا نییە"
+  "No matching apps": "هیچ بەرنامەیەکی هاوتا نییە",
+  "Disconnect when idle": "پچڕاندن لە کاتی بێچالاکیدا",
+  "Ends the stream after this long without input. A 60-second warning comes first.": "دوای ئەم ماوەیە بەبێ داخڵکردن ڕەوتەکە کۆتایی دێت. سەرەتا ٦٠ چرکە ئاگاداری دەدرێت.",
+  "On idle": "لە کاتی بێچالاکیدا",
+  "Disconnect keeps the game running on the PC. Quit game closes it.": "پچڕاندنی پەیوەندی یارییەکە لە کۆمپیوتەر بە کراوەیی دەهێڵێتەوە. داخستنی یاری دایدەخات.",
+  "%u min": "%u خولەک",
+  "Disconnecting in %u s": "پچڕاندن لە %u چرکەدا",
+  "Quitting the game in %u s": "داخستنی یاری لە %u چرکەدا",
+  "Press any button to keep streaming": "هەر دوگمەیەک دابگرە بۆ بەردەوامبوون",
+  "No input for %u minutes.": "%u خولەک بەبێ داخڵکردن."
 }

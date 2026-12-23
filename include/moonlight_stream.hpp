@@ -83,6 +83,7 @@ extern "C"
         uint32_t hdr_transitions;
         uint64_t callback_to_flip_average_us;
         moonlight_stream_tally_t tally;
+        uint32_t idle_minutes; /* the idle time that ended the stream; 0: something else did */
         char error[192];
     } moonlight_stream_metrics_t;
 

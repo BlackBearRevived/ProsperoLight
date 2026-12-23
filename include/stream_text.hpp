@@ -120,6 +120,10 @@ enum Id : uint16_t
     OptionAfter,
     OptionsFooter,
     ShortcutCommand,
+    // Idle countdown
+    IdleDisconnecting,
+    IdleQuitting,
+    IdleKeep,
     // System notifications
     KeyboardSendFailed,
     MouseModeOn,
@@ -229,6 +233,9 @@ inline constexpr const char *kSource[Count] = {
     "After running",
     "Ask before running counts when this PC's settings ask only for marked commands. The PC does not say whether a command worked.",
     "PC command",
+    "Disconnecting in %u s",
+    "Quitting the game in %u s",
+    "Press any button to keep streaming",
     "ProsperoLight: Could not send keyboard input.",
     "ProsperoLight: Mouse mode on. Touchpad + Square switches back to the controller.",
     "ProsperoLight: Controller mode on. Touchpad + Square switches to the mouse.",

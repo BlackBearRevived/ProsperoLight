@@ -8,6 +8,8 @@
 
 - **HDR tone mapping to your TV (#186).** **Settings → Picture calibration → HDR tone mapping** (off by default) fits an HDR stream to the peak brightness measured by the PS5's own HDR adjustment. When the PC's display is brighter than the TV, for example a virtual display that reports 1000 nits or more, highlights are rolled off smoothly instead of clipping; darker parts of the picture stay as they were, and nothing changes when the PC's display is not brighter. It works with HEVC and PyroWave, from the next stream. **TV peak brightness** replaces the measured value (400–4000 nits), and the panel beside these settings shows the PS5's calibration.
 
+- **Gyro aiming (#180).** Turn the first controller to move the PC's mouse while the sticks and buttons keep working as a gamepad, for games that accept both at once. In the stream menu's Settings, **Gyro aiming** (off by default) works **While L2 is held** or **Always**, with its own sensitivity (25-400%) and an option to invert it vertically. The game still receives L2. The gyro's drift is corrected whenever the controller lies still. If Steam Input already turns the gyro into a mouse on the PC, use only one of the two. See [USER_GUIDE.md](docs/USER_GUIDE.md#gyro-aiming).
+
 ### PCs
 
 - **PCs over IPv6 (#212).** **Add a PC** accepts IPv6 addresses such as `2001:db8::10` or `[2001:db8::10]:48989`, and DNS names that have one, to reach a PC whose connection has no public IPv4 address. A name with both kinds of address uses the one that answers. The on-screen keyboard has an **IPv6** layout, and detailed statistics show which one the stream uses. The PC's host must be set to listen on IPv6. See [USER_GUIDE.md](docs/USER_GUIDE.md#ipv6).

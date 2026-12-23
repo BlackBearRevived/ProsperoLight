@@ -1374,6 +1374,14 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
     static const stream_text::Id right_sticks[] = {stream_text::RightStickSmoothScroll,
                                                    stream_text::RightStickNotchScroll,
                                                    stream_text::RightStickPointer};
+    static const stream_text::Id gyro_modes[prosperolight::gyro_mouse::ModeCount] = {
+        stream_text::Off, stream_text::GyroWhileL2, stream_text::GyroAlways};
+    char gyro_sensitivity[24];
+    snprintf(gyro_sensitivity, sizeof(gyro_sensitivity), "%u%%",
+             (unsigned)prosperolight::gyro_mouse::kSensitivities
+                 [s.gyro_sensitivity < prosperolight::gyro_mouse::kSensitivityCount
+                      ? s.gyro_sensitivity
+                      : prosperolight::gyro_mouse::kSensitivityDefault]);
     static const stream_text::Id sizes[StatisticsSizeCount] = {
         stream_text::SizeSmall, stream_text::SizeMedium, stream_text::SizeLarge};
     static const stream_text::Id microphones[MicrophoneModeCount] = {
@@ -1384,12 +1392,14 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
         stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
         stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
-        stream_text::SettingRightStick,     stream_text::SettingKeyboardLayout,
+        stream_text::SettingRightStick,     stream_text::SettingGyroAiming,
+        stream_text::SettingGyroSensitivity, stream_text::SettingGyroInvert,
+        stream_text::SettingKeyboardLayout,
         stream_text::SettingMicrophone,     stream_text::SettingMicrophoneVolume,
     };
     // A switch for each on/off setting; the others step through values.
     const int switches[SettingItemCount] = {
-        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, -1};
+        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
         s.statistics_style == StatisticsGraphs
@@ -1401,6 +1411,9 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         nullptr,
         speed,
         text(right_sticks[s.right_stick < std::size(right_sticks) ? s.right_stick : 0]),
+        text(gyro_modes[s.gyro_mode < std::size(gyro_modes) ? s.gyro_mode : 0]),
+        gyro_sensitivity,
+        nullptr,
         layout(s).name,
         text(microphones[s.microphone < MicrophoneModeCount ? s.microphone : 0]),
         mic_volume,

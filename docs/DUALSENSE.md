@@ -40,6 +40,9 @@ original input path.
   system input cancel host touches and suppress feedback until focus returns.
 - Host-requested accelerometer and gyroscope reporting, capped at 250 Hz.
   Public pad acceleration in g is converted to m/s² and radians/s to degrees/s.
+- Gyro aiming on the first controller: its motion sensor stays on while gyro aiming
+  or the host needs it. Every sample of a read is integrated over the pad's
+  timestamps into relative mouse movement (\include/moonlight_gyro_mouse.hpp\).
 - Independent left/right rumble, RGB lightbar and trigger vibration callbacks.
 - Adaptive trigger translation from HID feedback (`0x21`), weapon (`0x25`) and
   vibration (`0x26`) effects into native PS5 commands, including all ten zones.

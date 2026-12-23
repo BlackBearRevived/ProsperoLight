@@ -206,7 +206,25 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+
+### Gyro aiming
+
+With gyro aiming, turning the controller left, right, up or down moves the PC's mouse, while the sticks, buttons and triggers still reach the game as a gamepad. It is for games that accept a gamepad and a mouse at the same time; some games ignore one of them or keep switching their button prompts, which ProsperoLight cannot change. It works with any virtual controller the PC creates, Xbox or PlayStation, and only with the first controller.
+
+It is **off by default**. Open the stream menu (Touchpad + Options) and choose **Settings**:
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| **Gyro aiming** | Off, While L2 is held, Always | Off |
+| **Gyro sensitivity** | 25-400% | 100% |
+| **Invert gyro vertical** | Off, On | Off |
+
+- **While L2 is held** suits games that aim with L2, which still reaches the game. To recentre the controller, release L2, move it back and press L2 again.
+- **Gyro sensitivity** is separate from **Mouse speed**. 100% is 20 mouse counts for each degree; how far the camera turns also depends on the game's own mouse sensitivity.
+- If the pointer drifts, put the controller on a table for two seconds: ProsperoLight measures the gyro at rest and corrects it.
+- Gyro aiming stops while the stream menu, the on-screen keyboard or the PS5's own menus are open.
+- **Use either this or Steam Input's gyro to mouse, not both.** ProsperoLight still sends the controller's motion to a PC that asks for it, so with both on the mouse moves twice.
 
 ### PC commands (Apollo and Vibepollo)
 

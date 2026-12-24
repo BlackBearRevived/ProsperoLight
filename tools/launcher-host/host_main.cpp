@@ -32,6 +32,7 @@
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
 #include "launcher/launcher_model.hpp"
+#include "keyboard_control.hpp"
 #include "launcher/launcher_view.hpp"
 
 #include "audio/cues.hpp"
@@ -165,6 +166,7 @@ struct Step
     void (*before)() = nullptr; // changes the pretend network before the step
     // after the input frame
     std::function<void(launcher::Model &, launcher::View &)> check = nullptr;
+    const char *type = ""; // on a keyboard, with the input frame
 };
 
 int failures = 0;
@@ -1203,6 +1205,7 @@ int main(int argc, char **argv)
             input.pressed = step.press;
             input.held = step.press | step.hold;
             input.nav = step.nav;
+            input.text = step.type;
             if (!started)
                 step_frame(input);
             if (step.check)
@@ -2991,6 +2994,50 @@ int main(int argc, char **argv)
            "What's new can be read, left and come back to, and Cross updates from it");
     pretend = PretendUpdate{};
     offer_update = false;
+
+    // ---- a keyboard: key names in the hints, and typing in the text fields ----
+    {
+        const auto typing = [](const char *text, const char *capture = nullptr,
+                               std::function<void(launcher::Model &, launcher::View &)> check =
+                                   nullptr) {
+            return Step{10, 0, Direction::none, capture, 0, nullptr, std::move(check), text};
+        };
+        const auto open = [](bool wanted, const char *what)
+        {
+            return [wanted, what](launcher::Model &, launcher::View &view)
+            { expect(view.text_open() == wanted, what); };
+        };
+        prosperolight::keyboard::last_used = true;
+        session("keyboard",
+                {{40, 0, Direction::none, "pcs"},
+                 {10, next},
+                 {60, 0, Direction::none, "games"},
+                 {10, next},
+                 {60, 0, Direction::none, "settings"}},
+                "");
+        moonlight_config_t saved{};
+        (void)moonlight_config_load(&saved);
+        session("keyboard-address",
+                {{40, 0},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, confirm, Direction::none, nullptr, 0, nullptr,
+                  open(true, "Add a PC opens its text field")},
+                 // Only what the field takes: no spaces or symbols, and small letters.
+                 typing("1 9!2.168.4.7X\b7"),
+                 {40, 0},
+                 typing("\n", "typed", open(false, "Enter confirms the address")),
+                 {30, 0}},
+                "");
+        moonlight_config_t config{};
+        expect(moonlight_config_load(&config) && config.host_count == saved.host_count + 1 &&
+                   std::strcmp(config.hosts[config.host_count - 1].address, "192.168.4.77") == 0,
+               "an address typed on a keyboard is added");
+        (void)moonlight_config_save(&saved);
+        prosperolight::keyboard::last_used = false;
+    }
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");

@@ -47,6 +47,7 @@ enum class Button : uint8_t
     options,
     touchpad,
     left_right, // the D-pad's left and right
+    menu_keys,  // Ctrl+Alt+Shift+O, where a hint shows Touchpad + Options
 };
 
 /* Stream menu entries. */
@@ -210,6 +211,7 @@ struct Snapshot
     // Seconds left before an idle stream ends (0: no countdown), and whether that
     // quits the game.
     uint8_t countdown, countdown_quits;
+    uint8_t key_names; // hints name a keyboard's keys: the last input came from one
     char status[256]; // UTF-8; translated text can take 3-4 bytes a character
 };
 

@@ -818,10 +818,43 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
 
 using stream_panel::Button;
 
+// The panel being drawn names a keyboard's keys instead of the controller's buttons.
+// Owned solely by the active presentation worker.
+inline bool panel_key_names = false;
+
+/* The key that does what a button does in the panel (keyboard_control.hpp), or null
+ * for the arrows. */
+inline const char *button_key(Button button)
+{
+    switch (button)
+    {
+    case Button::cross:
+        return "Enter";
+    case Button::circle:
+        return "Esc";
+    case Button::square:
+        return "Del";
+    case Button::triangle:
+        return "F2";
+    case Button::l1:
+        return "Shift+Tab";
+    case Button::r1:
+        return "Tab";
+    case Button::options:
+        return "F1";
+    case Button::menu_keys:
+        return "Ctrl+Alt+Shift+O";
+    default:
+        return nullptr;
+    }
+}
+
 /* Width of a button drawn `size` tall: a disc, or a wider cap for the shoulder
  * buttons and the touchpad. */
 inline float button_width(Button button, float size)
 {
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+        return std::max(size, overlay_measure(key, size * 0.38f) + size * 0.5f);
     switch (button)
     {
     case Button::none:
@@ -844,6 +877,15 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
     const auto Y = [&](float v) { return top + v * k; };
     if (button == Button::none)
         return 0.0f;
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+    {
+        const float glyph = size * 0.38f, height = size * 0.8f;
+        c.round_rect(x, cy - height * 0.5f, width, height, 6.0f * k, palette::plate);
+        c.round_rect_outline(x, cy - height * 0.5f, width, height, 6.0f * k, 1.5f * k,
+                             palette::plate_edge);
+        c.text_centered(key, x, width, cy - glyph * 0.5f, glyph, palette::plate_ink);
+        return width;
+    }
     if (width > size)
     {
         c.round_rect(X(2.75f), Y(6.75f), 50.5f * k, 26.5f * k, 9.0f * k, palette::plate);
@@ -898,6 +940,7 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
         c.polygon(right, 3, palette::plate_ink);
         break;
     }
+    case Button::menu_keys: // only as a key
     case Button::none:
         break;
     }
@@ -1068,6 +1111,11 @@ inline bool parse_hints(stream_text::Id id, Hints &hints)
         if (!colon || colon > source_end || !action || action > translated_end ||
             !hint_buttons(source, (size_t)(colon - source), item))
             return false;
+        if (panel_key_names && item.count == 2)
+        {
+            item.buttons[0] = Button::menu_keys;
+            item.count = 1;
+        }
         action += 2;
         snprintf(item.label, sizeof(item.label), "%.*s", (int)(translated_end - action), action);
         ++hints.count;
@@ -1517,7 +1565,8 @@ inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
                                     : availability == Availability::NoneSetUp
                                         ? stream_text::CommandsNoneSetUp
                                     : availability == Availability::Available
-                                        ? stream_text::CommandsAllHidden
+                                        ? s.key_names ? stream_text::CommandsAllHiddenKey
+                                                      : stream_text::CommandsAllHidden
                                         : stream_text::CommandsNotOffered;
         char lines[6][256];
         const int count = overlay_wrap(text(why), box.width(), 15.0f, lines, 6);
@@ -1757,6 +1806,7 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
                                   const prosperolight::shortcuts::CustomList &custom, int hdr,
                                   bool tv_safe = false)
 {
+    panel_key_names = s.key_names != 0;
     if (s.countdown)
     {
         panel_surface = {NOTICE_WIDTH, NOTICE_HEIGHT, Anchor::top, kPanelAlpha};

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### PCs
+
+- **Put the PC to sleep (#230).** On the **PCs** page, a paired PC that runs Vibepollo 2.18.9 or newer has a **Sleep** action. It asks first, and then shows **Going to sleep** until the PC is offline and **Wake PC** is offered. If a game is running, the question names it and offers **Quit game and sleep**. The PC's owner must allow it for this PS5 first. Sunshine and Apollo have no such request, so their PCs do not show the action. See [USER_GUIDE.md](docs/USER_GUIDE.md#put-a-pc-to-sleep).
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

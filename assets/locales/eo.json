@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "Malkonekto post %u s",
   "Quitting the game in %u s": "La ludo ĉesos post %u s",
   "Press any button to keep streaming": "Premu iun ajn butonon por daŭrigi",
-  "No input for %u minutes.": "Neniu enigo dum %u minutoj."
+  "No input for %u minutes.": "Neniu enigo dum %u minutoj.",
+  "Sleep": "Dormigi",
+  "Put %s to sleep?": "Ĉu dormigi %s?",
+  "%s is running. Quitting it loses unsaved progress.": "%s funkcias. Ĉesigi ĝin perdigas nekonservitan progreson.",
+  "Quit game and sleep": "Ĉesigi ludon kaj dormigi",
+  "You can wake it from this page.": "Vi povas veki ĝin de ĉi tiu paĝo.",
+  "Going to sleep": "Ekdormas",
+  "The PC is going to sleep.": "La komputilo ekdormas.",
+  "The PC did not go to sleep": "La komputilo ne ekdormis",
+  "It still answers after 30 seconds.": "Ĝi ankoraŭ respondas post 30 sekundoj.",
+  "This PS5 may not put the PC to sleep": "Ĉi tiu PS5 ne rajtas dormigi la komputilon",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "En la retpaĝo de Vibepollo malfermu Devices, redaktu ĉi tiun PS5 kaj ŝaltu \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Ĉi tiu komputilo ne povas dormi",
+  "The PC is in use": "La komputilo estas uzata",
+  "End every app and stream on it, also from other devices, then try again.": "Finu ĉiujn aplikaĵojn kaj elsendojn sur ĝi, ankaŭ de aliaj aparatoj, kaj provu denove."
 }

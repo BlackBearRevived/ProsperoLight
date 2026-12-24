@@ -174,6 +174,7 @@ class View
     {
         return bitrate_dialog_.is_open() ? bitrate_dialog_.content().title
                : check_dialog_.is_open() ? check_dialog_.content().title
+               : sleep_dialog_.is_open() ? sleep_dialog_.content().title
                                          : std::string();
     }
     int screen() const
@@ -212,6 +213,7 @@ class View
     void sync_settings_from_config();
     void open_topic(int tile, bool direct = false);
     void confirm_reset(hui::ui::Feedback &feedback);
+    void ask_sleep(hui::ui::Feedback &feedback);
     void sync_profile(bool snap);
     void apply_setting(int id);
     void apply_ambient(bool snap);
@@ -294,6 +296,7 @@ class View
     hui::ui::DetailList host_details_;
     hui::ui::PushButton open_games_;
     hui::ui::ButtonGroup host_actions_;
+    static constexpr int kSleepAction = 4; // after the actions every PC has
     hui::ui::HoldButton remove_;
     hui::ui::EmptyState empty_;
     hui::ui::Spinner searching_;
@@ -351,6 +354,11 @@ class View
     hui::ui::Dialog switch_dialog_;
     hui::ui::Dialog bitrate_dialog_;
     hui::ui::Dialog check_dialog_;
+    hui::ui::Dialog sleep_dialog_;
+    // The PC and running app the sleep question is about.
+    std::string sleep_host_;
+    std::uint16_t sleep_port_ = 0;
+    int sleep_app_ = 0;
     moonlight::BitrateOffer bitrate_offer_;
     std::string launch_host_;
     uint16_t launch_port_ = 0;

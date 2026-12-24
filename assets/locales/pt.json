@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "A desligar em %u s",
   "Quitting the game in %u s": "O jogo fecha em %u s",
   "Press any button to keep streaming": "Prima qualquer botão para continuar",
-  "No input for %u minutes.": "Sem comandos durante %u minutos."
+  "No input for %u minutes.": "Sem comandos durante %u minutos.",
+  "Sleep": "Suspender",
+  "Put %s to sleep?": "Suspender %s?",
+  "%s is running. Quitting it loses unsaved progress.": "%s está em execução. Se sair, perde o progresso não guardado.",
+  "Quit game and sleep": "Sair do jogo e suspender",
+  "You can wake it from this page.": "Pode acordá-lo a partir desta página.",
+  "Going to sleep": "A suspender",
+  "The PC is going to sleep.": "O PC está a ser suspenso.",
+  "The PC did not go to sleep": "O PC não foi suspenso",
+  "It still answers after 30 seconds.": "Ainda responde passados 30 segundos.",
+  "This PS5 may not put the PC to sleep": "Esta PS5 não pode suspender o PC",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Na página web do Vibepollo, abra Devices, edite esta PS5 e ative \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Este PC não pode ser suspenso",
+  "The PC is in use": "O PC está a ser utilizado",
+  "End every app and stream on it, also from other devices, then try again.": "Termine todas as aplicações e transmissões no PC, também de outros dispositivos, e tente novamente."
 }

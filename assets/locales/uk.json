@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "Від'єднання через %u с",
   "Quitting the game in %u s": "Вихід із гри через %u с",
   "Press any button to keep streaming": "Натисніть будь-яку кнопку, щоб продовжити",
-  "No input for %u minutes.": "Немає введення вже %u хв."
+  "No input for %u minutes.": "Немає введення вже %u хв.",
+  "Sleep": "Приспати",
+  "Put %s to sleep?": "Перевести %s у сплячий режим?",
+  "%s is running. Quitting it loses unsaved progress.": "Запущено: %s. Після виходу незбережений прогрес буде втрачено.",
+  "Quit game and sleep": "Вийти з гри та приспати",
+  "You can wake it from this page.": "Його можна розбудити на цій сторінці.",
+  "Going to sleep": "Переходить у сплячий режим",
+  "The PC is going to sleep.": "ПК переходить у сплячий режим.",
+  "The PC did not go to sleep": "ПК не перейшов у сплячий режим",
+  "It still answers after 30 seconds.": "Він усе ще відповідає через 30 секунд.",
+  "This PS5 may not put the PC to sleep": "Цій PS5 не дозволено переводити ПК у сплячий режим",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "На вебсторінці Vibepollo відкрийте Devices, відредагуйте цю PS5 і ввімкніть \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Цей ПК не підтримує сплячий режим",
+  "The PC is in use": "ПК використовується",
+  "End every app and stream on it, also from other devices, then try again.": "Завершіть на ньому всі програми та трансляції, зокрема з інших пристроїв, і спробуйте ще раз."
 }

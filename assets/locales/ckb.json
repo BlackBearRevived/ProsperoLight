@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "پچڕاندن لە %u چرکەدا",
   "Quitting the game in %u s": "داخستنی یاری لە %u چرکەدا",
   "Press any button to keep streaming": "هەر دوگمەیەک دابگرە بۆ بەردەوامبوون",
-  "No input for %u minutes.": "%u خولەک بەبێ داخڵکردن."
+  "No input for %u minutes.": "%u خولەک بەبێ داخڵکردن.",
+  "Sleep": "خەواندن",
+  "Put %s to sleep?": "%s بخەوێنرێت؟",
+  "%s is running. Quitting it loses unsaved progress.": "%s کاردەکات. داخستنی پێشکەوتنی پاشەکەوتنەکراو لەناو دەبات.",
+  "Quit game and sleep": "داخستنی یاری و خەواندن",
+  "You can wake it from this page.": "دەتوانیت لەم پەڕەیەوە بە ئاگای بهێنیتەوە.",
+  "Going to sleep": "دەخەوێت",
+  "The PC is going to sleep.": "کۆمپیوتەرەکە دەخەوێت.",
+  "The PC did not go to sleep": "کۆمپیوتەرەکە نەخەوت",
+  "It still answers after 30 seconds.": "دوای 30 چرکە هێشتا وەڵام دەداتەوە.",
+  "This PS5 may not put the PC to sleep": "ئەم PS5ە ڕێگەی پێنەدراوە کۆمپیوتەرەکە بخەوێنێت",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "لە پەڕەی وێبی Vibepollo، Devices بکەرەوە، ئەم PS5ە دەستکاری بکە و ئەمە چالاک بکە: \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "ئەم کۆمپیوتەرە ناتوانێت بخەوێت",
+  "The PC is in use": "کۆمپیوتەرەکە بەکاردێت",
+  "End every app and stream on it, also from other devices, then try again.": "هەموو بەرنامە و پەخشەکانی دابخە، هی ئامێرەکانی تریش، پاشان دووبارە هەوڵبدەرەوە."
 }

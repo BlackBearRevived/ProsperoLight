@@ -1047,6 +1047,7 @@ void View::build()
     switch_dialog_.style.width = 800.0f;
     bitrate_dialog_.style.width = 800.0f;
     check_dialog_.style.width = 800.0f;
+    sleep_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -1132,6 +1133,7 @@ void View::restyle()
     switch_dialog_.style.theme = t;
     bitrate_dialog_.style.theme = t;
     check_dialog_.style.theme = t;
+    sleep_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1164,8 +1166,7 @@ void View::layout_actions()
     host_panel_bounds_.h += host_action_rects_.back().y - row;
     host_details_.set_bounds({inside.x, inside.y + 78.0f, inside.w, 300.0f});
     open_games_.set_bounds(host_action_rects_[0]);
-    host_actions_.set_item_rects({host_action_rects_[1], host_action_rects_[2],
-                                  host_action_rects_[3], host_action_rects_[4]});
+    host_actions_.set_item_rects({host_action_rects_.begin() + 1, host_action_rects_.end() - 1});
     remove_.set_bounds(host_action_rects_.back());
 
     const auto games = ui::flow_layout(
@@ -1264,6 +1265,7 @@ void View::sync_host_panel()
     const moonlight_config_host_t &host = config.hosts[index];
     const HostStatus status = model_.host_status(index);
     const bool wake_active = model_.wake_state() != WakeState::none;
+    const bool sleeping = model_.sleep_state() != SleepState::none;
     const bool wakeable =
         !wake_active && status.known && !status.online && model_.can_wake_selected();
     const unsigned port = moonlight_config_host_port(&host);
@@ -1275,7 +1277,8 @@ void View::sync_host_panel()
                                                              : "%u",
                   port);
     items.push_back({i18n::tr("Port"), text});
-    items.push_back({i18n::tr("Connection"), wake_active || !status.known ? i18n::tr("Checking")
+    items.push_back({i18n::tr("Connection"), sleeping ? i18n::tr("Going to sleep")
+                                             : wake_active || !status.known ? i18n::tr("Checking")
                                              : status.online ? i18n::tr("Local network")
                                                              : i18n::tr("Not answering")});
     items.push_back({i18n::tr("Pairing"), !status.known || !status.online ? i18n::tr("Unknown")
@@ -1290,17 +1293,30 @@ void View::sync_host_panel()
                                                                              : i18n::tr("An app")});
     }
     host_details_.set_items(std::move(items));
-    open_games_.label = wake_active                      ? i18n::tr("Checking")
+    open_games_.label = sleeping                         ? i18n::tr("Going to sleep")
+                        : wake_active                    ? i18n::tr("Checking")
                         : status.online && status.paired ? i18n::tr("Open games")
                         : status.online                  ? i18n::tr("Pair this PC")
                         : wakeable                       ? i18n::tr("Wake PC")
                                                          : i18n::tr("Try again");
-    open_games_.set_disabled(wake_active);
+    open_games_.set_disabled(wake_active || sleeping);
     host_actions_.item(1).label = status.online && status.paired ? i18n::tr("Unpair")
                                   : status.online && status.one_time_pin
                                       ? i18n::tr("Use one-time PIN")
                                       : i18n::tr("Pair");
-    host_actions_.item(1).disabled = !status.online;
+    host_actions_.item(1).disabled = !status.online || sleeping;
+    // "Sleep" comes last, only for a PC whose host has the request.
+    const bool sleep_shown = sleeping || (status.online && status.sleep_request);
+    if (sleep_shown != (host_actions_.count() > kSleepAction))
+    {
+        std::vector<ui::GroupItem> actions(host_actions_.items().begin(),
+                                           host_actions_.items().begin() + kSleepAction);
+        if (sleep_shown)
+            actions.push_back({i18n::tr("Sleep")});
+        host_actions_.set_items(std::move(actions));
+    }
+    if (sleep_shown)
+        host_actions_.item(kSleepAction).disabled = !model_.can_sleep_selected();
     layout_actions();
     shown_host_ = static_cast<int>(index);
 }
@@ -2315,6 +2331,15 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         check_dialog_.handle(input, feedback);
     }
+    else if (sleep_dialog_.is_open())
+    {
+        const moonlight_config_host_t *host = model_.selected_host();
+        // A search can replace the PC while the question is on screen.
+        if (sleep_dialog_.handle(input, feedback) == ui::Event::activated &&
+            sleep_dialog_.choice() == 1 && host && sleep_host_ == host->address &&
+            sleep_port_ == moonlight_config_host_port(host))
+            model_.SleepSelectedHost(sleep_app_);
+    }
     else if (pairing)
     {
         // Sunshine holds the request until the PIN is typed or it times out.
@@ -2436,6 +2461,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     switch_dialog_.update(dt);
     bitrate_dialog_.update(dt);
     check_dialog_.update(dt);
+    sleep_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -2459,8 +2485,8 @@ bool View::quiet() const
            !console_name_prompt_.is_open() && !one_time_pin_prompt_.is_open() &&
            !passphrase_prompt_.is_open() && !unpair_dialog_.is_open() &&
            !switch_dialog_.is_open() && !reset_dialog_.is_open() && !copy_from_.is_open() &&
-           !bitrate_dialog_.is_open() && !check_dialog_.is_open() && !app_menu_.is_open() &&
-           !search_prompt_.is_open();
+           !bitrate_dialog_.is_open() && !check_dialog_.is_open() && !sleep_dialog_.is_open() &&
+           !app_menu_.is_open() && !search_prompt_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -2538,6 +2564,62 @@ void View::open_connection_check(const ConnectionCheck &check, ui::Feedback &fee
         content.body += std::string("\n") + i18n::tr("Requests answered") + ": " +
                         std::to_string(result.answers) + " / " + std::to_string(result.requests);
     content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    check_dialog_.open(std::move(content), feedback);
+}
+
+// Asks before putting the selected PC to sleep, or says why it cannot be done.
+void View::ask_sleep(ui::Feedback &feedback)
+{
+    const moonlight_config_host_t *host = model_.selected_host();
+    if (!host || !model_.can_sleep_selected())
+        return;
+    const moonlight_backend_snapshot_t &backend = model_.backend();
+    ui::DialogContent content;
+    if (!(backend.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED))
+    {
+        content.icon = ui::StatusKind::info;
+        content.title = i18n::tr("This PC cannot sleep");
+        content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    }
+    else if (!(backend.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED))
+    {
+        content.icon = ui::StatusKind::info;
+        content.title = i18n::tr("This PS5 may not put the PC to sleep");
+        content.body = i18n::tr("In Vibepollo's web page, open Devices, edit this PS5 and turn on "
+                                "\"Allow this device to put the PC to sleep\".");
+        content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    }
+    else
+    {
+        char text[512];
+        std::snprintf(text, sizeof(text), i18n::tr("Put %s to sleep?"),
+                      backend.name[0] ? backend.name
+                      : host->name[0] ? host->name
+                                      : host->address);
+        content.icon = ui::StatusKind::question;
+        content.title = text;
+        sleep_host_ = host->address;
+        sleep_port_ = moonlight_config_host_port(host);
+        sleep_app_ = backend.current_app_id;
+        if (sleep_app_)
+        {
+            const HostStatus status = model_.host_status(static_cast<unsigned>(host_focus()));
+            std::snprintf(text, sizeof(text),
+                          i18n::tr("%s is running. Quitting it loses unsaved progress."),
+                          status.running[0] ? status.running : i18n::tr("An app"));
+            content.body = text;
+            content.buttons = {{i18n::tr("Cancel")},
+                               {i18n::tr("Quit game and sleep"), ui::ButtonKind::primary, true}};
+        }
+        else
+        {
+            if (moonlight_wol_mac_is_valid(host->mac))
+                content.body = i18n::tr("You can wake it from this page.");
+            content.buttons = {{i18n::tr("Cancel")}, {i18n::tr("Sleep"), ui::ButtonKind::primary}};
+        }
+        sleep_dialog_.open(std::move(content), feedback);
+        return;
+    }
     check_dialog_.open(std::move(content), feedback);
 }
 
@@ -2639,6 +2721,10 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             {
                 model_.CheckConnection();
             }
+            else if (host_actions_.focus() == kSleepAction)
+            {
+                ask_sleep(feedback);
+            }
             else if (model_.backend().paired)
             {
                 ui::DialogContent content;
@@ -2700,6 +2786,8 @@ void View::set_host_zone(int zone, ui::Feedback &feedback)
 void View::primary_host_action(ui::Feedback &feedback)
 {
     if (model_.wake_state() != WakeState::none)
+        return;
+    if (model_.sleep_state() != SleepState::none)
         return;
     const moonlight_backend_snapshot_t &backend = model_.backend();
     if (!model_.backend_valid())
@@ -3094,6 +3182,7 @@ void View::draw(Frame &frame) const
     switch_dialog_.draw(above);
     bitrate_dialog_.draw(above);
     check_dialog_.draw(above);
+    sleep_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
@@ -3162,7 +3251,8 @@ bool View::can_hold_to_exit() const
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
            !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
-           !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open();
+           !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open() &&
+           !sleep_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -3173,6 +3263,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     const moonlight_config_host_t *host = model_.selected_host();
     const Busy busy = model_.busy();
     const WakeState wake = model_.wake_state();
+    const bool sleeping = model_.sleep_state() != SleepState::none;
 
     // What the selected PC is doing, at the leading end.
     if (busy == Busy::searching || !host)
@@ -3188,12 +3279,13 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     {
         const bool valid = model_.backend_valid();
         const bool ready = valid && backend.online && backend.paired;
-        const Color dot = wake != WakeState::none           ? t.warning
-                          : !valid || model_.reconnecting() ? t.text_muted
-                          : ready                           ? t.success
-                          : backend.online                  ? t.warning
-                                                            : t.danger;
-        const char *state = wake != WakeState::none    ? i18n::tr("Checking")
+        const Color dot = sleeping || wake != WakeState::none ? t.warning
+                          : !valid || model_.reconnecting()   ? t.text_muted
+                          : ready                             ? t.success
+                          : backend.online                    ? t.warning
+                                                              : t.danger;
+        const char *state = sleeping                   ? i18n::tr("Going to sleep")
+                            : wake != WakeState::none  ? i18n::tr("Checking")
                             : busy == Busy::stopping   ? i18n::tr("Stopping the app")
                             : busy == Busy::unpairing  ? i18n::tr("Unpairing")
                             : busy == Busy::refreshing ? i18n::tr("Checking")
@@ -3204,7 +3296,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
                             : backend.online           ? i18n::tr("Pairing required")
                                                        : i18n::tr("Not answering");
         list.circle(kMargin + 8.0f, 1009.0f, 7.0f, dot);
-        if (ready)
+        if (ready && !sleeping)
             list.glow({kMargin + 1.0f, 1002.0f, 14.0f, 14.0f}, 7.0f, 10.0f, dot.with_alpha(0.5f));
         const char *name = backend.name[0] ? backend.name
                            : host->name[0] ? host->name
@@ -3226,6 +3318,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
                           !on_host() || model_.config().host_count == 0 ? i18n::tr("Add a PC")
                           : host_zone_ == 3                             ? i18n::tr("Hold to remove")
                           : host_zone_ == 2                             ? i18n::tr("Select")
+                          : sleeping                                    ? i18n::tr("Going to sleep")
                           : model_.wake_state() != WakeState::none      ? i18n::tr("Checking")
                           : status.online && status.paired              ? i18n::tr("Open")
                           : status.online                               ? i18n::tr("Pair")

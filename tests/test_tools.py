@@ -1207,7 +1207,7 @@ class ToolTests(unittest.TestCase):
         for source in (backend, app, launcher, stream):
             self.assertNotIn("47989)", source)
         calls = [line for line in backend.splitlines() if "gs_init(" in line]
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         for call in calls:
             self.assertIn("http_port);", call)
         self.assertIn("result = gs_init(server, identity, host, host_port);", stream)
@@ -1215,7 +1215,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("options.host_port = selection.host_port;", launcher)
         # Every request to a PC carries that PC's port, and an answer from
         # another endpoint than the selected one never becomes its state.
-        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 6)
+        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 7)
         self.assertEqual(app.count("next.port = moonlight_config_host_port("), 3)
         self.assertIn("moonlight_backend_refresh(job.host, job.port, &result->snapshot)", app)
         self.assertIn("if (!IsSelected(job.host, job.port))", app)
@@ -1250,13 +1250,13 @@ class ToolTests(unittest.TestCase):
             sync,
         )
         self.assertCodeContains(
-            'open_games_.label = wake_active ? "Checking" : '
+            'open_games_.label = sleeping ? "Going to sleep" : wake_active ? "Checking" : '
             'status.online && status.paired ? "Open games" : '
             'status.online ? "Pair this PC" : '
             'wakeable ? "Wake PC" : "Try again";',
             sync,
         )
-        self.assertCodeContains("open_games_.set_disabled(wake_active);", sync)
+        self.assertCodeContains("open_games_.set_disabled(wake_active || sleeping);", sync)
 
         action = view[
             view.index("void View::primary_host_action(") : view.index("void View::set_games_zone(")
@@ -1279,7 +1279,7 @@ class ToolTests(unittest.TestCase):
         self.assertCodeContains(
             'model_.can_wake_selected() ? "Wake PC"', footer
         )
-        # The primary PC button is reused; the fixed host action row stays at four.
+        # The primary PC button is reused; only a PC with a sleep request gets a fifth action.
         self.assertCodeContains(
             'host_actions_.set_items({{"Change port"}, {"Unpair"}, {"PC settings"}, '
             '{"Check connection"}});', view

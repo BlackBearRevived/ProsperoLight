@@ -142,6 +142,18 @@ int main(int argc, char **argv)
         assert(strcmp(http_last_ipv6(), "::1") == 0);
         http_response_free(&response);
     }
+    else if (strcmp(argv[3], "sleep") == 0)
+    {
+        // The argument is the running app the player agreed to quit. Reports what the
+        // PC offers and what became of the request.
+        gs_server_t server;
+        http_init(&identity, 0);
+        http_set_timeout_ms(3000);
+        assert(gs_init(&server, &identity, "127.0.0.1", port) == GS_OK && server.paired);
+        const unsigned offered = server.host_capabilities / GS_HOST_SLEEP_KNOWN & 7u;
+        const int result = gs_put_to_sleep(&server, atoi(argv[4]));
+        printf("offered=%u result=%d\n", offered, result);
+    }
     else if (strcmp(argv[3], "proof") == 0)
     {
         // Independent SHA-1 and SHA-256 vectors over challenge || signature || secret.

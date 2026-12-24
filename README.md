@@ -41,6 +41,7 @@ Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. Se
 - **Audio:** selectable stereo or 5.1-channel Opus playback.
 - **A console-first launcher:** automatic LAN discovery, multiple saved PCs, application artwork, persistent settings, and a UI available in 31 languages.
 - **Wake an offline PC:** after pairing with Sunshine and refreshing once while the PC is awake, its MAC is remembered; an offline PC with that MAC offers an explicit IPv4 **Wake PC** action. Packet emission and the PC coming online are reported separately.
+- **Put a PC to sleep:** from the PCs page, on PCs with Vibepollo that allow it for this console.
 - **Updates and diagnostics:** in-app update support for compatible folder installations, performance overlay, and optional timing/log capture.
 
 ## Get started

@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "ניתוק בעוד %u שנ׳",
   "Quitting the game in %u s": "המשחק ייסגר בעוד %u שנ׳",
   "Press any button to keep streaming": "לחצו על כפתור כלשהו כדי להמשיך",
-  "No input for %u minutes.": "אין קלט כבר %u דקות."
+  "No input for %u minutes.": "אין קלט כבר %u דקות.",
+  "Sleep": "שינה",
+  "Put %s to sleep?": "להעביר את %s למצב שינה?",
+  "%s is running. Quitting it loses unsaved progress.": "%s פועל. יציאה ממנו תאבד התקדמות שלא נשמרה.",
+  "Quit game and sleep": "יציאה מהמשחק ושינה",
+  "You can wake it from this page.": "אפשר להעיר אותו מהעמוד הזה.",
+  "Going to sleep": "עובר למצב שינה",
+  "The PC is going to sleep.": "המחשב עובר למצב שינה.",
+  "The PC did not go to sleep": "המחשב לא עבר למצב שינה",
+  "It still answers after 30 seconds.": "הוא עדיין עונה אחרי 30 שניות.",
+  "This PS5 may not put the PC to sleep": "ה-PS5 הזה לא רשאי להעביר את המחשב למצב שינה",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "בדף האינטרנט של Vibepollo פתחו את Devices, ערכו את ה-PS5 הזה והפעילו את \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "המחשב הזה לא יכול לעבור למצב שינה",
+  "The PC is in use": "המחשב נמצא בשימוש",
+  "End every app and stream on it, also from other devices, then try again.": "סגרו בו את כל היישומים והשידורים, גם ממכשירים אחרים, ונסו שוב."
 }

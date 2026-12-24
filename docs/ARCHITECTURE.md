@@ -92,6 +92,16 @@ the process and by a forwarded start: if the selected PC's `wake_at_start`
 preference is on, the first confirmed offline status queues one wake job. An
 answer from the PC or another selection disarms it.
 
+Sleep is the reverse, for hosts with Vibepollo's power actions. The paired
+`/serverinfo` reply says whether the host has the request, can sleep and allows
+this console (`GS_HOST_SLEEP_*`). `Model::SleepSelectedHost()` queues one
+`sleep` job with the running app the player agreed to quit, or 0.
+`gs_put_to_sleep()` quits that app only, asks for a token right before its use
+and sends the POST once; it is never repeated, also when the answer is lost.
+After that the model checks every second and keeps showing **Going to sleep**
+until three checks have failed (offline) or the PC still answers after 30
+seconds.
+
 The launcher and the stream never own the display together. `main.cpp` runs
 the launcher until the player starts a stream; the launcher then stops its
 worker thread, closes its audio port and controller, deletes its graphics

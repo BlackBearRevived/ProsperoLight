@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "Odpojení za %u s",
   "Quitting the game in %u s": "Ukončení hry za %u s",
   "Press any button to keep streaming": "Stisknutím libovolného tlačítka budete pokračovat",
-  "No input for %u minutes.": "Žádný vstup po dobu %u minut."
+  "No input for %u minutes.": "Žádný vstup po dobu %u minut.",
+  "Sleep": "Uspat",
+  "Put %s to sleep?": "Uspat %s?",
+  "%s is running. Quitting it loses unsaved progress.": "Běží %s. Ukončením přijdete o neuložený postup.",
+  "Quit game and sleep": "Ukončit hru a uspat",
+  "You can wake it from this page.": "Z této stránky ho můžete probudit.",
+  "Going to sleep": "Usíná",
+  "The PC is going to sleep.": "Počítač usíná.",
+  "The PC did not go to sleep": "Počítač neusnul",
+  "It still answers after 30 seconds.": "Po 30 sekundách stále odpovídá.",
+  "This PS5 may not put the PC to sleep": "Tato PS5 nesmí počítač uspat",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Na webové stránce Vibepollo otevřete Devices, upravte tuto PS5 a zapněte \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Tento počítač nelze uspat",
+  "The PC is in use": "Počítač se používá",
+  "End every app and stream on it, also from other devices, then try again.": "Ukončete na něm všechny aplikace a streamy, i z jiných zařízení, a zkuste to znovu."
 }

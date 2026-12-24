@@ -573,5 +573,19 @@
   "Disconnecting in %u s": "Disconnecting in %u s",
   "Quitting the game in %u s": "Quitting the game in %u s",
   "Press any button to keep streaming": "Press any button to keep streaming",
-  "No input for %u minutes.": "No input for %u minutes."
+  "No input for %u minutes.": "No input for %u minutes.",
+  "Sleep": "Sleep",
+  "Put %s to sleep?": "Put %s to sleep?",
+  "%s is running. Quitting it loses unsaved progress.": "%s is running. Quitting it loses unsaved progress.",
+  "Quit game and sleep": "Quit game and sleep",
+  "You can wake it from this page.": "You can wake it from this page.",
+  "Going to sleep": "Going to sleep",
+  "The PC is going to sleep.": "The PC is going to sleep.",
+  "The PC did not go to sleep": "The PC did not go to sleep",
+  "It still answers after 30 seconds.": "It still answers after 30 seconds.",
+  "This PS5 may not put the PC to sleep": "This PS5 may not put the PC to sleep",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "This PC cannot sleep",
+  "The PC is in use": "The PC is in use",
+  "End every app and stream on it, also from other devices, then try again.": "End every app and stream on it, also from other devices, then try again."
 }

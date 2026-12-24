@@ -38,6 +38,7 @@ int artwork_ready = 0;
 std::atomic<int> wake_send_count{0};
 std::atomic<int> wake_last_mac_valid_count{0};
 std::atomic<bool> wake_failure{false};
+std::atomic<int> sleep_request_count{0};
 std::atomic<int> refresh_call_count{0};
 std::atomic<int> library_call_count{0};
 std::atomic<bool> library_failure{false};
@@ -68,6 +69,11 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
     snapshot->online = 1;
     snapshot->paired = pc->paired ? 1u : 0u;
     snapshot->host_capabilities = pc->one_time_pin ? MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN : 0u;
+    if (pc->paired && pc->sleep_known)
+        snapshot->host_capabilities |=
+            MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN |
+            (pc->sleep_supported ? MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED : 0u) |
+            (pc->sleep_allowed ? MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED : 0u);
     snapshot->mac_valid = pc->mac_valid ? 1u : 0u;
     std::memcpy(snapshot->mac, pc->mac, sizeof(snapshot->mac));
     snapshot->https_port = static_cast<std::uint16_t>(pc->port - 5);
@@ -165,6 +171,7 @@ int send_wake(const std::uint8_t mac[MOONLIGHT_WOL_MAC_BYTES], const char *, std
 void reset_wake()
 {
     wake_send_count = 0;
+    sleep_request_count = 0;
     wake_last_mac_valid_count = 0;
     wake_failure = false;
 }
@@ -182,6 +189,11 @@ int wake_sends()
 int wake_last_mac_valid()
 {
     return wake_last_mac_valid_count.load();
+}
+
+int sleep_requests()
+{
+    return sleep_request_count.load();
 }
 
 int refresh_calls()
@@ -350,6 +362,23 @@ int moonlight_backend_stop_app(const char *host, uint16_t http_port,
     if (Pc *pc = find(host, http_port); pc && !pc->keeps_app)
         pc->current_app = 0;
     return describe(host, http_port, snapshot);
+}
+
+host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
+                                            int confirmed_app_id)
+{
+    usleep(2000);
+    std::lock_guard<std::mutex> lock(guard);
+    ++sleep_request_count;
+    Pc *pc = find(host, http_port);
+    if (!pc || !pc->online)
+        return HOST_SLEEP_FAILED;
+    if (pc->current_app && pc->current_app != confirmed_app_id)
+        return HOST_SLEEP_BUSY;
+    pc->current_app = 0;
+    if (pc->sleep_answer <= HOST_SLEEP_UNANSWERED && !pc->stays_awake)
+        pc->online = false;
+    return pc->sleep_answer;
 }
 
 int moonlight_backend_fetch_app_artwork(const char *, uint16_t, uint16_t, int app_id)

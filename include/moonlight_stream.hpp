@@ -33,6 +33,17 @@ extern "C"
         uint32_t extensions, host_vrr, display, scale, optimize, mute_host, quit_host, network_mode;
     } moonlight_session_overrides_t;
 
+    /* What the game being streamed has of its own (game_settings.hpp). A value counts when
+     * its bit is in `own`; without it the saved setting applies. */
+#define MOONLIGHT_GAME_OWN_BITRATE 1u /* bitrate_kbps came from the game */
+#define MOONLIGHT_GAME_OWN_PACING 2u
+#define MOONLIGHT_GAME_OWN_MOUSE_MODE 4u
+#define MOONLIGHT_GAME_OWN_GYRO 8u
+    typedef struct moonlight_game_options
+    {
+        uint32_t own, pacing, mouse_mode, gyro_mode;
+    } moonlight_game_options_t;
+
     typedef struct moonlight_stream_options
     {
         const char *host;
@@ -54,8 +65,12 @@ extern "C"
         uint32_t decoder_pipeline; /* MOONLIGHT_DECODER_PIPELINE_* */
         uint32_t decoder_cores;    /* 3-5 physical cores for Videodec2 workers */
         moonlight_session_overrides_t session_overrides;
+        moonlight_game_options_t game;
         /* NULL shows a black screen until the first picture */
         const moonlight_connecting_picture_t *connecting;
+        /* Resumes a stream the network dropped (stream_reconnect.hpp): waits for the PC
+         * until this CLOCK_MONOTONIC time, and never launches an app. 0: a normal start. */
+        uint64_t resume_until_us;
     } moonlight_stream_options_t;
 
     /* What limited the stream, in one-second windows (bitrate_suggestion.hpp). */
@@ -67,6 +82,7 @@ extern "C"
         uint32_t sustained_kbps;      /* video received in the busiest ten seconds */
         uint64_t frames;
         uint64_t lost_frames;
+        uint32_t bitrate_changed; /* the bitrate was changed while streaming */
     } moonlight_stream_tally_t;
 
     typedef struct moonlight_stream_metrics
@@ -84,6 +100,9 @@ extern "C"
         uint64_t callback_to_flip_average_us;
         moonlight_stream_tally_t tally;
         uint32_t idle_minutes; /* the idle time that ended the stream; 0: something else did */
+        uint32_t end;          /* moonlight::reconnect::End */
+        uint32_t reconnect;    /* this PC's "Reconnect automatically" */
+        int app_id;            /* the app that ran, as the PC numbers it */
         char error[192];
     } moonlight_stream_metrics_t;
 

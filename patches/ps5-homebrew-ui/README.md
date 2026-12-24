@@ -15,6 +15,12 @@ while it was copied into this repository (merged up to 1.000.020 in #87):
 - `core/version.*` accepts ProsperoLight's `N.NNN.NNN` content versions as well as
   `NN.NNN.NNN`.
 
+`0002-physical-keyboard.patch` lets a USB keyboard control the launcher (#225):
+
+- `InputFrame::text` carries typed characters, and `ui/components/input_prompt.*`
+  takes those that the field's own layouts can type.
+- `ui/glyphs.*` can draw keys instead of controller buttons (`set_key_names`).
+
 Changes that are useful outside ProsperoLight belong upstream in ps5-homebrew-ui;
 once a release has them, `make deps-update NAME=ps5-homebrew-ui` and drop the hunks
-from this patch.
+from these patches.

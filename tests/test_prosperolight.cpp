@@ -7,6 +7,7 @@
 #include "forwarded_launch.hpp"
 #include "server_endpoint.h"
 #include "host_session_exit.hpp"
+#include "stream_reconnect.hpp"
 #include "connecting_plate.hpp"
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
@@ -25,6 +26,7 @@
 #include "moonlight_discovery.hpp"
 #include "moonlight_health.hpp"
 #include "moonlight_wol.hpp"
+#include "keyboard_control.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
 #include "moonlight_pipeline.hpp"
@@ -1836,6 +1838,186 @@ TEST(PhysicalInput, ConvertsBothSidesOfEveryModifier)
     EXPECT_EQ(MapKey(ModifierUsage(kRightMeta)).virtual_key, 0x5cu);
 }
 
+namespace
+{
+prosperolight::keyboard::State KeysDown(uint32_t modifiers, std::initializer_list<uint16_t> keys)
+{
+    prosperolight::keyboard::State state;
+    state.modifiers = modifiers;
+    std::copy(keys.begin(), keys.end(), state.keys);
+    return state;
+}
+} // namespace
+
+TEST(KeyboardControl, KeysMapToTheControllersButtons)
+{
+    using namespace prosperolight::keyboard;
+    EXPECT_EQ(ControlFor(82, 0), Up);
+    EXPECT_EQ(ControlFor(81, 0), Down);
+    EXPECT_EQ(ControlFor(80, 0), Left);
+    EXPECT_EQ(ControlFor(79, 0), Right);
+    EXPECT_EQ(ControlFor(40, 0), Confirm);
+    EXPECT_EQ(ControlFor(88, 0), Confirm);
+    EXPECT_EQ(ControlFor(41, 0), Back);
+    EXPECT_EQ(ControlFor(43, 0), NextPage);
+    EXPECT_EQ(ControlFor(43, prosperolight::physical_input::kRightShift), PreviousPage);
+    EXPECT_EQ(ControlFor(78, 0), JumpForward);
+    EXPECT_EQ(ControlFor(75, 0), JumpBack);
+    EXPECT_EQ(ControlFor(58, 0), Options);
+    EXPECT_EQ(ControlFor(59, 0), Triangle);
+    EXPECT_EQ(ControlFor(76, 0), Square);
+    // Letters control nothing, and neither do Alt+Tab or Ctrl+Enter.
+    EXPECT_EQ(ControlFor(4, 0), 0u);
+    EXPECT_EQ(ControlFor(43, prosperolight::physical_input::kLeftAlt), 0u);
+    EXPECT_EQ(ControlFor(40, prosperolight::physical_input::kLeftControl), 0u);
+}
+
+TEST(KeyboardControl, TypesAUsLayout)
+{
+    using namespace prosperolight::keyboard;
+    const uint32_t shift = prosperolight::physical_input::kLeftShift;
+    std::string plain, shifted;
+    for (uint16_t usage = 4; usage <= 56; ++usage)
+    {
+        if (usage >= 40 && usage <= 44)
+            continue;
+        plain += CharacterFor(usage, 0, false);
+        shifted += CharacterFor(usage, shift, false);
+    }
+    EXPECT_EQ(plain, "abcdefghijklmnopqrstuvwxyz1234567890-=[]\\\\;'`,./");
+    EXPECT_EQ(shifted, "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}||:\"~<>?");
+    EXPECT_EQ(CharacterFor(44, 0, false), ' ');
+    EXPECT_EQ(CharacterFor(42, 0, false), '\b');
+    EXPECT_EQ(CharacterFor(40, 0, false), '\n');
+    // Caps Lock changes letters only, and Shift undoes it.
+    EXPECT_EQ(CharacterFor(4, 0, true), 'A');
+    EXPECT_EQ(CharacterFor(4, shift, true), 'a');
+    EXPECT_EQ(CharacterFor(30, 0, true), '1');
+    // The keypad types digits; shortcuts and keys such as F1 type nothing.
+    EXPECT_EQ(CharacterFor(98, 0, false), '0');
+    EXPECT_EQ(CharacterFor(99, 0, false), '.');
+    EXPECT_EQ(CharacterFor(6, prosperolight::physical_input::kLeftControl, false), 0);
+    EXPECT_EQ(CharacterFor(58, 0, false), 0);
+}
+
+TEST(KeyboardControl, LauncherKeysPressReleaseAndRepeat)
+{
+    using namespace prosperolight::keyboard;
+    Tracker tracker;
+    const auto frame = [&](std::initializer_list<State> samples, uint64_t now)
+    {
+        tracker.begin(false);
+        for (const State &state : samples)
+            tracker.sample(0, state, true, true);
+        return tracker.end(now);
+    };
+    // A tap within one frame still counts.
+    Tracker::Frame now = frame({KeysDown(0, {40}), KeysDown(0, {})}, 1000);
+    EXPECT_EQ(now.pressed, Confirm);
+    EXPECT_EQ(now.released, Confirm);
+    EXPECT_EQ(now.held, 0u);
+    EXPECT_TRUE(now.used);
+    EXPECT_TRUE(now.connected);
+
+    // An arrow steps at once, pauses, then repeats at the controller's rate.
+    now = frame({KeysDown(0, {81})}, 10000);
+    EXPECT_EQ(now.direction, Down);
+    EXPECT_FALSE(now.repeat);
+    EXPECT_EQ(frame({}, 10000 + Tracker::kRepeatDelayUs - 1).direction, 0u);
+    now = frame({}, 10000 + Tracker::kRepeatDelayUs);
+    EXPECT_EQ(now.direction, Down);
+    EXPECT_TRUE(now.repeat);
+    EXPECT_FALSE(now.used);
+    EXPECT_EQ(frame({}, 20000 + Tracker::kRepeatDelayUs).direction, 0u);
+    EXPECT_EQ(frame({}, 10000 + Tracker::kRepeatDelayUs + Tracker::kRepeatIntervalUs).direction,
+              Down);
+    // A second arrow takes over; letting it go returns to the first after a pause.
+    EXPECT_EQ(frame({KeysDown(0, {81, 79})}, 1000000).direction, Right);
+    EXPECT_EQ(frame({KeysDown(0, {81})}, 1010000).direction, 0u);
+    EXPECT_EQ(frame({}, 1010000 + Tracker::kRepeatDelayUs).direction, Down);
+    EXPECT_EQ(frame({KeysDown(0, {})}, 2000000).released, Down);
+    EXPECT_EQ(frame({}, 9000000).direction, 0u);
+
+    // Esc held stays held; losing the keyboard lets it go and says so once.
+    EXPECT_EQ(frame({KeysDown(0, {41})}, 9100000).pressed, Back);
+    EXPECT_EQ(frame({}, 9200000).held, Back);
+    tracker.begin(false);
+    tracker.sample(0, KeysDown(0, {41}), true, false);
+    now = tracker.end(9300000);
+    EXPECT_TRUE(now.lost);
+    EXPECT_EQ(now.held, 0u);
+    EXPECT_EQ(now.released, Back);
+    tracker.begin(false);
+    tracker.sample(0, State{}, false, false);
+    now = tracker.end(9400000);
+    EXPECT_FALSE(now.lost);
+    EXPECT_FALSE(now.connected);
+}
+
+TEST(KeyboardControl, KeysAreTextWhileAFieldIsOpen)
+{
+    using namespace prosperolight::keyboard;
+    const uint32_t shift = prosperolight::physical_input::kLeftShift;
+    Tracker tracker;
+    const auto frame = [&](std::initializer_list<State> samples, uint64_t now, bool typing = true)
+    {
+        tracker.begin(typing);
+        for (const State &state : samples)
+            tracker.sample(0, state, true, true);
+        return tracker.end(now);
+    };
+    // The Enter that opened the field is not an answer to it.
+    EXPECT_EQ(frame({KeysDown(0, {40})}, 1000, false).pressed, Confirm);
+    EXPECT_EQ(frame({}, 2000).text, "");
+    EXPECT_EQ(frame({}, 5000000).text, "");
+    EXPECT_EQ(frame({KeysDown(0, {})}, 5001000).text, "");
+
+    Tracker::Frame now = frame({KeysDown(shift, {4}), KeysDown(0, {5}), KeysDown(0, {5, 44}),
+                                KeysDown(0, {43}), KeysDown(0, {58}), KeysDown(0, {82}),
+                                KeysDown(0, {76}), KeysDown(0, {40}), KeysDown(0, {})},
+                               5002000);
+    EXPECT_EQ(now.text, "Ab \n");
+    EXPECT_EQ(now.pressed, 0u);
+    EXPECT_EQ(now.direction, 0u);
+    EXPECT_EQ(frame({KeysDown(0, {41})}, 5003000).pressed, Back);
+
+    // Backspace repeats; Enter does not.
+    EXPECT_EQ(frame({KeysDown(0, {42})}, 6000000).text, "\b");
+    EXPECT_EQ(frame({}, 6000000 + Tracker::kRepeatDelayUs).text, "\b");
+    EXPECT_EQ(frame({KeysDown(0, {40})}, 7000000).text, "\n");
+    EXPECT_EQ(frame({}, 9000000).text, "");
+    // Caps Lock.
+    EXPECT_EQ(frame({KeysDown(0, {57}), KeysDown(0, {}), KeysDown(0, {4})}, 9100000).text, "A");
+}
+
+TEST(KeyboardControl, StreamShortcutsNeedAllThreeModifiers)
+{
+    using namespace prosperolight::keyboard;
+    using namespace prosperolight::physical_input;
+    const uint32_t chord = kRightControl | kLeftAlt | kRightShift;
+    EXPECT_EQ(ShortcutFor(18, chord), Shortcut::Menu);
+    EXPECT_EQ(ShortcutFor(22, chord), Shortcut::Statistics);
+    EXPECT_EQ(ShortcutFor(20, chord), Shortcut::Disconnect);
+    EXPECT_EQ(ShortcutFor(4, chord), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, kLeftControl | kLeftAlt), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, kLeftAlt | kLeftShift), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, chord | kLeftMeta), Shortcut::None);
+
+    // The key stays from the PC until it is let go, whatever happens to the modifiers.
+    StreamKeys keys;
+    EXPECT_EQ(keys.update(KeysDown(chord, {22})), Shortcut::Statistics);
+    EXPECT_EQ(keys.for_pc().modifiers, chord);
+    EXPECT_FALSE(keys.for_pc().has(22));
+    EXPECT_EQ(keys.update(KeysDown(0, {22, 4})), Shortcut::None);
+    EXPECT_FALSE(keys.for_pc().has(22));
+    EXPECT_TRUE(keys.for_pc().has(4));
+    keys.update(KeysDown(0, {}));
+    keys.update(KeysDown(0, {22}));
+    EXPECT_TRUE(keys.for_pc().has(22));
+    keys.withhold_all();
+    EXPECT_TRUE(keys.for_pc().empty());
+}
+
 TEST(PhysicalInput, ClampsNativeMouseRangesForMoonlightPackets)
 {
     using namespace prosperolight::physical_input;
@@ -2024,6 +2206,13 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
             const size_t luma = size_t(layout.width) * layout.height;
             EXPECT_TRUE(std::any_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
                                     [](uint8_t c) { return c < 110u || c > 146u; }));
+            // With a keyboard the hints are key caps, on the same surface.
+            const std::vector<uint8_t> buttons = surface;
+            s.key_names = 1;
+            stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, safe != 0);
+            s.key_names = 0;
+            EXPECT_EQ(layout.width, keyboard ? KEYBOARD_WIDTH : DOCK_WIDTH);
+            EXPECT_NE(surface, buttons);
         }
     // At 4K the dock sits at the right edge and the keyboard at the bottom, scaled 2x.
     const auto dock = stream_overlay::place(
@@ -2039,6 +2228,34 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
         stream_overlay::place({400, 600, stream_overlay::Anchor::top_left}, 3840, 2160, true);
     EXPECT_EQ(card.x, 160u);
     EXPECT_EQ(card.y, 104u);
+}
+
+TEST(StreamPanel, BitrateRowsAreDimWhereThePcTakesNone)
+{
+    using moonlight::live_bitrate::Support;
+    std::vector<uint8_t> offered(OVERLAY_SURFACE_BYTES, 0), other(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    s.kind = stream_panel::Kind::settings;
+    s.bitrate = 80;
+    s.bitrate_can_save = 1;
+    s.bitrate_support = (uint8_t)Support::Offered;
+    const auto bright = [](const std::vector<uint8_t> &surface)
+    {
+        // The last rows of the list, above the note at its foot.
+        const auto row = surface.begin() + DOCK_WIDTH * (DOCK_HEIGHT * 7u / 10u);
+        return std::count_if(row, surface.begin() + DOCK_WIDTH * (DOCK_HEIGHT * 85u / 100u),
+                             [](uint8_t y) { return y > 180u; });
+    };
+    stream_overlay::refresh_panel_surface(offered.data(), s, custom, 0, false);
+    for (const Support support :
+         {Support::Asking, Support::NotOffered, Support::Refused, Support::NoAnswer})
+    {
+        s.bitrate_support = (uint8_t)support;
+        stream_overlay::refresh_panel_surface(other.data(), s, custom, 0, false);
+        EXPECT_NE(offered, other);
+        EXPECT_LT(bright(other), bright(offered));
+    }
 }
 
 TEST(StreamPanel, IdleCountdownTakesTheSurfaceFromAnOpenPanel)
@@ -5125,6 +5342,178 @@ TEST(BitrateSuggestion, ShortIdleAndUnclearStreamsSuggestNothing)
     EXPECT_EQ(below.suggested_mbps, 0u);
 }
 
+TEST(BitrateSuggestion, AChangedBitrateSuggestsNothing)
+{
+    auto tally = CleanTally(100);
+    tally.lossy_seconds = 90;
+    tally.bitrate_changed = 1;
+    const auto suggestion = moonlight::suggest_bitrate(
+        tally,
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, 60, 100));
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::Changed);
+    EXPECT_STREQ(moonlight::bitrate_reason_name(suggestion.reason), "changed");
+    EXPECT_EQ(suggestion.suggested_mbps, 0u);
+}
+
+moonlight::live_bitrate::Control LiveBitrate(unsigned mbps,
+                                             unsigned codec = MOONLIGHT_VIDEO_CODEC_HEVC)
+{
+    moonlight::live_bitrate::Control control;
+    control.start(mbps * 1000u, codec);
+    control.support = moonlight::live_bitrate::Support::Offered;
+    return control;
+}
+
+TEST(LiveBitrate, SendsOneValueOnceItSettles)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(20);
+    EXPECT_EQ(control.take(0), 0u);
+    for (uint64_t now = 0; now < 6; ++now)
+        EXPECT_EQ(control.adjust(1, now * 70000u), Notice::None);
+    EXPECT_EQ(control.shown, 80u);
+    EXPECT_EQ(control.applied, 20u);
+    EXPECT_EQ(control.take(350000u + kSettleUs - 1u), 0u);
+    EXPECT_EQ(control.take(350000u + kSettleUs), 80u);
+    // One request at a time.
+    EXPECT_EQ(control.take(10 * kSettleUs), 0u);
+    control.finish(Reply::Applied, 80000);
+    EXPECT_EQ(control.applied, 80u);
+    EXPECT_TRUE(control.changed);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.take(20 * kSettleUs), 0u);
+    // Back to the value in use: nothing to send.
+    control.adjust(1, 0);
+    control.adjust(-1, 0);
+    EXPECT_FALSE(control.busy());
+}
+
+TEST(LiveBitrate, APressDuringARequestIsSentAfterIt)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(50);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 60u);
+    control.adjust(1, kSettleUs);
+    control.finish(Reply::Applied, 60000);
+    EXPECT_EQ(control.shown, 70u);
+    EXPECT_EQ(control.take(2 * kSettleUs), 70u);
+    control.finish(Reply::Applied, 70000);
+    EXPECT_EQ(control.applied, 70u);
+}
+
+TEST(LiveBitrate, ShowsWhatThePcAppliedAndStaysUnderItsLimit)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(40);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 50u);
+    control.finish(Reply::Applied, 45500);
+    EXPECT_EQ(control.shown, 45u);
+    EXPECT_EQ(control.pc_limit, 45u);
+    EXPECT_EQ(control.adjust(1, 0), Notice::PcLimit);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.adjust(-1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 40u);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.shown, 45u);
+}
+
+TEST(LiveBitrate, StaysWithinTheCodecsRange)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(290);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.shown, 300u);
+    EXPECT_EQ(control.adjust(1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 300u);
+    control = LiveBitrate(20);
+    control.adjust(-1, 0);
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.shown, 10u);
+    control = LiveBitrate(490, MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.shown, 500u);
+}
+
+TEST(LiveBitrate, LeavingTheRangeOver500MbpsNeedsASecondPress)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(800, MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.adjust(-1, 0), Notice::ConfirmLower);
+    // Holding the D-pad does not confirm.
+    EXPECT_EQ(control.adjust(-1, 0, true), Notice::ConfirmLower);
+    EXPECT_EQ(control.shown, 800u);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.adjust(-1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 500u);
+    // Not sent yet: one press up takes it back.
+    EXPECT_EQ(control.adjust(1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 800u);
+    EXPECT_FALSE(control.busy());
+    control.adjust(-1, 0);
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 500u);
+    control.finish(Reply::Applied, 500000);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.shown, 500u);
+}
+
+TEST(LiveBitrate, ARefusalKeepsTheOldBitrate)
+{
+    using namespace moonlight::live_bitrate;
+    for (const Reply reply : {Reply::Refused, Reply::NoStream, Reply::DoesNotFit, Reply::NoAnswer})
+    {
+        Control control = LiveBitrate(50);
+        control.adjust(1, 0);
+        control.request_save(0);
+        EXPECT_EQ(control.take(0), 60u);
+        control.finish(reply, 0);
+        EXPECT_EQ(control.shown, 50u);
+        EXPECT_EQ(control.applied, 50u);
+        EXPECT_EQ(control.take(kSettleUs), 0u);
+        EXPECT_EQ(control.take_save(), 0u);
+        EXPECT_EQ(control.support, reply == Reply::Refused ? Support::Refused : Support::Offered);
+        // Only a lost answer leaves it open whether the PC changed anything.
+        EXPECT_EQ(control.changed, reply == Reply::NoAnswer);
+    }
+}
+
+TEST(LiveBitrate, NothingChangesOnAPcWithoutSupport)
+{
+    using namespace moonlight::live_bitrate;
+    for (const Support support :
+         {Support::Asking, Support::NotOffered, Support::Refused, Support::NoAnswer})
+    {
+        Control control = LiveBitrate(50);
+        control.support = support;
+        EXPECT_EQ(control.adjust(1, 0), Notice::NotReady);
+        EXPECT_EQ(control.shown, 50u);
+        control.request_save(0);
+        EXPECT_EQ(control.take_save(), 0u);
+        EXPECT_EQ(control.take(kSettleUs), 0u);
+    }
+}
+
+TEST(LiveBitrate, SavesOnlyWhatThePcApplied)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(50);
+    control.request_save(0);
+    EXPECT_EQ(control.take_save(), 50u);
+    EXPECT_EQ(control.take_save(), 0u);
+    // Asking to save sends a pending value at once, and saves the PC's answer.
+    control.adjust(1, 1000);
+    control.request_save(2000);
+    EXPECT_EQ(control.take_save(), 0u);
+    EXPECT_EQ(control.take(2000), 60u);
+    EXPECT_EQ(control.take_save(), 0u);
+    control.finish(Reply::Applied, 55000);
+    EXPECT_EQ(control.take_save(), 55u);
+}
+
 TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
 {
     const auto suggest = [](unsigned codec, unsigned resolution, unsigned fps, unsigned mbps)
@@ -5354,4 +5743,131 @@ TEST(Calibration, PreferenceRoundTripsAndRejectsOutOfRangeRecords)
     EXPECT_EQ(calibration::decode(bytes, 7), calibration::Settings{});
     bytes[2] = 'X';
     EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
+}
+
+namespace
+{
+namespace reconnect = moonlight::reconnect;
+using reconnect::End;
+
+// A stream that was playing when the connection ended with this error.
+reconnect::Facts dropped(int error)
+{
+    reconnect::Facts f;
+    f.host_reached = f.had_picture = f.terminated = true;
+    f.error = error;
+    return f;
+}
+} // namespace
+
+TEST(Reconnect, OnlyALostNetworkCountsAsADrop)
+{
+    for (const int error : {-1, 9, 60, 65, ML_ERROR_NO_VIDEO_FRAME})
+        EXPECT_EQ(reconnect::classify(dropped(error)), End::Lost) << error;
+    EXPECT_EQ(reconnect::classify(dropped(ML_ERROR_GRACEFUL_TERMINATION)), End::Finished);
+    for (const int error : {ML_ERROR_PROTECTED_CONTENT, ML_ERROR_FRAME_CONVERSION,
+                            ML_ERROR_UNEXPECTED_EARLY_TERMINATION, int(0x800e9999u)})
+        EXPECT_EQ(reconnect::classify(dropped(error)), End::HostError) << error;
+}
+
+TEST(Reconnect, WhatThePlayerOrTheConsoleDidIsNotADrop)
+{
+    auto f = dropped(-1);
+    f.player_stopped = true; // disconnect, quit, idle timer or a command's disconnect
+    EXPECT_EQ(reconnect::classify(f), End::Player);
+    f = dropped(-1);
+    f.local_failure = true;
+    EXPECT_EQ(reconnect::classify(f), End::Local);
+    f = dropped(-1);
+    f.command_ran = true; // sleep, for example
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f = dropped(-1);
+    f.had_picture = false;
+    EXPECT_EQ(reconnect::classify(f), End::NeverStarted);
+}
+
+TEST(Reconnect, AResumeIsTriedAgainUnlessThatCannotHelp)
+{
+    reconnect::Facts f;
+    f.resuming = true;
+    EXPECT_EQ(reconnect::classify(f), End::Local); // the decoder or display did not open
+    f.host_reached = true;
+    EXPECT_EQ(reconnect::classify(f), End::ResumeFailed);
+    f.terminated = true;
+    f.error = ML_ERROR_UNEXPECTED_EARLY_TERMINATION; // the PC was still ending the old session
+    EXPECT_EQ(reconnect::classify(f), End::ResumeFailed);
+    f.error = ML_ERROR_PROTECTED_CONTENT;
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f = {};
+    f.resuming = f.host_reached = f.game_closed = true;
+    EXPECT_EQ(reconnect::classify(f), End::GameClosed);
+    f.game_closed = false;
+    f.refused = true;
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f.player_stopped = true;
+    EXPECT_EQ(reconnect::classify(f), End::Player);
+    // Once it plays again, another drop is a drop.
+    f = dropped(-1);
+    f.resuming = true;
+    EXPECT_EQ(reconnect::classify(f), End::Lost);
+}
+
+TEST(Reconnect, ADropIsWorkedOnForAMinuteAndRepeatedDropsStop)
+{
+    constexpr auto second = reconnect::kSecondUs;
+    reconnect::Tracker tracker;
+    EXPECT_FALSE(tracker.next(End::ResumeFailed, true, second)); // nothing dropped yet
+    for (const End end : {End::Finished, End::Player, End::GameClosed, End::HostError, End::Local,
+                          End::NeverStarted})
+        EXPECT_FALSE(tracker.next(end, true, second));
+    EXPECT_FALSE(tracker.next(End::Lost, false, second)); // turned off for this PC
+
+    EXPECT_TRUE(tracker.next(End::Lost, true, 100 * second));
+    EXPECT_EQ(tracker.deadline_us(), 160 * second);
+    EXPECT_TRUE(tracker.next(End::ResumeFailed, true, 159 * second));
+    EXPECT_FALSE(tracker.next(End::ResumeFailed, true, 160 * second));
+    // Three drops in five minutes are resumed, the fourth is not, until the first is old.
+    EXPECT_TRUE(tracker.next(End::Lost, true, 170 * second));
+    EXPECT_TRUE(tracker.next(End::Lost, true, 200 * second));
+    EXPECT_FALSE(tracker.next(End::Lost, true, 399 * second));
+    EXPECT_TRUE(tracker.next(End::Lost, true, 400 * second));
+    EXPECT_FALSE(tracker.next(End::Lost, true, 401 * second));
+
+    EXPECT_FLOAT_EQ(reconnect::remaining(0, reconnect::kWindowUs), 1.0f);
+    EXPECT_FLOAT_EQ(reconnect::remaining(45 * second, 60 * second), 0.25f);
+    EXPECT_FLOAT_EQ(reconnect::remaining(61 * second, 60 * second), 0.0f);
+}
+
+TEST(Reconnect, CircleGivesUpOnlyWhenPressedAnewAndHeld)
+{
+    reconnect::HoldToCancel hold;
+    // Held in the game when the picture stopped.
+    EXPECT_FALSE(hold.update(true, 1));
+    EXPECT_FALSE(hold.update(true, 5000000));
+    EXPECT_FALSE(hold.update(false, 5100000));
+    // Tapping never adds up.
+    for (std::uint64_t at = 6000000; at < 9000000; at += 200000)
+    {
+        EXPECT_FALSE(hold.update(true, at));
+        EXPECT_FALSE(hold.update(false, at + 100000));
+    }
+    EXPECT_FALSE(hold.update(true, 10000000));
+    EXPECT_FALSE(hold.update(true, 10000000 + reconnect::kCancelHoldUs - 1));
+    EXPECT_TRUE(hold.update(true, 10000000 + reconnect::kCancelHoldUs));
+}
+
+TEST(ConnectingScreen, OnlyTheRowsThatChangeAreKeptForReconnecting)
+{
+    constexpr std::size_t row = static_cast<std::size_t>(connecting::kWidth) * 4u;
+    std::vector<std::uint8_t> from(row * 10), to(from);
+    EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
+    to[row * 3 + 17] = 1;
+    to[row * 6 + 5] = 1;
+    const connecting::Range changed = connecting::changed_rows(from, to);
+    EXPECT_EQ(changed.offset, row * 3);
+    EXPECT_EQ(changed.bytes, row * 4);
+    std::memcpy(from.data() + changed.offset, to.data() + changed.offset, changed.bytes);
+    EXPECT_EQ(from, to);
+    to.pop_back();
+    EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
 }

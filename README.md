@@ -65,6 +65,8 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Triangle](docs/images/buttons/triangle.svg) | Open/close the on-screen keyboard |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + Options | Open/close the stream menu: keyboard, mouse, shortcuts, statistics, settings, disconnect, quit game |
 
+A USB keyboard connected to the PS5 controls the launcher too; during a stream, **Ctrl+Alt+Shift+O** opens the stream menu and **Ctrl+Alt+Shift+Q** ends the stream.
+
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 
 ## Video quality and compatibility

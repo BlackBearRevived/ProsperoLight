@@ -13,6 +13,7 @@
 #include "gs_errors.h"
 #include "gs_http.h"
 #include "gs_log.h"
+#include "runtime_bitrate.h"
 #include "server_commands.h"
 
 #include <mbedtls/aes.h>
@@ -971,6 +972,32 @@ host_sleep_result_t gs_put_to_sleep(gs_server_t *server, int confirmed_running_i
     if (result == GS_OK)
         return gs_sleep_answer(status);
     return status == 0 ? HOST_SLEEP_UNANSWERED : HOST_SLEEP_FAILED;
+}
+
+int gs_runtime_bitrate_offered(gs_server_t *server)
+{
+    http_response_t response = {0};
+    int result = api_get(server, 1, &response, "/api/abr/capabilities");
+
+    // Hosts without the call refuse it in their own ways: only silence is an error.
+    if (result == GS_OK)
+        result = gs_reply_offers_runtime_bitrate(response.body) ? GS_OK : GS_HTTP_NOT_FOUND;
+    else if (result == GS_FAILED)
+        result = GS_HTTP_NOT_FOUND;
+    http_response_free(&response);
+    return result;
+}
+
+int gs_set_runtime_bitrate(gs_server_t *server, unsigned kbps, unsigned *applied_kbps)
+{
+    http_response_t response = {0};
+    int result = api_get(server, 1, &response, "/bitrate?bitrate=%u", kbps);
+
+    *applied_kbps = 0;
+    if (result == GS_OK)
+        result = gs_parse_runtime_bitrate(response.body, response.length, applied_kbps);
+    http_response_free(&response);
+    return result;
 }
 
 int gs_refresh_status(gs_server_t *server)

@@ -13,6 +13,7 @@
  */
 #pragma once
 #include "host_commands.hpp"
+#include "live_bitrate.hpp"
 #include "moonlight_gyro_mouse.hpp"
 #include "stream_shortcuts.hpp"
 #include <algorithm>
@@ -30,8 +31,8 @@ enum class Kind : uint8_t
     shortcuts,
     settings,
     editor,
-    commands,         // the PC's commands (Apollo server commands)
-    command_options,  // one command's options
+    commands,        // the PC's commands (Apollo server commands)
+    command_options, // one command's options
 };
 
 /* DualSense buttons the panel draws as their PlayStation symbols. */
@@ -47,6 +48,7 @@ enum class Button : uint8_t
     options,
     touchpad,
     left_right, // the D-pad's left and right
+    menu_keys,  // Ctrl+Alt+Shift+O, where a hint shows Touchpad + Options
 };
 
 /* Stream menu entries. */
@@ -86,8 +88,8 @@ inline constexpr MenuCard kMenuCards[MenuItemCount] = {
  * cards, two cards, Settings, PC commands (when on), Back to game, then Disconnect
  * and Quit game side by side. A row with one entry names it twice. */
 inline constexpr uint8_t kMenuRows[][2] = {
-    {MenuKeyboard, MenuMouse},     {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
-    {MenuCommands, MenuCommands},  {MenuResume, MenuResume},        {MenuDisconnect, MenuQuitGame},
+    {MenuKeyboard, MenuMouse},    {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
+    {MenuCommands, MenuCommands}, {MenuResume, MenuResume},        {MenuDisconnect, MenuQuitGame},
 };
 constexpr uint32_t kMenuRowCount = sizeof(kMenuRows) / sizeof(kMenuRows[0]);
 
@@ -133,6 +135,8 @@ enum SettingItem : uint8_t
     SettingKeyboardLayout,
     SettingMicrophone,
     SettingMicrophoneVolume,
+    SettingBitrate,
+    SettingBitrateSave,
     SettingItemCount,
 };
 
@@ -194,8 +198,14 @@ struct Snapshot
     uint8_t right_stick; // moonlight_right_stick_mode
     uint8_t gyro_mode;   // gyro_mouse::Mode
     uint8_t gyro_sensitivity, gyro_invert;
-    uint8_t microphone;  // MicrophoneMode
-    uint8_t mic_volume;  // percent, 0..200
+    uint8_t microphone; // MicrophoneMode
+    uint8_t mic_volume; // percent, 0..200
+    // The running stream's bitrate: whether the PC takes a new one
+    // (live_bitrate::Support), and whether one is on its way there.
+    uint16_t bitrate; // Mbps
+    uint8_t bitrate_support, bitrate_sending;
+    uint8_t bitrate_can_save; // not in a session with its own settings
+    uint8_t bitrate_of_game;  // the game has its own bitrate: saved for it, not the PC
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;
@@ -210,7 +220,8 @@ struct Snapshot
     // Seconds left before an idle stream ends (0: no countdown), and whether that
     // quits the game.
     uint8_t countdown, countdown_quits;
-    char status[256]; // UTF-8; translated text can take 3-4 bytes a character
+    uint8_t key_names; // hints name a keyboard's keys: the last input came from one
+    char status[512];  // UTF-8; translated text can take 3-4 bytes a character
 };
 
 /* Shortcuts list: the PC commands marked for it, then the built-ins, the player's

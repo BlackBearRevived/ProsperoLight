@@ -27,6 +27,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class BitrateHandler(Handler):
+    """Vibepollo's runtime bitrate calls, or a host that has neither."""
+
+    def do_GET(self):
+        request = urlsplit(self.path)
+        self.server.paths.append(self.path)
+        if not self.server.offered:
+            body, kind = b'<root status_code="404"/>', "application/xml"
+        elif request.path == "/api/abr/capabilities":
+            body = b'{"supported":false,"version":1,"features":["runtime_bitrate"]}'
+            kind = "application/json"
+        else:
+            applied = min(int(parse_qs(request.query)["bitrate"][0]), 500000)
+            body = f'<root status_code="200"><bitrate>{applied}</bitrate></root>'.encode()
+            kind = "application/xml"
+        self.send_response(200 if self.server.offered else 404)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 class IPv6Server(http.server.HTTPServer):
     address_family = socket.AF_INET6
 
@@ -407,6 +429,21 @@ def main(binary, root):
                                             for name in ("cert.pem", "key.pem")]
                 finally:
                     other.shutdown()
+                    thread.join()
+            with http.server.HTTPServer(("127.0.0.1", 0), BitrateHandler) as pc:
+                pc.socket = ctx.wrap_socket(pc.socket, server_side=True)
+                thread = threading.Thread(target=pc.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    client("save", certs[0], pc.server_port)
+                    pc.offered, pc.paths = True, []
+                    client("bitrate", "offered 80000 80000", pc.server_port)
+                    assert pc.paths[:2] == ["/api/abr/capabilities", "/bitrate?bitrate=80000"]
+                    client("bitrate", "offered 600000 500000", pc.server_port)
+                    pc.offered = False
+                    client("bitrate", "missing 80000 0", pc.server_port)
+                finally:
+                    pc.shutdown()
                     thread.join()
             one_time_pins(binary, root, certs[0], root / "first.key")
             sleep_requests(binary, root, certs[0], root / "first.key")

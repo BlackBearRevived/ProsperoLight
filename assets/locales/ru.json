@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "Отключение через %u с",
   "Quitting the game in %u s": "Выход из игры через %u с",
   "Press any button to keep streaming": "Нажмите любую кнопку, чтобы продолжить",
-  "No input for %u minutes.": "Нет ввода уже %u мин."
+  "No input for %u minutes.": "Нет ввода уже %u мин.",
+  "Save bitrate for this PC": "Сохранить битрейт для этого ПК",
+  "Needs Vibepollo on the PC": "Нужен Vibepollo на ПК",
+  "Asking the PC": "Запрос к ПК",
+  "Sending to the PC": "Отправка на ПК",
+  "The PC did not answer": "ПК не ответил",
+  "Not allowed by the PC": "Не разрешено на ПК",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Этот ПК не разрешает этой консоли менять битрейт. Разрешите ей View stream на веб-странице ПК.",
+  "The PC found no active stream for this console": "ПК не нашёл активной трансляции для этой консоли",
+  "This bitrate does not fit the PC's limits": "Этот битрейт не укладывается в ограничения ПК",
+  "The PC limits the bitrate to %u Mbps": "ПК ограничивает битрейт до %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "ПК не может превысить 500 Mbps во время трансляции",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "При 500 Mbps и ниже ПК не сможет вернуться выше 500 до следующей трансляции. Нажмите ещё раз, чтобы снизить."
 }

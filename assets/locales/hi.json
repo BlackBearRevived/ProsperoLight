@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "%u सेकंड में डिस्कनेक्ट होगा",
   "Quitting the game in %u s": "%u सेकंड में गेम बंद होगा",
   "Press any button to keep streaming": "जारी रखने के लिए कोई भी बटन दबाएँ",
-  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।"
+  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।",
+  "Save bitrate for this PC": "इस PC के लिए बिटरेट सहेजें",
+  "Needs Vibepollo on the PC": "PC पर Vibepollo चाहिए",
+  "Asking the PC": "PC से पूछा जा रहा है",
+  "Sending to the PC": "PC को भेजा जा रहा है",
+  "The PC did not answer": "PC ने जवाब नहीं दिया",
+  "Not allowed by the PC": "PC ने अनुमति नहीं दी",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "यह PC इस कंसोल को बिटरेट बदलने नहीं देता। PC के वेब पेज में इसके लिए View stream की अनुमति दें।",
+  "The PC found no active stream for this console": "PC को इस कंसोल की कोई सक्रिय स्ट्रीम नहीं मिली",
+  "This bitrate does not fit the PC's limits": "यह बिटरेट PC की सीमाओं में नहीं आता",
+  "The PC limits the bitrate to %u Mbps": "PC बिटरेट को %u Mbps तक सीमित करता है",
+  "The PC cannot go above 500 Mbps during a stream": "स्ट्रीम के दौरान PC 500 Mbps से ऊपर नहीं जा सकता",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps या कम पर, PC अगली स्ट्रीम तक 500 से ऊपर वापस नहीं जा सकता। घटाने के लिए फिर से दबाएँ।"
 }

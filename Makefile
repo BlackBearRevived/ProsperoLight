@@ -229,7 +229,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
 		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
-		include/stream_panel_font.hpp include/host_commands.hpp \
+		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp \
 		src/native_agc_present.hpp \
 		include/video_calibration.hpp include/hdr_tone_mapping.hpp \
 		include/speaker_preferences.hpp include/ps5_speaker.hpp \
@@ -276,7 +276,7 @@ test-host-trust:
 	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
 		-ffunction-sections -Wl,--gc-sections -Isrc/gamestream -Ithird_party/moonlight-common-c/src \
 		-Ithird_party/mbedtls/include tests/host_trust_client.c src/gamestream/client.c src/gamestream/mini_xml.c \
-		src/gamestream/server_commands.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
+		src/gamestream/server_commands.c src/gamestream/runtime_bitrate.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
 		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
 	@python3 tests/paired_host_tls.py build/tests/host_trust_client
 

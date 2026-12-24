@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "%u விநாடியில் துண்டிக்கப்படும்",
   "Quitting the game in %u s": "%u விநாடியில் விளையாட்டு மூடப்படும்",
   "Press any button to keep streaming": "தொடர ஏதேனும் பொத்தானை அழுத்தவும்",
-  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை."
+  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை.",
+  "Save bitrate for this PC": "இந்த PC-க்கு பிட்ரேட்டைச் சேமி",
+  "Needs Vibepollo on the PC": "PC-யில் Vibepollo தேவை",
+  "Asking the PC": "PC-யிடம் கேட்கிறது",
+  "Sending to the PC": "PC-க்கு அனுப்புகிறது",
+  "The PC did not answer": "PC பதிலளிக்கவில்லை",
+  "Not allowed by the PC": "PC அனுமதிக்கவில்லை",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "இந்த PC இந்தக் கன்சோலை பிட்ரேட்டை மாற்ற அனுமதிக்கவில்லை. PC-யின் இணையப் பக்கத்தில் இதற்கு View stream அனுமதியுங்கள்.",
+  "The PC found no active stream for this console": "இந்தக் கன்சோலுக்கு செயலில் உள்ள ஸ்ட்ரீம் PC-யில் இல்லை",
+  "This bitrate does not fit the PC's limits": "இந்த பிட்ரேட் PC-யின் வரம்புகளுக்குள் இல்லை",
+  "The PC limits the bitrate to %u Mbps": "PC பிட்ரேட்டை %u Mbps ஆக வரம்பிடுகிறது",
+  "The PC cannot go above 500 Mbps during a stream": "ஸ்ட்ரீமின் போது PC 500 Mbps-ஐத் தாண்ட முடியாது",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps அல்லது குறைவாக இருந்தால், அடுத்த ஸ்ட்ரீம் வரை PC 500-ஐத் தாண்ட முடியாது. குறைக்க மீண்டும் அழுத்தவும்."
 }

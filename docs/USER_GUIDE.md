@@ -206,7 +206,17 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. With Vibepollo on the PC, they also [change the bitrate](#change-the-bitrate-during-a-stream). Resolution, frame rate and codec stay in the launcher's Settings.
+
+### Change the bitrate during a stream
+
+Open the stream menu (Touchpad + Options), choose **Settings** and go to **Bitrate**. Left and Right change it in steps of 10 Mbps, and the running stream follows shortly after your last press, without reconnecting. The row then shows the value the PC applied, which can be lower than the one you asked for.
+
+- The change lasts for this stream. **Save bitrate for this PC** keeps the applied value for this PC and codec, like **Bitrate** in [Settings for each PC](#settings-for-each-pc).
+- The PC must run **Vibepollo** with support for changing a running stream (2.18.9 has it). With Sunshine or Apollo the row is dimmed and says so.
+- If the row says **Not allowed by the PC**, allow **View stream** for this PS5 in Vibepollo's web page.
+- The range is 10-300 Mbps for H.264 and HEVC. PyroWave goes up to 500 Mbps: Vibepollo applies no more than that to a running stream, or less if the PC has a lower limit. A PyroWave stream that started above 500 Mbps can be lowered, after a second press, but not raised above 500 again until the next stream.
+- Most graphics cards change the bitrate without interruption. If the encoder cannot, Vibepollo restarts it, which may cause a short hitch.
 
 ### Gyro aiming
 

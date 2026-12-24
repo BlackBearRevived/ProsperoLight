@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Change the bitrate during a stream (#227).** In the stream menu's **Settings**, **Bitrate** changes the running stream with Left and Right, without reconnecting, and shows the value the PC applied. It lasts for that stream; **Save bitrate for this PC** keeps it for this PC and codec. The PC must run Vibepollo: with Sunshine or Apollo the row is dimmed and says so. The PC applies at most 500 Mbps to a running stream, so a PyroWave stream that started higher asks before it is lowered. A stream whose bitrate was changed gets no [bitrate suggestion](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions) afterwards. See [USER_GUIDE.md](docs/USER_GUIDE.md#change-the-bitrate-during-a-stream).
+
+### Languages
+
+- **Hindi and Tamil text that starts with a Latin word** such as "PC" is now drawn correctly; its syllables overlapped before. Longer messages in the stream menu are no longer cut off.
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

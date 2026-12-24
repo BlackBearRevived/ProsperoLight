@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "%u 秒後中斷連線",
   "Quitting the game in %u s": "%u 秒後結束遊戲",
   "Press any button to keep streaming": "按任意按鈕繼續串流",
-  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。"
+  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。",
+  "Save bitrate for this PC": "儲存這台電腦的位元率",
+  "Needs Vibepollo on the PC": "電腦需要使用 Vibepollo",
+  "Asking the PC": "正在詢問電腦",
+  "Sending to the PC": "正在傳送到電腦",
+  "The PC did not answer": "電腦沒有回應",
+  "Not allowed by the PC": "電腦不允許",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "這台電腦不允許此主機變更位元率。請在電腦的網頁中為它允許 View stream。",
+  "The PC found no active stream for this console": "電腦找不到此主機的使用中串流",
+  "This bitrate does not fit the PC's limits": "此位元率超出電腦的限制",
+  "The PC limits the bitrate to %u Mbps": "電腦將位元率限制為 %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "串流期間電腦無法超過 500 Mbps",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "降到 500 Mbps 或以下後，下次串流前無法再超過 500。再按一次即可降低。"
 }

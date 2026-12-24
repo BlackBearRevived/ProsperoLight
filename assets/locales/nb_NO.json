@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "Kobler fra om %u s",
   "Quitting the game in %u s": "Avslutter spillet om %u s",
   "Press any button to keep streaming": "Trykk på en knapp for å fortsette",
-  "No input for %u minutes.": "Ingen inndata på %u minutter."
+  "No input for %u minutes.": "Ingen inndata på %u minutter.",
+  "Save bitrate for this PC": "Lagre bitrate for denne PC-en",
+  "Needs Vibepollo on the PC": "Krever Vibepollo på PC-en",
+  "Asking the PC": "Spør PC-en",
+  "Sending to the PC": "Sender til PC-en",
+  "The PC did not answer": "PC-en svarte ikke",
+  "Not allowed by the PC": "Ikke tillatt av PC-en",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Denne PC-en lar ikke denne konsollen endre bitraten. Tillat View stream for den på PC-ens nettside.",
+  "The PC found no active stream for this console": "PC-en fant ingen aktiv strøm for denne konsollen",
+  "This bitrate does not fit the PC's limits": "Denne bitraten passer ikke innenfor PC-ens grenser",
+  "The PC limits the bitrate to %u Mbps": "PC-en begrenser bitraten til %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "PC-en kan ikke gå over 500 Mbps under en strøm",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Ved 500 Mbps eller mindre kan ikke PC-en gå over 500 igjen før neste strøm. Trykk igjen for å senke."
 }

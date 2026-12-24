@@ -92,6 +92,12 @@ extern "C"
                      bool sops, bool local_audio, int gamepad_mask,
                      const gs_host_options_t *options);
     int gs_quit_app(gs_server_t *server);
+    /* Whether the PC can change the bitrate of a running stream (Vibepollo). GS_OK: it
+     * can; GS_HTTP_NOT_FOUND: it cannot; GS_NOT_AUTHORIZED: not for this client. */
+    int gs_runtime_bitrate_offered(gs_server_t *server);
+    /* Changes the bitrate of this client's running stream and stores what the PC
+     * applied, which may be less. Errors: gs_parse_runtime_bitrate(). */
+    int gs_set_runtime_bitrate(gs_server_t *server, unsigned kbps, unsigned *applied_kbps);
     int gs_prepare_app_switch(gs_server_t *server, int target_id, int confirmed_running_id);
     int gs_refresh_status(gs_server_t *server);
     /* No discovery fallback: test cleanup requires authenticated host status. */

@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "A desligar em %u s",
   "Quitting the game in %u s": "O jogo fecha em %u s",
   "Press any button to keep streaming": "Prima qualquer botão para continuar",
-  "No input for %u minutes.": "Sem comandos durante %u minutos."
+  "No input for %u minutes.": "Sem comandos durante %u minutos.",
+  "Save bitrate for this PC": "Guardar bitrate para este PC",
+  "Needs Vibepollo on the PC": "Precisa do Vibepollo no PC",
+  "Asking the PC": "A perguntar ao PC",
+  "Sending to the PC": "A enviar para o PC",
+  "The PC did not answer": "O PC não respondeu",
+  "Not allowed by the PC": "Não permitido pelo PC",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Este PC não permite que esta consola mude o bitrate. Permita View stream para ela na página web do PC.",
+  "The PC found no active stream for this console": "O PC não encontrou nenhum stream ativo para esta consola",
+  "This bitrate does not fit the PC's limits": "Este bitrate não cabe nos limites do PC",
+  "The PC limits the bitrate to %u Mbps": "O PC limita o bitrate a %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "O PC não pode passar de 500 Mbps durante um stream",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Com 500 Mbps ou menos, o PC não pode voltar acima de 500 até ao próximo stream. Prima outra vez para baixar."
 }

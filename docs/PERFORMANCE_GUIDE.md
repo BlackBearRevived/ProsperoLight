@@ -44,7 +44,7 @@ When a stream ends, ProsperoLight looks at what it measured, one second at a tim
 | Frames lost in at least 10% of the seconds, or at least 1% of all frames lost over three or more seconds | **The network limited this stream.** A lower bitrate |
 | Decoding slower than the frame rate allows in at least 10% of the seconds, without that much loss | **The PS5's decoder limited this stream.** A lower bitrate |
 | Trouble in at most 2% of the seconds, and the busiest ten seconds used at least 90% of the setting | A higher bitrate, up to the limit below |
-| Anything else | No suggestion |
+| Anything else, or a bitrate [changed during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream) | No suggestion |
 
 - The first five seconds are left out, and at least 60 more are needed.
 - About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.

@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "Bağlantı %u sn içinde kesilecek",
   "Quitting the game in %u s": "Oyun %u sn içinde kapatılacak",
   "Press any button to keep streaming": "Devam etmek için herhangi bir düğmeye bas",
-  "No input for %u minutes.": "%u dakikadır giriş yok."
+  "No input for %u minutes.": "%u dakikadır giriş yok.",
+  "Save bitrate for this PC": "Bu PC için bit hızını kaydet",
+  "Needs Vibepollo on the PC": "PC'de Vibepollo gerekir",
+  "Asking the PC": "PC'ye soruluyor",
+  "Sending to the PC": "PC'ye gönderiliyor",
+  "The PC did not answer": "PC yanıt vermedi",
+  "Not allowed by the PC": "PC izin vermiyor",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Bu PC bu konsolun bit hızını değiştirmesine izin vermiyor. PC'nin web sayfasında konsol için View stream iznini açın.",
+  "The PC found no active stream for this console": "PC bu konsol için etkin bir yayın bulamadı",
+  "This bitrate does not fit the PC's limits": "Bu bit hızı PC'nin sınırlarına uymuyor",
+  "The PC limits the bitrate to %u Mbps": "PC bit hızını %u Mbps ile sınırlıyor",
+  "The PC cannot go above 500 Mbps during a stream": "PC yayın sırasında 500 Mbps üzerine çıkamaz",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps veya altında, PC bir sonraki yayına kadar yeniden 500 üzerine çıkamaz. Düşürmek için tekrar bas."
 }

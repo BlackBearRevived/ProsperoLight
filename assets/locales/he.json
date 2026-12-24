@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "ניתוק בעוד %u שנ׳",
   "Quitting the game in %u s": "המשחק ייסגר בעוד %u שנ׳",
   "Press any button to keep streaming": "לחצו על כפתור כלשהו כדי להמשיך",
-  "No input for %u minutes.": "אין קלט כבר %u דקות."
+  "No input for %u minutes.": "אין קלט כבר %u דקות.",
+  "Save bitrate for this PC": "שמירת קצב הסיביות למחשב הזה",
+  "Needs Vibepollo on the PC": "דורש Vibepollo במחשב",
+  "Asking the PC": "שואל את המחשב",
+  "Sending to the PC": "שולח למחשב",
+  "The PC did not answer": "המחשב לא ענה",
+  "Not allowed by the PC": "המחשב לא מאפשר",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "המחשב הזה לא מאפשר לקונסולה לשנות את קצב הסיביות. אפשרו עבורה View stream בדף האינטרנט של המחשב.",
+  "The PC found no active stream for this console": "המחשב לא מצא סטרים פעיל לקונסולה הזאת",
+  "This bitrate does not fit the PC's limits": "קצב הסיביות הזה חורג ממגבלות המחשב",
+  "The PC limits the bitrate to %u Mbps": "המחשב מגביל את קצב הסיביות ל-%u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "המחשב לא יכול לעבור 500 Mbps במהלך סטרים",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד."
 }

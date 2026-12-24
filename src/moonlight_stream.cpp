@@ -44,6 +44,7 @@
 
 #include "moonlight_stream.hpp"
 #include "bitrate_suggestion.hpp"
+#include "live_bitrate.hpp"
 #include "host_session_exit.hpp"
 #include "idle_disconnect.hpp"
 #include "stream_profile.hpp"
@@ -4223,6 +4224,119 @@ constexpr uint32_t kPanelDirections =
 // stream menu turn it on mid-stream.
 static std::atomic<bool> mic_advertised{false};
 
+/* Asks the PC about the bitrate of this stream (live_bitrate.hpp), on a thread of its
+ * own: a request is a new TLS connection, and must not hold up video, audio, input or
+ * the end of the stream. It has its own copy of the PC's details, and is the only user
+ * of the HTTP client while the stream runs. */
+struct BitrateWorker
+{
+    pthread_t thread{};
+    pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t wake = PTHREAD_COND_INITIALIZER;
+    gs_server_t server{};
+    const char *error_before = nullptr; // gs_error belongs to the stream
+    bool started = false;
+    // Under the lock.
+    bool stop = false;
+    bool ask = false;     // whether the PC offers it
+    unsigned request = 0; // kbps
+    bool answered = false;
+    bool answer_is_support = false;
+    int result = 0;
+    unsigned applied_kbps = 0;
+};
+BitrateWorker bitrate_worker;
+
+void *bitrate_worker_thread(void *)
+{
+    BitrateWorker &w = bitrate_worker;
+    pthread_mutex_lock(&w.lock);
+    while (!w.stop)
+    {
+        if (!w.ask && !w.request)
+        {
+            pthread_cond_wait(&w.wake, &w.lock);
+            continue;
+        }
+        const bool ask = w.ask;
+        const unsigned request = ask ? 0u : w.request;
+        if (ask)
+            w.ask = false;
+        else
+            w.request = 0;
+        pthread_mutex_unlock(&w.lock);
+        unsigned applied = 0;
+        const uint64_t began = monotonic_us();
+        const int result = ask ? gs_runtime_bitrate_offered(&w.server)
+                               : gs_set_runtime_bitrate(&w.server, request, &applied);
+        LOGI("Runtime bitrate: %s=%u rc=%d applied=%u kbps took_ms=%llu", ask ? "offered" : "kbps",
+             ask ? (result == GS_OK ? 1u : 0u) : request, result, applied,
+             (unsigned long long)((monotonic_us() - began) / 1000u));
+        pthread_mutex_lock(&w.lock);
+        w.answered = true;
+        w.answer_is_support = ask;
+        w.result = result;
+        w.applied_kbps = applied;
+    }
+    pthread_mutex_unlock(&w.lock);
+    return nullptr;
+}
+
+/* Called once the first picture is up, on the stream's thread. */
+void bitrate_worker_start(const gs_server_t &server)
+{
+    BitrateWorker &w = bitrate_worker;
+    w.server = server;
+    w.error_before = gs_error;
+    w.stop = w.answered = false;
+    w.request = 0;
+    w.ask = true;
+    http_set_timeout_ms(5000);
+    // The TLS handshake and the request need more than the default stack; as much as the
+    // launcher's network thread has.
+    pthread_attr_t attributes;
+    pthread_attr_init(&attributes);
+    pthread_attr_setstacksize(&attributes, 1024u * 1024u);
+    w.started = pthread_create(&w.thread, &attributes, bitrate_worker_thread, nullptr) == 0;
+    pthread_attr_destroy(&attributes);
+}
+
+void bitrate_worker_send(bool ask, unsigned kbps)
+{
+    BitrateWorker &w = bitrate_worker;
+    pthread_mutex_lock(&w.lock);
+    w.ask = ask;
+    w.request = kbps;
+    pthread_cond_signal(&w.wake);
+    pthread_mutex_unlock(&w.lock);
+}
+
+/* Breaks off a request in progress, without waiting for it. */
+void bitrate_worker_interrupt()
+{
+    BitrateWorker &w = bitrate_worker;
+    if (!w.started)
+        return;
+    pthread_mutex_lock(&w.lock);
+    w.stop = true;
+    pthread_cond_signal(&w.wake);
+    pthread_mutex_unlock(&w.lock);
+    http_interrupt();
+}
+
+/* Waits for the thread and gives the HTTP client back as it was. */
+void bitrate_worker_join()
+{
+    BitrateWorker &w = bitrate_worker;
+    if (!w.started)
+        return;
+    (void)pthread_join(w.thread, nullptr);
+    w.started = false;
+    http_clear_interrupt();
+    http_set_timeout_ms(0);
+    gs_error = w.error_before;
+}
+
 struct StreamPanelModel
 {
     stream_panel::Snapshot s{};
@@ -4254,6 +4368,12 @@ struct StreamPanelModel
     bool commands_dirty = false;
     int command_armed = -1;
     uint32_t commands_selected = 0;
+    // This stream's bitrate, and the PC and codec "Save bitrate for this PC" is about.
+    moonlight::live_bitrate::Control bitrate{};
+    moonlight_config_host_t bitrate_host{};
+    unsigned bitrate_codec = 0;
+    bool bitrate_can_save = false;
+    bool direction_repeated = false; // the D-pad press is a held one's repeat
     // A command's "After running" asked to close ProsperoLight after the stream.
     bool close_after_stream = false;
 };
@@ -5032,6 +5152,10 @@ static void panel_status(const char *text)
 static void panel_publish(const ps5_controller_state_t *state)
 {
     stream_panel::Snapshot &s = panel_model.s;
+    s.bitrate = (uint16_t)panel_model.bitrate.shown;
+    s.bitrate_support = (uint8_t)panel_model.bitrate.support;
+    s.bitrate_sending = panel_model.bitrate.busy();
+    s.bitrate_can_save = panel_model.bitrate_can_save;
     s.mouse = state->mouse_mode != 0;
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
@@ -5080,6 +5204,7 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
     s.first_visible = 0;
     panel_model.quit_armed = false;
     panel_model.command_armed = -1;
+    panel_model.bitrate.armed = false;
     panel_model.repeat_button = 0;
     panel_status(nullptr);
     switch (kind)
@@ -5475,6 +5600,125 @@ static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
     }
 }
 
+/* Why the PC takes no bitrate, and one more try when it did not answer. */
+static void panel_bitrate_not_ready(void)
+{
+    using moonlight::live_bitrate::Support;
+    moonlight::live_bitrate::Control &bitrate = panel_model.bitrate;
+    if (bitrate.support == Support::NoAnswer && bitrate_worker.started)
+    {
+        bitrate.support = Support::Asking;
+        panel_status(nullptr);
+        bitrate_worker_send(true, 0);
+        return;
+    }
+    panel_status(panel_text(bitrate.support == Support::Refused ? stream_text::BitrateRefused
+                            : bitrate.support == Support::NotOffered
+                                ? stream_text::BitrateNeedsVibepollo
+                            : bitrate.support == Support::NoAnswer ? stream_text::BitrateNoAnswer
+                                                                   : stream_text::BitrateAsking));
+}
+
+static void panel_bitrate_change(int direction)
+{
+    using moonlight::live_bitrate::Notice;
+    moonlight::live_bitrate::Control &bitrate = panel_model.bitrate;
+    switch (bitrate.adjust(direction, monotonic_us(), panel_model.direction_repeated))
+    {
+    case Notice::NotReady:
+        panel_bitrate_not_ready();
+        break;
+    case Notice::ConfirmLower:
+        panel_status(panel_text(stream_text::BitrateConfirmLower));
+        break;
+    case Notice::RuntimeLimit:
+        panel_status(panel_text(stream_text::BitrateRuntimeLimit));
+        break;
+    case Notice::PcLimit:
+    {
+        char text[sizeof(panel_model.s.status)];
+        snprintf(text, sizeof(text), panel_text(stream_text::BitratePcLimit), bitrate.pc_limit);
+        panel_status(text);
+        break;
+    }
+    case Notice::None:
+        panel_status(nullptr);
+        break;
+    }
+}
+
+/* Takes the PC's answers, sends a bitrate that has settled, and saves one that was
+ * asked for. Called before each controller poll; never waits. */
+static void panel_bitrate_tick(const ps5_controller_state_t *state)
+{
+    using namespace moonlight::live_bitrate;
+    Control &bitrate = panel_model.bitrate;
+    BitrateWorker &w = bitrate_worker;
+    if (!w.started)
+        return;
+    const bool settings = panel_model.s.kind == stream_panel::Kind::settings;
+    bool notify = false;
+    pthread_mutex_lock(&w.lock);
+    const bool answered = w.answered, about_support = w.answer_is_support;
+    const int result = w.result;
+    const unsigned applied_kbps = w.applied_kbps;
+    w.answered = false;
+    pthread_mutex_unlock(&w.lock);
+    if (answered && about_support)
+        bitrate.support = result == GS_OK               ? Support::Offered
+                          : result == GS_NOT_AUTHORIZED ? Support::Refused
+                          : result == GS_HTTP_NOT_FOUND ? Support::NotOffered
+                                                        : Support::NoAnswer;
+    else if (answered)
+    {
+        const unsigned sent = bitrate.sent;
+        const Reply reply = result == GS_OK               ? Reply::Applied
+                            : result == GS_NOT_AUTHORIZED ? Reply::Refused
+                            : result == GS_WRONG_STATE    ? Reply::NoStream
+                            : result == GS_INVALID        ? Reply::DoesNotFit
+                                                          : Reply::NoAnswer;
+        bitrate.finish(reply, applied_kbps);
+        if (settings)
+        {
+            char text[sizeof(panel_model.s.status)] = {};
+            if (reply != Reply::Applied)
+                snprintf(text, sizeof(text), "%s",
+                         panel_text(reply == Reply::Refused      ? stream_text::BitrateRefused
+                                    : reply == Reply::NoStream   ? stream_text::BitrateNoStream
+                                    : reply == Reply::DoesNotFit ? stream_text::BitrateDoesNotFit
+                                                                 : stream_text::BitrateNoAnswer));
+            else if (bitrate.applied < sent)
+                snprintf(text, sizeof(text), panel_text(stream_text::BitratePcLimit),
+                         bitrate.applied);
+            if (text[0])
+            {
+                panel_status(text);
+                notify = true;
+            }
+        }
+    }
+    if (const unsigned mbps = bitrate.take(monotonic_us()))
+        bitrate_worker_send(false, mbps * 1000u);
+    if (const unsigned mbps = bitrate.take_save())
+    {
+        prosperolight::HostPreferences preferences =
+            prosperolight::host_preferences(&panel_model.bitrate_host);
+        preferences.bitrate_mbps[panel_model.bitrate_codec] = mbps;
+        const bool saved =
+            prosperolight::host_preferences_save(panel_model.bitrate_host, preferences);
+        if (settings)
+        {
+            panel_status(panel_text(saved ? stream_text::Saved : stream_text::NotSaved));
+            notify = true;
+        }
+    }
+    const stream_panel::Snapshot &shown = panel_model.s;
+    if (settings && (notify || shown.bitrate != bitrate.shown ||
+                     shown.bitrate_support != (uint8_t)bitrate.support ||
+                     (shown.bitrate_sending != 0) != bitrate.busy()))
+        panel_publish(state);
+}
+
 static void panel_settings_change(ps5_controller_state_t *state, int direction)
 {
     stream_panel::Snapshot &s = panel_model.s;
@@ -5610,6 +5854,17 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         panel_model.mic_volume_dirty = true;
         break;
     }
+    case stream_panel::SettingBitrate:
+        panel_bitrate_change(direction ? direction : 1);
+        break;
+    case stream_panel::SettingBitrateSave:
+        if (panel_model.bitrate.support != moonlight::live_bitrate::Support::Offered)
+            panel_bitrate_not_ready();
+        else if (!panel_model.bitrate_can_save)
+            panel_status(panel_text(stream_text::NotSaved));
+        else
+            panel_model.bitrate.request_save(monotonic_us());
+        break;
     default:
         break;
     }
@@ -5623,6 +5878,7 @@ static uint32_t panel_direction(uint32_t current, uint32_t previous, uint64_t no
     {
         // The newest direction wins and repeats while held.
         panel_model.repeat_button = pressed & (0u - pressed);
+        panel_model.direction_repeated = false;
         panel_model.repeat_at = now + kPanelRepeatDelayUs;
         return panel_model.repeat_button;
     }
@@ -5630,6 +5886,7 @@ static uint32_t panel_direction(uint32_t current, uint32_t previous, uint64_t no
         now >= panel_model.repeat_at)
     {
         panel_model.repeat_at = now + kPanelRepeatIntervalUs;
+        panel_model.direction_repeated = true;
         return panel_model.repeat_button;
     }
     if (!(current & panel_model.repeat_button))
@@ -5676,9 +5933,10 @@ static void panel_move(uint32_t direction)
         if (vertical)
             s.selected = (s.selected + rows + (uint32_t)(vertical + (int)rows)) % rows;
         s.first_visible = stream_panel::scroll_to(s.first_visible, s.selected, rows);
-        if (panel_model.command_armed >= 0)
+        if (panel_model.command_armed >= 0 || panel_model.bitrate.armed)
         {
             panel_model.command_armed = -1;
+            panel_model.bitrate.armed = false;
             panel_status(nullptr);
         }
         break;
@@ -5714,7 +5972,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                   s.selected == stream_panel::SettingStatisticsSize ||
                   s.selected == stream_panel::SettingKeyboardLayout ||
                   s.selected == stream_panel::SettingMicrophone ||
-                  s.selected == stream_panel::SettingMicrophoneVolume) &&
+                  s.selected == stream_panel::SettingMicrophoneVolume ||
+                  s.selected == stream_panel::SettingBitrate) &&
                  (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
         else
@@ -6619,6 +6878,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     int terminated = 0;
     int reported_error = 0;
     int user_stop = 0;
+    bool bitrate_worker_tried = false;
     uint32_t presented = 0;
     uint64_t main_cpu_mask = 0;
     int main_mask_known = 0;
@@ -7053,6 +7313,18 @@ configure_stream:
     if (result != GS_OK)
         goto done;
     panel_set_commands(gs_server, session_preferences);
+    {
+        // The player's settings are not a lab session's to change.
+        const bool lab_session = options && options->session_overrides.enabled;
+        moonlight_config_host_t &saved = panel_model.bitrate_host;
+        snprintf(saved.address, sizeof(saved.address), "%s", gs_server.address);
+        snprintf(saved.unique_id, sizeof(saved.unique_id), "%s", gs_server.unique_id);
+        saved.http_port = gs_server.http_port;
+        panel_model.bitrate_codec = moonlight::streamed_codec(options ? options->video_codec : 0u,
+                                                              options && options->hdr_enabled != 0);
+        panel_model.bitrate_can_save = !lab_session;
+        panel_model.bitrate.start(bitrate_kbps, panel_model.bitrate_codec);
+    }
     session_started = 1;
     {
         const auto &requested = gs_server.requested_mode;
@@ -7212,6 +7484,13 @@ configure_stream:
             idle_minutes = prosperolight::idle::kMinutes[session_preferences.idle_timeout];
             break;
         }
+        if (!bitrate_worker_tried && options && !options->session_overrides.enabled &&
+            std::atomic_load_explicit(&renderer.presented, std::memory_order_relaxed) != 0)
+        {
+            bitrate_worker_tried = true;
+            bitrate_worker_start(gs_server);
+        }
+        panel_bitrate_tick(&controller);
         if (controller_ready)
             ps5_controller_poll(&controller);
         const uint16_t pads_before = prosperolight::dualsense::ActiveMask();
@@ -7258,6 +7537,7 @@ configure_stream:
     if (user_stop && !terminated && !first_frame_timed_out)
         host_exit = moonlight::HostSessionExit::PlayerDisconnect;
     prosperolight::idle::monitor.stop();
+    bitrate_worker_interrupt();
     if (controller_ready)
         ps5_controller_stop(&controller);
     if (physical_input_ready)
@@ -7267,6 +7547,8 @@ configure_stream:
     mic_advertised.store(false, std::memory_order_relaxed);
     LiStopConnection();
     connection_active = 0;
+    // The stream has ended for the player and the PC; only now wait for a request.
+    bitrate_worker_join();
     // Renderer/audio aggregates are single-writer, so snapshot only after join.
     if (result != 0 && !first_frame_timed_out)
     {
@@ -7687,6 +7969,9 @@ done:
         if (use_pyrowave)
             metrics->tally = prosperolight::pyrowave::stream_tally();
 #endif
+        // A request the end of the stream cut off may still have reached the PC.
+        metrics->tally.bitrate_changed =
+            panel_model.bitrate.changed || panel_model.bitrate.sending();
         snprintf(metrics->error, sizeof(metrics->error), "%s", stream_error);
         metrics->idle_minutes = result == 0 ? idle_minutes : 0;
     }

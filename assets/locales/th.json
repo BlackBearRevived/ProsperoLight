@@ -573,5 +573,17 @@
   "Disconnecting in %u s": "จะตัดการเชื่อมต่อใน %u วินาที",
   "Quitting the game in %u s": "จะออกจากเกมใน %u วินาที",
   "Press any button to keep streaming": "กดปุ่มใดก็ได้เพื่อเล่นต่อ",
-  "No input for %u minutes.": "ไม่มีการป้อนข้อมูลนาน %u นาที"
+  "No input for %u minutes.": "ไม่มีการป้อนข้อมูลนาน %u นาที",
+  "Save bitrate for this PC": "บันทึกบิตเรตสำหรับพีซีนี้",
+  "Needs Vibepollo on the PC": "ต้องใช้ Vibepollo บนพีซี",
+  "Asking the PC": "กำลังถามพีซี",
+  "Sending to the PC": "กำลังส่งไปยังพีซี",
+  "The PC did not answer": "พีซีไม่ตอบ",
+  "Not allowed by the PC": "พีซีไม่อนุญาต",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "พีซีนี้ไม่อนุญาตให้คอนโซลนี้เปลี่ยนบิตเรต เปิด View stream ให้คอนโซลนี้ในหน้าเว็บของพีซี",
+  "The PC found no active stream for this console": "พีซีไม่พบสตรีมที่ใช้งานอยู่ของคอนโซลนี้",
+  "This bitrate does not fit the PC's limits": "บิตเรตนี้เกินขีดจำกัดของพีซี",
+  "The PC limits the bitrate to %u Mbps": "พีซีจำกัดบิตเรตไว้ที่ %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "พีซีไม่สามารถเกิน 500 Mbps ระหว่างสตรีม",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ที่ 500 Mbps หรือต่ำกว่า พีซีจะกลับไปเกิน 500 ไม่ได้จนกว่าจะถึงสตรีมถัดไป กดอีกครั้งเพื่อลด"
 }

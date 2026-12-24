@@ -467,7 +467,7 @@ class ToolTests(unittest.TestCase):
 
     def test_stream_opens_pad_after_decoder_loading_worker_stops(self):
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
-        early_loading = source.index("result = start_connection_loading(&loading, NULL);")
+        early_loading = source.index("result = start_connection_loading(&loading, NULL, NULL);")
         early_loading_stop = source.index("stop_connection_loading();", early_loading)
         pad_init = source.index("controller_result = ps5_controller_init(&controller)")
         self.assertLess(early_loading, early_loading_stop)
@@ -477,7 +477,7 @@ class ToolTests(unittest.TestCase):
         certgen = (ROOT / "src/gamestream/certgen.h").read_text(encoding="utf-8")
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         start = source.index("static int ps5_controller_open(")
-        end = source.index("static int ps5_keyboard_has_key", start)
+        end = source.index("static void ps5_physical_send_key(", start)
         controller_handoff = source[start:end]
         stream = source[source.index("int moonlight_stream_run(") :]
 
@@ -511,19 +511,25 @@ class ToolTests(unittest.TestCase):
         start = source.index("static int ps5_physical_input_init(")
         end = source.index("static void ps5_physical_input_stop(", start)
         physical_input = source[start:end]
+        reader = (ROOT / "include/ps5_keyboard.hpp").read_text(encoding="utf-8")
 
         self.assertLess(
-            physical_input.index("native_modules::Result(prosperolight::native_modules::keyboard)"),
-            physical_input.index("sceKeyboardInit()"),
+            reader.index("native_modules::Result(native_modules::keyboard)"),
+            reader.index("sceKeyboardInit()"),
         )
         self.assertLess(
             physical_input.index("native_modules::Result(prosperolight::native_modules::mouse)"),
             physical_input.index("sceMouseInit()"),
         )
-        self.assertIn("sceKeyboardRead(", physical_input)
-        self.assertNotIn("sceKeyboardReadState(", physical_input)
-        self.assertIn("state->keyboard_handles[slot]", physical_input)
-        self.assertIn("state->mouse_handles[slot]", physical_input)
+        self.assertIn("sceKeyboardRead(handles_[slot]", reader)
+        self.assertNotIn("sceKeyboardReadState(", reader)
+        # The launcher reads the same keyboards, and closes them before a stream opens them.
+        launcher = (ROOT / "src/launcher/launcher_ps5.cpp").read_text(encoding="utf-8")
+        self.assertLess(launcher.index("keyboard.open(user)"), launcher.index("keyboard.close()"))
+        poll = source[source.index("static void ps5_physical_input_poll(") :]
+        poll = poll[: poll.index("\n}\n")]
+        self.assertIn("state->keyboard.read(", poll)
+        self.assertIn("state->mouse_handles[slot]", poll)
 
     def test_launch_advertises_moonlight_hdr_capabilities_for_main10(self):
         source = (ROOT / "src/gamestream/client.c").read_text(encoding="utf-8")

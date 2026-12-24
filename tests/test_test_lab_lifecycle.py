@@ -237,6 +237,8 @@ static constexpr uint64_t CONNECTION_SETUP_TIMEOUT_US=10000000;
 static unsigned http_calls=0,li_calls=0;
 static uint64_t monotonic_us(){return 100;}
 static int ps5_controller_disconnect_only(ps5_controller_state_t *){return 0;}
+struct ps5_physical_input_state_t;
+static bool ps5_keyboard_cancels_connecting(ps5_physical_input_state_t *){return false;}
 static void http_interrupt(){++http_calls;}
 static void LiInterruptConnection(){++li_calls;}
 static int sceKernelUsleep(uint32_t){return 0;}
@@ -289,6 +291,8 @@ static uint64_t now_us=0;
 static unsigned http_calls=0,sleeps=0;
 static uint64_t monotonic_us(){return now_us;}
 static int ps5_controller_disconnect_only(ps5_controller_state_t *){return 0;}
+struct ps5_physical_input_state_t;
+static bool ps5_keyboard_cancels_connecting(ps5_physical_input_state_t *){return false;}
 static void http_interrupt(){++http_calls;}
 static void LiInterruptConnection(){}
 struct connection_loading_state;

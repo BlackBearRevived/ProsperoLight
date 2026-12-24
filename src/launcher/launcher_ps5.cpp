@@ -23,8 +23,10 @@
 #include "update_check.h"
 #include "launcher/launcher_model.hpp"
 #include "launcher/forwarded_start.hpp"
+#include "launcher/launcher_keyboard.hpp"
 #include "launcher/launcher_view.hpp"
 #include "native_agc_present.hpp"
+#include "ps5_keyboard.hpp"
 #include "launcher/launcher_artwork.hpp"
 
 #include "audio/cues.hpp"
@@ -50,6 +52,7 @@
 #include <vector>
 
 extern "C" int sceUserServiceGetLoginUserIdList(std::int32_t user_ids[4]);
+extern "C" int sceUserServiceGetInitialUser(int *user);
 
 #ifndef PROSPEROLIGHT_STREAM_SELF_TEST_FPS
 #define PROSPEROLIGHT_STREAM_SELF_TEST_FPS 0
@@ -565,6 +568,21 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
             ps5::Pad pad;
             pad.open();
             InputTracker tracker;
+            // After the pad, which starts the user service. Works without a controller.
+            prosperolight::keyboard::Reader keyboard;
+            prosperolight::keyboard::Tracker keys;
+            {
+                int user = -1;
+                const int found = sceUserServiceGetInitialUser(&user);
+                if (found == 0)
+                    (void)keyboard.open(user);
+                PL_LOG("[PL] launcher: keyboards user=%08x module=%08x init=%08x open=%08x "
+                       "handles=%u pad=%d",
+                       static_cast<unsigned>(user), static_cast<unsigned>(keyboard.module_result),
+                       static_cast<unsigned>(keyboard.init_result),
+                       static_cast<unsigned>(keyboard.open_result), keyboard.opened,
+                       pad.is_open() ? 1 : 0);
+            }
             audio::Mixer mixer;
             ps5::AudioOut audio_out;
             audio_out.start(mixer);
@@ -674,6 +692,11 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
                 const std::size_t count = pad.read(samples);
                 InputFrame input = tracker.update(std::span<const PadSample>(samples, count),
                                                   static_cast<std::uint64_t>(now));
+                keys.begin(view.text_open());
+                keyboard.read(
+                    [&](unsigned slot, const prosperolight::keyboard::Sample &sample)
+                    { keys.sample(slot, sample.state(), sample.connected != 0, sample.usable()); });
+                MergeKeyboard(input, keys.end(static_cast<std::uint64_t>(now)));
                 // The launcher's screens are out of sight: nothing is pressed on them.
                 if (view.forwarding())
                 {
@@ -891,6 +914,11 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
             model.Shutdown();
             audio_out.stop();
             pad.close();
+            keyboard.close();
+            PL_LOG("[PL] launcher: keyboards polls=%u read_errors=%u seen=%d close=%08x",
+                   keyboard.polls, keyboard.read_errors,
+                   prosperolight::keyboard::seen.load() ? 1 : 0,
+                   static_cast<unsigned>(keyboard.close_result));
             glDeleteTextures(1, &app_icon);
             if (!posters.empty())
                 glDeleteTextures(static_cast<GLsizei>(posters.size()), posters.data());

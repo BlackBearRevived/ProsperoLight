@@ -151,6 +151,8 @@ class View
     void end_forwarded();
     // The connecting screen says why this takes longer: the PC was sent a wake packet.
     void show_forwarded_waking();
+    // A field is open for typing: a keyboard's keys are then text.
+    bool text_open() const;
     bool forwarding() const
     {
         return forwarding_;

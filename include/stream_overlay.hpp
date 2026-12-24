@@ -818,10 +818,43 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
 
 using stream_panel::Button;
 
+// The panel being drawn names a keyboard's keys instead of the controller's buttons.
+// Owned solely by the active presentation worker.
+inline bool panel_key_names = false;
+
+/* The key that does what a button does in the panel (keyboard_control.hpp), or null
+ * for the arrows. */
+inline const char *button_key(Button button)
+{
+    switch (button)
+    {
+    case Button::cross:
+        return "Enter";
+    case Button::circle:
+        return "Esc";
+    case Button::square:
+        return "Del";
+    case Button::triangle:
+        return "F2";
+    case Button::l1:
+        return "Shift+Tab";
+    case Button::r1:
+        return "Tab";
+    case Button::options:
+        return "F1";
+    case Button::menu_keys:
+        return "Ctrl+Alt+Shift+O";
+    default:
+        return nullptr;
+    }
+}
+
 /* Width of a button drawn `size` tall: a disc, or a wider cap for the shoulder
  * buttons and the touchpad. */
 inline float button_width(Button button, float size)
 {
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+        return std::max(size, overlay_measure(key, size * 0.38f) + size * 0.5f);
     switch (button)
     {
     case Button::none:
@@ -844,6 +877,15 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
     const auto Y = [&](float v) { return top + v * k; };
     if (button == Button::none)
         return 0.0f;
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+    {
+        const float glyph = size * 0.38f, height = size * 0.8f;
+        c.round_rect(x, cy - height * 0.5f, width, height, 6.0f * k, palette::plate);
+        c.round_rect_outline(x, cy - height * 0.5f, width, height, 6.0f * k, 1.5f * k,
+                             palette::plate_edge);
+        c.text_centered(key, x, width, cy - glyph * 0.5f, glyph, palette::plate_ink);
+        return width;
+    }
     if (width > size)
     {
         c.round_rect(X(2.75f), Y(6.75f), 50.5f * k, 26.5f * k, 9.0f * k, palette::plate);
@@ -898,6 +940,7 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
         c.polygon(right, 3, palette::plate_ink);
         break;
     }
+    case Button::menu_keys: // only as a key
     case Button::none:
         break;
     }
@@ -1068,6 +1111,11 @@ inline bool parse_hints(stream_text::Id id, Hints &hints)
         if (!colon || colon > source_end || !action || action > translated_end ||
             !hint_buttons(source, (size_t)(colon - source), item))
             return false;
+        if (panel_key_names && item.count == 2)
+        {
+            item.buttons[0] = Button::menu_keys;
+            item.count = 1;
+        }
         action += 2;
         snprintf(item.label, sizeof(item.label), "%.*s", (int)(translated_end - action), action);
         ++hints.count;
@@ -1393,30 +1441,37 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
     using Bitrate = moonlight::live_bitrate::Support;
     const Bitrate support = (Bitrate)s.bitrate_support;
     const bool bitrate_offered = support == Bitrate::Offered;
-    const stream_text::Id bitrate_note = support == Bitrate::Asking ? stream_text::BitrateAsking
-                                         : support == Bitrate::NotOffered
-                                             ? stream_text::BitrateNeedsVibepollo
-                                         : support == Bitrate::Refused ? stream_text::BitrateNotAllowed
-                                         : support == Bitrate::NoAnswer
-                                             ? stream_text::BitrateNoAnswer
-                                         : s.bitrate_sending ? stream_text::BitrateSending
-                                                             : stream_text::Count;
+    const stream_text::Id bitrate_note =
+        support == Bitrate::Asking       ? stream_text::BitrateAsking
+        : support == Bitrate::NotOffered ? stream_text::BitrateNeedsVibepollo
+        : support == Bitrate::Refused    ? stream_text::BitrateNotAllowed
+        : support == Bitrate::NoAnswer   ? stream_text::BitrateNoAnswer
+        : s.bitrate_sending              ? stream_text::BitrateSending
+                                         : stream_text::Count;
     char bitrate[256];
     snprintf(bitrate, sizeof(bitrate), "%u Mbps%s%s", (unsigned)s.bitrate,
              bitrate_note != stream_text::Count ? "  \xC2\xB7  " : "", text(bitrate_note));
     const stream_text::Id names[SettingItemCount] = {
-        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
-        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
-        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
-        stream_text::SettingRightStick,     stream_text::SettingGyroAiming,
-        stream_text::SettingGyroSensitivity, stream_text::SettingGyroInvert,
+        stream_text::SettingStatistics,
+        stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize,
+        stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,
+        stream_text::SettingMouseSpeed,
+        stream_text::SettingRightStick,
+        stream_text::SettingGyroAiming,
+        stream_text::SettingGyroSensitivity,
+        stream_text::SettingGyroInvert,
         stream_text::SettingKeyboardLayout,
-        stream_text::SettingMicrophone,     stream_text::SettingMicrophoneVolume,
-        stream_text::SettingBitrate,        stream_text::SettingBitrateSave,
+        stream_text::SettingMicrophone,
+        stream_text::SettingMicrophoneVolume,
+        stream_text::SettingBitrate,
+        s.bitrate_of_game ? stream_text::SettingBitrateSaveGame : stream_text::SettingBitrateSave,
     };
     // A switch for each on/off setting; the others step through values.
     const int switches[SettingItemCount] = {
-        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1, -1, -1, -1};
+        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1,
+        -1,           -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
         s.statistics_style == StatisticsGraphs
@@ -1475,8 +1530,8 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
             const float x = box.left + 16.0f;
             c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, value_color);
             c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, value_color);
-            const float drawn = c.text(values[i], x + 16.0f, value_top, 13.0f, value_color,
-                                       box.width() - 64.0f);
+            const float drawn =
+                c.text(values[i], x + 16.0f, value_top, 13.0f, value_color, box.width() - 64.0f);
             const float after = x + 16.0f + drawn + 10.0f;
             c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, value_color);
             c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, value_color);
@@ -1506,11 +1561,10 @@ inline void command_note(const prosperolight::host_commands::Command &command, u
                          char *note, size_t size)
 {
     using namespace prosperolight::host_commands;
-    const char *after = command.options.after == AfterDisconnect
-                            ? stream_panel::text(stream_text::MenuDisconnect)
-                        : command.options.after == AfterClose
-                            ? stream_panel::text(stream_text::AfterClose)
-                            : nullptr;
+    const char *after =
+        command.options.after == AfterDisconnect ? stream_panel::text(stream_text::MenuDisconnect)
+        : command.options.after == AfterClose    ? stream_panel::text(stream_text::AfterClose)
+                                                 : nullptr;
     snprintf(note, size, "%s%s%s%s%s%s%s",
              stream_panel::text(needs_confirmation(confirm, command.options)
                                     ? stream_text::CommandAsks
@@ -1530,20 +1584,19 @@ inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
     const DockBox box = dock_box(tv_safe);
     const uint32_t rows = s.command_rows;
     char title[256];
-    snprintf(title, sizeof(title), text(stream_text::CommandsTitle),
-             rows ? s.selected + 1u : 0u, rows);
+    snprintf(title, sizeof(title), text(stream_text::CommandsTitle), rows ? s.selected + 1u : 0u,
+             rows);
     const float y = dock_header(c, box, title, s.status);
     const float bottom = dock_hints(c, box, stream_text::CommandsHint) - 18.0f;
     if (!rows)
     {
         const auto availability = (Availability)s.commands;
-        const stream_text::Id why = availability == Availability::NotAllowed
-                                        ? stream_text::CommandsNotAllowed
-                                    : availability == Availability::NoneSetUp
-                                        ? stream_text::CommandsNoneSetUp
-                                    : availability == Availability::Available
-                                        ? stream_text::CommandsAllHidden
-                                        : stream_text::CommandsNotOffered;
+        const stream_text::Id why =
+            availability == Availability::NotAllowed  ? stream_text::CommandsNotAllowed
+            : availability == Availability::NoneSetUp ? stream_text::CommandsNoneSetUp
+            : availability == Availability::Available
+                ? s.key_names ? stream_text::CommandsAllHiddenKey : stream_text::CommandsAllHidden
+                : stream_text::CommandsNotOffered;
         char lines[6][256];
         const int count = overlay_wrap(text(why), box.width(), 15.0f, lines, 6);
         for (int i = 0; i < count; ++i)
@@ -1557,8 +1610,8 @@ inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
     for (uint32_t i = 0; i < kListVisible && s.first_visible + i < rows; ++i)
     {
         const uint32_t row = s.first_visible + i;
-        const int index = prosperolight::host_commands::visible_command(commands, row,
-                                                                        s.show_hidden != 0);
+        const int index =
+            prosperolight::host_commands::visible_command(commands, row, s.show_hidden != 0);
         if (index < 0)
             break;
         const prosperolight::host_commands::Command &command = commands.items[index];
@@ -1583,8 +1636,8 @@ inline void panel_draw_command_options(Canvas &c, const stream_panel::Snapshot &
     using namespace stream_panel;
     using namespace prosperolight::host_commands;
     const DockBox box = dock_box(tv_safe);
-    const Command *command = s.command_open < commands.count ? &commands.items[s.command_open]
-                                                             : nullptr;
+    const Command *command =
+        s.command_open < commands.count ? &commands.items[s.command_open] : nullptr;
     const float top = dock_header(c, box, command ? command->name : "", s.status);
     const float bottom = dock_hints(c, box, stream_text::SettingsHint) - 18.0f;
     if (!command)
@@ -1594,8 +1647,7 @@ inline void panel_draw_command_options(Canvas &c, const stream_panel::Snapshot &
         stream_text::OptionAfter};
     const int switches[CommandOptionCount] = {command->options.shortcut, command->options.confirm,
                                               command->options.hide, -1};
-    const stream_text::Id afters[AfterCount] = {stream_text::AfterStay,
-                                                stream_text::MenuDisconnect,
+    const stream_text::Id afters[AfterCount] = {stream_text::AfterStay, stream_text::MenuDisconnect,
                                                 stream_text::AfterClose};
     char footer[4][256];
     const int footer_lines =
@@ -1782,6 +1834,7 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
                                   const prosperolight::shortcuts::CustomList &custom, int hdr,
                                   bool tv_safe = false)
 {
+    panel_key_names = s.key_names != 0;
     if (s.countdown)
     {
         panel_surface = {NOTICE_WIDTH, NOTICE_HEIGHT, Anchor::top, kPanelAlpha};

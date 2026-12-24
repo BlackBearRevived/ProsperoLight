@@ -283,6 +283,14 @@ The setting is saved with that PC’s preferences in
 `config/prosperolight-host-quit.bin` supplies the default until a PC has its
 own saved preferences.
 
+### Reconnect automatically
+
+**Reconnect automatically** (On by default) is saved with the same PC
+preferences. Files written before this setting existed read as On. Older
+versions of ProsperoLight do not read the new file format and use their
+defaults for that PC. See the
+[user guide](USER_GUIDE.md#reconnect-after-a-network-drop).
+
 ### Disconnect when idle
 
 **Disconnect when idle** (Off by default, or 10, 20, 30, 60 or 120 minutes) and
@@ -305,6 +313,21 @@ PLG1 <sort> <show hidden>
 `<last started>` is in Unix seconds, 0 for never. Apps without a choice or a play
 time have no line. An app is matched by name; the id only tells apart apps that
 share one. The code is in [`include/game_library.hpp`](../include/game_library.hpp).
+
+### Game settings
+
+The [settings of each game](USER_GUIDE.md#settings-for-each-game) are in
+`config/prosperolight-pc-<hash>-game-settings.txt`, a text file:
+
+```text
+PLGS1
+<app id>|<key>=<value> <key>=<value>|<name>
+```
+
+Only the settings that differ from **Use default** are written, and a game without
+any has no line. Keys and values ProsperoLight does not know are ignored, and so is
+a file with another first line. Games are matched as on the Games page. Removing the
+PC deletes the file.
 
 ### Custom FPS and low-rate VRR compensation
 

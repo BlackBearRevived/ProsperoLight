@@ -160,11 +160,12 @@ inline bool save(const moonlight_config_host_t &host, const Library &library)
 }
 
 // The entry of each app (an index into library.entries), or -1. `App` has an id and a name.
+// `List` is a Library, or another list of entries kept per app (game_settings.hpp).
 // An app whose id changed takes over the entry of its name, and the entry its new id: `moved`
 // tells that the library needs saving. With several apps of one name that is done only when
 // there is a single candidate.
-template <typename App>
-std::vector<int> match(Library &library, const std::vector<App> &apps, bool *moved = nullptr)
+template <typename List, typename App>
+std::vector<int> match(List &library, const std::vector<App> &apps, bool *moved = nullptr)
 {
     struct Named
     {
@@ -208,7 +209,8 @@ std::vector<int> match(Library &library, const std::vector<App> &apps, bool *mov
 
 // Changes one app's entry through `change`, making it if needed and dropping it once it says
 // nothing. False when the library is full.
-template <typename Change> bool edit(Library &library, int id, const char *name, Change change)
+template <typename List, typename Change>
+bool edit(List &library, int id, const char *name, Change change)
 {
     const std::string wanted = stored_name(name);
     std::size_t at = 0;
@@ -219,7 +221,7 @@ template <typename Change> bool edit(Library &library, int id, const char *name,
     {
         if (at >= kEntriesMax || wanted.empty())
             return false;
-        Entry entry;
+        typename decltype(library.entries)::value_type entry;
         entry.name = wanted;
         entry.id = id;
         library.entries.push_back(std::move(entry));

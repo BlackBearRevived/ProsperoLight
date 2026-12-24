@@ -216,13 +216,14 @@ test-unit: $(HOST_UNIT_TEST) $(HOST_RUNTIME_TEST) $(HOST_ELEVATION_TEST)
 	@$(HOST_ELEVATION_TEST)
 
 $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
+		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
 		include/moonlight_pipeline.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
-		include/moonlight_physical_input.hpp \
+		include/moonlight_physical_input.hpp include/keyboard_control.hpp \
 		include/moonlight_stream_input.hpp include/moonlight_touchpad_mouse.hpp include/moonlight_gyro_mouse.hpp \
 		src/moonlight_config.cpp \
 		include/mdns_packet.h include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
@@ -339,7 +340,7 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
-		tests/test_controllers.cpp tests/test_primary_controller.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		tests/test_controllers.cpp tests/test_primary_controller.cpp src/moonlight_config.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
 		-o build/tests/controllers
 	@build/tests/controllers
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \

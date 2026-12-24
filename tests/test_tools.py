@@ -254,7 +254,7 @@ class ToolTests(unittest.TestCase):
         )
         self.assertIn("stream_config.clientRefreshRateX100 = (int)renderer.client_refresh_x100;", stream)
         negotiation = stream.index("stream_config.clientRefreshRateX100 =")
-        self.assertLess(stream.index("result = connecting_screen_begin("), negotiation)
+        self.assertLess(stream.index("connecting_screen_begin(options"), negotiation)
         self.assertLess(negotiation, stream.index("result = prepare_native_session("))
         self.assertLess(negotiation, stream.index("connection_result = LiStartConnectionWithSpeakerPcm("))
         begin = stream[stream.index("static int connecting_screen_begin("):]
@@ -289,8 +289,9 @@ class ToolTests(unittest.TestCase):
         # The set-up timeout waits for the host while it launches the app.
         prepare = stream[stream.index("static int prepare_native_session("):]
         launch = prepare.index("result = gs_start_app(")
-        self.assertLess(prepare.index("connection_setup_clock_hold(1);"), launch)
-        self.assertLess(launch, prepare.index("connection_setup_clock_hold(0);"))
+        held = prepare.rindex("connection_setup_clock_hold(", 0, launch)
+        self.assertTrue(prepare.startswith("connection_setup_clock_hold(1);", held))
+        self.assertLess(launch, prepare.index("connection_setup_clock_hold(0);", launch))
 
     def test_selectable_surround_audio_reaches_sunshine_and_ps5_audioout(self):
         config = (ROOT / "include/moonlight_config.hpp").read_text(encoding="utf-8")
@@ -442,7 +443,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("HFR_SETTLE_MS ?= 100", makefile)
         self.assertIn("APP_DEFINITIONS += PROSPEROLIGHT_HFR_SETTLE_MS=$(HFR_SETTLE_MS)", makefile)
         self.assertIn(
-            "selection.stream_fps > MOONLIGHT_STREAM_FPS_60 || selection.hdr_enabled != 0 || moonlight::presentation_mode() == 2u;", " ".join(main.split())
+            "selection.stream_fps > MOONLIGHT_STREAM_FPS_60 || selection.hdr_enabled != 0 || prosperolight::game_settings::stream_pacing(options) == 2u;", " ".join(main.split())
         )
         self.assertIn("mode_changed ? PROSPEROLIGHT_HFR_SETTLE_MS : 100;", main)
         # AGC is initialised once per process, by whichever renderer drew first.
@@ -467,7 +468,7 @@ class ToolTests(unittest.TestCase):
 
     def test_stream_opens_pad_after_decoder_loading_worker_stops(self):
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
-        early_loading = source.index("result = start_connection_loading(&loading, NULL);")
+        early_loading = source.index("result = start_connection_loading(&loading, NULL, NULL);")
         early_loading_stop = source.index("stop_connection_loading();", early_loading)
         pad_init = source.index("controller_result = ps5_controller_init(&controller)")
         self.assertLess(early_loading, early_loading_stop)
@@ -477,7 +478,7 @@ class ToolTests(unittest.TestCase):
         certgen = (ROOT / "src/gamestream/certgen.h").read_text(encoding="utf-8")
         source = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         start = source.index("static int ps5_controller_open(")
-        end = source.index("static int ps5_keyboard_has_key", start)
+        end = source.index("static void ps5_physical_send_key(", start)
         controller_handoff = source[start:end]
         stream = source[source.index("int moonlight_stream_run(") :]
 
@@ -511,19 +512,25 @@ class ToolTests(unittest.TestCase):
         start = source.index("static int ps5_physical_input_init(")
         end = source.index("static void ps5_physical_input_stop(", start)
         physical_input = source[start:end]
+        reader = (ROOT / "include/ps5_keyboard.hpp").read_text(encoding="utf-8")
 
         self.assertLess(
-            physical_input.index("native_modules::Result(prosperolight::native_modules::keyboard)"),
-            physical_input.index("sceKeyboardInit()"),
+            reader.index("native_modules::Result(native_modules::keyboard)"),
+            reader.index("sceKeyboardInit()"),
         )
         self.assertLess(
             physical_input.index("native_modules::Result(prosperolight::native_modules::mouse)"),
             physical_input.index("sceMouseInit()"),
         )
-        self.assertIn("sceKeyboardRead(", physical_input)
-        self.assertNotIn("sceKeyboardReadState(", physical_input)
-        self.assertIn("state->keyboard_handles[slot]", physical_input)
-        self.assertIn("state->mouse_handles[slot]", physical_input)
+        self.assertIn("sceKeyboardRead(handles_[slot]", reader)
+        self.assertNotIn("sceKeyboardReadState(", reader)
+        # The launcher reads the same keyboards, and closes them before a stream opens them.
+        launcher = (ROOT / "src/launcher/launcher_ps5.cpp").read_text(encoding="utf-8")
+        self.assertLess(launcher.index("keyboard.open(user)"), launcher.index("keyboard.close()"))
+        poll = source[source.index("static void ps5_physical_input_poll(") :]
+        poll = poll[: poll.index("\n}\n")]
+        self.assertIn("state->keyboard.read(", poll)
+        self.assertIn("state->mouse_handles[slot]", poll)
 
     def test_launch_advertises_moonlight_hdr_capabilities_for_main10(self):
         source = (ROOT / "src/gamestream/client.c").read_text(encoding="utf-8")
@@ -736,6 +743,29 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(source.count("kNativeAgcBilinearSamplerWord"), 2)
         self.assertNotIn("descriptor[18] = descriptor[22] = 0x08000000", source)
 
+    def test_a_dropped_stream_resumes_and_never_launches(self):
+        stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
+        main = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
+        prepare = stream[stream.index("static int prepare_native_session(") :
+                         stream.index("int moonlight_stream_run(")]
+        # gs_start_app() launches when nothing runs: the check must come first, and
+        # before anything that could close another app.
+        guard = prepare.index("if (resume_until_us && server->current_game != target_id)")
+        self.assertLess(guard, prepare.index("gs_quit_app(server)"))
+        self.assertLess(guard, prepare.index("gs_prepare_app_switch("))
+        self.assertLess(guard, prepare.index("gs_start_app(server"))
+        self.assertLess(prepare.index("if (!server->paired)"), guard)
+        # Only the player's disconnect may close the game.
+        self.assertCodeContains("if (user_stop && !terminated && !first_frame_timed_out) "
+                                "host_exit = moonlight::HostSessionExit::PlayerDisconnect;", stream)
+        # The launcher and "exit after stream" wait until reconnecting is over.
+        loop = main.index("reconnect.next(")
+        self.assertLess(loop, main.index("moonlight_stream_close_requested()"))
+        self.assertLess(loop, main.index("selection.exit_after_stream && stream_result == 0"))
+        self.assertIn("options.confirmed_running_app_id = 0;", main[loop:])
+        # A muted microphone stays muted.
+        self.assertCodeContains("if (!resuming) prosperolight::mic::SetMuted(false);", stream)
+
     def test_connecting_screen_stays_until_the_first_picture(self):
         stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         presenter = (ROOT / "src/native_agc_present.cpp").read_text(encoding="utf-8")
@@ -746,12 +776,12 @@ class ToolTests(unittest.TestCase):
 
         # The launcher takes a picture of its connecting screen, without the
         # bar's fill, and the stream is given it.
-        self.assertIn("CaptureConnecting(renderer, view, frame, selection);", platform)
+        self.assertCodeContains("CaptureConnecting(renderer, view, frame, selection,", platform)
         self.assertCodeContains("if (!plate_ && load_progress_ > 0.0f)", view)
         self.assertIn("options.connecting = &picture;", main)
         # The stream shows it before anything slow, and moves the bar on at
         # each step of the connection.
-        begin = run.index("result = connecting_screen_begin(")
+        begin = run.index("connecting_screen_begin(options")
         self.assertLess(begin, run.index("native_modules::Result(prosperolight::native_modules::video_decoder)"))
         steps = [run.index(f"connecting_screen_stage({step}") for step in
                  ("connecting_screen.progress, 0.45f", "0.45f, 0.70f", "0.70f, 0.88f", "0.88f, 0.97f")]

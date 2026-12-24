@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "Leválasztás %u mp múlva",
   "Quitting the game in %u s": "Kilépés a játékból %u mp múlva",
   "Press any button to keep streaming": "A folytatáshoz nyomj meg egy gombot",
-  "No input for %u minutes.": "Nem volt bevitel %u percig."
+  "No input for %u minutes.": "Nem volt bevitel %u percig.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "A PC minden képkockát egyetlen szeletként küld, amelynek dekódolása lassú. Próbálj alacsonyabb bitrátát vagy másik kódolót a PC-n, például az NVENC-et."
 }

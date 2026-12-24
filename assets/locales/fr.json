@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "Déconnexion dans %u s",
   "Quitting the game in %u s": "Fermeture du jeu dans %u s",
   "Press any button to keep streaming": "Appuyez sur une touche pour continuer",
-  "No input for %u minutes.": "Aucune action pendant %u minutes."
+  "No input for %u minutes.": "Aucune action pendant %u minutes.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Le PC envoie chaque image en une seule tranche, lente à décoder. Essayez un débit plus faible ou un autre encodeur sur le PC, comme NVENC."
 }

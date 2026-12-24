@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **A reason for slow streams from some encoders (#49).** Some encoders, such as Sunshine's Vulkan encoder on Linux, send each frame as one slice, which the PS5 decodes much more slowly. When that made a stream fall behind, the launcher now says so after the stream and suggests a lower bitrate or another encoder, such as NVENC. The diagnostic log's `bitrate` line includes the slice count.
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

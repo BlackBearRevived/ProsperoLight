@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "%u விநாடியில் துண்டிக்கப்படும்",
   "Quitting the game in %u s": "%u விநாடியில் விளையாட்டு மூடப்படும்",
   "Press any button to keep streaming": "தொடர ஏதேனும் பொத்தானை அழுத்தவும்",
-  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை."
+  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC ஒவ்வொரு ஃபிரேமையும் ஒரே ஸ்லைஸாக அனுப்புகிறது, அதை டிகோட் செய்வது மெதுவானது. குறைந்த பிட்ரேட் அல்லது PC இல் NVENC போன்ற வேறு என்கோடரை முயற்சிக்கவும்."
 }

@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "ניתוק בעוד %u שנ׳",
   "Quitting the game in %u s": "המשחק ייסגר בעוד %u שנ׳",
   "Press any button to keep streaming": "לחצו על כפתור כלשהו כדי להמשיך",
-  "No input for %u minutes.": "אין קלט כבר %u דקות."
+  "No input for %u minutes.": "אין קלט כבר %u דקות.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "המחשב שולח כל פריים כפרוסה אחת,\nשהפענוח שלה איטי.\nנסו קצב סיביות נמוך יותר או מקודד אחר במחשב,\nכמו NVENC."
 }

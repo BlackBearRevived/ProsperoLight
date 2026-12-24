@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "%u 秒後中斷連線",
   "Quitting the game in %u s": "%u 秒後結束遊戲",
   "Press any button to keep streaming": "按任意按鈕繼續串流",
-  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。"
+  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "電腦將每個影格以單一切片傳送，解碼較慢。\n請嘗試降低位元率，或在電腦上改用其他編碼器，\n例如 NVENC。"
 }

@@ -354,7 +354,8 @@ int main(int argc, char **argv)
                    "a paired PC is followed to its new address");
             expect(model.backend().online && model.backend().paired,
                    "the PC is still paired at its new address");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
                    "its certificate moved with it");
         }
         {
@@ -370,7 +371,8 @@ int main(int argc, char **argv)
             expect(std::string(model.config().hosts[1].address) == "192.168.4.66" &&
                        !model.config().hosts[1].unique_id[0],
                    "the device that copied it is listed on its own");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
                    "the saved certificate stays where it was");
         }
         {
@@ -840,9 +842,9 @@ int main(int argc, char **argv)
                 launch.app = "Desktop";
                 forwarded.Begin(launch, now_ms);
             };
-            const auto advance_until =
-                [&](launcher::Model &model, std::uint64_t &now_ms,
-                    launcher::ForwardedStart &forwarded, std::uint64_t end, std::string *reason)
+            const auto advance_until = [&](launcher::Model &model, std::uint64_t &now_ms,
+                                           launcher::ForwardedStart &forwarded, std::uint64_t end,
+                                           std::string *reason)
             {
                 auto step = launcher::ForwardedStart::Step::waiting;
                 while (now_ms < end && step == launcher::ForwardedStart::Step::waiting)
@@ -1648,7 +1650,12 @@ int main(int argc, char **argv)
                         {{60, 0},
                          {1, 0, Direction::none, nullptr, 0, nullptr,
                           [reason](launcher::Model &model, launcher::View &view)
-                          { view.suggest_bitrate(suggestion_for(model, reason)); }},
+                          {
+                              // The decoder's dialog with its longest text.
+                              auto offered = suggestion_for(model, reason);
+                              offered.single_slice = reason == moonlight::BitrateReason::Decoder;
+                              view.suggest_bitrate(offered);
+                          }},
                          {60, 0, Direction::none, moonlight::bitrate_reason_name(reason)},
                          {20, back}},
                         "");
@@ -1923,6 +1930,25 @@ int main(int argc, char **argv)
                       }}},
                     "");
         };
+        // One slice per frame is explained even when no bitrate is suggested, once.
+        session("single-slice",
+                {{60, 0},
+                 {1, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &view)
+                  {
+                      auto offered = suggestion_for(model, moonlight::BitrateReason::TooShort);
+                      offered.suggestion.suggested_mbps = 0;
+                      offered.single_slice = true;
+                      view.suggest_bitrate(offered);
+                  }},
+                 {60, 0, Direction::none, "warning", 0, nullptr,
+                  [](launcher::Model &, launcher::View &view)
+                  { expect(!view.dialog_title().empty(), "single-slice frames are explained"); }},
+                 {30, confirm},
+                 {60, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &, launcher::View &view)
+                  { expect(view.dialog_title().empty(), "the explanation is shown once"); }}},
+                "");
         offer(moonlight::BitrateReason::Decoder, {10, 0});
         expect(prosperolight::host_preferences(&host).bitrate_mbps == before,
                "Not now changes nothing");
@@ -2008,9 +2034,7 @@ int main(int argc, char **argv)
                       {10, options}, // one character
                       {30, 0, Direction::none, "short-passphrase", 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "a short passphrase is not sent");
-                       }},
+                       { expect(!model.pairing(), "a short passphrase is not sent"); }},
                       {5, confirm},
                       {5, confirm},
                       {5, confirm},
@@ -2034,9 +2058,7 @@ int main(int argc, char **argv)
                       {20, back},
                       {5, 0, Direction::none, nullptr, 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "an emptied PIN prompt sends nothing");
-                       }}}),
+                       { expect(!model.pairing(), "an emptied PIN prompt sends nothing"); }}}),
                 "");
         fake::world()[1] = before;
     }
@@ -2256,11 +2278,13 @@ int main(int argc, char **argv)
         prosperolight::host_preferences_remove(saved.hosts[0]);
         const std::vector<fake::App> pc_apps = fake::world()[0].apps;
 
-        std::vector<Step> script = {{30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
-        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
+        std::vector<Step> script = {
+            {30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
+        then(script,
+             shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
         menu(script, 0, "menu");
-        then(script, shows("3 1 2 4 5 6 7 8 9 10 11 12 @3",
-                           "a favourite comes first and stays selected"));
+        then(script,
+             shows("3 1 2 4 5 6 7 8 9 10 11 12 @3", "a favourite comes first and stays selected"));
         script.push_back({5, 0, Direction::right});
         script.push_back({5, 0, Direction::right});
         menu(script, 1);
@@ -2303,11 +2327,11 @@ int main(int argc, char **argv)
 
         // The menu closes when its app leaves the PC's list, instead of acting on another.
         script = {{30, next}, {90, 0}, {20, triangle}};
-        script.push_back({5, 0, Direction::none, nullptr, 0,
-                          []
+        script.push_back({5, 0, Direction::none, nullptr, 0, []
                           {
                               auto &apps = fake::world()[0].apps;
-                              std::erase_if(apps, [](const fake::App &app) { return app.id == 33; });
+                              std::erase_if(apps,
+                                            [](const fake::App &app) { return app.id == 33; });
                           }});
         then(script, [](Model &model, View &) { model.Refresh(false); });
         script.push_back({60, 0});
@@ -2326,12 +2350,10 @@ int main(int argc, char **argv)
         script = {{30, next}, {90, 0}};
         for (int i = 0; i < 11; ++i)
             menu(script, 1);
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty(), "every app can be hidden"); });
         script.push_back({40, confirm, Direction::none, "all-hidden"});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().size() == 12, "Cross shows the hidden apps again"); });
         session("library", script, "");
 
@@ -2368,8 +2390,7 @@ int main(int argc, char **argv)
         script.push_back({10, 0, Direction::down});
         script.push_back({10, confirm});
         script.push_back({10, done});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty() && !model.search().empty(), "nothing matches"); });
         script.push_back({90, 0, Direction::none, "search-empty"});
         script.push_back({30, triangle});
@@ -2378,7 +2399,8 @@ int main(int argc, char **argv)
         then(script, shows("9 12 @9", "Triangle opens the search again"));
         script.push_back({30, confirm});
         script.push_back({120, 0});
-        expect(session("library", script, "") && started_app_id == 9, "Cross starts what was found");
+        expect(session("library", script, "") && started_app_id == 9,
+               "Cross starts what was found");
         script = {{30, next}, {90, 0}};
         then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @1", "the search is not kept"));
         session("library", script, "");
@@ -2870,11 +2892,13 @@ int main(int argc, char **argv)
            "host changes invalidate pending reset requests");
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
-    session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
-             down, down, down, down,
-             down, // PC commands; its two follow-up rows stay hidden while it is off
-             enter, right, enter, picture("confirmed")},
+    session("reset-pc", {settings, down,  right, right,
+                         enter,    down,  down,  down,
+                         down,     down,  down,  down,
+                         down,     down,  down,  down,
+                         down,
+                         down, // PC commands; its two follow-up rows stay hidden while it is off
+                         enter,    right, enter, picture("confirmed")},
             "");
     const auto reset_pc =
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);

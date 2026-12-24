@@ -574,6 +574,7 @@
   "Quitting the game in %u s": "Oyun %u sn içinde kapatılacak",
   "Press any button to keep streaming": "Devam etmek için herhangi bir düğmeye bas",
   "No input for %u minutes.": "%u dakikadır giriş yok.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Bilgisayar her kareyi tek dilim olarak gönderiyor ve bunun kodunu çözmek yavaş. Daha düşük bir bit hızı veya bilgisayarda NVENC gibi başka bir kodlayıcı deneyin.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

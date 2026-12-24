@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "%u सेकंड में डिस्कनेक्ट होगा",
   "Quitting the game in %u s": "%u सेकंड में गेम बंद होगा",
   "Press any button to keep streaming": "जारी रखने के लिए कोई भी बटन दबाएँ",
-  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।"
+  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC हर फ़्रेम को एक ही स्लाइस में भेजता है, जिसे डिकोड करना धीमा है। कम बिटरेट या PC पर कोई दूसरा एनकोडर आज़माएँ, जैसे NVENC."
 }

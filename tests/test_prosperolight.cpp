@@ -5125,6 +5125,36 @@ TEST(BitrateSuggestion, ShortIdleAndUnclearStreamsSuggestNothing)
     EXPECT_EQ(below.suggested_mbps, 0u);
 }
 
+TEST(BitrateSuggestion, SingleSliceFramesExplainSlowDecoding)
+{
+    // The stream of issue #49: 4K60 from a Vulkan encoder, given up after 75 seconds.
+    auto tally = CleanTally(50);
+    tally.seconds = 25;
+    tally.slow_decode_seconds = 20;
+    tally.slices = 1;
+    EXPECT_TRUE(moonlight::slowed_by_single_slice(tally));
+    // Too short for a suggestion, but there is still something to say.
+    moonlight::BitrateOffer offer;
+    offer.suggestion = moonlight::suggest_bitrate(
+        tally,
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, 60, 50));
+    EXPECT_FALSE(offer.pending());
+    offer.single_slice = true;
+    EXPECT_TRUE(offer.pending());
+
+    auto other = tally;
+    other.slices = 8; // the decoder can work in parallel: the bitrate is the cause
+    EXPECT_FALSE(moonlight::slowed_by_single_slice(other));
+    other.slices = 0; // PyroWave, or no frame was decoded
+    EXPECT_FALSE(moonlight::slowed_by_single_slice(other));
+    other = tally;
+    other.slow_decode_seconds = 2; // one slice is fine while decoding keeps up
+    EXPECT_FALSE(moonlight::slowed_by_single_slice(other));
+    other = tally;
+    other.seconds = other.slow_decode_seconds = 9;
+    EXPECT_FALSE(moonlight::slowed_by_single_slice(other));
+}
+
 TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
 {
     const auto suggest = [](unsigned codec, unsigned resolution, unsigned fps, unsigned mbps)

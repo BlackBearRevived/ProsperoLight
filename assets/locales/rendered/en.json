@@ -574,6 +574,7 @@
   "Quitting the game in %u s": "Quitting the game in %u s",
   "Press any button to keep streaming": "Press any button to keep streaming",
   "No input for %u minutes.": "No input for %u minutes.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

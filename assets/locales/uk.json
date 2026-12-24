@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "Від'єднання через %u с",
   "Quitting the game in %u s": "Вихід із гри через %u с",
   "Press any button to keep streaming": "Натисніть будь-яку кнопку, щоб продовжити",
-  "No input for %u minutes.": "Немає введення вже %u хв."
+  "No input for %u minutes.": "Немає введення вже %u хв.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "ПК надсилає кожен кадр одним слайсом, який декодується повільно. Спробуйте нижчий бітрейт або інший кодувальник на ПК, наприклад NVENC."
 }

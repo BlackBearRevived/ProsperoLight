@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "Ngắt kết nối sau %u giây",
   "Quitting the game in %u s": "Thoát trò chơi sau %u giây",
   "Press any button to keep streaming": "Nhấn nút bất kỳ để tiếp tục",
-  "No input for %u minutes.": "Không có thao tác trong %u phút."
+  "No input for %u minutes.": "Không có thao tác trong %u phút.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC gửi mỗi khung hình thành một lát duy nhất nên giải mã chậm. Hãy thử bitrate thấp hơn hoặc bộ mã hóa khác trên PC, chẳng hạn như NVENC."
 }

@@ -573,5 +573,6 @@
   "Disconnecting in %u s": "%u秒後に切断します",
   "Quitting the game in %u s": "%u秒後にゲームを終了します",
   "Press any button to keep streaming": "続けるにはいずれかのボタンを押してください",
-  "No input for %u minutes.": "%u分間操作がありませんでした。"
+  "No input for %u minutes.": "%u分間操作がありませんでした。",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PCが各フレームを1つのスライスで送信しているため、\nデコードに時間がかかります。\nビットレートを下げるか、PCでNVENCなど\n別のエンコーダーを試してください。"
 }

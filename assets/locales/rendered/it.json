@@ -574,6 +574,7 @@
   "Quitting the game in %u s": "Chiusura del gioco tra %u s",
   "Press any button to keep streaming": "Premi un tasto qualsiasi per continuare",
   "No input for %u minutes.": "Nessun input per %u minuti.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Il PC invia ogni fotogramma come un'unica slice, lenta da decodificare. Prova un bitrate più basso o un altro codificatore sul PC, come NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

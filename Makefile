@@ -223,7 +223,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
-		include/moonlight_physical_input.hpp \
+		include/moonlight_physical_input.hpp include/keyboard_control.hpp \
 		include/moonlight_stream_input.hpp include/moonlight_touchpad_mouse.hpp include/moonlight_gyro_mouse.hpp \
 		src/moonlight_config.cpp \
 		include/mdns_packet.h include/moonlight_discovery.hpp src/moonlight_discovery.cpp \

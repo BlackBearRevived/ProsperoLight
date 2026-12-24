@@ -10,7 +10,7 @@ ProsperoLight streams applications and the desktop from a compatible Sunshine ho
 - A PC with [Sunshine](https://github.com/LizardByte/Sunshine) or a compatible GameStream host. **PyroWave** requires a host version that explicitly supports that codec; ordinary Sunshine works with H.264/HEVC.
 - A working local network. Ethernet is strongly recommended; Wi-Fi quality varies.
 - For Wake-on-LAN, a PC whose firmware/BIOS/UEFI, NIC driver and operating system support Wake on Magic Packet, on the same IPv4 broadcast domain as the PS5.
-- A DualSense controller for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
+- A DualSense controller or a USB keyboard for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
 
 ### Confirming the PC certificate (after 1.000.200)
 
@@ -198,7 +198,7 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
 | **Touchpad + L3** | Send Back to host |
 | **Touchpad + R3** | Send Guide to host |
-| USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host |
+| USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host, except the [keyboard shortcuts](#usb-keyboard) |
 
 In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), PC commands (when turned on for the PC), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
 
@@ -207,6 +207,31 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
 **Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+
+### USB keyboard
+
+A USB keyboard connected to the PS5 controls ProsperoLight together with the controller. Button hints show keys after a key press and controller buttons after a button press. PS5 menus and the home screen are not affected.
+
+| Key | In the launcher and the stream menu |
+| --- | --- |
+| Arrows | Move (hold to repeat) |
+| Enter | Cross: open or confirm |
+| Esc | Circle: go back; hold it on the PCs page to close ProsperoLight |
+| Tab / Shift+Tab | R1 / L1: next or previous page |
+| Page Down / Page Up | R2 / L2 (launcher only) |
+| F1 | Options: Settings |
+| F2 | Triangle: the page's menu |
+| Delete | Square: stop the running app |
+
+In a text field (an address, port, console name, one-time PIN, passphrase or search) type on the keyboard: Backspace deletes, Enter confirms and Esc cancels. Keys type as on a US keyboard, and each field accepts the same characters as its on-screen keyboard, which keeps working with the controller.
+
+| Key | During a stream |
+| --- | --- |
+| **Ctrl+Alt+Shift+O** | Open/close the stream menu |
+| **Ctrl+Alt+Shift+S** | Cycle the statistics view |
+| **Ctrl+Alt+Shift+Q** | End the stream; also cancels while connecting |
+
+Every other key goes to the PC. The PC sees Ctrl, Alt and Shift of a shortcut but not its letter. While the stream menu is open no key reaches the PC, and opening or closing it releases the keys that are held. With a keyboard connected, a stream also starts without a controller.
 
 ### Gyro aiming
 

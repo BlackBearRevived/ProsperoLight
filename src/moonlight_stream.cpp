@@ -57,6 +57,7 @@
 #include "connecting_plate.hpp"
 #include "moonlight_config.hpp"
 #include "moonlight_physical_input.hpp"
+#include "ps5_keyboard.hpp"
 #include "moonlight_stream_input.hpp"
 #include "moonlight_gyro_mouse.hpp"
 #include "moonlight_touchpad_mouse.hpp"
@@ -212,10 +213,6 @@ extern "C"
     int32_t scePadOpen(int32_t user_id, int32_t port_type, int32_t index, const void *params);
     int32_t scePadClose(int32_t handle);
     int32_t scePadRead(int32_t handle, void *samples, int32_t capacity);
-    int32_t sceKeyboardInit(void);
-    int32_t sceKeyboardOpen(int32_t user_id, int32_t type, int32_t index, const void *params);
-    int32_t sceKeyboardRead(int32_t handle, void *data, int32_t capacity);
-    int32_t sceKeyboardClose(int32_t handle);
     int32_t sceMouseInit(void);
     int32_t sceMouseOpen(int32_t user_id, int32_t type, int32_t index, const void *params);
     int32_t sceMouseRead(int32_t handle, void *data, int32_t count);
@@ -441,37 +438,14 @@ typedef struct ps5_controller_state
     uint8_t connected_count_valid;
     int announced;
     int mouse_mode;
-    int keyboard_mode;   // the stream panel (menu, keyboard, ...) has the controller
-    uint32_t panel_held; // buttons down when the panel closed, kept from the game until released
+    int keyboard_mode;    // the stream panel (menu, keyboard, ...) has the controller
+    uint32_t panel_held;  // buttons down when the panel closed, kept from the game until released
+    uint32_t key_buttons; // buttons a USB keyboard holds down for the panel
     std::atomic<int> requested_stop;
     ps5_pad_sample_t sample_batch[PS5_PAD_SAMPLE_CAPACITY];
 } ps5_controller_state_t;
 
-typedef struct ps5_keyboard_state
-{
-    uint64_t timestamp_us;
-    uint8_t intercepted;
-    uint8_t reserved0[7];
-    uint8_t connected;
-    uint8_t reserved1[3];
-    int32_t length;
-    uint32_t leds;
-    uint32_t modifiers;
-    uint16_t keys[16];
-    uint8_t reserved2[32];
-} ps5_keyboard_state_t;
-
-static_assert(sizeof(ps5_keyboard_state_t) == 96, "Keyboard state must use the verified PS5 ABI");
-static_assert(offsetof(ps5_keyboard_state_t, intercepted) == 0x08,
-              "Keyboard intercepted offset must stay verified");
-static_assert(offsetof(ps5_keyboard_state_t, connected) == 0x10,
-              "Keyboard connected offset must stay verified");
-static_assert(offsetof(ps5_keyboard_state_t, length) == 0x14,
-              "Keyboard length offset must stay verified");
-static_assert(offsetof(ps5_keyboard_state_t, modifiers) == 0x1c,
-              "Keyboard modifier offset must stay verified");
-static_assert(offsetof(ps5_keyboard_state_t, keys) == 0x20,
-              "Keyboard key array offset must stay verified");
+using ps5_keyboard_state_t = prosperolight::keyboard::Sample;
 
 typedef struct ps5_mouse_data
 {
@@ -496,18 +470,19 @@ typedef struct ps5_mouse_open_param
 
 typedef struct ps5_physical_input_state
 {
-    int32_t keyboard_module_result, keyboard_unload_result;
-    int32_t keyboard_init_result, keyboard_open_result, keyboard_close_result;
     int32_t mouse_module_result, mouse_unload_result;
     int32_t mouse_init_result, mouse_open_result, mouse_close_result;
-    int32_t keyboard_handles[12], mouse_handles[8];
-    uint32_t keyboard_handle_count, mouse_handle_count;
-    uint32_t keyboard_polls, keyboard_read_errors, keyboard_events, keyboard_send_errors;
+    int32_t mouse_handles[8];
+    uint32_t mouse_handle_count;
+    uint32_t keyboard_events, keyboard_send_errors;
     uint32_t mouse_polls, mouse_samples, mouse_read_errors, mouse_motion_events;
     uint32_t mouse_button_events, mouse_scroll_events, mouse_send_errors;
     uint32_t mouse_buttons[8];
-    ps5_keyboard_state_t keyboards[12];
-    ps5_keyboard_state_t keyboard_samples_batch[16];
+    prosperolight::keyboard::Reader keyboard;
+    prosperolight::keyboard::StreamKeys keys[prosperolight::keyboard::kSlots];
+    // What the PC was last told is down on each keyboard.
+    prosperolight::keyboard::State keyboards[prosperolight::keyboard::kSlots];
+    int panel_open; // the panel has the keyboards, so the PC sees every key released
     ps5_mouse_data_t mouse_samples_batch[64];
     int initialization_attempted;
 } ps5_physical_input_state_t;
@@ -1415,11 +1390,32 @@ static int ps5_controller_disconnect_only(ps5_controller_state_t *state,
     return 0;
 }
 
+/* Reads the keyboards while connecting. The PC gets none of these keys, nor what is
+ * still held when the stream starts. True once Ctrl+Alt+Shift+Q is pressed. */
+static bool ps5_keyboard_cancels_connecting(ps5_physical_input_state_t *state)
+{
+    bool cancel = false;
+
+    if (!state)
+        return false;
+    state->keyboard.read(
+        [&](unsigned slot, const ps5_keyboard_state_t &sample)
+        {
+            prosperolight::keyboard::StreamKeys &keys = state->keys[slot];
+            cancel |=
+                keys.update(sample.usable() ? sample.state() : prosperolight::keyboard::State{}) ==
+                prosperolight::keyboard::Shortcut::Disconnect;
+            keys.withhold_all();
+        });
+    return cancel;
+}
+
 typedef struct connection_loading_state
 {
     bool resuming;
     moonlight::reconnect::HoldToCancel give_up;
     ps5_controller_state_t *controller;
+    ps5_physical_input_state_t *physical_input;
     std::atomic<int> active;
     std::atomic<int> cancel_requested;
     std::atomic<int> timed_out;
@@ -1442,8 +1438,10 @@ static void *connection_loading_thread(void *context)
 
     while (std::atomic_load_explicit(&state->active, std::memory_order_relaxed))
     {
-        if (ps5_controller_disconnect_only(state->controller,
-                                           state->resuming ? &state->give_up : NULL))
+        if (state->controller &&
+            (ps5_controller_disconnect_only(state->controller,
+                                            state->resuming ? &state->give_up : NULL) ||
+             ps5_keyboard_cancels_connecting(state->physical_input)))
             state->controller->requested_stop = 1;
         if (state->controller && state->controller->requested_stop)
             std::atomic_store_explicit(&state->cancel_requested, 1, std::memory_order_relaxed);
@@ -1471,9 +1469,11 @@ static void *connection_loading_thread(void *context)
 }
 
 static int start_connection_loading(connection_loading_state_t *state,
-                                    ps5_controller_state_t *controller)
+                                    ps5_controller_state_t *controller,
+                                    ps5_physical_input_state_t *physical_input)
 {
     state->controller = controller;
+    state->physical_input = physical_input;
     std::atomic_store_explicit(&state->started_us, monotonic_us(), std::memory_order_relaxed);
     std::atomic_store_explicit(&state->host_launch_pending, 0, std::memory_order_relaxed);
     std::atomic_store_explicit(&state->active, 1, std::memory_order_relaxed);
@@ -1491,7 +1491,7 @@ static int start_connection_loading(connection_loading_state_t *state,
 
 // Pauses the set-up timeout while the host launches or resumes the app, then
 // gives the rest of the set-up (RTSP, first frames) its full time again.
-// Cancelling with Touchpad + L1 still interrupts the request at once.
+// Cancelling with Touchpad + L1 or Ctrl+Alt+Shift+Q still interrupts the request at once.
 static void connection_setup_clock_hold(int hold)
 {
     connection_loading_state_t *state =
@@ -4466,16 +4466,6 @@ static int ps5_controller_init(ps5_controller_state_t *state)
     return state->pad_init_result < 0 && result != 0 ? state->pad_init_result : result;
 }
 
-static int ps5_keyboard_has_key(const ps5_keyboard_state_t *state, uint16_t key)
-{
-    for (size_t index = 0; index < sizeof(state->keys) / sizeof(state->keys[0]); ++index)
-    {
-        if (state->keys[index] == key)
-            return 1;
-    }
-    return 0;
-}
-
 static void ps5_physical_send_key(ps5_physical_input_state_t *state, uint16_t usage, int down,
                                   uint32_t modifiers)
 {
@@ -4492,36 +4482,26 @@ static void ps5_physical_send_key(ps5_physical_input_state_t *state, uint16_t us
         ++state->keyboard_events;
 }
 
-static void ps5_physical_process_keyboard(ps5_physical_input_state_t *state,
-                                          ps5_keyboard_state_t *previous,
-                                          const ps5_keyboard_state_t *sample)
+/* Tells the PC what changed between two states of a keyboard. */
+static void ps5_physical_send_keyboard(ps5_physical_input_state_t *state,
+                                       prosperolight::keyboard::State *previous,
+                                       const prosperolight::keyboard::State &current)
 {
-    ps5_keyboard_state_t neutral = {};
-    const ps5_keyboard_state_t *current =
-        sample->connected && !sample->intercepted ? sample : &neutral;
-    const uint32_t changed_modifiers = previous->modifiers ^ current->modifiers;
+    const uint32_t changed_modifiers = previous->modifiers ^ current.modifiers;
 
     for (uint32_t bit = 1; bit <= prosperolight::physical_input::kRightMeta; bit <<= 1)
     {
         if (changed_modifiers & bit)
             ps5_physical_send_key(state, prosperolight::physical_input::ModifierUsage(bit),
-                                  (current->modifiers & bit) != 0, current->modifiers);
+                                  (current.modifiers & bit) != 0, current.modifiers);
     }
-    for (size_t index = 0; index < sizeof(previous->keys) / sizeof(previous->keys[0]); ++index)
-    {
-        const uint16_t key = previous->keys[index];
-
-        if (key != 0 && (key < 224 || key > 231) && !ps5_keyboard_has_key(current, key))
-            ps5_physical_send_key(state, key, 0, current->modifiers);
-    }
-    for (size_t index = 0; index < sizeof(current->keys) / sizeof(current->keys[0]); ++index)
-    {
-        const uint16_t key = current->keys[index];
-
-        if (key != 0 && (key < 224 || key > 231) && !ps5_keyboard_has_key(previous, key))
-            ps5_physical_send_key(state, key, 1, current->modifiers);
-    }
-    *previous = *current;
+    prosperolight::keyboard::EachPressed(
+        current, *previous,
+        [&](uint16_t key) { ps5_physical_send_key(state, key, 0, current.modifiers); });
+    prosperolight::keyboard::EachPressed(
+        *previous, current,
+        [&](uint16_t key) { ps5_physical_send_key(state, key, 1, current.modifiers); });
+    *previous = current;
 }
 
 static void ps5_physical_release_mouse_buttons(ps5_physical_input_state_t *state,
@@ -4595,45 +4575,10 @@ static void ps5_physical_process_mouse(ps5_physical_input_state_t *state,
 static int ps5_physical_input_init(ps5_physical_input_state_t *state, int32_t user_id)
 {
     ps5_mouse_open_param_t mouse_parameter = {};
-    uint64_t keyboard_parameter = 0;
 
-    memset(state, 0, sizeof(*state));
     state->initialization_attempted = 1;
-    state->keyboard_module_result = -1;
-    state->keyboard_unload_result = -1;
-    state->keyboard_init_result = -1;
-    state->keyboard_open_result = -1;
-    state->keyboard_close_result = -1;
-    state->mouse_module_result = -1;
-    state->mouse_unload_result = -1;
-    state->mouse_init_result = -1;
-    state->mouse_open_result = -1;
-    state->mouse_close_result = -1;
-    for (size_t index = 0;
-         index < sizeof(state->keyboard_handles) / sizeof(state->keyboard_handles[0]); ++index)
-        state->keyboard_handles[index] = -1;
-    for (size_t index = 0; index < sizeof(state->mouse_handles) / sizeof(state->mouse_handles[0]);
-         ++index)
-        state->mouse_handles[index] = -1;
-
-    state->keyboard_module_result =
-        prosperolight::native_modules::Result(prosperolight::native_modules::keyboard);
-    if (state->keyboard_module_result >= 0)
-        state->keyboard_init_result = sceKeyboardInit();
-    if (state->keyboard_init_result >= 0)
-    {
-        for (size_t index = 0;
-             index < sizeof(state->keyboard_handles) / sizeof(state->keyboard_handles[0]); ++index)
-        {
-            const int32_t handle = sceKeyboardOpen(user_id, 0, (int32_t)index, &keyboard_parameter);
-            if (handle < 0)
-                continue;
-            state->keyboard_handles[index] = handle;
-            if (state->keyboard_open_result < 0)
-                state->keyboard_open_result = handle;
-            ++state->keyboard_handle_count;
-        }
-    }
+    std::fill(std::begin(state->mouse_handles), std::end(state->mouse_handles), -1);
+    (void)state->keyboard.open(user_id);
 
     state->mouse_module_result =
         prosperolight::native_modules::Result(prosperolight::native_modules::mouse);
@@ -4653,76 +4598,13 @@ static int ps5_physical_input_init(ps5_physical_input_state_t *state, int32_t us
             ++state->mouse_handle_count;
         }
     }
-    return state->keyboard_handle_count || state->mouse_handle_count ? 0 : -1;
-}
-
-static void ps5_physical_input_poll(ps5_physical_input_state_t *state)
-{
-    for (size_t slot = 0;
-         slot < sizeof(state->keyboard_handles) / sizeof(state->keyboard_handles[0]); ++slot)
-    {
-        if (state->keyboard_handles[slot] < 0)
-            continue;
-        int count = sceKeyboardRead(state->keyboard_handles[slot], state->keyboard_samples_batch,
-                                    (int32_t)(sizeof(state->keyboard_samples_batch) /
-                                              sizeof(state->keyboard_samples_batch[0])));
-
-        ++state->keyboard_polls;
-        if (count < 0)
-            ++state->keyboard_read_errors;
-        if (count <= 0)
-            continue;
-        if ((size_t)count >
-            sizeof(state->keyboard_samples_batch) / sizeof(state->keyboard_samples_batch[0]))
-            count = (int)(sizeof(state->keyboard_samples_batch) /
-                          sizeof(state->keyboard_samples_batch[0]));
-        for (int index = 0; index < count; ++index)
-        {
-            ps5_keyboard_state_t &sample = state->keyboard_samples_batch[index];
-            if (sample.connected && !sample.intercepted)
-                prosperolight::idle::monitor.keyboard((unsigned)slot, sample.modifiers,
-                                                      sample.keys);
-            ps5_physical_process_keyboard(state, &state->keyboards[slot], &sample);
-        }
-    }
-    for (size_t slot = 0; slot < sizeof(state->mouse_handles) / sizeof(state->mouse_handles[0]);
-         ++slot)
-    {
-        if (state->mouse_handles[slot] < 0)
-            continue;
-        int count = sceMouseRead(
-            state->mouse_handles[slot], state->mouse_samples_batch,
-            (int32_t)(sizeof(state->mouse_samples_batch) / sizeof(state->mouse_samples_batch[0])));
-
-        ++state->mouse_polls;
-        if (count < 0)
-            ++state->mouse_read_errors;
-        else
-        {
-            if ((size_t)count >
-                sizeof(state->mouse_samples_batch) / sizeof(state->mouse_samples_batch[0]))
-                count = (int)(sizeof(state->mouse_samples_batch) /
-                              sizeof(state->mouse_samples_batch[0]));
-            state->mouse_samples += (uint32_t)count;
-            for (int index = 0; index < count; ++index)
-            {
-                ps5_mouse_data_t &sample = state->mouse_samples_batch[index];
-                if (sample.connected)
-                    prosperolight::idle::monitor.mouse((unsigned)slot, sample.buttons,
-                                                       sample.x_axis, sample.y_axis, sample.wheel,
-                                                       sample.tilt);
-                ps5_physical_process_mouse(state, &state->mouse_buttons[slot], &sample);
-            }
-        }
-    }
+    return state->keyboard.opened || state->mouse_handle_count ? 0 : -1;
 }
 
 static void ps5_physical_input_stop(ps5_physical_input_state_t *state)
 {
-    const ps5_keyboard_state_t empty_keyboard = {};
-
-    for (size_t index = 0; index < sizeof(state->keyboards) / sizeof(state->keyboards[0]); ++index)
-        ps5_physical_process_keyboard(state, &state->keyboards[index], &empty_keyboard);
+    for (prosperolight::keyboard::State &keyboard : state->keyboards)
+        ps5_physical_send_keyboard(state, &keyboard, {});
     for (size_t index = 0; index < sizeof(state->mouse_buttons) / sizeof(state->mouse_buttons[0]);
          ++index)
         ps5_physical_release_mouse_buttons(state, &state->mouse_buttons[index]);
@@ -4732,14 +4614,7 @@ static void ps5_physical_input_shutdown(ps5_physical_input_state_t *state)
 {
     if (!state->initialization_attempted)
         return;
-    for (size_t index = 0;
-         index < sizeof(state->keyboard_handles) / sizeof(state->keyboard_handles[0]); ++index)
-    {
-        if (state->keyboard_handles[index] < 0)
-            continue;
-        state->keyboard_close_result = sceKeyboardClose(state->keyboard_handles[index]);
-        state->keyboard_handles[index] = -1;
-    }
+    state->keyboard.close();
     for (size_t index = 0; index < sizeof(state->mouse_handles) / sizeof(state->mouse_handles[0]);
          ++index)
     {
@@ -4750,8 +4625,6 @@ static void ps5_physical_input_shutdown(ps5_physical_input_state_t *state)
     }
     if (state->mouse_module_result == 0)
         state->mouse_unload_result = 0; // Process-owned module remains loaded.
-    if (state->keyboard_module_result == 0)
-        state->keyboard_unload_result = 0; // Process-owned module remains loaded.
     state->initialization_attempted = 0;
 }
 
@@ -5078,6 +4951,7 @@ static void panel_status(const char *text)
 static void panel_publish(const ps5_controller_state_t *state)
 {
     stream_panel::Snapshot &s = panel_model.s;
+    s.key_names = prosperolight::keyboard::last_used.load(std::memory_order_relaxed);
     s.mouse = state->mouse_mode != 0;
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
@@ -5363,7 +5237,10 @@ static void panel_run_command(ps5_controller_state_t *state, int index)
         panel_model.command_armed != index)
     {
         char text[sizeof(panel_model.s.status)];
-        snprintf(text, sizeof(text), panel_text(stream_text::CommandConfirm), command.name);
+        snprintf(text, sizeof(text),
+                 panel_text(prosperolight::keyboard::last_used ? stream_text::CommandConfirmKey
+                                                               : stream_text::CommandConfirm),
+                 command.name);
         panel_model.command_armed = index;
         panel_status(text);
         return;
@@ -5510,7 +5387,8 @@ static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
         if (!panel_model.quit_armed)
         {
             panel_model.quit_armed = true;
-            panel_status(panel_text(stream_text::QuitArmed));
+            panel_status(panel_text(prosperolight::keyboard::last_used ? stream_text::QuitArmedKey
+                                                                       : stream_text::QuitArmed));
             break;
         }
         panel_model.quit_request = 1;
@@ -5919,7 +5797,9 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
         }
     if (panel_open_now() && memcmp(&before, &s, sizeof(s)) != 0)
         panel_publish(state);
-    else if (panel_open_now() && (before.mouse != (state->mouse_mode != 0) ||
+    else if (panel_open_now() && (before.key_names != prosperolight::keyboard::last_used.load(
+                                                          std::memory_order_relaxed) ||
+                                  before.mouse != (state->mouse_mode != 0) ||
                                   before.statistics != (native_agc_hud_enabled() != 0) ||
                                   before.statistics_style != stream_panel::statistics_style() ||
                                   before.statistics_size != stream_panel::statistics_size() ||
@@ -5935,7 +5815,150 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
 static void ps5_controller_panel_repeat(ps5_controller_state_t *state)
 {
     if (panel_open_now() && panel_model.repeat_button)
-        ps5_controller_panel_input(state, state->last_raw_buttons, state->last_raw_buttons);
+    {
+        const uint32_t held = state->last_raw_buttons | state->key_buttons;
+        ps5_controller_panel_input(state, held, held);
+    }
+}
+
+/* What the keyboards do in the panel, as the controller's buttons. */
+static uint32_t ps5_keyboard_panel_buttons(uint32_t controls)
+{
+    using namespace prosperolight::keyboard;
+    static const struct
+    {
+        uint32_t control, button;
+    } buttons[] = {
+        {Up, PS5_PAD_BUTTON_UP},           {Down, PS5_PAD_BUTTON_DOWN},
+        {Left, PS5_PAD_BUTTON_LEFT},       {Right, PS5_PAD_BUTTON_RIGHT},
+        {Confirm, PS5_PAD_BUTTON_CROSS},   {Back, PS5_PAD_BUTTON_CIRCLE},
+        {Square, PS5_PAD_BUTTON_SQUARE},   {Triangle, PS5_PAD_BUTTON_TRIANGLE},
+        {PreviousPage, PS5_PAD_BUTTON_L1}, {NextPage, PS5_PAD_BUTTON_R1},
+        {Options, PS5_PAD_BUTTON_OPTIONS},
+    };
+    uint32_t result = 0;
+
+    for (const auto &entry : buttons)
+        result |= controls & entry.control ? entry.button : 0u;
+    return result;
+}
+
+/* When the panel opens or closes, by a key or by the controller, the PC sees every
+ * key released, and what is still down belongs to neither side until it is let go. */
+static void ps5_physical_keyboards_follow_panel(ps5_physical_input_state_t *state,
+                                                ps5_controller_state_t *controller)
+{
+    if (state->panel_open == controller->keyboard_mode)
+        return;
+    state->panel_open = controller->keyboard_mode;
+    controller->key_buttons = 0;
+    for (size_t slot = 0; slot < std::size(state->keys); ++slot)
+    {
+        state->keys[slot].withhold_all();
+        ps5_physical_send_keyboard(state, &state->keyboards[slot], {});
+    }
+}
+
+/* One sample of a keyboard: a shortcut, the panel's input, or keys for the PC. */
+static void ps5_physical_process_keyboard(ps5_physical_input_state_t *state,
+                                          ps5_controller_state_t *controller, unsigned slot,
+                                          const ps5_keyboard_state_t &sample)
+{
+    using prosperolight::keyboard::Shortcut;
+    prosperolight::keyboard::StreamKeys &keys = state->keys[slot];
+    const Shortcut shortcut =
+        keys.update(sample.usable() ? sample.state() : prosperolight::keyboard::State{});
+
+    if (keys.used())
+        prosperolight::keyboard::last_used.store(true, std::memory_order_relaxed);
+    switch (shortcut)
+    {
+    case Shortcut::Menu:
+        if (panel_open_now())
+            panel_close(controller);
+        else
+            panel_show(controller, stream_panel::Kind::menu);
+        break;
+    case Shortcut::Statistics:
+        panel_toggle_statistics();
+        if (panel_open_now())
+            panel_publish(controller);
+        break;
+    case Shortcut::Disconnect:
+        keys.withhold_all();
+        controller->requested_stop = 1;
+        break;
+    case Shortcut::None:
+        if (!controller->keyboard_mode)
+            break;
+        uint32_t held = 0;
+        for (const auto &keyboard : state->keys)
+            held |= keyboard.held();
+        const uint32_t pressed = ps5_keyboard_panel_buttons(keys.pressed());
+        controller->key_buttons = ps5_keyboard_panel_buttons(held);
+        if (pressed)
+        {
+            const uint32_t down = controller->key_buttons | pressed;
+            ps5_controller_panel_input(controller, down, down & ~pressed);
+        }
+        break;
+    }
+    ps5_physical_keyboards_follow_panel(state, controller);
+    ps5_physical_send_keyboard(state, &state->keyboards[slot],
+                               controller->keyboard_mode ? prosperolight::keyboard::State{}
+                                                         : keys.for_pc());
+}
+
+/* Repeats an arrow held on a keyboard; the controller may be off and send nothing. */
+static void ps5_physical_panel_repeat(ps5_physical_input_state_t *state,
+                                      ps5_controller_state_t *controller)
+{
+    if (state->panel_open && (controller->key_buttons & panel_model.repeat_button))
+        ps5_controller_panel_repeat(controller);
+}
+
+static void ps5_physical_input_poll(ps5_physical_input_state_t *state,
+                                    ps5_controller_state_t *controller)
+{
+    ps5_physical_keyboards_follow_panel(state, controller);
+    state->keyboard.read(
+        [&](unsigned slot, ps5_keyboard_state_t &sample)
+        {
+            if (sample.usable())
+                prosperolight::idle::monitor.keyboard(slot, sample.modifiers, sample.keys);
+            ps5_physical_process_keyboard(state, controller, slot, sample);
+        });
+    ps5_physical_panel_repeat(state, controller);
+    for (size_t slot = 0; slot < sizeof(state->mouse_handles) / sizeof(state->mouse_handles[0]);
+         ++slot)
+    {
+        if (state->mouse_handles[slot] < 0)
+            continue;
+        int count = sceMouseRead(
+            state->mouse_handles[slot], state->mouse_samples_batch,
+            (int32_t)(sizeof(state->mouse_samples_batch) / sizeof(state->mouse_samples_batch[0])));
+
+        ++state->mouse_polls;
+        if (count < 0)
+            ++state->mouse_read_errors;
+        else
+        {
+            if ((size_t)count >
+                sizeof(state->mouse_samples_batch) / sizeof(state->mouse_samples_batch[0]))
+                count = (int)(sizeof(state->mouse_samples_batch) /
+                              sizeof(state->mouse_samples_batch[0]));
+            state->mouse_samples += (uint32_t)count;
+            for (int index = 0; index < count; ++index)
+            {
+                ps5_mouse_data_t &sample = state->mouse_samples_batch[index];
+                if (sample.connected)
+                    prosperolight::idle::monitor.mouse((unsigned)slot, sample.buttons,
+                                                       sample.x_axis, sample.y_axis, sample.wheel,
+                                                       sample.tilt);
+                ps5_physical_process_mouse(state, &state->mouse_buttons[slot], &sample);
+            }
+        }
+    }
 }
 
 /* Gyro aiming reads every sample of the batch: OrderedPadStates keeps only the last
@@ -6083,6 +6106,8 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
                          moonlight_stream_hud_toggle_requested(raw_buttons));
         if (neutral)
             raw_buttons = 0;
+        if (raw_buttons & ~state->last_raw_buttons)
+            prosperolight::keyboard::last_used.store(false, std::memory_order_relaxed);
         mouse_toggle = moonlight_stream_mouse_toggle_requested(raw_buttons) &&
                        !moonlight_stream_mouse_toggle_requested(state->last_raw_buttons);
         keyboard_toggle = moonlight_stream_keyboard_requested(raw_buttons) &&
@@ -6129,7 +6154,8 @@ static void ps5_controller_poll(ps5_controller_state_t *state)
             // The panel has the controller: the touchpad lets go of the PC.
             ps5_controller_touchpad_reset(state);
             if (!keyboard_toggle && !menu_toggle)
-                ps5_controller_panel_input(state, raw_buttons, state->last_raw_buttons);
+                ps5_controller_panel_input(state, raw_buttons | state->key_buttons,
+                                           state->last_raw_buttons | state->key_buttons);
             if (!state->keyboard_mode)
                 state->panel_held = raw_buttons;
             state->last_raw_buttons = raw_buttons;
@@ -6814,15 +6840,10 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     controller.handle = -1;
     controller.arrival_result = -1;
     controller.removal_result = -1;
-    physical_input.keyboard_module_result = -1;
-    physical_input.keyboard_unload_result = -1;
-    physical_input.keyboard_init_result = -1;
-    physical_input.keyboard_open_result = -1;
     physical_input.mouse_module_result = -1;
     physical_input.mouse_unload_result = -1;
     physical_input.mouse_init_result = -1;
     physical_input.mouse_open_result = -1;
-    physical_input.keyboard_close_result = -1;
     physical_input.mouse_close_result = -1;
     native_agc_set_tv_safe_area(!options ||
                                 options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE);
@@ -6943,7 +6964,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
             options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P, resolution,
             &connecting_screen.host_width, &connecting_screen.host_height);
     connecting_screen_stage(connecting_screen.progress, 0.45f);
-    result = start_connection_loading(&loading, NULL);
+    result = start_connection_loading(&loading, NULL, NULL);
     if (result != 0)
         goto done;
 
@@ -7101,7 +7122,7 @@ configure_stream:
     // Advertise controller speaker PCM only when a pad speaker port is open.
     moonlight_speaker_callback =
         prosperolight::speaker::AnyReady() ? prosperolight::dualsense::Speaker : nullptr;
-    if (controller_ready && controller.user_id >= 0)
+    if (controller.user_id >= 0)
         physical_input_ready = ps5_physical_input_init(&physical_input, controller.user_id) == 0;
     // Discovery in Init() has already populated the connected controller mask.
     snprintf(notification.message, sizeof(notification.message),
@@ -7111,7 +7132,9 @@ configure_stream:
              (uint32_t)controller.user_result, (uint32_t)controller.pad_init_result,
              (uint32_t)controller.handle, prosperolight::dualsense::ActiveMask());
     (void)lan_http_report_text(notification.message);
-    if (!controller_ready)
+    // A keyboard is enough to play: the stream then starts without a controller.
+    if (!controller_ready && !(physical_input.keyboard.opened &&
+                               prosperolight::keyboard::seen.load(std::memory_order_relaxed)))
     {
 #if PROSPEROLIGHT_TEST_LAB
         if (prosperolight::test_lab::active())
@@ -7125,16 +7148,17 @@ configure_stream:
              "Moonlight physical input init: ready=%d keyboard_module=%08x keyboard_init=%08x "
              "keyboard_open=%08x handles=%u mouse_module=%08x mouse_init=%08x mouse_open=%08x "
              "handles=%u",
-             physical_input_ready, (uint32_t)physical_input.keyboard_module_result,
-             (uint32_t)physical_input.keyboard_init_result,
-             (uint32_t)physical_input.keyboard_open_result, physical_input.keyboard_handle_count,
+             physical_input_ready, (uint32_t)physical_input.keyboard.module_result,
+             (uint32_t)physical_input.keyboard.init_result,
+             (uint32_t)physical_input.keyboard.open_result, physical_input.keyboard.opened,
              (uint32_t)physical_input.mouse_module_result,
              (uint32_t)physical_input.mouse_init_result, (uint32_t)physical_input.mouse_open_result,
              physical_input.mouse_handle_count);
     (void)lan_http_report_text(notification.message);
     // The decoder is ready; next Sunshine starts the app.
     connecting_screen_stage(0.45f, 0.70f);
-    result = start_connection_loading(&loading, controller_ready ? &controller : NULL);
+    result = start_connection_loading(&loading, &controller,
+                                      physical_input_ready ? &physical_input : NULL);
     if (result != 0)
         goto done;
     renderer.client_refresh_x100 =
@@ -7336,7 +7360,7 @@ configure_stream:
         if (pad_actions & prosperolight::dualsense::StopStream)
             controller.requested_stop = 1;
         if (physical_input_ready)
-            ps5_physical_input_poll(&physical_input);
+            ps5_physical_input_poll(&physical_input, &controller);
 #if PROSPEROLIGHT_PYROWAVE
         if (use_pyrowave)
             renderer.presented = (uint32_t)prosperolight::pyrowave::presented();
@@ -7644,25 +7668,22 @@ done:
              (unsigned long long)renderer.layout.other);
     (void)lan_http_report_text(notification.message);
     ps5_physical_input_shutdown(&physical_input);
-    snprintf(notification.message, sizeof(notification.message),
-             "Moonlight physical input result: ready=%d keyboard_module=%08x open=%08x handles=%u "
-             "polls=%u events=%u read_errors=%u send_errors=%u mouse_module=%08x open=%08x "
-             "handles=%u polls=%u samples=%u motion=%u buttons=%u scroll=%u read_errors=%u "
-             "send_errors=%u keyboard_close=%08x mouse_close=%08x keyboard_unload=%08x "
-             "mouse_unload=%08x",
-             physical_input_ready, (uint32_t)physical_input.keyboard_module_result,
-             (uint32_t)physical_input.keyboard_open_result, physical_input.keyboard_handle_count,
-             physical_input.keyboard_polls, physical_input.keyboard_events,
-             physical_input.keyboard_read_errors, physical_input.keyboard_send_errors,
-             (uint32_t)physical_input.mouse_module_result,
-             (uint32_t)physical_input.mouse_open_result, physical_input.mouse_handle_count,
-             physical_input.mouse_polls, physical_input.mouse_samples,
-             physical_input.mouse_motion_events, physical_input.mouse_button_events,
-             physical_input.mouse_scroll_events, physical_input.mouse_read_errors,
-             physical_input.mouse_send_errors, (uint32_t)physical_input.keyboard_close_result,
-             (uint32_t)physical_input.mouse_close_result,
-             (uint32_t)physical_input.keyboard_unload_result,
-             (uint32_t)physical_input.mouse_unload_result);
+    snprintf(
+        notification.message, sizeof(notification.message),
+        "Moonlight physical input result: ready=%d keyboard_module=%08x open=%08x handles=%u "
+        "polls=%u events=%u read_errors=%u send_errors=%u mouse_module=%08x open=%08x "
+        "handles=%u polls=%u samples=%u motion=%u buttons=%u scroll=%u read_errors=%u "
+        "send_errors=%u keyboard_close=%08x mouse_close=%08x mouse_unload=%08x",
+        physical_input_ready, (uint32_t)physical_input.keyboard.module_result,
+        (uint32_t)physical_input.keyboard.open_result, physical_input.keyboard.opened,
+        physical_input.keyboard.polls, physical_input.keyboard_events,
+        physical_input.keyboard.read_errors, physical_input.keyboard_send_errors,
+        (uint32_t)physical_input.mouse_module_result, (uint32_t)physical_input.mouse_open_result,
+        physical_input.mouse_handle_count, physical_input.mouse_polls, physical_input.mouse_samples,
+        physical_input.mouse_motion_events, physical_input.mouse_button_events,
+        physical_input.mouse_scroll_events, physical_input.mouse_read_errors,
+        physical_input.mouse_send_errors, (uint32_t)physical_input.keyboard.close_result,
+        (uint32_t)physical_input.mouse_close_result, (uint32_t)physical_input.mouse_unload_result);
     (void)lan_http_report_text(notification.message);
     ps5_controller_shutdown(&controller);
     // The stream can end with the settings page, or a command's options, still open.

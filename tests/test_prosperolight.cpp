@@ -26,6 +26,7 @@
 #include "moonlight_discovery.hpp"
 #include "moonlight_health.hpp"
 #include "moonlight_wol.hpp"
+#include "keyboard_control.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
 #include "moonlight_pipeline.hpp"
@@ -1837,6 +1838,186 @@ TEST(PhysicalInput, ConvertsBothSidesOfEveryModifier)
     EXPECT_EQ(MapKey(ModifierUsage(kRightMeta)).virtual_key, 0x5cu);
 }
 
+namespace
+{
+prosperolight::keyboard::State KeysDown(uint32_t modifiers, std::initializer_list<uint16_t> keys)
+{
+    prosperolight::keyboard::State state;
+    state.modifiers = modifiers;
+    std::copy(keys.begin(), keys.end(), state.keys);
+    return state;
+}
+} // namespace
+
+TEST(KeyboardControl, KeysMapToTheControllersButtons)
+{
+    using namespace prosperolight::keyboard;
+    EXPECT_EQ(ControlFor(82, 0), Up);
+    EXPECT_EQ(ControlFor(81, 0), Down);
+    EXPECT_EQ(ControlFor(80, 0), Left);
+    EXPECT_EQ(ControlFor(79, 0), Right);
+    EXPECT_EQ(ControlFor(40, 0), Confirm);
+    EXPECT_EQ(ControlFor(88, 0), Confirm);
+    EXPECT_EQ(ControlFor(41, 0), Back);
+    EXPECT_EQ(ControlFor(43, 0), NextPage);
+    EXPECT_EQ(ControlFor(43, prosperolight::physical_input::kRightShift), PreviousPage);
+    EXPECT_EQ(ControlFor(78, 0), JumpForward);
+    EXPECT_EQ(ControlFor(75, 0), JumpBack);
+    EXPECT_EQ(ControlFor(58, 0), Options);
+    EXPECT_EQ(ControlFor(59, 0), Triangle);
+    EXPECT_EQ(ControlFor(76, 0), Square);
+    // Letters control nothing, and neither do Alt+Tab or Ctrl+Enter.
+    EXPECT_EQ(ControlFor(4, 0), 0u);
+    EXPECT_EQ(ControlFor(43, prosperolight::physical_input::kLeftAlt), 0u);
+    EXPECT_EQ(ControlFor(40, prosperolight::physical_input::kLeftControl), 0u);
+}
+
+TEST(KeyboardControl, TypesAUsLayout)
+{
+    using namespace prosperolight::keyboard;
+    const uint32_t shift = prosperolight::physical_input::kLeftShift;
+    std::string plain, shifted;
+    for (uint16_t usage = 4; usage <= 56; ++usage)
+    {
+        if (usage >= 40 && usage <= 44)
+            continue;
+        plain += CharacterFor(usage, 0, false);
+        shifted += CharacterFor(usage, shift, false);
+    }
+    EXPECT_EQ(plain, "abcdefghijklmnopqrstuvwxyz1234567890-=[]\\\\;'`,./");
+    EXPECT_EQ(shifted, "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}||:\"~<>?");
+    EXPECT_EQ(CharacterFor(44, 0, false), ' ');
+    EXPECT_EQ(CharacterFor(42, 0, false), '\b');
+    EXPECT_EQ(CharacterFor(40, 0, false), '\n');
+    // Caps Lock changes letters only, and Shift undoes it.
+    EXPECT_EQ(CharacterFor(4, 0, true), 'A');
+    EXPECT_EQ(CharacterFor(4, shift, true), 'a');
+    EXPECT_EQ(CharacterFor(30, 0, true), '1');
+    // The keypad types digits; shortcuts and keys such as F1 type nothing.
+    EXPECT_EQ(CharacterFor(98, 0, false), '0');
+    EXPECT_EQ(CharacterFor(99, 0, false), '.');
+    EXPECT_EQ(CharacterFor(6, prosperolight::physical_input::kLeftControl, false), 0);
+    EXPECT_EQ(CharacterFor(58, 0, false), 0);
+}
+
+TEST(KeyboardControl, LauncherKeysPressReleaseAndRepeat)
+{
+    using namespace prosperolight::keyboard;
+    Tracker tracker;
+    const auto frame = [&](std::initializer_list<State> samples, uint64_t now)
+    {
+        tracker.begin(false);
+        for (const State &state : samples)
+            tracker.sample(0, state, true, true);
+        return tracker.end(now);
+    };
+    // A tap within one frame still counts.
+    Tracker::Frame now = frame({KeysDown(0, {40}), KeysDown(0, {})}, 1000);
+    EXPECT_EQ(now.pressed, Confirm);
+    EXPECT_EQ(now.released, Confirm);
+    EXPECT_EQ(now.held, 0u);
+    EXPECT_TRUE(now.used);
+    EXPECT_TRUE(now.connected);
+
+    // An arrow steps at once, pauses, then repeats at the controller's rate.
+    now = frame({KeysDown(0, {81})}, 10000);
+    EXPECT_EQ(now.direction, Down);
+    EXPECT_FALSE(now.repeat);
+    EXPECT_EQ(frame({}, 10000 + Tracker::kRepeatDelayUs - 1).direction, 0u);
+    now = frame({}, 10000 + Tracker::kRepeatDelayUs);
+    EXPECT_EQ(now.direction, Down);
+    EXPECT_TRUE(now.repeat);
+    EXPECT_FALSE(now.used);
+    EXPECT_EQ(frame({}, 20000 + Tracker::kRepeatDelayUs).direction, 0u);
+    EXPECT_EQ(frame({}, 10000 + Tracker::kRepeatDelayUs + Tracker::kRepeatIntervalUs).direction,
+              Down);
+    // A second arrow takes over; letting it go returns to the first after a pause.
+    EXPECT_EQ(frame({KeysDown(0, {81, 79})}, 1000000).direction, Right);
+    EXPECT_EQ(frame({KeysDown(0, {81})}, 1010000).direction, 0u);
+    EXPECT_EQ(frame({}, 1010000 + Tracker::kRepeatDelayUs).direction, Down);
+    EXPECT_EQ(frame({KeysDown(0, {})}, 2000000).released, Down);
+    EXPECT_EQ(frame({}, 9000000).direction, 0u);
+
+    // Esc held stays held; losing the keyboard lets it go and says so once.
+    EXPECT_EQ(frame({KeysDown(0, {41})}, 9100000).pressed, Back);
+    EXPECT_EQ(frame({}, 9200000).held, Back);
+    tracker.begin(false);
+    tracker.sample(0, KeysDown(0, {41}), true, false);
+    now = tracker.end(9300000);
+    EXPECT_TRUE(now.lost);
+    EXPECT_EQ(now.held, 0u);
+    EXPECT_EQ(now.released, Back);
+    tracker.begin(false);
+    tracker.sample(0, State{}, false, false);
+    now = tracker.end(9400000);
+    EXPECT_FALSE(now.lost);
+    EXPECT_FALSE(now.connected);
+}
+
+TEST(KeyboardControl, KeysAreTextWhileAFieldIsOpen)
+{
+    using namespace prosperolight::keyboard;
+    const uint32_t shift = prosperolight::physical_input::kLeftShift;
+    Tracker tracker;
+    const auto frame = [&](std::initializer_list<State> samples, uint64_t now, bool typing = true)
+    {
+        tracker.begin(typing);
+        for (const State &state : samples)
+            tracker.sample(0, state, true, true);
+        return tracker.end(now);
+    };
+    // The Enter that opened the field is not an answer to it.
+    EXPECT_EQ(frame({KeysDown(0, {40})}, 1000, false).pressed, Confirm);
+    EXPECT_EQ(frame({}, 2000).text, "");
+    EXPECT_EQ(frame({}, 5000000).text, "");
+    EXPECT_EQ(frame({KeysDown(0, {})}, 5001000).text, "");
+
+    Tracker::Frame now = frame({KeysDown(shift, {4}), KeysDown(0, {5}), KeysDown(0, {5, 44}),
+                                KeysDown(0, {43}), KeysDown(0, {58}), KeysDown(0, {82}),
+                                KeysDown(0, {76}), KeysDown(0, {40}), KeysDown(0, {})},
+                               5002000);
+    EXPECT_EQ(now.text, "Ab \n");
+    EXPECT_EQ(now.pressed, 0u);
+    EXPECT_EQ(now.direction, 0u);
+    EXPECT_EQ(frame({KeysDown(0, {41})}, 5003000).pressed, Back);
+
+    // Backspace repeats; Enter does not.
+    EXPECT_EQ(frame({KeysDown(0, {42})}, 6000000).text, "\b");
+    EXPECT_EQ(frame({}, 6000000 + Tracker::kRepeatDelayUs).text, "\b");
+    EXPECT_EQ(frame({KeysDown(0, {40})}, 7000000).text, "\n");
+    EXPECT_EQ(frame({}, 9000000).text, "");
+    // Caps Lock.
+    EXPECT_EQ(frame({KeysDown(0, {57}), KeysDown(0, {}), KeysDown(0, {4})}, 9100000).text, "A");
+}
+
+TEST(KeyboardControl, StreamShortcutsNeedAllThreeModifiers)
+{
+    using namespace prosperolight::keyboard;
+    using namespace prosperolight::physical_input;
+    const uint32_t chord = kRightControl | kLeftAlt | kRightShift;
+    EXPECT_EQ(ShortcutFor(18, chord), Shortcut::Menu);
+    EXPECT_EQ(ShortcutFor(22, chord), Shortcut::Statistics);
+    EXPECT_EQ(ShortcutFor(20, chord), Shortcut::Disconnect);
+    EXPECT_EQ(ShortcutFor(4, chord), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, kLeftControl | kLeftAlt), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, kLeftAlt | kLeftShift), Shortcut::None);
+    EXPECT_EQ(ShortcutFor(20, chord | kLeftMeta), Shortcut::None);
+
+    // The key stays from the PC until it is let go, whatever happens to the modifiers.
+    StreamKeys keys;
+    EXPECT_EQ(keys.update(KeysDown(chord, {22})), Shortcut::Statistics);
+    EXPECT_EQ(keys.for_pc().modifiers, chord);
+    EXPECT_FALSE(keys.for_pc().has(22));
+    EXPECT_EQ(keys.update(KeysDown(0, {22, 4})), Shortcut::None);
+    EXPECT_FALSE(keys.for_pc().has(22));
+    EXPECT_TRUE(keys.for_pc().has(4));
+    keys.update(KeysDown(0, {}));
+    keys.update(KeysDown(0, {22}));
+    EXPECT_TRUE(keys.for_pc().has(22));
+    keys.withhold_all();
+    EXPECT_TRUE(keys.for_pc().empty());
+}
+
 TEST(PhysicalInput, ClampsNativeMouseRangesForMoonlightPackets)
 {
     using namespace prosperolight::physical_input;
@@ -2025,6 +2206,13 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
             const size_t luma = size_t(layout.width) * layout.height;
             EXPECT_TRUE(std::any_of(surface.begin() + luma, surface.begin() + luma + luma / 2u,
                                     [](uint8_t c) { return c < 110u || c > 146u; }));
+            // With a keyboard the hints are key caps, on the same surface.
+            const std::vector<uint8_t> buttons = surface;
+            s.key_names = 1;
+            stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, safe != 0);
+            s.key_names = 0;
+            EXPECT_EQ(layout.width, keyboard ? KEYBOARD_WIDTH : DOCK_WIDTH);
+            EXPECT_NE(surface, buttons);
         }
     // At 4K the dock sits at the right edge and the keyboard at the bottom, scaled 2x.
     const auto dock = stream_overlay::place(

@@ -22,7 +22,10 @@ While a stream is active, the same 4 ms input loop polls `libScePad`,
 `libSceKeyboard`, and `libSceMouse`. Physical keyboard USB-HID usages are
 translated to the Windows virtual-key values used by Moonlight Qt, while
 physical mouse deltas, five buttons, and both wheel axes use Moonlight's native
-input packets. Key repeat remains host-driven. Teardown raises every tracked
+input packets. Three shortcuts and, while the stream menu is open, every key stay on
+the console (`include/keyboard_control.hpp`). The launcher reads the same keyboards
+through `include/ps5_keyboard.hpp` and closes them before a stream opens them.
+Key repeat remains host-driven. Teardown raises every tracked
 key and mouse button before the connection closes so returning to the launcher
 cannot leave input stuck on the host.
 

@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.000.400
+
+### Upgrading from 1.000.380
+
+Your saved PCs, pairings, settings and shortcuts carry over. New options start off: disconnect when idle, HDR tone mapping, gyro aiming and Wake PC at start, and every PC keeps using the global bitrate. On the **Games** page, **Triangle** now opens a menu for the selected app instead of refreshing the list, which still refreshes by itself every minute. The settings for each PC are saved in a new format: if you go back to 1.000.380, it uses its defaults for each PC's settings.
+
+**Known issue:** on a TV with 4K at 60 Hz but not at 120 Hz, **Paced+VRR** can still switch a 4K stream up to 60 FPS to 1440p at 120 Hz. The check added in 1.000.380 does not detect these TVs. Use **Paced** to stay at 4K.
 
 ### Streaming
 
@@ -41,6 +47,10 @@
 - **A bitrate for each PC and codec, suggested from real streams (#183).** **PC settings → Bitrate** sets the bitrate for that PC and the selected codec; H.264, HEVC and PyroWave each keep their own. It starts on **Use global setting**, so nothing changes after updating. When a stream of at least a minute ends, the launcher can suggest another value and says why: the network limited it, the PS5's decoder limited it, or it ran well right up to the setting. **Use for this PC** saves it for that PC and the codec that was streamed; **Not now** changes nothing. Short, idle and unclear streams give no suggestion. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions).
 
 - **Check connection (#183).** **PCs → Check connection** reports whether the PC's HTTP and HTTPS ports answer, whether the pairing is still accepted, and the response time over ten short requests. It starts and closes nothing on the PC, and does not measure speed.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.400-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.380
 

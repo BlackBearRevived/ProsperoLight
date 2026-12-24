@@ -580,5 +580,14 @@
   "Reconnect automatically": "自動重新連線",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "網路中斷後，會在最多一分鐘內嘗試恢復遊戲。絕不會啟動或關閉遊戲。",
   "Reconnecting to the PC": "正在重新連線到電腦",
-  "Hold to stop and return to the launcher": "按住可停止並返回選單"
+  "Hold to stop and return to the launcher": "按住可停止並返回選單",
+  "Use default": "預設",
+  "Game settings": "遊戲設定",
+  "Start in mouse mode": "以滑鼠模式開始",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "從一開始就用控制器移動指標。觸控板 + 方塊鍵可切換回來。",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "轉動控制器來瞄準。在此設定後，串流選單中的變更會為此遊戲儲存。",
+  "Reset game settings": "重設遊戲設定",
+  "Every setting of this game goes back to Use default.": "此遊戲的所有設定都恢復為預設。",
+  "%s will use the default settings again.": "%s 將重新使用預設設定。",
+  "Use for this game": "用於此遊戲"
 }

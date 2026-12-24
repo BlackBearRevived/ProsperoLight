@@ -7,6 +7,7 @@
 #include "launcher/launcher_view.hpp"
 
 #include "i18n.hpp"
+#include "stream_selection.hpp"
 #include "user_profiles.hpp"
 #include "ui/widgets.hpp"
 
@@ -282,6 +283,297 @@ void View::update_settings(const InputFrame &input, ui::Feedback &feedback)
     }
 }
 
+// ---- the settings of one game ----------------------------------------------
+
+namespace
+{
+using GameSettings = prosperolight::game_settings::Settings;
+
+constexpr std::uint32_t kGameResolutions[] = {
+    MOONLIGHT_STREAM_RESOLUTION_720P, MOONLIGHT_STREAM_RESOLUTION_1080P,
+    MOONLIGHT_STREAM_RESOLUTION_1440P, MOONLIGHT_STREAM_RESOLUTION_2160P};
+constexpr unsigned kGameRates[] = {30, 60, 90, 120};
+constexpr int kGameCustomRate = static_cast<int>(std::size(kGameRates)) + 1;
+
+// The place of a value in a list, or -1.
+template <typename Values> int position(const Values &values, unsigned wanted)
+{
+    const auto at = std::find(std::begin(values), std::end(values), wanted);
+    return at == std::end(values) ? -1 : static_cast<int>(at - std::begin(values));
+}
+
+std::string default_text(const std::string &value)
+{
+    return std::string(i18n::tr("Use default")) + " (" + value + ")";
+}
+} // namespace
+
+void View::build_game_form()
+{
+    game_form_.clear();
+    game_form_.style.description_inline = false;
+    game_form_.set_bounds({kLeft, kTop, 1036.0f, kHeight});
+    const auto choice = [this](int id, const char *label, const char *description)
+    { game_form_.add_choice(id, label, {""}, 0).description = description; };
+    choice(kGameResolution, i18n::tr("Stream resolution"),
+           i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR."));
+    choice(kGameFrameRate, i18n::tr("Frame rate"),
+           i18n::tr("30–120 FPS. Custom adjusts one frame at a time."));
+    ui::FormRow &custom = game_form_.add_slider(kGameCustomFps, i18n::tr("Custom frame rate"),
+                                                60.0f, 30.0f, 120.0f, 1.0f);
+    custom.unit = " FPS";
+    custom.description = i18n::tr("30–120 FPS. Custom adjusts one frame at a time.");
+    choice(kGameCodec, i18n::tr("Video codec"),
+           i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN."));
+    choice(kGameHdr, "HDR",
+           i18n::tr("HDR10 through HEVC Main10 or 10-bit PyroWave, when advertised by the PC."));
+    choice(kGameChroma, i18n::tr("Chroma sampling"),
+           i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0."));
+    // One step below the lowest bitrate is the default.
+    constexpr float step = static_cast<float>(prosperolight::game_settings::kBitrateMinimum);
+    ui::FormRow &bitrate =
+        game_form_.add_slider(kGameBitrate, i18n::tr("Bitrate"), 0.0f, 0.0f, step, step);
+    bitrate.format = [this](float value)
+    {
+        const long mbps = std::lround(value);
+        return mbps ? std::to_string(mbps) + " Mbps"
+                    : default_text(std::to_string(game_default_mbps_) + " Mbps");
+    };
+    bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
+    choice(kGamePacing, i18n::tr("Frame pacing"),
+           i18n::tr("Smooth frame timing; VRR uses fixed refresh if unavailable."));
+    choice(kGameMouseMode, i18n::tr("Start in mouse mode"),
+           i18n::tr("The controller moves the pointer from the start. Touchpad + Square switches "
+                    "back."));
+    choice(kGameGyro, i18n::tr("Gyro aiming"),
+           i18n::tr("Aim by turning the controller. Once set here, a change in the stream menu is "
+                    "kept for this game."));
+    game_form_.add_action(kGameReset, i18n::tr("Reset game settings")).description =
+        i18n::tr("Every setting of this game goes back to Use default.");
+}
+
+void View::sync_selected_stream()
+{
+    std::string error;
+    if (!model_.ResolveStreamOptions(selected_stream_, error))
+        selected_stream_ = moonlight::saved_stream_options(model_.config());
+}
+
+void View::open_game_page(ui::Feedback &feedback)
+{
+    if (model_.selected_app() >= model_.backend().app_count)
+        return;
+    game_page_ = true;
+    game_page_name_ = model_.backend().apps[model_.selected_app()].name;
+    const auto fps = model_.GameSettings().fps;
+    game_custom_fps_ = fps && position(kGameRates, *fps) < 0;
+    sync_game_page();
+    game_form_.set_focus(0);
+    screen_age_ = 0.0f;
+    feedback.play(audio::Cue::select);
+}
+
+void View::close_game_page()
+{
+    if (!game_page_)
+        return;
+    game_page_ = false;
+    reset_dialog_.dismiss();
+    screen_age_ = 0.0f;
+}
+
+void View::sync_game_page()
+{
+    const GameSettings own = model_.GameSettings();
+    // What the game would stream with if it left this value to the PC and the global settings.
+    const auto without = [&](std::optional<unsigned> GameSettings::*value)
+    {
+        GameSettings rest = own;
+        (rest.*value).reset();
+        return model_.StreamOptionsWith(rest);
+    };
+    const auto choose =
+        [this](int id, const std::string &standard, std::vector<std::string> options, int index)
+    {
+        options.insert(options.begin(), default_text(standard));
+        ui::ChoicePicker &choice = game_form_.row(id)->choice;
+        if (choice.options() != options)
+            choice.set_options(std::move(options));
+        game_form_.set_choice(id, index);
+    };
+    const auto picked = [](const std::optional<unsigned> &value)
+    { return value ? static_cast<int>(*value) + 1 : 0; };
+    const std::vector<std::string> on_off{i18n::tr("Off"), i18n::tr("On")};
+
+    const std::vector<std::string> sizes{"720p", "1080p", "1440p", i18n::tr("4K")};
+    const int size =
+        position(kGameResolutions, without(&GameSettings::resolution).stream_resolution);
+    choose(kGameResolution, sizes[static_cast<std::size_t>(std::max(size, 0))], sizes,
+           own.resolution ? position(kGameResolutions, *own.resolution) + 1 : 0);
+
+    if (!own.fps)
+        game_custom_fps_ = false;
+    else if (position(kGameRates, *own.fps) < 0)
+        game_custom_fps_ = true;
+    choose(kGameFrameRate, std::to_string(without(&GameSettings::fps).stream_fps) + " FPS",
+           {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")},
+           !own.fps           ? 0
+           : game_custom_fps_ ? kGameCustomRate
+                              : position(kGameRates, *own.fps) + 1);
+    game_form_.set_visible(kGameCustomFps, game_custom_fps_);
+    game_form_.set_slider(kGameCustomFps, static_cast<float>(own.fps.value_or(60)));
+
+    const std::vector<std::string> codecs{"H.264", "HEVC", "PyroWave"};
+    choose(kGameCodec, codecs[std::min(without(&GameSettings::codec).video_codec, 2u)], codecs,
+           picked(own.codec));
+    choose(kGameHdr, on_off[without(&GameSettings::hdr).hdr_enabled ? 1 : 0], on_off,
+           picked(own.hdr));
+
+    const moonlight_stream_options_t final_options = model_.StreamOptionsWith(own);
+    const std::vector<std::string> samplings{"4:2:0", "4:4:4"};
+    choose(
+        kGameChroma,
+        samplings[without(&GameSettings::chroma).chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0],
+        samplings, picked(own.chroma));
+    game_form_.set_disabled(kGameChroma,
+                            final_options.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+
+    game_default_mbps_ = without(&GameSettings::bitrate_mbps).bitrate_kbps / 1000u;
+    game_form_.row(kGameBitrate)->maximum = static_cast<float>(
+        std::max(prosperolight::game_settings::bitrate_max(final_options.video_codec),
+                 own.bitrate_mbps.value_or(0)));
+    game_form_.set_slider(kGameBitrate, static_cast<float>(own.bitrate_mbps.value_or(0)));
+
+    const std::vector<std::string> pacings{i18n::tr("Unpaced"), i18n::tr("Paced"),
+                                           i18n::tr("Paced+VRR")};
+    choose(kGamePacing, pacings[std::min(moonlight::presentation_mode(), 2u)], pacings,
+           picked(own.pacing));
+    choose(kGameMouseMode, on_off[0], on_off, picked(own.mouse_mode));
+    const std::vector<std::string> gyros{i18n::tr("Off"), i18n::tr("While L2 is held"),
+                                         i18n::tr("Always")};
+    choose(kGameGyro, gyros[prosperolight::game_settings::saved_gyro_mode()], gyros,
+           picked(own.gyro_mode));
+    game_form_.set_disabled(kGameReset, own.blank());
+}
+
+void View::apply_game_setting(int id)
+{
+    using namespace prosperolight::game_settings;
+    const GameSettings before = model_.GameSettings();
+    GameSettings own = before;
+    const auto pick = [&](std::optional<unsigned> GameSettings::*value)
+    {
+        const int index = game_form_.choice_index(id);
+        if (index > 0)
+            own.*value = static_cast<unsigned>(index - 1);
+        else
+            (own.*value).reset();
+    };
+    std::optional<unsigned> GameSettings::*changed = nullptr;
+    switch (id)
+    {
+    case kGameResolution:
+        pick(&GameSettings::resolution);
+        if (own.resolution)
+            own.resolution = kGameResolutions[std::min(*own.resolution, 3u)];
+        break;
+    case kGameFrameRate:
+    {
+        const int index = game_form_.choice_index(id);
+        game_custom_fps_ = index == kGameCustomRate;
+        if (game_custom_fps_)
+            own.fps = model_.StreamOptionsWith(before).stream_fps;
+        else if (index > 0)
+            own.fps = kGameRates[index - 1];
+        else
+            own.fps.reset();
+        break;
+    }
+    case kGameCustomFps:
+        own.fps = static_cast<unsigned>(
+            std::lround(std::clamp(game_form_.slider_value(id), 30.0f, 120.0f)));
+        break;
+    case kGameCodec:
+        pick(changed = &GameSettings::codec);
+        break;
+    case kGameHdr:
+        pick(changed = &GameSettings::hdr);
+        break;
+    case kGameChroma:
+        pick(&GameSettings::chroma);
+        break;
+    case kGameBitrate:
+    {
+        const unsigned mbps = static_cast<unsigned>(std::lround(game_form_.slider_value(id)));
+        if (mbps < kBitrateMinimum)
+            own.bitrate_mbps.reset();
+        else if (before.bitrate_mbps)
+            own.bitrate_mbps = mbps;
+        else // The first step away from the default starts at its value, not at the lowest.
+            own.bitrate_mbps =
+                std::max(kBitrateMinimum, game_default_mbps_ / kBitrateMinimum * kBitrateMinimum);
+        break;
+    }
+    case kGamePacing:
+        pick(&GameSettings::pacing);
+        break;
+    case kGameMouseMode:
+        pick(&GameSettings::mouse_mode);
+        break;
+    case kGameGyro:
+        pick(&GameSettings::gyro_mode);
+        break;
+    default:
+        return;
+    }
+    const Correction correction =
+        changed ? correct(before, own, changed, moonlight::saved_stream_options(model_.config()))
+                : Correction::none;
+    if (own == before || model_.SetGameSettings(own))
+    {
+        if (correction == Correction::hdr_off)
+            toasts_.push(ui::StatusKind::info, "H.264", i18n::tr("HDR off"));
+        else if (correction == Correction::hevc)
+            toasts_.push(ui::StatusKind::info, "HDR", i18n::tr("HEVC selected for HDR"));
+    }
+    sync_game_page();
+    sync_selected_stream();
+}
+
+void View::reset_game_settings()
+{
+    (void)model_.SetGameSettings({});
+    sync_game_page();
+    sync_selected_stream();
+}
+
+void View::update_game_page(const InputFrame &input, ui::Feedback &feedback)
+{
+    if (input.is_pressed(Action::back))
+    {
+        feedback.play(audio::Cue::back);
+        close_game_page();
+        return;
+    }
+    if (model_.session_only() && input.nav != Direction::up && input.nav != Direction::down)
+        return;
+    const auto event = game_form_.handle(input, feedback);
+    if (event == ui::Event::changed)
+        apply_game_setting(game_form_.changed_id());
+    if (event != ui::Event::activated || game_form_.changed_id() != kGameReset)
+        return;
+    char question[512];
+    std::snprintf(question, sizeof(question), i18n::tr("%s will use the default settings again."),
+                  game_page_name_.c_str());
+    const char *action = i18n::tr("Reset game settings");
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::question;
+    content.title = action;
+    content.body = question;
+    content.buttons = {{i18n::tr("Cancel")}, {action, ui::ButtonKind::primary, true}};
+    reset_dialog_.open(std::move(content), feedback);
+}
+
 namespace
 {
 void highlight(gfx::DrawList &list, const ui::Theme &t, Rect box, float radius)
@@ -495,27 +787,17 @@ void View::draw_settings_grid(ui::Canvas &canvas, ui::Painter &paint) const
     }
 }
 
-void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
+void View::draw_page_title(ui::Canvas &canvas, ui::Painter &paint, const char *parent,
+                           const char *title, const std::string &scope, Color scope_color,
+                           int glyph) const
 {
     auto &list = canvas.list;
     const auto &t = theme_;
-    const auto &page = menu_.pages[menu_.tile];
-    const char *settings = i18n::tr("Settings");
-    const float prefix = std::min(342.0f, paint.heading_width(settings, 38.0f));
-    paint.bounded_heading(settings, kLeft, 205.0f, 38.0f, t.text_muted, prefix);
+    const float prefix = std::min(342.0f, paint.heading_width(parent, 38.0f));
+    paint.bounded_heading(parent, kLeft, 205.0f, 38.0f, t.text_muted, prefix);
     const float x = kLeft + prefix + 32.0f;
     list.line(x, 182.0f, x + 10.0f, 192.0f, 3.0f, t.text_muted);
     list.line(x + 10.0f, 192.0f, x, 202.0f, 3.0f, t.text_muted);
-    const bool per_pc = menu_.tile == SettingsMenu::pc;
-    const bool language = menu_.language_picker;
-    const char *title = language ? i18n::tr("Language") : page.title;
-    const bool local = menu_.tile == SettingsMenu::general ||
-                       menu_.tile == SettingsMenu::controller ||
-                       menu_.tile == SettingsMenu::audio || menu_.tile == SettingsMenu::diagnostics;
-    const std::string scope = per_pc     ? form_.row(kHostIdentity)->text
-                              : language ? form_.row(kLanguage)->text
-                              : local    ? i18n::tr("This PS5")
-                                         : i18n::tr("All PCs");
     const float scope_width = std::min(448.0f, paint.label_width(scope, 25.0f));
     const float available = (kLeft + kWidth) - scope_width - x - 112.0f;
     const float title_size = std::clamp(
@@ -524,14 +806,29 @@ void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
                           available);
     const float glyph_x = kLeft + kWidth - scope_width - 32.0f;
     list.push_transform(0.60f, glyph_x, 192.0f, 0, 0);
-    icon(list,
-         language ? SettingsMenu::general
-         : local  ? SettingsMenu::controller
-                  : SettingsMenu::pc,
-         glyph_x, 192.0f, t.primary);
+    icon(list, glyph, glyph_x, 192.0f, t.primary);
     list.pop_transform();
-    paint.bounded_label(scope, kLeft + kWidth, 201.0f, 25.0f, per_pc ? t.primary : t.text_muted,
-                        scope_width, gfx::Align::right);
+    paint.bounded_label(scope, kLeft + kWidth, 201.0f, 25.0f, scope_color, scope_width,
+                        gfx::Align::right);
+}
+
+void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    const bool per_pc = menu_.tile == SettingsMenu::pc;
+    const bool language = menu_.language_picker;
+    const bool local = menu_.tile == SettingsMenu::general ||
+                       menu_.tile == SettingsMenu::controller ||
+                       menu_.tile == SettingsMenu::audio || menu_.tile == SettingsMenu::diagnostics;
+    const std::string scope = per_pc     ? form_.row(kHostIdentity)->text
+                              : language ? form_.row(kLanguage)->text
+                              : local    ? i18n::tr("This PS5")
+                                         : i18n::tr("All PCs");
+    draw_page_title(canvas, paint, i18n::tr("Settings"),
+                    language ? i18n::tr("Language") : menu_.pages[menu_.tile].title, scope,
+                    per_pc ? theme_.primary : theme_.text_muted,
+                    language ? SettingsMenu::general
+                    : local  ? SettingsMenu::controller
+                             : SettingsMenu::pc);
 }
 
 void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
@@ -552,23 +849,32 @@ void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
     }
 
     const auto &page = menu_.pages[menu_.tile];
+    draw_form_rows(canvas, paint, form_, page.first, page.end, menu_.tile != SettingsMenu::decoder,
+                   menu_.tile == SettingsMenu::general);
+}
+
+void View::draw_form_rows(ui::Canvas &canvas, ui::Painter &paint, const ui::Form &form, int first,
+                          int end, bool explain_pairs, bool plain_actions) const
+{
+    auto &list = canvas.list;
+    const auto &t = theme_;
     int count = 0;
-    for (int i = page.first; i < page.end; ++i)
-        if (form_.row_at(i).visible)
+    for (int i = first; i < end; ++i)
+        if (form.row_at(i).visible)
             ++count;
-    const bool explain = count == 2 && menu_.tile != SettingsMenu::decoder;
+    const bool explain = count == 2 && explain_pairs;
     const float pitch =
         explain ? 246.0f
                 : std::min(92.0f, (kHeight + 10.0f) / static_cast<float>(std::max(1, count)));
     float y = kTop;
-    for (int i = page.first; i < page.end; ++i)
+    for (int i = first; i < end; ++i)
     {
-        const auto &row = form_.row_at(i);
+        const auto &row = form.row_at(i);
         if (!row.visible)
             continue;
-        const bool focus = i == form_.focus();
+        const bool focus = i == form.focus();
         const bool locked = row.disabled || model_.session_only();
-        const Rect box{kLeft, y, form_.bounds().w, explain ? 106.0f : pitch - 10.0f};
+        const Rect box{kLeft, y, form.bounds().w, explain ? 106.0f : pitch - 10.0f};
         y += pitch;
         if (focus)
             highlight(list, t, box, 11.0f);
@@ -585,8 +891,7 @@ void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
         if (row.kind == ui::FormRowKind::action)
         {
             paint.bounded_label(row.label, left, cy + 10.0f, 27.0f,
-                                focus || menu_.tile == SettingsMenu::general ? label : t.warning,
-                                box.w - 108.0f);
+                                focus || plain_actions ? label : t.warning, box.w - 108.0f);
             if (!locked)
                 ui::draw_button(list, canvas.fonts, glyphs(paint), ui::Button::cross,
                                 right + 18.0f - ui::button_width(ui::Button::cross, 32.0f), cy,
@@ -599,7 +904,7 @@ void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
         const bool slider = row.kind == ui::FormRowKind::slider;
         if (slider)
         {
-            value = form_.slider_text(row);
+            value = form.slider_text(row);
             less = row.value > row.minimum;
             more = row.value < row.maximum;
         }
@@ -616,8 +921,8 @@ void View::draw_settings_rows(ui::Canvas &canvas, ui::Painter &paint) const
             more = row.stepper.value() < row.stepper.maximum();
         }
         else
-            value = form_.choice_text(row.id);
-        if (row.disabled && row.id == kChroma)
+            value = form.choice_text(row.id);
+        if (row.disabled && (row.id == kChroma || row.id == kGameChroma))
             value = "4:2:0 · " + std::string(i18n::tr("4:4:4 requires PyroWave"));
         else if (row.disabled && (row.id == kVrrImmediateFlips || row.id == kVrrReflip))
             value = i18n::tr("PyroWave only");

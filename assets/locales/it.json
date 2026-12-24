@@ -580,5 +580,14 @@
   "Reconnect automatically": "Riconnetti automaticamente",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Dopo un'interruzione di rete, prova per un minuto al massimo a riprendere il gioco. Non avvia e non chiude mai un gioco.",
   "Reconnecting to the PC": "Riconnessione al PC",
-  "Hold to stop and return to the launcher": "Tieni premuto per interrompere e tornare al menu"
+  "Hold to stop and return to the launcher": "Tieni premuto per interrompere e tornare al menu",
+  "Use default": "Predefinito",
+  "Game settings": "Impostazioni del gioco",
+  "Start in mouse mode": "Avvia in modalità mouse",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Il controller muove il puntatore da subito. Touchpad + Quadrato per tornare indietro.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Mira ruotando il controller. Se impostato qui, un cambio nel menu dello stream vale per questo gioco.",
+  "Reset game settings": "Ripristina impostazioni gioco",
+  "Every setting of this game goes back to Use default.": "Tutte le impostazioni di questo gioco tornano a Predefinito.",
+  "%s will use the default settings again.": "%s userà di nuovo le impostazioni predefinite.",
+  "Use for this game": "Usa per questo gioco"
 }

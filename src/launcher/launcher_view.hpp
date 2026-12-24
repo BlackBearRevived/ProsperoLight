@@ -239,6 +239,15 @@ class View
     bool no_matches() const;
     void open_app_menu(hui::ui::Feedback &feedback);
     void run_app_menu(int tag, hui::ui::Feedback &feedback);
+    // The selected game's own settings (Triangle, Game settings).
+    void build_game_form();
+    void open_game_page(hui::ui::Feedback &feedback);
+    void close_game_page();
+    void sync_game_page();
+    void sync_selected_stream();
+    void apply_game_setting(int id);
+    void reset_game_settings();
+    void update_game_page(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void launch(hui::ui::Feedback &feedback);
     void begin_stream(hui::ui::Feedback &feedback);
     bool launch_target_matches() const;
@@ -256,6 +265,12 @@ class View
     void draw_settings(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_grid(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_topic_title(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_page_title(hui::ui::Canvas &canvas, hui::ui::Painter &paint, const char *parent,
+                         const char *title, const std::string &scope, hui::gfx::Color scope_color,
+                         int glyph) const;
+    void draw_form_rows(hui::ui::Canvas &canvas, hui::ui::Painter &paint, const hui::ui::Form &form,
+                        int first, int end, bool explain_pairs, bool plain_actions) const;
+    void draw_game_page(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_rows(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_help(hui::ui::Canvas &canvas, hui::ui::Painter &paint,
                             const hui::gfx::Rect &inside) const;
@@ -315,6 +330,15 @@ class View
     int app_menu_id_ = 0;
     hui::ui::InputPrompt search_prompt_;
     std::vector<int> favourites_; // the listed apps drawn with a star, by id
+    std::vector<int> tuned_;      // those with settings of their own, by id
+    // What the selected app streams with: its own values over the PC's and the global ones.
+    moonlight_stream_options_t selected_stream_{};
+    // Game settings, over the Games page
+    bool game_page_ = false;
+    std::string game_page_name_;
+    hui::ui::Form game_form_;
+    bool game_custom_fps_ = false;
+    unsigned game_default_mbps_ = 0; // what "Use default" is for the bitrate row
     std::vector<Artwork> artwork_;
     std::vector<std::uint32_t> released_;
     std::string art_host_;

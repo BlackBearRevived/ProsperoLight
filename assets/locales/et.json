@@ -580,5 +580,14 @@
   "Reconnect automatically": "Taasta ühendus automaatselt",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Pärast võrgukatkestust proovib kuni minuti mängu jätkata. Ei käivita ega sulge kunagi mängu.",
   "Reconnecting to the PC": "Arvutiga ühenduse taastamine",
-  "Hold to stop and return to the launcher": "Hoia all, et peatada ja menüüsse naasta"
+  "Hold to stop and return to the launcher": "Hoia all, et peatada ja menüüsse naasta",
+  "Use default": "Vaikimisi",
+  "Game settings": "Mängu seaded",
+  "Start in mouse mode": "Alusta hiirerežiimis",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Pult liigutab kursorit algusest peale. Puuteplaat + ruut lülitab tagasi.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Sihi pulti pöörates. Kui see on siin määratud, salvestub voogedastuse menüü muudatus sellele mängule.",
+  "Reset game settings": "Taasta mängu seaded",
+  "Every setting of this game goes back to Use default.": "Kõik selle mängu seaded lähevad tagasi vaikeväärtusele.",
+  "%s will use the default settings again.": "%s kasutab taas vaikeseadeid.",
+  "Use for this game": "Kasuta selles mängus"
 }

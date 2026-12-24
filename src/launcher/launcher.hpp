@@ -51,6 +51,7 @@ struct Selection
     // A forwarder started this stream and wants the app closed when it ends.
     bool exit_after_stream = false;
     moonlight_session_overrides_t session_overrides{};
+    moonlight_game_options_t game{}; // what the game has of its own
 };
 
 enum class Result

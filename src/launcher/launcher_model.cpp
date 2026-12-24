@@ -203,11 +203,16 @@ void Model::ArrangeApps()
         library_ = host && kept ? prosperolight::game_library::load(*host)
                                 : prosperolight::game_library::Library{};
         library_path_ = path;
+        game_settings_ = host && kept ? prosperolight::game_settings::load(*host)
+                                      : prosperolight::game_settings::Store{};
     }
     bool moved = false;
     app_entries_ = prosperolight::game_library::match(library_, backend_.apps, &moved);
     if (moved && host && kept)
         (void)prosperolight::game_library::save(*host, library_);
+    setting_entries_ = prosperolight::game_library::match(game_settings_, backend_.apps, &moved);
+    if (moved && host && kept)
+        (void)prosperolight::game_settings::save(*host, game_settings_);
     shown_apps_ = arranged(library_, backend_.apps, app_entries_, backend_.current_app_id,
                            asked_app_, folded(search_.c_str()));
 }
@@ -663,11 +668,56 @@ void Model::StopApp()
     requests_.push_back(job);
 }
 
+bool Model::has_game_settings(unsigned index) const
+{
+    return index < setting_entries_.size() && setting_entries_[index] >= 0;
+}
+
+prosperolight::game_settings::Settings Model::GameSettings() const
+{
+    if (!has_game_settings(selected_app_))
+        return {};
+    return game_settings_.entries[static_cast<std::size_t>(setting_entries_[selected_app_])]
+        .settings;
+}
+
+bool Model::SetGameSettings(const prosperolight::game_settings::Settings &settings)
+{
+    const moonlight_config_host_t *host = selected_host();
+    if (!host || session_only_ || selected_app_ >= backend_.apps.size())
+        return false;
+    const moonlight_backend_app_t app = SelectedApp();
+    prosperolight::game_settings::Store changed = game_settings_;
+    if (!prosperolight::game_library::edit(changed, app.id, app.name, [&settings](auto &entry)
+                                           { entry.settings = settings; }) ||
+        !prosperolight::game_settings::save(*host, changed))
+    {
+        Notify(NoticeKind::error, i18n::tr("Settings were not saved"),
+               i18n::tr("The console refused the file."));
+        return false;
+    }
+    game_settings_ = std::move(changed);
+    setting_entries_ = prosperolight::game_library::match(game_settings_, backend_.apps);
+    ++revision_;
+    return true;
+}
+
+moonlight_stream_options_t
+Model::StreamOptionsWith(const prosperolight::game_settings::Settings &settings) const
+{
+    moonlight_stream_options_t options = moonlight::saved_stream_options(config_);
+    const moonlight_config_host_t *host = selected_host();
+    if (!session_only_)
+        prosperolight::game_settings::resolve(
+            settings,
+            host ? prosperolight::host_preferences(host).bitrate_mbps : std::array<unsigned, 3>{},
+            options);
+    return options;
+}
+
 bool Model::ResolveStreamOptions(moonlight_stream_options_t &options, std::string &error) const
 {
-    options = moonlight::saved_stream_options(config_);
-    if (!session_only_)
-        options.bitrate_kbps = stream_bitrate_mbps() * 1000u;
+    options = StreamOptionsWith(GameSettings());
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
         return prosperolight::test_lab::resolve_profile(
@@ -702,6 +752,17 @@ bool Model::SaveSuggestedBitrate(const moonlight::BitrateOffer &offer)
     const moonlight_config_host_t *host = FindHost(offer.host, offer.port);
     if (session_only_ || !host || !offer.suggestion.suggested_mbps)
         return false;
+    if (!offer.app_name.empty())
+    {
+        if (!prosperolight::game_settings::edit(
+                *host, offer.app_id, offer.app_name.c_str(), [&offer](auto &settings)
+                { settings.bitrate_mbps = offer.suggestion.suggested_mbps; }))
+            return false;
+        library_path_.clear(); // read this PC's files again
+        ArrangeApps();
+        ++revision_;
+        return true;
+    }
     auto preferences = prosperolight::host_preferences(host);
     preferences.bitrate_mbps[offer.suggestion.codec] = offer.suggestion.suggested_mbps;
     if (!prosperolight::host_preferences_save(*host, preferences))

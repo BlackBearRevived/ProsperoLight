@@ -580,5 +580,14 @@
   "Reconnect automatically": "เชื่อมต่อใหม่อัตโนมัติ",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "เมื่อเครือข่ายหลุด จะพยายามเล่นเกมต่อนานสูงสุดหนึ่งนาที ไม่เปิดหรือปิดเกมเอง",
   "Reconnecting to the PC": "กำลังเชื่อมต่อกับพีซีอีกครั้ง",
-  "Hold to stop and return to the launcher": "กดค้างเพื่อหยุดและกลับไปที่เมนู"
+  "Hold to stop and return to the launcher": "กดค้างเพื่อหยุดและกลับไปที่เมนู",
+  "Use default": "ค่าเริ่มต้น",
+  "Game settings": "การตั้งค่าเกม",
+  "Start in mouse mode": "เริ่มในโหมดเมาส์",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "คอนโทรลเลอร์เลื่อนตัวชี้ตั้งแต่เริ่ม ทัชแพด + สี่เหลี่ยม สลับกลับ",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "เล็งโดยหมุนคอนโทรลเลอร์ เมื่อตั้งที่นี่ การเปลี่ยนในเมนูสตรีมจะบันทึกไว้สำหรับเกมนี้",
+  "Reset game settings": "รีเซ็ตการตั้งค่าเกม",
+  "Every setting of this game goes back to Use default.": "การตั้งค่าทั้งหมดของเกมนี้จะกลับเป็นค่าเริ่มต้น",
+  "%s will use the default settings again.": "%s จะใช้การตั้งค่าเริ่มต้นอีกครั้ง",
+  "Use for this game": "ใช้กับเกมนี้"
 }

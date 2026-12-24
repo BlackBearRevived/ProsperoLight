@@ -580,5 +580,14 @@
   "Reconnect automatically": "Tự động kết nối lại",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Sau khi mất mạng, thử tiếp tục trò chơi trong tối đa một phút. Không bao giờ mở hay đóng trò chơi.",
   "Reconnecting to the PC": "Đang kết nối lại với PC",
-  "Hold to stop and return to the launcher": "Giữ để dừng và quay lại menu"
+  "Hold to stop and return to the launcher": "Giữ để dừng và quay lại menu",
+  "Use default": "Mặc định",
+  "Game settings": "Cài đặt trò chơi",
+  "Start in mouse mode": "Bắt đầu ở chế độ chuột",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Tay cầm di chuyển con trỏ ngay từ đầu. Touchpad + Vuông để chuyển lại.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Ngắm bằng cách xoay tay cầm. Khi đã đặt ở đây, thay đổi trong menu stream được lưu cho trò chơi này.",
+  "Reset game settings": "Đặt lại cài đặt trò chơi",
+  "Every setting of this game goes back to Use default.": "Mọi cài đặt của trò chơi này trở về Mặc định.",
+  "%s will use the default settings again.": "%s sẽ dùng lại cài đặt mặc định.",
+  "Use for this game": "Dùng cho trò chơi này"
 }

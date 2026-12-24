@@ -190,6 +190,7 @@ bool FillSelection(const Model &model, Selection *selection)
     selection->decoder_pipeline = effective.decoder_pipeline;
     selection->decoder_cores = effective.decoder_cores;
     selection->session_overrides = effective.session_overrides;
+    selection->game = effective.game;
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active() &&
         !prosperolight::test_lab::write_profile_status(

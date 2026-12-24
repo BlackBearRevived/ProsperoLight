@@ -188,5 +188,8 @@ struct BitrateOffer
     std::string host;
     uint16_t port = 0;
     BitrateSuggestion suggestion;
+    // The game, when its own bitrate was streamed: the suggestion is then for it alone.
+    int app_id = 0;
+    std::string app_name;
 };
 } // namespace moonlight

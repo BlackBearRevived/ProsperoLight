@@ -37,7 +37,7 @@ For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120*
 
 ## Bitrate suggestions
 
-When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**.
+When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**. After a stream that used a game's own bitrate, the suggestion is for that game and the button is **Use for this game**.
 
 | What the stream showed | What you see |
 | --- | --- |

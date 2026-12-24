@@ -580,5 +580,14 @@
   "Reconnect automatically": "Otomatik yeniden bağlan",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Ağ kesintisinden sonra en fazla bir dakika oyunu sürdürmeyi dener. Asla oyun başlatmaz veya kapatmaz.",
   "Reconnecting to the PC": "Bilgisayara yeniden bağlanılıyor",
-  "Hold to stop and return to the launcher": "Durdurup menüye dönmek için basılı tut"
+  "Hold to stop and return to the launcher": "Durdurup menüye dönmek için basılı tut",
+  "Use default": "Varsayılan",
+  "Game settings": "Oyun ayarları",
+  "Start in mouse mode": "Fare modunda başlat",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Kontrol cihazı baştan itibaren imleci hareket ettirir. Dokunmatik yüzey + Kare geri döner.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Kontrol cihazını çevirerek nişan alın. Burada ayarlanınca yayın menüsündeki değişiklik bu oyun için saklanır.",
+  "Reset game settings": "Oyun ayarlarını sıfırla",
+  "Every setting of this game goes back to Use default.": "Bu oyunun tüm ayarları Varsayılan'a döner.",
+  "%s will use the default settings again.": "%s yeniden varsayılan ayarları kullanacak.",
+  "Use for this game": "Bu oyun için kullan"
 }

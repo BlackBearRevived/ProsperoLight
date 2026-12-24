@@ -580,5 +580,14 @@
   "Reconnect automatically": "Automaticky znovu připojit",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Po výpadku sítě se až minutu pokouší pokračovat ve hře. Nikdy hru nespouští ani nezavírá.",
   "Reconnecting to the PC": "Obnovování připojení k PC",
-  "Hold to stop and return to the launcher": "Podržením ukončíte a vrátíte se do nabídky"
+  "Hold to stop and return to the launcher": "Podržením ukončíte a vrátíte se do nabídky",
+  "Use default": "Výchozí",
+  "Game settings": "Nastavení hry",
+  "Start in mouse mode": "Spustit v režimu myši",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Ovladač od začátku pohybuje ukazatelem. Touchpad + čtverec přepne zpět.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Miřte otáčením ovladače. Po nastavení zde se změna v nabídce streamu uloží pro tuto hru.",
+  "Reset game settings": "Obnovit nastavení hry",
+  "Every setting of this game goes back to Use default.": "Všechna nastavení této hry se vrátí na Výchozí.",
+  "%s will use the default settings again.": "%s bude znovu používat výchozí nastavení.",
+  "Use for this game": "Použít pro tuto hru"
 }

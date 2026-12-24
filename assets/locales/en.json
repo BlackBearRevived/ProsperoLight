@@ -580,5 +580,14 @@
   "Reconnect automatically": "Reconnect automatically",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.",
   "Reconnecting to the PC": "Reconnecting to the PC",
-  "Hold to stop and return to the launcher": "Hold to stop and return to the launcher"
+  "Hold to stop and return to the launcher": "Hold to stop and return to the launcher",
+  "Use default": "Use default",
+  "Game settings": "Game settings",
+  "Start in mouse mode": "Start in mouse mode",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "The controller moves the pointer from the start. Touchpad + Square switches back.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.",
+  "Reset game settings": "Reset game settings",
+  "Every setting of this game goes back to Use default.": "Every setting of this game goes back to Use default.",
+  "%s will use the default settings again.": "%s will use the default settings again.",
+  "Use for this game": "Use for this game"
 }

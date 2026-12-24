@@ -580,5 +580,14 @@
   "Reconnect automatically": "अपने आप फिर कनेक्ट करें",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "नेटवर्क टूटने के बाद एक मिनट तक गेम जारी रखने की कोशिश करता है। यह कभी गेम शुरू या बंद नहीं करता।",
   "Reconnecting to the PC": "PC से फिर कनेक्ट हो रहा है",
-  "Hold to stop and return to the launcher": "रोककर मेन्यू पर लौटने के लिए दबाए रखें"
+  "Hold to stop and return to the launcher": "रोककर मेन्यू पर लौटने के लिए दबाए रखें",
+  "Use default": "डिफ़ॉल्ट",
+  "Game settings": "गेम सेटिंग",
+  "Start in mouse mode": "माउस मोड में शुरू करें",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "कंट्रोलर शुरू से पॉइंटर चलाता है। टचपैड + स्क्वेयर वापस बदलता है।",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "कंट्रोलर घुमाकर निशाना लगाएँ। यहाँ सेट करने पर स्ट्रीम मेनू का बदलाव इसी गेम के लिए रहता है।",
+  "Reset game settings": "गेम सेटिंग रीसेट करें",
+  "Every setting of this game goes back to Use default.": "इस गेम की सभी सेटिंग डिफ़ॉल्ट पर लौटती हैं।",
+  "%s will use the default settings again.": "%s फिर से डिफ़ॉल्ट सेटिंग इस्तेमाल करेगा।",
+  "Use for this game": "इस गेम के लिए"
 }

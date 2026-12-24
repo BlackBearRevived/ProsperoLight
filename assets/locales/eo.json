@@ -580,5 +580,14 @@
   "Reconnect automatically": "Aŭtomate rekonekti",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Post reta interrompo, provas dum ĝis unu minuto daŭrigi la ludon. Ĝi neniam lanĉas nek fermas ludon.",
   "Reconnecting to the PC": "Rekonektado al la komputilo",
-  "Hold to stop and return to the launcher": "Tenu por ĉesi kaj reveni al la menuo"
+  "Hold to stop and return to the launcher": "Tenu por ĉesi kaj reveni al la menuo",
+  "Use default": "Defaŭlto",
+  "Game settings": "Ludagordoj",
+  "Start in mouse mode": "Komenci en musa reĝimo",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "La regilo movas la montrilon ekde la komenco. Tuŝplato + Kvadrato reŝaltas.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Celu turnante la regilon. Se agordite ĉi tie, ŝanĝo en la elsenda menuo konserviĝas por ĉi tiu ludo.",
+  "Reset game settings": "Restarigi ludagordojn",
+  "Every setting of this game goes back to Use default.": "Ĉiuj agordoj de ĉi tiu ludo revenas al Defaŭlto.",
+  "%s will use the default settings again.": "%s denove uzos la defaŭltajn agordojn.",
+  "Use for this game": "Por ĉi tiu ludo"
 }

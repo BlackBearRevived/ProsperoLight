@@ -76,6 +76,12 @@ inline std::string host_games_path(const moonlight_config_host_t &host, bool ide
 {
     return host_setting_path(host, identity, "-games.txt");
 }
+// The stream settings of this PC's games (game_settings.hpp).
+inline std::string host_game_settings_path(const moonlight_config_host_t &host,
+                                           bool identity = true)
+{
+    return host_setting_path(host, identity, "-game-settings.txt");
+}
 inline bool read_host_preferences(const std::string &path, HostPreferences &p)
 {
     FILE *f = std::fopen(path.c_str(), "rb");
@@ -101,10 +107,22 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
         if (bitrates[i] > kHostBitrateMax)
             return false;
     }
-    p = {b[4] != 0,  b[5],      b[6],       b[7],
-         b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13],     b[14] != 0, b[15],
-         b[16] != 0, bitrates,  b[23],      b[24] != 0,
+    p = {b[4] != 0,
+         b[5],
+         b[6],
+         b[7],
+         b[8] != 0,
+         b[9] != 0,
+         b[10] != 0,
+         static_cast<NetworkMode>(b[11]),
+         b[12] != 0,
+         b[13],
+         b[14] != 0,
+         b[15],
+         b[16] != 0,
+         bitrates,
+         b[23],
+         b[24] != 0,
          b[3] < 8 || b[25] != 0}; // on for files from before the setting
     return true;
 }
@@ -180,5 +198,7 @@ inline void host_preferences_remove(const moonlight_config_host_t &host)
     std::remove(host_commands_path(host, false).c_str());
     std::remove(host_games_path(host).c_str());
     std::remove(host_games_path(host, false).c_str());
+    std::remove(host_game_settings_path(host).c_str());
+    std::remove(host_game_settings_path(host, false).c_str());
 }
 } // namespace prosperolight

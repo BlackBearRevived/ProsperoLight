@@ -580,5 +580,14 @@
   "Reconnect automatically": "தானாக மீண்டும் இணை",
   "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "பிணையம் துண்டித்தால், ஒரு நிமிடம் வரை விளையாட்டைத் தொடர முயலும். விளையாட்டைத் தொடங்காது, மூடாது.",
   "Reconnecting to the PC": "PC-யுடன் மீண்டும் இணைக்கிறது",
-  "Hold to stop and return to the launcher": "நிறுத்தி மெனுவுக்குத் திரும்ப அழுத்திப் பிடிக்கவும்"
+  "Hold to stop and return to the launcher": "நிறுத்தி மெனுவுக்குத் திரும்ப அழுத்திப் பிடிக்கவும்",
+  "Use default": "இயல்புநிலை",
+  "Game settings": "விளையாட்டு அமைப்புகள்",
+  "Start in mouse mode": "சுட்டி முறையில் தொடங்கு",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "கட்டுப்படுத்தி தொடக்கம் முதல் சுட்டியை நகர்த்தும். டச்பேட் + சதுரம் மீண்டும் மாற்றும்.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "கட்டுப்படுத்தியைத் திருப்பி குறிவைக்கவும். இங்கே அமைத்தால், ஸ்ட்ரீம் மெனு மாற்றம் இந்த விளையாட்டுக்குச் சேமிக்கப்படும்.",
+  "Reset game settings": "விளையாட்டு அமைப்பை மீட்டமை",
+  "Every setting of this game goes back to Use default.": "இந்த விளையாட்டின் எல்லா அமைப்புகளும் இயல்புநிலைக்குத் திரும்பும்.",
+  "%s will use the default settings again.": "%s மீண்டும் இயல்புநிலை அமைப்புகளைப் பயன்படுத்தும்.",
+  "Use for this game": "இந்த விளையாட்டுக்கு"
 }

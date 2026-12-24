@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.380 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.380) for Settings in nine topics, separate PCs and settings for each PS5 user, running the PC's commands from the stream menu, microphone passthrough, matching the PC's display to the PS5, statistics graphs and VRR at 60 Hz.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.400 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.400) for search, favourites and sorting on the Games page, gyro aiming, HDR tone mapping to your TV, a bitrate for each PC with suggestions, PCs over IPv6 and `.local` names, one-time PIN pairing with Apollo, waking the PC at start and disconnecting when idle.
 
 ## Project foundation
 

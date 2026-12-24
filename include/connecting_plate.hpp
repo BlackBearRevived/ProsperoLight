@@ -51,6 +51,10 @@ constexpr std::size_t surface_bytes(bool hdr)
     return hdr ? samples * 3u : samples * 3u / 2u;
 }
 
+// The whole rows, first to last, in which two pictures (kWidth RGBA pixels a row, of
+// one size) differ. Empty when they do not.
+Range changed_rows(const std::vector<std::uint8_t> &from, const std::vector<std::uint8_t> &to);
+
 class Plate
 {
   public:

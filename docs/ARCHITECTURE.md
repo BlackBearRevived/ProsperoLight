@@ -104,6 +104,14 @@ may still take additional time. AGC is initialised once per process, by the
 OpenGL runtime when the launcher draws its first frame; the stream's presenter
 uses that initialisation.
 
+A network drop is the exception to "the launcher is built again". The stream
+reports why it ended (`include/stream_reconnect.hpp`), and for a lost connection
+`main.cpp` runs it again with the same options and `resume_until_us` set, up to
+60 seconds after the drop. That run waits for the PC to answer and then resumes
+only if the same app is still running; it never launches or quits one. Its
+connecting screen is the launcher's picture with the few rows that differ
+replaced, captured before the first stream started.
+
 The build creates minimal linker-only import stubs from
 `vendor/ps5/sdk/stubs/*_link_stub.c` for PS5 system modules that are not in the
 bundled SDK stub set. They only describe unresolved imports to the native

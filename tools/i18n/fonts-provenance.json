@@ -6,11 +6,11 @@
     "NotoSansDevanagari": "2eb029d8ca8bfafd7e95b6567b61ec38b63378065529157a2a89298a4fb089f8",
     "NotoSansTamil": "b27fa475a4a14d06591625dc50947edae9bf70373271c0cdc92df271b7b219d0",
     "NotoSansThai": "f14a92abd4ce0b5711a8987d1eeee15ed422b1d6652fd49af721ef0a06ffcf36",
-    "NotoSansSC": "95570592ca58b72f9b585129e9274c6dbce5b7fa76878f42d7960212ea3c7bad",
-    "NotoSansTC": "632a364481b132d2c05e7f055aefaa8bdba4b62dd9394843255ea0d76a57dcb1",
-    "NotoSansJP": "df082cfd882c6eb3938b6e0915e8dc875c2bb75f828aa309543043fa82c54edb",
-    "NotoSansKR": "02b2f80c71210a7080a9a1761fa93a6c3731b4d670d182bd1d889f2e4fe1f19f"
+    "NotoSansSC": "342b4953e23c2369f58359780fc7d309a9202bb0f1c0373b413aab7e001d89b6",
+    "NotoSansTC": "7497954156df492b63d2cae1e0b8a6f910f1b3f6209916f9e4c31431c78ccfe5",
+    "NotoSansJP": "f77c8393cfc3d1d319199ae30f6f448565fa1fb34d279688db1f9cf57030b331",
+    "NotoSansKR": "6a7044d44306ecd0a6f71efa7a5087d5f03ba67071d68320427932d52e608942"
   },
-  "shaped_glyphs": 1199,
-  "codepoints": 2989
+  "shaped_glyphs": 1200,
+  "codepoints": 2994
 }

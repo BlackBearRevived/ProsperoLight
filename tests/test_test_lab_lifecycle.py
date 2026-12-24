@@ -231,12 +231,13 @@ int main(int,char **argv) {
 #include <cstdint>
 #include <cstddef>
 #include <pthread.h>
+namespace moonlight::reconnect {struct HoldToCancel {};}
 struct native_renderer_state_t;
 struct ps5_controller_state_t {std::atomic<int> requested_stop{0};};
 static constexpr uint64_t CONNECTION_SETUP_TIMEOUT_US=10000000;
 static unsigned http_calls=0,li_calls=0;
 static uint64_t monotonic_us(){return 100;}
-static int ps5_controller_disconnect_only(ps5_controller_state_t *){return 0;}
+static int ps5_controller_disconnect_only(ps5_controller_state_t *,moonlight::reconnect::HoldToCancel *){return 0;}
 static void http_interrupt(){++http_calls;}
 static void LiInterruptConnection(){++li_calls;}
 static int sceKernelUsleep(uint32_t){return 0;}
@@ -282,13 +283,14 @@ int main(){
 #include <cstdint>
 #include <cstddef>
 #include <pthread.h>
+namespace moonlight::reconnect {struct HoldToCancel {};}
 struct native_renderer_state_t;
 struct ps5_controller_state_t {std::atomic<int> requested_stop{0};};
 static constexpr uint64_t CONNECTION_SETUP_TIMEOUT_US=20000000;
 static uint64_t now_us=0;
 static unsigned http_calls=0,sleeps=0;
 static uint64_t monotonic_us(){return now_us;}
-static int ps5_controller_disconnect_only(ps5_controller_state_t *){return 0;}
+static int ps5_controller_disconnect_only(ps5_controller_state_t *,moonlight::reconnect::HoldToCancel *){return 0;}
 static void http_interrupt(){++http_calls;}
 static void LiInterruptConnection(){}
 struct connection_loading_state;
@@ -307,8 +309,10 @@ int main(){
  assert(state.started_us==60000000 && state.host_launch_pending==0);
  now_us+=CONNECTION_SETUP_TIMEOUT_US-1;run(state);
  assert(state.timed_out==0 && http_calls==0);
+ assert(!connection_setup_cancelled());
  now_us+=1;run(state);
  assert(state.timed_out==1 && state.cancel_requested==1 && http_calls>0);
+ assert(connection_setup_cancelled());
  active_connection_loading.store(nullptr);
  connection_setup_clock_hold(1);
 }

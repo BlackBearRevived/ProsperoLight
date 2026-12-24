@@ -573,5 +573,9 @@
   "Disconnecting in %u s": "Kobler fra om %u s",
   "Quitting the game in %u s": "Avslutter spillet om %u s",
   "Press any button to keep streaming": "Trykk på en knapp for å fortsette",
-  "No input for %u minutes.": "Ingen inndata på %u minutter."
+  "No input for %u minutes.": "Ingen inndata på %u minutter.",
+  "Reconnect automatically": "Koble til igjen automatisk",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Etter et nettverksbrudd prøver den i opptil ett minutt å fortsette spillet. Den starter eller lukker aldri et spill.",
+  "Reconnecting to the PC": "Kobler til PC-en igjen",
+  "Hold to stop and return to the launcher": "Hold inne for å stoppe og gå tilbake til menyen"
 }

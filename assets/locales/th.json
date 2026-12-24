@@ -573,5 +573,9 @@
   "Disconnecting in %u s": "จะตัดการเชื่อมต่อใน %u วินาที",
   "Quitting the game in %u s": "จะออกจากเกมใน %u วินาที",
   "Press any button to keep streaming": "กดปุ่มใดก็ได้เพื่อเล่นต่อ",
-  "No input for %u minutes.": "ไม่มีการป้อนข้อมูลนาน %u นาที"
+  "No input for %u minutes.": "ไม่มีการป้อนข้อมูลนาน %u นาที",
+  "Reconnect automatically": "เชื่อมต่อใหม่อัตโนมัติ",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "เมื่อเครือข่ายหลุด จะพยายามเล่นเกมต่อนานสูงสุดหนึ่งนาที ไม่เปิดหรือปิดเกมเอง",
+  "Reconnecting to the PC": "กำลังเชื่อมต่อกับพีซีอีกครั้ง",
+  "Hold to stop and return to the launcher": "กดค้างเพื่อหยุดและกลับไปที่เมนู"
 }

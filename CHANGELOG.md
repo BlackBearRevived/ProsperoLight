@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Reconnect automatically after a network drop (#228).** When the network fails during a stream, ProsperoLight now shows a reconnecting screen and tries for up to 60 seconds to resume the same game with the same settings, instead of returning to the launcher with an error. Hold **Circle** to stop waiting. It only resumes: it never starts, closes or switches a game, and it stops after three drops in five minutes. It is on by default for each PC; turn it off with **Settings → PC settings → Reconnect automatically**.
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

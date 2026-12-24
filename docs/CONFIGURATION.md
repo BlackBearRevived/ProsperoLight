@@ -283,6 +283,14 @@ The setting is saved with that PC’s preferences in
 `config/prosperolight-host-quit.bin` supplies the default until a PC has its
 own saved preferences.
 
+### Reconnect automatically
+
+**Reconnect automatically** (On by default) is saved with the same PC
+preferences. Files written before this setting existed read as On. Older
+versions of ProsperoLight do not read the new file format and use their
+defaults for that PC. See the
+[user guide](USER_GUIDE.md#reconnect-after-a-network-drop).
+
 ### Disconnect when idle
 
 **Disconnect when idle** (Off by default, or 10, 20, 30, 60 or 120 minutes) and

@@ -573,5 +573,9 @@
   "Disconnecting in %u s": "%u விநாடியில் துண்டிக்கப்படும்",
   "Quitting the game in %u s": "%u விநாடியில் விளையாட்டு மூடப்படும்",
   "Press any button to keep streaming": "தொடர ஏதேனும் பொத்தானை அழுத்தவும்",
-  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை."
+  "No input for %u minutes.": "%u நிமிடங்களாக உள்ளீடு இல்லை.",
+  "Reconnect automatically": "தானாக மீண்டும் இணை",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "பிணையம் துண்டித்தால், ஒரு நிமிடம் வரை விளையாட்டைத் தொடர முயலும். விளையாட்டைத் தொடங்காது, மூடாது.",
+  "Reconnecting to the PC": "PC-யுடன் மீண்டும் இணைக்கிறது",
+  "Hold to stop and return to the launcher": "நிறுத்தி மெனுவுக்குத் திரும்ப அழுத்திப் பிடிக்கவும்"
 }

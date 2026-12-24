@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "A desligar em %u s",
   "Quitting the game in %u s": "O jogo fecha em %u s",
   "Press any button to keep streaming": "Prima qualquer botão para continuar",
-  "No input for %u minutes.": "Sem comandos durante %u minutos."
+  "No input for %u minutes.": "Sem comandos durante %u minutos.",
+  "Reconnect automatically": "Voltar a ligar automaticamente",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Após uma falha de rede, tenta durante um minuto, no máximo, retomar o jogo. Nunca inicia nem fecha um jogo.",
+  "Reconnecting to the PC": "A voltar a ligar ao PC",
+  "Hold to stop and return to the launcher": "Mantenha premido para parar e voltar ao menu"
 }

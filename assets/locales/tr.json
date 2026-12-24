@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "Bağlantı %u sn içinde kesilecek",
   "Quitting the game in %u s": "Oyun %u sn içinde kapatılacak",
   "Press any button to keep streaming": "Devam etmek için herhangi bir düğmeye bas",
-  "No input for %u minutes.": "%u dakikadır giriş yok."
+  "No input for %u minutes.": "%u dakikadır giriş yok.",
+  "Reconnect automatically": "Otomatik yeniden bağlan",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Ağ kesintisinden sonra en fazla bir dakika oyunu sürdürmeyi dener. Asla oyun başlatmaz veya kapatmaz.",
+  "Reconnecting to the PC": "Bilgisayara yeniden bağlanılıyor",
+  "Hold to stop and return to the launcher": "Durdurup menüye dönmek için basılı tut"
 }

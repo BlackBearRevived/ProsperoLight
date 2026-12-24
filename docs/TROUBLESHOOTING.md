@@ -183,6 +183,25 @@ by configuration. Start with a moderate bitrate, test motion and input latency,
 then increase it incrementally until frame pacing worsens and step back to the
 last stable value. Recreate the Sunshine session after changing the setting.
 
+## The stream reconnects often, or does not come back
+
+ProsperoLight resumes a stream that the network dropped for up to 60 seconds,
+at most three times in five minutes.
+
+- **It reconnects often:** the network between the PS5 and the PC is losing the
+  stream. Use a cable for both if you can, and lower the bitrate.
+- **The game is no longer running on the PC:** the game or Sunshine closed, or
+  the PC restarted. Start the game again from the launcher.
+- **It gives up after 60 seconds:** the PC did not answer in that time. Check
+  that it is awake and on the network, then start the stream again; the game
+  resumes if it is still running.
+- **A game that closes on the PC first shows the reconnecting screen:** some
+  hosts end the stream in the same way as a lost network. ProsperoLight asks the
+  PC and returns to the launcher as soon as it learns that the game is closed.
+
+To return to the launcher at once instead, turn off **Settings → PC settings →
+Reconnect automatically**.
+
 ## Pairing says that Sunshine has an active session
 
 Sunshine only permits pairing while its server state is idle. A host can remain

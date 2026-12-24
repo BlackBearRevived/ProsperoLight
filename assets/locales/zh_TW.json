@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "%u 秒後中斷連線",
   "Quitting the game in %u s": "%u 秒後結束遊戲",
   "Press any button to keep streaming": "按任意按鈕繼續串流",
-  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。"
+  "No input for %u minutes.": "已有 %u 分鐘沒有輸入。",
+  "Reconnect automatically": "自動重新連線",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "網路中斷後，會在最多一分鐘內嘗試恢復遊戲。絕不會啟動或關閉遊戲。",
+  "Reconnecting to the PC": "正在重新連線到電腦",
+  "Hold to stop and return to the launcher": "按住可停止並返回選單"
 }

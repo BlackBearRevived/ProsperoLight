@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "Ngắt kết nối sau %u giây",
   "Quitting the game in %u s": "Thoát trò chơi sau %u giây",
   "Press any button to keep streaming": "Nhấn nút bất kỳ để tiếp tục",
-  "No input for %u minutes.": "Không có thao tác trong %u phút."
+  "No input for %u minutes.": "Không có thao tác trong %u phút.",
+  "Reconnect automatically": "Tự động kết nối lại",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Sau khi mất mạng, thử tiếp tục trò chơi trong tối đa một phút. Không bao giờ mở hay đóng trò chơi.",
+  "Reconnecting to the PC": "Đang kết nối lại với PC",
+  "Hold to stop and return to the launcher": "Giữ để dừng và quay lại menu"
 }

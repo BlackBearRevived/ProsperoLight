@@ -56,6 +56,9 @@ extern "C"
         moonlight_session_overrides_t session_overrides;
         /* NULL shows a black screen until the first picture */
         const moonlight_connecting_picture_t *connecting;
+        /* Resumes a stream the network dropped (stream_reconnect.hpp): waits for the PC
+         * until this CLOCK_MONOTONIC time, and never launches an app. 0: a normal start. */
+        uint64_t resume_until_us;
     } moonlight_stream_options_t;
 
     /* What limited the stream, in one-second windows (bitrate_suggestion.hpp). */
@@ -84,6 +87,9 @@ extern "C"
         uint64_t callback_to_flip_average_us;
         moonlight_stream_tally_t tally;
         uint32_t idle_minutes; /* the idle time that ended the stream; 0: something else did */
+        uint32_t end;          /* moonlight::reconnect::End */
+        uint32_t reconnect;    /* this PC's "Reconnect automatically" */
+        int app_id;            /* the app that ran, as the PC numbers it */
         char error[192];
     } moonlight_stream_metrics_t;
 

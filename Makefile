@@ -216,6 +216,7 @@ test-unit: $(HOST_UNIT_TEST) $(HOST_RUNTIME_TEST) $(HOST_ELEVATION_TEST)
 	@$(HOST_ELEVATION_TEST)
 
 $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
+		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
 		include/moonlight_pipeline.hpp \

@@ -251,6 +251,18 @@ It is **off by default**. Open the stream menu (Touchpad + Options) and choose *
 - Gyro aiming stops while the stream menu, the on-screen keyboard or the PS5's own menus are open.
 - **Use either this or Steam Input's gyro to mouse, not both.** ProsperoLight still sends the controller's motion to a PC that asks for it, so with both on the mouse moves twice.
 
+### Reconnect after a network drop
+
+When the network fails during a stream, ProsperoLight shows its connecting screen with **Reconnecting to the PC** and tries for up to 60 seconds to resume the same game with the same settings. While it waits for the PC, the bar shows the time that is left. **Hold Circle** for a moment, or press **Touchpad + L1**, to stop and return to the launcher. A quick tap of Circle does nothing, because you may still be pressing it for the game.
+
+- It only resumes. If the game is no longer running on the PC, or the PC runs another app, it stops and says so; it never starts, closes or switches a game.
+- The game keeps running on the PC while the network is down. Pause it first if you can: ProsperoLight cannot do that for you.
+- Mouse mode, the statistics view and a muted microphone stay as they were.
+- After three drops in five minutes it returns to the launcher. Look at the network, or lower the bitrate.
+- It does not reconnect when you disconnect, quit the game or reach the idle time, when the PC ends the stream, within 30 seconds of a [PC command](#pc-commands-apollo-and-vibepollo) such as sleep, or when a first connection never shows a picture.
+
+It is **on by default** and set for each PC: **Settings → PC settings → Reconnect automatically**.
+
 ### Disconnect when idle
 
 Turn on **Settings → PC settings → Disconnect when idle** to end a stream you walked away from. It is **off by default** and set for each PC: choose 10, 20, 30, 60 or 120 minutes. The time starts at the first picture and starts again with every input.
@@ -335,7 +347,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
-You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Reconnect automatically** resumes the game after a network drop; see [Reconnect after a network drop](#reconnect-after-a-network-drop). **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
 
 **Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
 

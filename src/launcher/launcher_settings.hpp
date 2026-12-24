@@ -78,6 +78,7 @@ enum FormId
     kHostBitrate,
     kHostIdle,
     kHostIdleAction,
+    kHostReconnect,
 };
 
 // A page is a range of rows in the same form. The language picker uses its

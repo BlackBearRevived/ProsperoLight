@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "ניתוק בעוד %u שנ׳",
   "Quitting the game in %u s": "המשחק ייסגר בעוד %u שנ׳",
   "Press any button to keep streaming": "לחצו על כפתור כלשהו כדי להמשיך",
-  "No input for %u minutes.": "אין קלט כבר %u דקות."
+  "No input for %u minutes.": "אין קלט כבר %u דקות.",
+  "Reconnect automatically": "התחברות מחדש אוטומטית",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "לאחר ניתוק רשת, מנסה עד דקה להמשיך את המשחק. לעולם לא מפעיל או סוגר משחק.",
+  "Reconnecting to the PC": "מתחבר מחדש למחשב",
+  "Hold to stop and return to the launcher": "החזיקו כדי לעצור ולחזור לתפריט"
 }

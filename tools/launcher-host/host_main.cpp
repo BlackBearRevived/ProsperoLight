@@ -988,7 +988,7 @@ int main(int argc, char **argv)
     static int update_exits = 0;
 
     // The picture a session that starts a stream hands to the stream.
-    std::vector<unsigned char> plate;
+    std::vector<unsigned char> plate, reconnecting_plate;
     launcher::View::ConnectBar plate_bar;
 
     // Runs one launcher from start-up until its script ends; returns whether
@@ -1215,28 +1215,35 @@ int main(int argc, char **argv)
         {
             // What the console does at this moment: the connecting screen once
             // more, without the fill of its bar, read back as pixels.
-            view.set_plate(true);
-            frame.reset();
-            frame.glass_texture = renderer.glass_texture();
-            view.draw(frame);
-            view.set_plate(false);
-            renderer.begin();
-            renderer.backdrop(frame.backdrop);
-            renderer.draw(frame.scene);
-            renderer.glass();
-            renderer.draw(frame.overlay);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glClearColor(0, 0, 0, 1);
-            glClear(GL_COLOR_BUFFER_BIT);
-            renderer.present(framebuffer, width, height);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            const std::size_t row = static_cast<std::size_t>(width) * 4;
-            plate.resize(pixels.size());
-            for (int y = 0; y < height; ++y)
-                std::memcpy(plate.data() + static_cast<std::size_t>(y) * row,
-                            pixels.data() + static_cast<std::size_t>(height - 1 - y) * row, row);
+            // Then the one it shows while it reconnects.
+            const auto read = [&](bool reconnecting, std::vector<unsigned char> &picture)
+            {
+                view.set_plate(true, reconnecting);
+                frame.reset();
+                frame.glass_texture = renderer.glass_texture();
+                view.draw(frame);
+                view.set_plate(false);
+                renderer.begin();
+                renderer.backdrop(frame.backdrop);
+                renderer.draw(frame.scene);
+                renderer.glass();
+                renderer.draw(frame.overlay);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glClearColor(0, 0, 0, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+                renderer.present(framebuffer, width, height);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                const std::size_t row = static_cast<std::size_t>(width) * 4;
+                picture.resize(pixels.size());
+                for (int y = 0; y < height; ++y)
+                    std::memcpy(picture.data() + static_cast<std::size_t>(y) * row,
+                                pixels.data() + static_cast<std::size_t>(height - 1 - y) * row,
+                                row);
+            };
+            read(false, plate);
             plate_bar = view.connecting_bar();
+            read(true, reconnecting_plate);
         }
         if (std::strcmp(prefix, "large-library") == 0)
         {
@@ -1564,7 +1571,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(17, true);
+            visit(18, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -2086,6 +2093,14 @@ int main(int argc, char **argv)
         bar.fill[1] = static_cast<std::uint8_t>(plate_bar.fill.g * 255.0f + 0.5f);
         bar.fill[2] = static_cast<std::uint8_t>(plate_bar.fill.b * 255.0f + 0.5f);
         connecting::Plate video;
+        // After a network drop only these rows change; the title, art and bar stay.
+        const connecting::Range changed = connecting::changed_rows(plate, reconnecting_plate);
+        expect(changed.bytes > 0 && changed.bytes < plate.size() / 3,
+               "reconnecting changes only the text at the bottom of the connecting screen");
+        std::vector<unsigned char> resumed(plate);
+        std::memcpy(resumed.data() + changed.offset, reconnecting_plate.data() + changed.offset,
+                    changed.bytes);
+        expect(resumed == reconnecting_plate, "those rows make the whole reconnecting screen");
         video.build(plate.data(), bar, false);
         std::vector<unsigned char> surface(connecting::surface_bytes(false));
         const std::size_t luma =
@@ -2126,6 +2141,9 @@ int main(int argc, char **argv)
             return surface[static_cast<std::size_t>(middle) * width +
                            static_cast<int>(bar.x + bar.width * share)];
         };
+        video.build(resumed.data(), bar, false);
+        save("reconnecting", 0.65f, 1.0f);
+        video.build(plate.data(), bar, false);
         save("connecting", 0.65f, 1.0f);
         const int filled = bar_luma(0.3f);
         const int empty = bar_luma(0.9f);
@@ -2711,6 +2729,9 @@ int main(int argc, char **argv)
              right, // Quit game
              picture("idle"),
              down,
+             enter, // Reconnect automatically off
+             picture("reconnect"),
+             down,
              down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
@@ -2777,6 +2798,7 @@ int main(int argc, char **argv)
            "PC settings saves a bitrate for the selected codec only");
     expect(per_pc.idle_timeout == 1 && per_pc.idle_quit,
            "PC settings save the idle time and what it does");
+    expect(!per_pc.reconnect, "PC settings save Reconnect automatically off");
     expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
            "PC settings save display matching and Always without losing the manual mode");
     // Why a stream ended is still there when the player comes back, and goes
@@ -2855,6 +2877,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // Reset PC settings, past the two idle rows
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -2875,7 +2898,7 @@ int main(int argc, char **argv)
 
     session("reset-pc",
             {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
-             down, down, down, down,
+             down, down, down, down, down,
              down, // PC commands; its two follow-up rows stay hidden while it is off
              enter, right, enter, picture("confirmed")},
             "");
@@ -2885,7 +2908,7 @@ int main(int argc, char **argv)
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
                reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
                reset_pc.bitrate_mbps == std::array<unsigned, 3>{} && reset_pc.idle_timeout == 0 &&
-               !reset_pc.idle_quit,
+               !reset_pc.idle_quit && reset_pc.reconnect,
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,

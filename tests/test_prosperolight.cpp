@@ -7,6 +7,7 @@
 #include "forwarded_launch.hpp"
 #include "server_endpoint.h"
 #include "host_session_exit.hpp"
+#include "stream_reconnect.hpp"
 #include "connecting_plate.hpp"
 #include "lan_http_report.hpp"
 #include "native_agc_output.hpp"
@@ -5542,4 +5543,131 @@ TEST(Calibration, PreferenceRoundTripsAndRejectsOutOfRangeRecords)
     EXPECT_EQ(calibration::decode(bytes, 7), calibration::Settings{});
     bytes[2] = 'X';
     EXPECT_EQ(calibration::decode(bytes, sizeof(bytes)), calibration::Settings{});
+}
+
+namespace
+{
+namespace reconnect = moonlight::reconnect;
+using reconnect::End;
+
+// A stream that was playing when the connection ended with this error.
+reconnect::Facts dropped(int error)
+{
+    reconnect::Facts f;
+    f.host_reached = f.had_picture = f.terminated = true;
+    f.error = error;
+    return f;
+}
+} // namespace
+
+TEST(Reconnect, OnlyALostNetworkCountsAsADrop)
+{
+    for (const int error : {-1, 9, 60, 65, ML_ERROR_NO_VIDEO_FRAME})
+        EXPECT_EQ(reconnect::classify(dropped(error)), End::Lost) << error;
+    EXPECT_EQ(reconnect::classify(dropped(ML_ERROR_GRACEFUL_TERMINATION)), End::Finished);
+    for (const int error : {ML_ERROR_PROTECTED_CONTENT, ML_ERROR_FRAME_CONVERSION,
+                            ML_ERROR_UNEXPECTED_EARLY_TERMINATION, int(0x800e9999u)})
+        EXPECT_EQ(reconnect::classify(dropped(error)), End::HostError) << error;
+}
+
+TEST(Reconnect, WhatThePlayerOrTheConsoleDidIsNotADrop)
+{
+    auto f = dropped(-1);
+    f.player_stopped = true; // disconnect, quit, idle timer or a command's disconnect
+    EXPECT_EQ(reconnect::classify(f), End::Player);
+    f = dropped(-1);
+    f.local_failure = true;
+    EXPECT_EQ(reconnect::classify(f), End::Local);
+    f = dropped(-1);
+    f.command_ran = true; // sleep, for example
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f = dropped(-1);
+    f.had_picture = false;
+    EXPECT_EQ(reconnect::classify(f), End::NeverStarted);
+}
+
+TEST(Reconnect, AResumeIsTriedAgainUnlessThatCannotHelp)
+{
+    reconnect::Facts f;
+    f.resuming = true;
+    EXPECT_EQ(reconnect::classify(f), End::Local); // the decoder or display did not open
+    f.host_reached = true;
+    EXPECT_EQ(reconnect::classify(f), End::ResumeFailed);
+    f.terminated = true;
+    f.error = ML_ERROR_UNEXPECTED_EARLY_TERMINATION; // the PC was still ending the old session
+    EXPECT_EQ(reconnect::classify(f), End::ResumeFailed);
+    f.error = ML_ERROR_PROTECTED_CONTENT;
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f = {};
+    f.resuming = f.host_reached = f.game_closed = true;
+    EXPECT_EQ(reconnect::classify(f), End::GameClosed);
+    f.game_closed = false;
+    f.refused = true;
+    EXPECT_EQ(reconnect::classify(f), End::HostError);
+    f.player_stopped = true;
+    EXPECT_EQ(reconnect::classify(f), End::Player);
+    // Once it plays again, another drop is a drop.
+    f = dropped(-1);
+    f.resuming = true;
+    EXPECT_EQ(reconnect::classify(f), End::Lost);
+}
+
+TEST(Reconnect, ADropIsWorkedOnForAMinuteAndRepeatedDropsStop)
+{
+    constexpr auto second = reconnect::kSecondUs;
+    reconnect::Tracker tracker;
+    EXPECT_FALSE(tracker.next(End::ResumeFailed, true, second)); // nothing dropped yet
+    for (const End end : {End::Finished, End::Player, End::GameClosed, End::HostError, End::Local,
+                          End::NeverStarted})
+        EXPECT_FALSE(tracker.next(end, true, second));
+    EXPECT_FALSE(tracker.next(End::Lost, false, second)); // turned off for this PC
+
+    EXPECT_TRUE(tracker.next(End::Lost, true, 100 * second));
+    EXPECT_EQ(tracker.deadline_us(), 160 * second);
+    EXPECT_TRUE(tracker.next(End::ResumeFailed, true, 159 * second));
+    EXPECT_FALSE(tracker.next(End::ResumeFailed, true, 160 * second));
+    // Three drops in five minutes are resumed, the fourth is not, until the first is old.
+    EXPECT_TRUE(tracker.next(End::Lost, true, 170 * second));
+    EXPECT_TRUE(tracker.next(End::Lost, true, 200 * second));
+    EXPECT_FALSE(tracker.next(End::Lost, true, 399 * second));
+    EXPECT_TRUE(tracker.next(End::Lost, true, 400 * second));
+    EXPECT_FALSE(tracker.next(End::Lost, true, 401 * second));
+
+    EXPECT_FLOAT_EQ(reconnect::remaining(0, reconnect::kWindowUs), 1.0f);
+    EXPECT_FLOAT_EQ(reconnect::remaining(45 * second, 60 * second), 0.25f);
+    EXPECT_FLOAT_EQ(reconnect::remaining(61 * second, 60 * second), 0.0f);
+}
+
+TEST(Reconnect, CircleGivesUpOnlyWhenPressedAnewAndHeld)
+{
+    reconnect::HoldToCancel hold;
+    // Held in the game when the picture stopped.
+    EXPECT_FALSE(hold.update(true, 1));
+    EXPECT_FALSE(hold.update(true, 5000000));
+    EXPECT_FALSE(hold.update(false, 5100000));
+    // Tapping never adds up.
+    for (std::uint64_t at = 6000000; at < 9000000; at += 200000)
+    {
+        EXPECT_FALSE(hold.update(true, at));
+        EXPECT_FALSE(hold.update(false, at + 100000));
+    }
+    EXPECT_FALSE(hold.update(true, 10000000));
+    EXPECT_FALSE(hold.update(true, 10000000 + reconnect::kCancelHoldUs - 1));
+    EXPECT_TRUE(hold.update(true, 10000000 + reconnect::kCancelHoldUs));
+}
+
+TEST(ConnectingScreen, OnlyTheRowsThatChangeAreKeptForReconnecting)
+{
+    constexpr std::size_t row = static_cast<std::size_t>(connecting::kWidth) * 4u;
+    std::vector<std::uint8_t> from(row * 10), to(from);
+    EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
+    to[row * 3 + 17] = 1;
+    to[row * 6 + 5] = 1;
+    const connecting::Range changed = connecting::changed_rows(from, to);
+    EXPECT_EQ(changed.offset, row * 3);
+    EXPECT_EQ(changed.bytes, row * 4);
+    std::memcpy(from.data() + changed.offset, to.data() + changed.offset, changed.bytes);
+    EXPECT_EQ(from, to);
+    to.pop_back();
+    EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
 }

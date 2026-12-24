@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "%u सेकंड में डिस्कनेक्ट होगा",
   "Quitting the game in %u s": "%u सेकंड में गेम बंद होगा",
   "Press any button to keep streaming": "जारी रखने के लिए कोई भी बटन दबाएँ",
-  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।"
+  "No input for %u minutes.": "%u मिनट से कोई इनपुट नहीं।",
+  "Reconnect automatically": "अपने आप फिर कनेक्ट करें",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "नेटवर्क टूटने के बाद एक मिनट तक गेम जारी रखने की कोशिश करता है। यह कभी गेम शुरू या बंद नहीं करता।",
+  "Reconnecting to the PC": "PC से फिर कनेक्ट हो रहा है",
+  "Hold to stop and return to the launcher": "रोककर मेन्यू पर लौटने के लिए दबाए रखें"
 }

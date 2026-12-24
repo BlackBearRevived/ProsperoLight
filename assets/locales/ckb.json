@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "پچڕاندن لە %u چرکەدا",
   "Quitting the game in %u s": "داخستنی یاری لە %u چرکەدا",
   "Press any button to keep streaming": "هەر دوگمەیەک دابگرە بۆ بەردەوامبوون",
-  "No input for %u minutes.": "%u خولەک بەبێ داخڵکردن."
+  "No input for %u minutes.": "%u خولەک بەبێ داخڵکردن.",
+  "Reconnect automatically": "خۆکارانە پەیوەستبوونەوە",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "دوای پچڕانی تۆڕ، تا یەک خولەک هەوڵ دەدات یارییەکە بەردەوام بکات. هەرگیز یاری ناکاتەوە و دایناخات.",
+  "Reconnecting to the PC": "پەیوەستبوونەوە بە کۆمپیوتەر",
+  "Hold to stop and return to the launcher": "دایبگرە بۆ وەستان و گەڕانەوە"
 }

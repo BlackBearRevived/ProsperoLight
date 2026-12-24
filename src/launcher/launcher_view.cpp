@@ -803,6 +803,9 @@ void View::build()
                     {i18n::tr("Disconnect"), i18n::tr("Quit game")}, 0)
         .description =
         i18n::tr("Disconnect keeps the game running on the PC. Quit game closes it.");
+    form_.add_toggle(kHostReconnect, i18n::tr("Reconnect automatically"), true).description =
+        i18n::tr("After a network drop, tries for up to a minute to resume the game. It never "
+                 "starts or closes a game.");
     form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
         i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
@@ -1403,6 +1406,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostIdle, static_cast<int>(host_settings.idle_timeout));
     form_.set_choice(kHostIdleAction, host_settings.idle_quit ? 1 : 0);
+    form_.set_toggle(kHostReconnect, host_settings.reconnect);
     form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
@@ -1413,9 +1417,10 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostCommands, host_settings.commands);
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
-    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions,
-                   kMatchPs5Display, kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands,
-                   kHostCommandsConfirm, kHostCommandsReset, kHostIdle, kHostIdleAction})
+    for (int id :
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
+          kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm,
+          kHostCommandsReset, kHostIdle, kHostIdleAction, kHostReconnect})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1574,6 +1579,7 @@ void View::apply_setting(int id)
     case kHostQuit:
     case kHostIdle:
     case kHostIdleAction:
+    case kHostReconnect:
     case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
@@ -1605,6 +1611,8 @@ void View::apply_setting(int id)
                            static_cast<int>(prosperolight::idle::kTimeoutCount) - 1));
         else if (id == kHostIdleAction)
             preferences.idle_quit = form_.choice_index(id) == 1;
+        else if (id == kHostReconnect)
+            preferences.reconnect = form_.toggle_value(id);
         else if (id == kHostWake)
             preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
@@ -3971,8 +3979,8 @@ void View::draw_connect_bar(ui::Canvas &canvas) const
     ui::Painter paint(list, canvas.fonts, theme_, 0);
     const Color ink = Color::rgb(0xffffff);
     const float radius = kConnectBar.h * 0.5f;
-    paint.label(i18n::tr("Connecting"), kConnectBar.x, kConnectBar.y - 20.0f, 22.0f,
-                ink.with_alpha(0.85f));
+    paint.label(plate_reconnecting_ ? i18n::tr("Reconnecting to the PC") : i18n::tr("Connecting"),
+                kConnectBar.x, kConnectBar.y - 20.0f, 22.0f, ink.with_alpha(0.85f));
     list.rounded_rect(kConnectBar, radius, ink.with_alpha(0.16f));
     if (!plate_ && load_progress_ > 0.0f)
         list.rounded_rect({kConnectBar.x, kConnectBar.y,
@@ -3996,6 +4004,15 @@ void View::draw_loader_tip(ui::Canvas &canvas) const
     const ui::GlyphStyle glyph = ui::GlyphStyle::dark();
     const float cy = 826.0f;
     float x = kMargin;
+    // With key hints the shortcut below is shown: it also stops reconnecting.
+    if (plate_reconnecting_ && !ui::key_names())
+    {
+        ui::draw_button(list, canvas.fonts, glyph, ui::Button::circle, x, cy, 38.0f);
+        x += ui::button_width(ui::Button::circle, 38.0f) + 18.0f;
+        paint.body(i18n::tr("Hold to stop and return to the launcher"), x, cy + 9.0f, 26.0f, ink);
+        list.pop_opacity();
+        return;
+    }
     if (ui::key_names())
     {
         const char *const keys = "Ctrl+Alt+Shift+Q";

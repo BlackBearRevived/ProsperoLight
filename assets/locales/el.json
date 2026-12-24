@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "Αποσύνδεση σε %u δ",
   "Quitting the game in %u s": "Έξοδος από το παιχνίδι σε %u δ",
   "Press any button to keep streaming": "Πατήστε οποιοδήποτε κουμπί για συνέχεια",
-  "No input for %u minutes.": "Καμία είσοδος για %u λεπτά."
+  "No input for %u minutes.": "Καμία είσοδος για %u λεπτά.",
+  "Reconnect automatically": "Αυτόματη επανασύνδεση",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Μετά από διακοπή δικτύου, προσπαθεί έως ένα λεπτό να συνεχίσει το παιχνίδι. Δεν ξεκινά ούτε κλείνει ποτέ παιχνίδι.",
+  "Reconnecting to the PC": "Επανασύνδεση με τον υπολογιστή",
+  "Hold to stop and return to the launcher": "Κρατήστε πατημένο για διακοπή και επιστροφή"
 }

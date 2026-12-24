@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "Verbinding wordt over %u s verbroken",
   "Quitting the game in %u s": "Spel wordt over %u s afgesloten",
   "Press any button to keep streaming": "Druk op een knop om door te gaan",
-  "No input for %u minutes.": "Geen invoer gedurende %u minuten."
+  "No input for %u minutes.": "Geen invoer gedurende %u minuten.",
+  "Reconnect automatically": "Automatisch opnieuw verbinden",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "Probeert na een netwerkstoring maximaal een minuut het spel te hervatten. Start of sluit nooit een spel.",
+  "Reconnecting to the PC": "Opnieuw verbinden met de pc",
+  "Hold to stop and return to the launcher": "Houd ingedrukt om te stoppen en terug te gaan"
 }

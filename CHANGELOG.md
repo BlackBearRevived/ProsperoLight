@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Reconnect automatically after a network drop (#228).** When the network fails during a stream, ProsperoLight now shows a reconnecting screen and tries for up to 60 seconds to resume the same game with the same settings, instead of returning to the launcher with an error. Hold **Circle** to stop waiting. It only resumes: it never starts, closes or switches a game, and it stops after three drops in five minutes. It is on by default for each PC; turn it off with **Settings → PC settings → Reconnect automatically**.
 - **Control ProsperoLight with a USB keyboard (#225).** A keyboard connected to the PS5 now works in the launcher, together with the controller: the arrows move, **Enter** opens, **Esc** goes back (hold it on the PCs page to close the app), **Tab** and **Shift+Tab** switch pages, **F2** opens a page's menu, **F1** the Settings and **Delete** stops the running app. Text fields can be typed into directly, with a US layout. During a stream, **Ctrl+Alt+Shift+O** opens the stream menu, which the same keys control, **Ctrl+Alt+Shift+S** changes the statistics view and **Ctrl+Alt+Shift+Q** ends the stream or cancels connecting; every other key still goes to the PC. Button hints show keys after a key press and controller buttons after a button press. A stream can also start with a keyboard and no controller. See [USER_GUIDE.md](docs/USER_GUIDE.md#usb-keyboard).
 
 ## 1.000.400

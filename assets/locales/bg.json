@@ -576,5 +576,9 @@
   "Disconnecting in %u s": "Прекъсване след %u с",
   "Quitting the game in %u s": "Играта се затваря след %u с",
   "Press any button to keep streaming": "Натиснете произволен бутон, за да продължите",
-  "No input for %u minutes.": "Без въвеждане от %u минути."
+  "No input for %u minutes.": "Без въвеждане от %u минути.",
+  "Reconnect automatically": "Автоматично повторно свързване",
+  "After a network drop, tries for up to a minute to resume the game. It never starts or closes a game.": "След прекъсване на мрежата опитва до една минута да продължи играта. Никога не стартира и не затваря игра.",
+  "Reconnecting to the PC": "Повторно свързване с компютъра",
+  "Hold to stop and return to the launcher": "Задръжте, за да спрете и да се върнете в менюто"
 }

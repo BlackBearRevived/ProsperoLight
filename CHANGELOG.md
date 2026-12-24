@@ -4,6 +4,8 @@
 
 - **Control ProsperoLight with a USB keyboard (#225).** A keyboard connected to the PS5 now works in the launcher, together with the controller: the arrows move, **Enter** opens, **Esc** goes back (hold it on the PCs page to close the app), **Tab** and **Shift+Tab** switch pages, **F2** opens a page's menu, **F1** the Settings and **Delete** stops the running app. Text fields can be typed into directly, with a US layout. During a stream, **Ctrl+Alt+Shift+O** opens the stream menu, which the same keys control, **Ctrl+Alt+Shift+S** changes the statistics view and **Ctrl+Alt+Shift+Q** ends the stream or cancels connecting; every other key still goes to the PC. Button hints show keys after a key press and controller buttons after a button press. A stream can also start with a keyboard and no controller. See [USER_GUIDE.md](docs/USER_GUIDE.md#usb-keyboard).
 
+- **Send text to the PC (#231).** **Send text** in the stream menu sends a whole text at once, such as a password, a link or a chat message. Write it with the on-screen keyboard or a USB keyboard, check it, then choose **Type it on the PC**, which gives the same characters whatever the PC's keyboard layout, or **Copy to the PC's clipboard** (Apollo and Vibepollo on Windows, when the PC allows **Clipboard Set** for this PS5). **R1** changes the last letter to its accented forms, and **Hide text** shows dots for passwords. The text is sent only when you choose, is never saved or logged, and is erased after sending, on leaving the page and at the end of the stream. See [USER_GUIDE.md](docs/USER_GUIDE.md#send-text-to-the-pc).
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

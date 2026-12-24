@@ -92,6 +92,11 @@ extern "C"
                      bool sops, bool local_audio, int gamepad_mask,
                      const gs_host_options_t *options);
     int gs_quit_app(gs_server_t *server);
+    /* Puts UTF-8 text on the PC's clipboard (Apollo and Vibepollo on Windows, during this
+     * client's stream). GS_NOT_AUTHORIZED: the PC does not allow it. GS_WRONG_STATE: the PC
+     * sees no stream of this client. GS_FAILED: it could not. GS_HTTP_NOT_FOUND: it has no
+     * clipboard request. Anything else: no answer. The text is never logged. */
+    int gs_set_clipboard(const gs_server_t *server, const char *text, size_t length);
     int gs_prepare_app_switch(gs_server_t *server, int target_id, int confirmed_running_id);
     int gs_refresh_status(gs_server_t *server);
     /* No discovery fallback: test cleanup requires authenticated host status. */

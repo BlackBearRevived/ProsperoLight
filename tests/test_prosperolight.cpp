@@ -32,6 +32,7 @@
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
 #include "stream_overlay.hpp"
+#include "text_sender.hpp"
 #include "speaker_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "mic_preferences.hpp"
@@ -41,6 +42,11 @@
 #include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
 
+#include <thread>
+#include <set>
+#include <mutex>
+#include <fstream>
+#include <atomic>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -2158,7 +2164,9 @@ TEST(StreamPanel, MenuDockMovesByRows)
     EXPECT_EQ(menu_move(MenuKeyboard, 1, 0), MenuMouse);
     EXPECT_EQ(menu_move(MenuMouse, 1, 0), MenuKeyboard);
     EXPECT_EQ(menu_move(MenuMouse, 0, 1), MenuStatistics);
-    EXPECT_EQ(menu_move(MenuStatistics, 0, 1), MenuSettings);
+    EXPECT_EQ(menu_move(MenuStatistics, 0, 1), MenuSendText);
+    EXPECT_EQ(menu_move(MenuSendText, 0, 1), MenuSettings);
+    EXPECT_EQ(menu_move(MenuSettings, 0, -1), MenuSendText);
     EXPECT_EQ(menu_move(MenuSettings, -1, 0), MenuSettings);
     // Without PC commands their row is skipped both ways.
     EXPECT_EQ(menu_move(MenuSettings, 0, 1, false), MenuResume);
@@ -2179,24 +2187,313 @@ TEST(StreamPanel, MenuDockMovesByRows)
         EXPECT_TRUE(entry);
 }
 
+TEST(StreamPanel, SendTextPageMovesBetweenItsActionsAndTheKeys)
+{
+    using namespace stream_panel;
+    using namespace prosperolight::send_text;
+    for (uint8_t layout_id = 0; layout_id < MOONLIGHT_KEYBOARD_LAYOUT_COUNT; ++layout_id)
+        for (Clipboard clipboard : {Clipboard::NotOffered, Clipboard::NotAllowed})
+        {
+            Snapshot s{};
+            s.kind = Kind::send_text;
+            s.layout = layout_id;
+            s.clipboard = (uint8_t)clipboard;
+            uint8_t actions[ActionCount];
+            const uint32_t count = text_actions(s, actions);
+            // The clipboard is not offered where the PC does not have it.
+            EXPECT_EQ(count, clipboard == Clipboard::NotOffered ? 2u : 3u);
+            EXPECT_EQ(std::count(actions, actions + count, ActionCopy),
+                      clipboard == Clipboard::NotOffered ? 0 : 1);
+            // Right goes through the actions and wraps.
+            s.selected = text_selection(ActionType);
+            for (uint32_t i = 1; i <= count; ++i)
+            {
+                s.selected = text_move(s, 1, 0);
+                EXPECT_EQ(s.selected, text_selection((Action)actions[i % count]));
+            }
+            s.selected = text_move(s, -1, 0);
+            EXPECT_EQ(s.selected, text_selection(ActionHide));
+            // Every key and action is reached, and never a function key.
+            std::vector<uint32_t> found{layout(s).home_key};
+            for (size_t at = 0; at < found.size(); ++at)
+                for (const auto &[h, v] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}})
+                {
+                    s.selected = found[at];
+                    const uint32_t next = text_move(s, h, v);
+                    EXPECT_TRUE(next >= kFirstTextAction ||
+                                (next >= layout(s).row_offsets[1] && next < layout(s).key_count));
+                    if (std::find(found.begin(), found.end(), next) == found.end())
+                        found.push_back(next);
+                }
+            EXPECT_EQ(found.size(), layout(s).key_count - layout(s).row_offsets[1] + count);
+        }
+}
+
+TEST(StreamPanel, SendTextPageShowsHidesAndForgetsTheText)
+{
+    using namespace prosperolight::send_text;
+    std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    s.kind = stream_panel::Kind::send_text;
+    s.selected = stream_panel::text_selection(ActionType);
+    const auto draw = [&](const char *value, bool hidden)
+    {
+        Text text;
+        for (const char *at = value; *at; ++at)
+            EXPECT_TRUE(text.insert(std::string(1, *at).c_str()));
+        s.text_hidden = hidden;
+        stream_panel::publish_text(text);
+        stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, true);
+        return surface;
+    };
+    EXPECT_NE(draw("Horse", false), draw("House", false));
+    // Hidden, only the number of characters shows.
+    EXPECT_EQ(draw("Horse", true), draw("House", true));
+    EXPECT_NE(draw("Horse", true), draw("Horses", true));
+    // The longest text draws, scrolled to the caret.
+    draw(std::string(kMaxCharacters, 'W').c_str(), false);
+    Text kept;
+    stream_panel::read_text(kept);
+    EXPECT_EQ(kept.characters(), kMaxCharacters);
+    stream_panel::hide();
+    stream_panel::read_text(kept);
+    EXPECT_TRUE(kept.empty());
+    EXPECT_TRUE(std::all_of(std::begin(kept.bytes), std::end(kept.bytes),
+                            [](char byte) { return byte == 0; }));
+}
+
+TEST(SendText, EditsWholeCharacters)
+{
+    using namespace prosperolight::send_text;
+    Text text;
+    for (const char *character : {"a", "é", "€", "😀", "b"})
+        EXPECT_TRUE(text.insert(character));
+    EXPECT_STREQ(text.bytes, "aé€😀b");
+    EXPECT_EQ(text.characters(), 5u);
+    text.left();
+    text.left();
+    EXPECT_TRUE(text.insert("c"));
+    EXPECT_STREQ(text.bytes, "aé€c😀b");
+    EXPECT_TRUE(text.erase_after());
+    EXPECT_TRUE(text.erase_before());
+    EXPECT_TRUE(text.erase_before());
+    EXPECT_STREQ(text.bytes, "aéb");
+    text.home();
+    EXPECT_FALSE(text.erase_before());
+    text.right();
+    text.right();
+    EXPECT_TRUE(text.erase_before());
+    EXPECT_STREQ(text.bytes, "ab");
+    text.end();
+    EXPECT_FALSE(text.erase_after());
+    // Not one printable character.
+    for (const char *wrong : {"", "ab", "\n", "\x7f", "\xc3", "\xa9", "\xff"})
+        EXPECT_FALSE(text.insert(wrong));
+    EXPECT_STREQ(text.bytes, "ab");
+    // What was erased or cleared is gone from memory too.
+    EXPECT_TRUE(std::all_of(text.bytes + 2, std::end(text.bytes), [](char b) { return b == 0; }));
+    text.clear();
+    EXPECT_TRUE(text.empty() && text.caret == 0);
+    EXPECT_TRUE(
+        std::all_of(std::begin(text.bytes), std::end(text.bytes), [](char b) { return b == 0; }));
+    // Full: the longest characters fit, one more does not.
+    for (size_t i = 0; i < kMaxCharacters; ++i)
+        ASSERT_TRUE(text.insert("😀"));
+    EXPECT_EQ(text.length, kMaxBytes);
+    EXPECT_FALSE(text.insert("a"));
+    EXPECT_TRUE(text.erase_before());
+    EXPECT_TRUE(text.insert("a"));
+}
+
+TEST(SendText, WritesAccents)
+{
+    using namespace prosperolight::send_text;
+    Text text;
+    // The accent button goes through a letter's forms and comes back.
+    EXPECT_FALSE(text.accent());
+    text.insert("x");
+    EXPECT_FALSE(text.accent());
+    text.insert("n");
+    for (const char *form : {"xñ", "xń", "xň", "xņ", "xn"})
+    {
+        EXPECT_TRUE(text.accent());
+        EXPECT_STREQ(text.bytes, form);
+    }
+    // ABNT2's dead keys join the letter after them.
+    const auto typed = [&](std::initializer_list<const char *> keys, bool dead_keys)
+    {
+        text.clear();
+        for (const char *key : keys)
+            EXPECT_TRUE(text.type(key, dead_keys));
+        return std::string(text.bytes);
+    };
+    EXPECT_EQ(typed({"n", "~", "a", "o"}, true), "não");
+    EXPECT_EQ(typed({"¨", "u", "^", "E", "´", "c", "`", "a"}, true), "üÊćà");
+    EXPECT_EQ(typed({"~", " ", "a"}, true), "~a");
+    EXPECT_EQ(typed({"~", "x"}, true), "~x");
+    EXPECT_EQ(typed({"~", "~", "a"}, true), "~ã");
+    EXPECT_EQ(typed({"~", "a"}, false), "~a");
+    for (const auto &key : kDeadKeys)
+        for (const char *letter = key.letters; *letter; ++letter)
+        {
+            const std::string joined = typed({key.mark, std::string(1, *letter).c_str()}, true);
+            EXPECT_EQ(whole_character(joined.c_str(), joined.size()), joined.size()) << joined;
+            EXPECT_GT(joined.size(), 1u);
+        }
+    // The panel's font can draw every one of them.
+    std::set<uint32_t> baked;
+    std::ifstream list("tools/i18n/codepoints.txt");
+    for (std::string line; std::getline(list, line);)
+        baked.insert((uint32_t)std::stoul(line, nullptr, 16));
+    ASSERT_GT(baked.size(), 100u);
+    std::string all;
+    for (const char *variants : kVariants)
+        all += variants;
+    for (const auto &key : kDeadKeys)
+        all = all + key.mark + key.joined;
+    for (const char *at = all.c_str(); *at;)
+        EXPECT_TRUE(baked.count(stream_overlay::overlay_next_codepoint(at))) << at;
+}
+
+TEST(SendText, SplitsBetweenCharactersOnly)
+{
+    using namespace prosperolight::send_text;
+    std::string text;
+    for (int i = 0; i < 40; ++i)
+        text += i % 4 == 0 ? "a" : i % 4 == 1 ? "é" : i % 4 == 2 ? "€" : "😀";
+    size_t parts = 0;
+    for (size_t at = 0; at < text.size(); ++parts)
+    {
+        const size_t part = part_size(text.data() + at, text.size() - at);
+        ASSERT_GT(part, 0u);
+        ASSERT_LE(part, kPartBytes);
+        for (size_t i = at; i < at + part;)
+        {
+            const size_t size = whole_character(text.data() + i, at + part - i);
+            ASSERT_GT(size, 0u);
+            i += size;
+        }
+        at += part;
+    }
+    EXPECT_GE(parts, text.size() / kPartBytes);
+    EXPECT_EQ(part_size("é", 1), 0u); // half a character is not sent
+    EXPECT_EQ(part_size("", 0), 0u);
+}
+
+TEST(SendText, ClipboardFollowsWhatThePcReports)
+{
+    using namespace prosperolight::send_text;
+    EXPECT_EQ(clipboard(false, 0, false), Clipboard::NotOffered); // Sunshine
+    EXPECT_EQ(clipboard(false, ~0u, true), Clipboard::NotOffered);
+    EXPECT_EQ(clipboard(true, ~0u, false), Clipboard::NotOffered); // Apollo on Linux
+    EXPECT_EQ(clipboard(true, ~kPermissionClipboardSet, true), Clipboard::NotAllowed);
+    EXPECT_EQ(clipboard(true, kPermissionClipboardSet, true), Clipboard::Available);
+}
+
+namespace send_text_test
+{
+std::mutex lock;
+std::vector<std::string> parts;
+std::string copied;
+int answer;
+std::atomic<bool> waits, interrupted;
+
+const prosperolight::send_text::Sender::Calls calls = {
+    [](const char *text, unsigned length)
+    {
+        const std::lock_guard<std::mutex> guard(lock);
+        parts.emplace_back(text, length);
+        return parts.size() == 3 ? answer : 0;
+    },
+    [](void *, const char *text, size_t length)
+    {
+        while (waits && !interrupted)
+            std::this_thread::yield();
+        copied.assign(text, length);
+        return interrupted ? -5 : answer;
+    },
+    [] { interrupted = true; },
+    [] { interrupted = false; },
+    [] { std::this_thread::yield(); },
+    nullptr,
+};
+} // namespace send_text_test
+
+TEST(SendText, SenderTypesInOrderCopiesAndStops)
+{
+    using namespace prosperolight::send_text;
+    using namespace send_text_test;
+    Sender sender;
+    Sender::Result result{};
+    Text text;
+    const auto finish = [&]
+    {
+        while (!sender.poll(result))
+            std::this_thread::yield();
+        return result.code;
+    };
+    EXPECT_FALSE(sender.start(ActionType, text, calls)); // nothing to send
+    std::string expected;
+    for (int i = 0; i < 200; ++i)
+    {
+        const char *character = i % 3 ? "é" : "a";
+        ASSERT_TRUE(text.insert(character));
+        expected += character;
+    }
+    parts.clear();
+    answer = 0;
+    ASSERT_TRUE(sender.start(ActionType, text, calls));
+    EXPECT_FALSE(sender.start(ActionType, text, calls)); // one at a time
+    EXPECT_EQ(finish(), 0);
+    EXPECT_EQ(result.action, ActionType);
+    EXPECT_FALSE(sender.busy() || sender.poll(result));
+    std::string joined;
+    for (const std::string &part : parts)
+        joined += part;
+    EXPECT_EQ(joined, expected);
+    // A part that is refused ends it.
+    parts.clear();
+    answer = -2;
+    ASSERT_TRUE(sender.start(ActionType, text, calls));
+    EXPECT_EQ(finish(), -2);
+    EXPECT_EQ(parts.size(), 3u);
+    // The clipboard gets the whole text at once, and its answer comes back.
+    answer = -11;
+    ASSERT_TRUE(sender.start(ActionCopy, text, calls));
+    EXPECT_EQ(finish(), -11);
+    EXPECT_EQ(result.action, ActionCopy);
+    EXPECT_EQ(copied, expected);
+    // The end of the stream does not wait for a PC that says nothing.
+    waits = true;
+    ASSERT_TRUE(sender.start(ActionCopy, text, calls));
+    sender.stop();
+    EXPECT_FALSE(sender.busy() || sender.poll(result) || interrupted);
+    waits = false;
+}
+
 TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
 {
     std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
     prosperolight::shortcuts::CustomList custom{};
     stream_panel::Snapshot s{};
-    const stream_panel::Kind kinds[] = {
-        stream_panel::Kind::menu,           stream_panel::Kind::keyboard,
-        stream_panel::Kind::shortcuts,      stream_panel::Kind::settings,
-        stream_panel::Kind::editor,         stream_panel::Kind::commands,
-        stream_panel::Kind::command_options};
+    const stream_panel::Kind kinds[] = {stream_panel::Kind::menu,
+                                        stream_panel::Kind::keyboard,
+                                        stream_panel::Kind::shortcuts,
+                                        stream_panel::Kind::settings,
+                                        stream_panel::Kind::editor,
+                                        stream_panel::Kind::commands,
+                                        stream_panel::Kind::command_options,
+                                        stream_panel::Kind::send_text};
     for (stream_panel::Kind kind : kinds)
         for (int safe = 0; safe < 2; ++safe)
         {
             s.kind = kind;
             stream_overlay::refresh_panel_surface(surface.data(), s, custom, 0, safe != 0);
             const auto &layout = stream_overlay::panel_surface;
-            const bool keyboard =
-                kind == stream_panel::Kind::keyboard || kind == stream_panel::Kind::editor;
+            const bool keyboard = kind == stream_panel::Kind::keyboard ||
+                                  kind == stream_panel::Kind::editor ||
+                                  kind == stream_panel::Kind::send_text;
             EXPECT_EQ(layout.width, keyboard ? KEYBOARD_WIDTH : DOCK_WIDTH);
             EXPECT_EQ(layout.height, keyboard ? KEYBOARD_HEIGHT : DOCK_HEIGHT);
             EXPECT_EQ(layout.anchor,

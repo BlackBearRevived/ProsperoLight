@@ -422,8 +422,11 @@ int http_probe(const char *host, unsigned short port)
     return result;
 }
 
-int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
-             const char *path, http_response_t *response)
+/* One request. With a `body` it is a POST that ends at the reply's status, written to
+ * `post_status`; without one, a GET whose reply must be 200 and is read into `response`. */
+static int http_request(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                        const char *path, const char *body, size_t body_length, int *post_status,
+                        http_response_t *response)
 {
     http_connection_t connection;
     char request[HTTP_REQUEST_CAPACITY];
@@ -435,8 +438,9 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
 
     response->body = NULL;
     response->length = 0;
-    LOGI("GET %s://%s%s%s:%u path_bytes=%zu", use_tls ? "https" : "http", ipv6_open(host), host,
-         ipv6_close(host), port, strlen(path));
+    LOGI("%s %s://%s%s%s:%u path_bytes=%zu body_bytes=%zu", body ? "POST" : "GET",
+         use_tls ? "https" : "http", ipv6_open(host), host, ipv6_close(host), port, strlen(path),
+         body_length);
     result = connection_open(&connection, host, port, use_tls, peer_pem);
     if (result != GS_OK)
     {
@@ -445,19 +449,30 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
         return result;
     }
     result = snprintf(request, sizeof(request),
-                      "GET %s HTTP/1.1\r\n"
+                      "%s %s HTTP/1.1\r\n"
                       "Host: %s%s%s:%u\r\n"
                       "User-Agent: Moonlight-PS5/0.1\r\n"
                       "Accept: */*\r\n"
-                      "Connection: close\r\n\r\n",
-                      path, ipv6_open(host), host, ipv6_close(host), port);
+                      "Connection: close\r\n",
+                      body ? "POST" : "GET", path, ipv6_open(host), host, ipv6_close(host), port);
+    if (result > 0 && result < (int)sizeof(request))
+    {
+        const size_t used = (size_t)result;
+        const int ending = body ? snprintf(request + used, sizeof(request) - used,
+                                           "Content-Type: text/plain; charset=utf-8\r\n"
+                                           "Content-Length: %zu\r\n\r\n",
+                                           body_length)
+                                : snprintf(request + used, sizeof(request) - used, "\r\n");
+        result = ending > 0 ? result + ending : ending;
+    }
     if (result <= 0 || result >= (int)sizeof(request))
     {
         gs_error = "NVHTTP request URL is too long";
         result = GS_INVALID;
         goto done;
     }
-    if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0)
+    if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0 ||
+        (body && connection_write_all(&connection, (const unsigned char *)body, body_length) != 0))
     {
         gs_error = "Could not send NVHTTP request";
         result = GS_IO_ERROR;
@@ -496,6 +511,13 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
             content_length = strtol(line + 15, NULL, 10);
         else if (!strncasecmp(line, "Transfer-Encoding:", 18) && strstr(line, "chunked"))
             chunked = 1;
+    }
+    if (body)
+    {
+        LOGI("HTTP %d", status);
+        *post_status = status;
+        result = GS_OK;
+        goto done;
     }
 
     if (chunked)
@@ -613,4 +635,18 @@ done:
         http_response_free(response);
     connection_close(&connection);
     return result;
+}
+
+int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+             const char *path, http_response_t *response)
+{
+    return http_request(host, port, use_tls, peer_pem, path, NULL, 0, NULL, response);
+}
+
+int http_post(const char *host, unsigned short port, const char *peer_pem, const char *path,
+              const char *body, size_t body_length, int *status)
+{
+    http_response_t response = {0};
+
+    return http_request(host, port, 1, peer_pem, path, body, body_length, status, &response);
 }

@@ -207,6 +207,49 @@ def one_time_pins(binary, root, certificate, key):
                 thread.join()
 
 
+class ClipboardHandler(Handler):
+    """POST /actions/clipboard as Apollo answers it: a status, often without a length."""
+
+    def do_POST(self):
+        self.server.posts.append((self.path, dict(self.headers),
+                                  self.rfile.read(int(self.headers["Content-Length"]))))
+        if self.server.answer is None:
+            return self.close_connection  # hangs up without an answer
+        self.send_response(self.server.answer)
+        self.end_headers()
+
+
+def clipboard(binary, root, certificate, context):
+    """The text arrives whole, each refusal is told apart, and nothing logs the text."""
+    text = "Pässwörd €😀 & 100%\\ " * 90
+    source = root / "text"
+    source.write_bytes(text.encode())
+    with http.server.HTTPServer(("127.0.0.1", 0), ClipboardHandler) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.posts = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run([binary, root, str(server.server_port), "save", certificate],
+                           check=True, timeout=10)
+            # GS_OK, GS_NOT_AUTHORIZED, GS_WRONG_STATE, GS_HTTP_NOT_FOUND, GS_FAILED, GS_IO_ERROR
+            for answer, expected in ((200, 0), (401, -11), (403, -4), (404, -12), (500, -1),
+                                     (400, -1), (None, -5)):
+                server.answer = answer
+                ran = subprocess.run([binary, root, str(server.server_port), "clipboard", source],
+                                     check=True, timeout=10, capture_output=True, text=True)
+                output = ran.stdout + ran.stderr
+                assert f"result={expected}\n" in output, (answer, output)
+                assert "swörd" not in output, "the text was logged"
+                path, headers, body = server.posts.pop()
+                assert path == "/actions/clipboard?type=text" and not server.posts
+                assert body == text.encode()
+                assert headers["Content-Type"].startswith("text/plain")
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 def main(binary, root):
     with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.requests = 0
@@ -316,6 +359,7 @@ def main(binary, root):
                 finally:
                     other.shutdown()
                     thread.join()
+            clipboard(binary, root, certs[0], ctx)
             one_time_pins(binary, root, certs[0], root / "first.key")
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())

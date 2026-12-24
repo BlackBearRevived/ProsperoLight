@@ -132,6 +132,23 @@ int main(int argc, char **argv)
         // The saved PC keeps its certificate until the launcher drops the old address.
         assert(host_pin_load(known, pem) == GS_OK && strcmp(pem, before) == 0);
     }
+    else if (strcmp(argv[3], "clipboard") == 0)
+    {
+        // The text comes in a file: the test host compares the output with it.
+        static gs_server_t server;
+        char text[4096];
+        FILE *file = fopen(argv[4], "rb");
+        assert(file);
+        const size_t length = fread(text, 1, sizeof(text), file);
+        fclose(file);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        server.identity = &identity;
+        server.https_port = port;
+        strcpy(server.address, "127.0.0.1");
+        strcpy(server.server_certificate_pem, pem);
+        printf("result=%d\n", gs_set_clipboard(&server, text, length));
+    }
     else if (strcmp(argv[3], "ipv6") == 0)
     {
         http_response_t response = {0};

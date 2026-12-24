@@ -66,6 +66,7 @@
 #include "stream_panel.hpp"
 #include "statistics_graphs.hpp"
 #include "stream_panel_font.hpp"
+#include "text_sender.hpp"
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
@@ -482,6 +483,10 @@ typedef struct ps5_physical_input_state
     // What the PC was last told is down on each keyboard.
     prosperolight::keyboard::State keyboards[prosperolight::keyboard::kSlots];
     int panel_open; // the panel has the keyboards, so the PC sees every key released
+    // The key that writes on the Send text page and repeats while it is held.
+    uint16_t text_key;
+    unsigned text_slot;
+    uint64_t text_repeat_at;
     ps5_mouse_data_t mouse_samples_batch[64];
     int initialization_attempted;
 } ps5_physical_input_state_t;
@@ -4255,8 +4260,17 @@ struct StreamPanelModel
     uint32_t commands_selected = 0;
     // A command's "After running" asked to close ProsperoLight after the stream.
     bool close_after_stream = false;
+    // The Send text page: its text, a copy that waits for a second Cross, and one the
+    // PC has not answered yet, which keeps the text as it is.
+    prosperolight::send_text::Text text;
+    bool copy_armed = false;
+    bool copying = false;
+    const gs_server_t *server = nullptr;
+    // What gs_error was before a copy: its failure is not why a stream ends.
+    const char *error_before = nullptr;
 };
 StreamPanelModel panel_model;
+prosperolight::send_text::Sender text_sender;
 
 std::string panel_shortcuts_path()
 {
@@ -4927,7 +4941,19 @@ static void panel_publish(const ps5_controller_state_t *state)
         (uint8_t)prosperolight::host_commands::visible_count(commands, s.show_hidden != 0);
     s.command_shortcuts = (uint8_t)prosperolight::host_commands::shortcut_count(commands);
     stream_panel::publish_commands(commands);
+    if (s.kind == stream_panel::Kind::send_text)
+        stream_panel::publish_text(panel_model.text);
     stream_panel::publish(s, &panel_model.custom);
+}
+
+/* The Send text page is closed, or its text was sent: no copy of the text stays. */
+static void panel_text_clear(void)
+{
+    panel_model.text.clear();
+    panel_model.copy_armed = false;
+    panel_model.copying = false;
+    ++panel_model.s.text_edits;
+    stream_panel::clear_text();
 }
 
 static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
@@ -4949,6 +4975,8 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
         panel_model.menu_selected = s.selected;
     else if (s.kind == stream_panel::Kind::commands)
         panel_model.commands_selected = s.selected;
+    else if (s.kind == stream_panel::Kind::send_text)
+        panel_text_clear();
     s.kind = kind;
     s.first_visible = 0;
     panel_model.quit_armed = false;
@@ -4967,6 +4995,12 @@ static void panel_show(ps5_controller_state_t *state, stream_panel::Kind kind)
         s.shifted = 0;
         if (kind == stream_panel::Kind::editor)
             s.chord_count = 0;
+        break;
+    case stream_panel::Kind::send_text:
+        s.selected = panel_layout().home_key;
+        s.latches = 0;
+        s.shifted = 0;
+        s.text_caps = 0;
         break;
     case stream_panel::Kind::commands:
     {
@@ -4992,6 +5026,8 @@ static void panel_close(ps5_controller_state_t *state)
         panel_model.keyboard_selected = s.selected;
     else if (s.kind == stream_panel::Kind::menu)
         panel_model.menu_selected = s.selected;
+    else if (s.kind == stream_panel::Kind::send_text)
+        panel_text_clear();
     panel_flush_extras();
     s.kind = stream_panel::Kind::none;
     s.latches = 0;
@@ -5146,6 +5182,218 @@ static void panel_keyboard_activate(ps5_controller_state_t *state)
         panel_type_key(key.virtual_key);
         return;
     }
+}
+
+/* ---- the Send text page ---- */
+
+static int panel_text_copy(void *server, const char *text, size_t length)
+{
+    return gs_set_clipboard(static_cast<const gs_server_t *>(server), text, length);
+}
+
+static void panel_text_pause(void)
+{
+    sceKernelUsleep(10000);
+}
+
+/* An edit went in, or there was no room for it. */
+static void panel_text_edited(bool written = true)
+{
+    panel_model.copy_armed = false;
+    ++panel_model.s.text_edits;
+    panel_status(written ? nullptr : panel_text(stream_text::SendTextFull));
+}
+
+static void panel_text_write(const char *character, bool dead_keys)
+{
+    if (!panel_model.copying)
+        panel_text_edited(panel_model.text.type(character, dead_keys));
+}
+
+static void panel_text_erase(void)
+{
+    if (!panel_model.copying && panel_model.text.erase_before())
+        panel_text_edited();
+}
+
+static void panel_text_accent(void)
+{
+    if (!panel_model.copying && panel_model.text.accent())
+        panel_text_edited();
+}
+
+/* Types the text on the PC, or puts it on the PC's clipboard. Only these two send it,
+ * and only when the player chooses them. */
+static void panel_text_send(ps5_controller_state_t *state, prosperolight::send_text::Action action)
+{
+    using namespace prosperolight::send_text;
+    stream_panel::Snapshot &s = panel_model.s;
+    const bool copy = action == ActionCopy;
+
+    if (panel_model.copying)
+        return;
+    const bool armed = panel_model.copy_armed;
+    panel_model.copy_armed = false;
+    if (copy && s.clipboard != (uint8_t)Clipboard::Available)
+    {
+        panel_status(panel_text(stream_text::SendTextNotAllowed));
+        return;
+    }
+    if (panel_model.text.empty())
+    {
+        panel_status(panel_text(stream_text::SendTextNothing));
+        return;
+    }
+    if (text_sender.busy())
+    {
+        panel_status(panel_text(stream_text::SendTextBusy));
+        return;
+    }
+    if (copy && !armed)
+    {
+        panel_model.copy_armed = true;
+        panel_status(panel_text(prosperolight::keyboard::last_used ? stream_text::SendTextCopyAskKey
+                                                                   : stream_text::SendTextCopyAsk));
+        return;
+    }
+    const Sender::Calls calls = {
+        LiSendUtf8TextEvent,  panel_text_copy,  http_interrupt,
+        http_clear_interrupt, panel_text_pause, const_cast<gs_server_t *>(panel_model.server)};
+    panel_model.error_before = gs_error;
+    if (!text_sender.start(action, panel_model.text, calls))
+    {
+        panel_status(
+            panel_text(copy ? stream_text::SendTextCopyFailed : stream_text::KeyboardSendFailed));
+        return;
+    }
+    if (copy)
+    {
+        // The text stays until the PC has it.
+        panel_model.copying = true;
+        panel_status(panel_text(stream_text::SendTextCopying));
+    }
+    else
+        panel_close(state);
+}
+
+static void panel_text_activate(ps5_controller_state_t *state)
+{
+    using namespace prosperolight::send_text;
+    stream_panel::Snapshot &s = panel_model.s;
+    const moonlight_keyboard_layout &layout = panel_layout();
+
+    if (s.selected >= stream_panel::kFirstTextAction)
+    {
+        const auto action = (Action)(s.selected - stream_panel::kFirstTextAction);
+        if (action == ActionHide)
+            s.text_hidden = !s.text_hidden;
+        else
+            panel_text_send(state, action);
+        return;
+    }
+    if (s.selected >= layout.key_count)
+        s.selected = layout.home_key;
+    const moonlight_keyboard_key &key = layout.keys[s.selected];
+    if (key.action == moonlight_keyboard_action::shift)
+    {
+        s.shifted = !s.shifted;
+        return;
+    }
+    if (key.action == moonlight_keyboard_action::caps)
+    {
+        s.text_caps = !s.text_caps;
+        return;
+    }
+    if (panel_model.copying || !stream_panel::text_key_works(key))
+        return;
+    Text &text = panel_model.text;
+    const char *label =
+        moonlight_keyboard_label(layout, s.selected, s.shifted != 0, s.text_caps != 0);
+    switch (edit_for(key.virtual_key, label))
+    {
+    case Edit::Write:
+        panel_text_write(label, s.layout == MOONLIGHT_KEYBOARD_ABNT2);
+        s.shifted = 0;
+        return;
+    case Edit::Space:
+        panel_text_write(" ", false);
+        return;
+    case Edit::EraseBefore:
+        panel_text_erase();
+        return;
+    case Edit::EraseAfter:
+        (void)text.erase_after();
+        break;
+    case Edit::Left:
+        text.left();
+        break;
+    case Edit::Right:
+        text.right();
+        break;
+    case Edit::Home:
+        text.home();
+        break;
+    case Edit::End:
+        text.end();
+        break;
+    case Edit::Done:
+        s.selected = stream_panel::text_selection(ActionType);
+        return;
+    case Edit::None:
+        return;
+    }
+    panel_text_edited();
+}
+
+/* Says how a text ended: on the page while it is open, else as a notification. */
+static void panel_text_poll(const ps5_controller_state_t *state)
+{
+    prosperolight::send_text::Sender::Result sent{};
+    if (!text_sender.poll(sent))
+        return;
+    if (sent.action == prosperolight::send_text::ActionCopy)
+        gs_error = panel_model.error_before;
+    if (prosperolight_logs_enabled())
+        prosperolight_debug_line("send_text", "action=%u result=%d", (unsigned)sent.action,
+                                 sent.code);
+    if (sent.action == prosperolight::send_text::ActionType)
+    {
+        if (sent.code == 0)
+            return;
+        snprintf(notification.message, sizeof(notification.message), "%s",
+                 stream_text::plain(stream_text::SendTextTypeFailed));
+        (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
+        return;
+    }
+    const stream_text::Id message =
+        sent.code == GS_OK                                         ? stream_text::SendTextCopied
+        : sent.code == GS_NOT_AUTHORIZED                           ? stream_text::SendTextNotAllowed
+        : sent.code == GS_WRONG_STATE                              ? stream_text::SendTextNoStream
+        : sent.code == GS_FAILED || sent.code == GS_HTTP_NOT_FOUND ? stream_text::SendTextCopyFailed
+                                                                   : stream_text::SendTextNoAnswer;
+    if (panel_model.copying)
+    {
+        // Still on the page: a text the PC did not take can be tried again or typed.
+        panel_model.copying = false;
+        if (sent.code == GS_OK)
+            panel_text_clear();
+        panel_status(panel_text(message));
+        panel_publish(state);
+        return;
+    }
+    snprintf(notification.message, sizeof(notification.message), "ProsperoLight: %s",
+             stream_text::plain(message));
+    (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
+}
+
+/* The stream ends: nothing more is sent, and no text stays behind. */
+static void panel_text_stop(void)
+{
+    const char *const error = gs_error; // stopping a copy sets it
+    text_sender.stop();
+    gs_error = error;
+    panel_text_clear();
+    panel_model.server = nullptr;
 }
 
 static void panel_editor_save(ps5_controller_state_t *state)
@@ -5327,6 +5575,9 @@ static void panel_menu_activate(ps5_controller_state_t *state, uint32_t item)
     case stream_panel::MenuCommands:
         panel_show(state, stream_panel::Kind::commands);
         break;
+    case stream_panel::MenuSendText:
+        panel_show(state, stream_panel::Kind::send_text);
+        break;
     case stream_panel::MenuResume:
         panel_close(state);
         break;
@@ -5492,10 +5743,13 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
     }
 }
 
-/* The direction a D-pad press, or its auto-repeat, asks for: 0 for none. */
+/* The direction a D-pad press, or its auto-repeat, asks for: 0 for none. While a text
+ * is written Square repeats like them, to delete more than one character. */
 static uint32_t panel_direction(uint32_t current, uint32_t previous, uint64_t now)
 {
-    const uint32_t pressed = (current & ~previous) & kPanelDirections;
+    const bool writing = panel_model.s.kind == stream_panel::Kind::send_text;
+    const uint32_t pressed = (current & ~previous) &
+                             (kPanelDirections | (writing ? (uint32_t)PS5_PAD_BUTTON_SQUARE : 0u));
     if (pressed)
     {
         // The newest direction wins and repeats while held.
@@ -5528,6 +5782,14 @@ static void panel_move(uint32_t direction)
     case stream_panel::Kind::keyboard:
     case stream_panel::Kind::editor:
         s.selected = moonlight_keyboard_move(panel_layout(), s.selected, horizontal, vertical);
+        break;
+    case stream_panel::Kind::send_text:
+        s.selected = stream_panel::text_move(s, horizontal, vertical);
+        if (panel_model.copy_armed)
+        {
+            panel_model.copy_armed = false;
+            panel_status(nullptr);
+        }
         break;
     case stream_panel::Kind::menu:
     {
@@ -5594,6 +5856,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                   s.selected == stream_panel::SettingMicrophoneVolume) &&
                  (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
+        else if (direction == PS5_PAD_BUTTON_SQUARE)
+            panel_text_erase();
         else
             panel_move(direction);
     }
@@ -5632,6 +5896,20 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                 panel_type_key(0x0d);
             else if (pressed(PS5_PAD_BUTTON_CIRCLE))
                 panel_leave_keyboard(state);
+            break;
+        case stream_panel::Kind::send_text:
+            if (pressed(PS5_PAD_BUTTON_CROSS))
+                panel_text_activate(state);
+            else if (pressed(PS5_PAD_BUTTON_L1))
+                panel_text_write(" ", false);
+            else if (pressed(PS5_PAD_BUTTON_R1))
+                panel_text_accent();
+            else if (pressed(PS5_PAD_BUTTON_TRIANGLE))
+                s.shifted = !s.shifted;
+            else if (pressed(PS5_PAD_BUTTON_OPTIONS))
+                panel_text_send(state, prosperolight::send_text::ActionType);
+            else if (pressed(PS5_PAD_BUTTON_CIRCLE))
+                panel_show(state, stream_panel::Kind::menu);
             break;
         case stream_panel::Kind::editor:
             if (pressed(PS5_PAD_BUTTON_CROSS))
@@ -5795,6 +6073,73 @@ static uint32_t ps5_keyboard_panel_buttons(uint32_t controls)
     return result;
 }
 
+/* What a key writes on the Send text page. False when it writes nothing: it may then
+ * control the page as in the other pages. */
+static bool ps5_keyboard_write_text(uint16_t usage, uint32_t modifiers)
+{
+    stream_panel::Snapshot &s = panel_model.s;
+    static const uint16_t kCapsLock = 57;
+    if (usage == kCapsLock)
+    {
+        s.text_caps = !s.text_caps;
+        return false;
+    }
+    const char character[2] = {
+        prosperolight::keyboard::CharacterFor(usage, modifiers, s.text_caps != 0), 0};
+    if (!character[0] || character[0] == '\n')
+        return false;
+    if (character[0] == '\b')
+        panel_text_erase();
+    else
+        panel_text_write(character, false);
+    // Enter then chooses an action, not the on-screen key that was selected.
+    s.selected = stream_panel::text_selection(prosperolight::send_text::ActionType);
+    return true;
+}
+
+/* The keys a keyboard sample pressed on the Send text page. */
+static void ps5_physical_write_text(ps5_physical_input_state_t *state,
+                                    const ps5_controller_state_t *controller, unsigned slot,
+                                    const prosperolight::keyboard::State &before)
+{
+    const prosperolight::keyboard::State &now = state->keys[slot].down();
+    bool any = false;
+    prosperolight::keyboard::EachPressed(before, now,
+                                         [&](uint16_t usage)
+                                         {
+                                             any = true;
+                                             if (!ps5_keyboard_write_text(usage, now.modifiers))
+                                                 return;
+                                             state->text_key = usage;
+                                             state->text_slot = slot;
+                                             state->text_repeat_at =
+                                                 monotonic_us() +
+                                                 prosperolight::keyboard::Tracker::kRepeatDelayUs;
+                                         });
+    if (any)
+        panel_publish(controller);
+}
+
+/* Repeats the key that writes while it is held. */
+static void ps5_physical_repeat_text(ps5_physical_input_state_t *state,
+                                     const ps5_controller_state_t *controller)
+{
+    if (!state->text_key)
+        return;
+    const prosperolight::keyboard::State &down = state->keys[state->text_slot].down();
+    if (panel_model.s.kind != stream_panel::Kind::send_text || !down.has(state->text_key))
+    {
+        state->text_key = 0;
+        return;
+    }
+    const uint64_t now = monotonic_us();
+    if (now < state->text_repeat_at)
+        return;
+    state->text_repeat_at = now + prosperolight::keyboard::Tracker::kRepeatIntervalUs;
+    if (ps5_keyboard_write_text(state->text_key, down.modifiers))
+        panel_publish(controller);
+}
+
 /* When the panel opens or closes, by a key or by the controller, the PC sees every
  * key released, and what is still down belongs to neither side until it is let go. */
 static void ps5_physical_keyboards_follow_panel(ps5_physical_input_state_t *state,
@@ -5818,6 +6163,7 @@ static void ps5_physical_process_keyboard(ps5_physical_input_state_t *state,
 {
     using prosperolight::keyboard::Shortcut;
     prosperolight::keyboard::StreamKeys &keys = state->keys[slot];
+    const prosperolight::keyboard::State before = keys.down();
     const Shortcut shortcut =
         keys.update(sample.usable() ? sample.state() : prosperolight::keyboard::State{});
 
@@ -5843,6 +6189,8 @@ static void ps5_physical_process_keyboard(ps5_physical_input_state_t *state,
     case Shortcut::None:
         if (!controller->keyboard_mode)
             break;
+        if (panel_model.s.kind == stream_panel::Kind::send_text)
+            ps5_physical_write_text(state, controller, slot, before);
         uint32_t held = 0;
         for (const auto &keyboard : state->keys)
             held |= keyboard.held();
@@ -5867,6 +6215,7 @@ static void ps5_physical_panel_repeat(ps5_physical_input_state_t *state,
 {
     if (state->panel_open && (controller->key_buttons & panel_model.repeat_button))
         ps5_controller_panel_repeat(controller);
+    ps5_physical_repeat_text(state, controller);
 }
 
 static void ps5_physical_input_poll(ps5_physical_input_state_t *state,
@@ -7076,6 +7425,10 @@ configure_stream:
     if (result != GS_OK)
         goto done;
     panel_set_commands(gs_server, session_preferences);
+    panel_model.server = &gs_server;
+    panel_model.s.clipboard = (uint8_t)prosperolight::send_text::clipboard(
+        gs_server.permission_known, gs_server.permission,
+        (gs_server.host_capabilities & 1u) != 0); // VirtualDisplayCapable
     session_started = 1;
     {
         const auto &requested = gs_server.requested_mode;
@@ -7258,6 +7611,7 @@ configure_stream:
             controller.requested_stop = 1;
         if (physical_input_ready)
             ps5_physical_input_poll(&physical_input, &controller);
+        panel_text_poll(&controller);
 #if PROSPEROLIGHT_PYROWAVE
         if (use_pyrowave)
             renderer.presented = (uint32_t)prosperolight::pyrowave::presented();
@@ -7288,6 +7642,7 @@ configure_stream:
     log_mic_statistics();
     prosperolight::mic::Stop();
     mic_advertised.store(false, std::memory_order_relaxed);
+    panel_text_stop();
     LiStopConnection();
     connection_active = 0;
     // Renderer/audio aggregates are single-writer, so snapshot only after join.
@@ -7463,6 +7818,7 @@ done:
         if (physical_input_ready)
             ps5_physical_input_stop(&physical_input);
         prosperolight::mic::Stop();
+        panel_text_stop();
         LiStopConnection();
     }
     prosperolight::mic::Stop();

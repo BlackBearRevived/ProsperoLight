@@ -385,6 +385,11 @@ class StreamKeys
     {
         return used_;
     }
+    // Everything that is down, the keys withheld from the PC included.
+    const State &down() const
+    {
+        return down_;
+    }
 
   private:
     void withhold(uint16_t key)

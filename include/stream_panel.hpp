@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The panel shown over a running stream: stream menu, on-screen keyboard,
- * shortcuts, in-game settings, the shortcut editor and the PC's commands. The idle
+ * shortcuts, in-game settings, the shortcut editor, the PC's commands and Send text. The idle
  * countdown uses the same surface and stands in for an open panel while it runs.
  *
  * The controller thread owns the panel and publishes a snapshot of it; the
@@ -14,6 +14,7 @@
 #pragma once
 #include "host_commands.hpp"
 #include "moonlight_gyro_mouse.hpp"
+#include "send_text.hpp"
 #include "stream_shortcuts.hpp"
 #include <algorithm>
 #include <atomic>
@@ -32,6 +33,7 @@ enum class Kind : uint8_t
     editor,
     commands,         // the PC's commands (Apollo server commands)
     command_options,  // one command's options
+    send_text,        // a text to type on the PC or put on its clipboard
 };
 
 /* DualSense buttons the panel draws as their PlayStation symbols. */
@@ -62,6 +64,7 @@ enum MenuItem : uint8_t
     MenuDisconnect,
     MenuQuitGame,
     MenuCommands, // only while PC commands are on for this PC
+    MenuSendText,
     MenuItemCount,
 };
 
@@ -81,14 +84,16 @@ inline constexpr MenuCard kMenuCards[MenuItemCount] = {
     {stream_text::MenuDisconnect, Button::none, stream_text::DisconnectNote},
     {stream_text::MenuQuitGame, Button::none, stream_text::QuitGameNote},
     {stream_text::MenuCommands, Button::none, stream_text::Count},
+    {stream_text::SendTextTitle, Button::none, stream_text::Count},
 };
 
 /* The menu is a dock at the right edge of the screen. Its rows, top to bottom: two
- * cards, two cards, Settings, PC commands (when on), Back to game, then Disconnect
- * and Quit game side by side. A row with one entry names it twice. */
+ * cards, two cards, Send text, Settings, PC commands (when on), Back to game, then
+ * Disconnect and Quit game side by side. A row with one entry names it twice. */
 inline constexpr uint8_t kMenuRows[][2] = {
-    {MenuKeyboard, MenuMouse},     {MenuShortcuts, MenuStatistics}, {MenuSettings, MenuSettings},
-    {MenuCommands, MenuCommands},  {MenuResume, MenuResume},        {MenuDisconnect, MenuQuitGame},
+    {MenuKeyboard, MenuMouse},    {MenuShortcuts, MenuStatistics}, {MenuSendText, MenuSendText},
+    {MenuSettings, MenuSettings}, {MenuCommands, MenuCommands},    {MenuResume, MenuResume},
+    {MenuDisconnect, MenuQuitGame},
 };
 constexpr uint32_t kMenuRowCount = sizeof(kMenuRows) / sizeof(kMenuRows[0]);
 
@@ -211,8 +216,13 @@ struct Snapshot
     // Seconds left before an idle stream ends (0: no countdown), and whether that
     // quits the game.
     uint8_t countdown, countdown_quits;
+    // Send text: the text itself is published apart (publish_text), and text_edits
+    // changes with it. Its Caps Lock is its own; the PC's is not touched.
+    uint8_t clipboard; // send_text::Clipboard
+    uint8_t text_hidden, text_caps;
+    uint32_t text_edits;
     uint8_t key_names; // hints name a keyboard's keys: the last input came from one
-    char status[256]; // UTF-8; translated text can take 3-4 bytes a character
+    char status[512]; // UTF-8; translated text can take 3-4 bytes a character
 };
 
 /* Shortcuts list: the PC commands marked for it, then the built-ins, the player's
@@ -243,6 +253,8 @@ inline std::atomic<int> visible{0};
 inline prosperolight::shortcuts::CustomList custom{};
 // This stream's PC commands and their options.
 inline prosperolight::host_commands::List commands{};
+// What the Send text page shows; empty while it is closed.
+inline prosperolight::send_text::Text text;
 } // namespace detail
 
 inline void publish(const Snapshot &snapshot, const prosperolight::shortcuts::CustomList *custom)
@@ -271,9 +283,29 @@ inline void read_commands(prosperolight::host_commands::List &commands)
     commands = detail::commands;
 }
 
+/* Publishes the text of the Send text page for the presenter; call before publish(). */
+inline void publish_text(const prosperolight::send_text::Text &text)
+{
+    const std::lock_guard<std::mutex> guard(detail::lock);
+    detail::text = text;
+}
+
+inline void read_text(prosperolight::send_text::Text &text)
+{
+    const std::lock_guard<std::mutex> guard(detail::lock);
+    text = detail::text;
+}
+
+inline void clear_text()
+{
+    const std::lock_guard<std::mutex> guard(detail::lock);
+    detail::text.clear();
+}
+
 inline void hide()
 {
     Snapshot none{};
+    clear_text();
     publish(none, nullptr);
 }
 
@@ -339,6 +371,75 @@ shortcut_row(const prosperolight::shortcuts::CustomList &custom, uint32_t row)
         return &prosperolight::shortcuts::kBuiltins[row];
     row -= (uint32_t)prosperolight::shortcuts::kBuiltinCount;
     return row < (uint32_t)custom.count ? &custom.items[row] : nullptr;
+}
+
+/* ---- Send text: the actions stand where the keyboard's function row is ---- */
+
+// Selected values from here on are actions, below it keys.
+inline constexpr uint32_t kFirstTextAction = 1000;
+
+/* Whether a key of the on-screen keyboard does something on the page. */
+inline bool text_key_works(const moonlight_keyboard_key &key)
+{
+    using prosperolight::send_text::Edit;
+    if (key.action == moonlight_keyboard_action::shift ||
+        key.action == moonlight_keyboard_action::caps)
+        return true;
+    return (key.action == moonlight_keyboard_action::key ||
+            key.action == moonlight_keyboard_action::letter) &&
+           prosperolight::send_text::edit_for(key.virtual_key, key.normal) != Edit::None;
+}
+
+/* The actions the page shows, left to right. Returns how many. */
+inline uint32_t text_actions(const Snapshot &s, uint8_t (&actions)[prosperolight::send_text::ActionCount])
+{
+    using namespace prosperolight::send_text;
+    uint32_t count = 0;
+    actions[count++] = ActionType;
+    if (s.clipboard != (uint8_t)Clipboard::NotOffered)
+        actions[count++] = ActionCopy;
+    actions[count++] = ActionHide;
+    return count;
+}
+
+inline uint32_t text_selection(prosperolight::send_text::Action action)
+{
+    return kFirstTextAction + action;
+}
+
+/* Where the D-pad goes on the Send text page. Up and down go to what is above or below
+ * the middle of the current key or action, and wrap. */
+inline uint32_t text_move(const Snapshot &s, int horizontal, int vertical)
+{
+    const moonlight_keyboard_layout &keys = layout(s);
+    uint8_t actions[prosperolight::send_text::ActionCount];
+    const uint32_t count = text_actions(s, actions);
+    uint32_t selected = s.selected;
+    if (selected >= kFirstTextAction)
+    {
+        uint32_t at = 0;
+        for (uint32_t i = 0; i < count; ++i)
+            if (text_selection((prosperolight::send_text::Action)actions[i]) == selected)
+                at = i;
+        if (horizontal)
+            at = (at + count + (horizontal > 0 ? 1u : count - 1u)) % count;
+        selected = text_selection((prosperolight::send_text::Action)actions[at]);
+        if (!vertical)
+            return selected;
+        // Leave from the function key under the middle of the action.
+        const uint32_t middle = (2u * at + 1u) * moonlight_keyboard_units / (2u * count);
+        uint32_t from = 0;
+        for (uint32_t i = 0; i < keys.row_offsets[1]; ++i)
+            if (keys.keys[i].x <= middle)
+                from = i;
+        return moonlight_keyboard_move(keys, from, 0, vertical);
+    }
+    selected = moonlight_keyboard_move(keys, selected, horizontal, vertical);
+    if (selected >= keys.row_offsets[1])
+        return selected;
+    const moonlight_keyboard_key &key = keys.keys[selected];
+    const uint32_t at = (2u * key.x + key.width) * count / (2u * moonlight_keyboard_units);
+    return text_selection((prosperolight::send_text::Action)actions[std::min(at, count - 1u)]);
 }
 
 /* Keeps the selected row inside the visible window of a list. */

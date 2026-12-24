@@ -33,6 +33,7 @@
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
 #include "launcher/launcher_model.hpp"
+#include "keyboard_control.hpp"
 #include "launcher/launcher_view.hpp"
 
 #include "audio/cues.hpp"
@@ -166,6 +167,7 @@ struct Step
     void (*before)() = nullptr; // changes the pretend network before the step
     // after the input frame
     std::function<void(launcher::Model &, launcher::View &)> check = nullptr;
+    const char *type = ""; // on a keyboard, with the input frame
 };
 
 int failures = 0;
@@ -355,7 +357,8 @@ int main(int argc, char **argv)
                    "a paired PC is followed to its new address");
             expect(model.backend().online && model.backend().paired,
                    "the PC is still paired at its new address");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
                    "its certificate moved with it");
         }
         {
@@ -371,7 +374,8 @@ int main(int argc, char **argv)
             expect(std::string(model.config().hosts[1].address) == "192.168.4.66" &&
                        !model.config().hosts[1].unique_id[0],
                    "the device that copied it is listed on its own");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
                    "the saved certificate stays where it was");
         }
         {
@@ -841,9 +845,9 @@ int main(int argc, char **argv)
                 launch.app = "Desktop";
                 forwarded.Begin(launch, now_ms);
             };
-            const auto advance_until =
-                [&](launcher::Model &model, std::uint64_t &now_ms,
-                    launcher::ForwardedStart &forwarded, std::uint64_t end, std::string *reason)
+            const auto advance_until = [&](launcher::Model &model, std::uint64_t &now_ms,
+                                           launcher::ForwardedStart &forwarded, std::uint64_t end,
+                                           std::string *reason)
             {
                 auto step = launcher::ForwardedStart::Step::waiting;
                 while (now_ms < end && step == launcher::ForwardedStart::Step::waiting)
@@ -987,7 +991,7 @@ int main(int argc, char **argv)
     static int update_exits = 0;
 
     // The picture a session that starts a stream hands to the stream.
-    std::vector<unsigned char> plate;
+    std::vector<unsigned char> plate, reconnecting_plate;
     launcher::View::ConnectBar plate_bar;
 
     // Runs one launcher from start-up until its script ends; returns whether
@@ -1208,6 +1212,7 @@ int main(int argc, char **argv)
             input.pressed = step.press;
             input.held = step.press | step.hold;
             input.nav = step.nav;
+            input.text = step.type;
             if (!started)
                 step_frame(input);
             if (step.check)
@@ -1217,28 +1222,35 @@ int main(int argc, char **argv)
         {
             // What the console does at this moment: the connecting screen once
             // more, without the fill of its bar, read back as pixels.
-            view.set_plate(true);
-            frame.reset();
-            frame.glass_texture = renderer.glass_texture();
-            view.draw(frame);
-            view.set_plate(false);
-            renderer.begin();
-            renderer.backdrop(frame.backdrop);
-            renderer.draw(frame.scene);
-            renderer.glass();
-            renderer.draw(frame.overlay);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glClearColor(0, 0, 0, 1);
-            glClear(GL_COLOR_BUFFER_BIT);
-            renderer.present(framebuffer, width, height);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            const std::size_t row = static_cast<std::size_t>(width) * 4;
-            plate.resize(pixels.size());
-            for (int y = 0; y < height; ++y)
-                std::memcpy(plate.data() + static_cast<std::size_t>(y) * row,
-                            pixels.data() + static_cast<std::size_t>(height - 1 - y) * row, row);
+            // Then the one it shows while it reconnects.
+            const auto read = [&](bool reconnecting, std::vector<unsigned char> &picture)
+            {
+                view.set_plate(true, reconnecting);
+                frame.reset();
+                frame.glass_texture = renderer.glass_texture();
+                view.draw(frame);
+                view.set_plate(false);
+                renderer.begin();
+                renderer.backdrop(frame.backdrop);
+                renderer.draw(frame.scene);
+                renderer.glass();
+                renderer.draw(frame.overlay);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glClearColor(0, 0, 0, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+                renderer.present(framebuffer, width, height);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                const std::size_t row = static_cast<std::size_t>(width) * 4;
+                picture.resize(pixels.size());
+                for (int y = 0; y < height; ++y)
+                    std::memcpy(picture.data() + static_cast<std::size_t>(y) * row,
+                                pixels.data() + static_cast<std::size_t>(height - 1 - y) * row,
+                                row);
+            };
+            read(false, plate);
             plate_bar = view.connecting_bar();
+            read(true, reconnecting_plate);
         }
         if (std::strcmp(prefix, "large-library") == 0)
         {
@@ -1566,7 +1578,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(17, true);
+            visit(18, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -1634,8 +1646,8 @@ int main(int argc, char **argv)
             profiles::session = {};
             {
                 // One game's settings, with every row shown and the longest help texts.
-                std::vector<Step> page{{30, next}, {60, 0}, {20, triangle}, down, down,
-                                       picture("menu"), enter, picture("default"), down, left,
+                std::vector<Step> page{{30, next},       {60, 0}, {20, triangle},     down, down,
+                                       picture("menu"),  enter,   picture("default"), down, left,
                                        picture("custom")};
                 for (int i = 0; i < 9; ++i)
                     page.insert(page.end(), {down, picture("row-game")});
@@ -2024,9 +2036,7 @@ int main(int argc, char **argv)
                       {10, options}, // one character
                       {30, 0, Direction::none, "short-passphrase", 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "a short passphrase is not sent");
-                       }},
+                       { expect(!model.pairing(), "a short passphrase is not sent"); }},
                       {5, confirm},
                       {5, confirm},
                       {5, confirm},
@@ -2050,9 +2060,7 @@ int main(int argc, char **argv)
                       {20, back},
                       {5, 0, Direction::none, nullptr, 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "an emptied PIN prompt sends nothing");
-                       }}}),
+                       { expect(!model.pairing(), "an emptied PIN prompt sends nothing"); }}}),
                 "");
         fake::world()[1] = before;
     }
@@ -2099,6 +2107,14 @@ int main(int argc, char **argv)
         bar.fill[1] = static_cast<std::uint8_t>(plate_bar.fill.g * 255.0f + 0.5f);
         bar.fill[2] = static_cast<std::uint8_t>(plate_bar.fill.b * 255.0f + 0.5f);
         connecting::Plate video;
+        // After a network drop only these rows change; the title, art and bar stay.
+        const connecting::Range changed = connecting::changed_rows(plate, reconnecting_plate);
+        expect(changed.bytes > 0 && changed.bytes < plate.size() / 3,
+               "reconnecting changes only the text at the bottom of the connecting screen");
+        std::vector<unsigned char> resumed(plate);
+        std::memcpy(resumed.data() + changed.offset, reconnecting_plate.data() + changed.offset,
+                    changed.bytes);
+        expect(resumed == reconnecting_plate, "those rows make the whole reconnecting screen");
         video.build(plate.data(), bar, false);
         std::vector<unsigned char> surface(connecting::surface_bytes(false));
         const std::size_t luma =
@@ -2139,6 +2155,9 @@ int main(int argc, char **argv)
             return surface[static_cast<std::size_t>(middle) * width +
                            static_cast<int>(bar.x + bar.width * share)];
         };
+        video.build(resumed.data(), bar, false);
+        save("reconnecting", 0.65f, 1.0f);
+        video.build(plate.data(), bar, false);
         save("connecting", 0.65f, 1.0f);
         const int filled = bar_luma(0.3f);
         const int empty = bar_luma(0.9f);
@@ -2272,11 +2291,13 @@ int main(int argc, char **argv)
         prosperolight::host_preferences_remove(saved.hosts[0]);
         const std::vector<fake::App> pc_apps = fake::world()[0].apps;
 
-        std::vector<Step> script = {{30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
-        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
+        std::vector<Step> script = {
+            {30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
+        then(script,
+             shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
         menu(script, 0, "menu");
-        then(script, shows("3 1 2 4 5 6 7 8 9 10 11 12 @3",
-                           "a favourite comes first and stays selected"));
+        then(script,
+             shows("3 1 2 4 5 6 7 8 9 10 11 12 @3", "a favourite comes first and stays selected"));
         script.push_back({5, 0, Direction::right});
         script.push_back({5, 0, Direction::right});
         menu(script, 1);
@@ -2319,11 +2340,11 @@ int main(int argc, char **argv)
 
         // The menu closes when its app leaves the PC's list, instead of acting on another.
         script = {{30, next}, {90, 0}, {20, triangle}};
-        script.push_back({5, 0, Direction::none, nullptr, 0,
-                          []
+        script.push_back({5, 0, Direction::none, nullptr, 0, []
                           {
                               auto &apps = fake::world()[0].apps;
-                              std::erase_if(apps, [](const fake::App &app) { return app.id == 33; });
+                              std::erase_if(apps,
+                                            [](const fake::App &app) { return app.id == 33; });
                           }});
         then(script, [](Model &model, View &) { model.Refresh(false); });
         script.push_back({60, 0});
@@ -2342,12 +2363,10 @@ int main(int argc, char **argv)
         script = {{30, next}, {90, 0}};
         for (int i = 0; i < 11; ++i)
             menu(script, 1);
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty(), "every app can be hidden"); });
         script.push_back({40, confirm, Direction::none, "all-hidden"});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().size() == 12, "Cross shows the hidden apps again"); });
         session("library", script, "");
 
@@ -2384,8 +2403,7 @@ int main(int argc, char **argv)
         script.push_back({10, 0, Direction::down});
         script.push_back({10, confirm});
         script.push_back({10, done});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty() && !model.search().empty(), "nothing matches"); });
         script.push_back({90, 0, Direction::none, "search-empty"});
         script.push_back({30, triangle});
@@ -2394,7 +2412,8 @@ int main(int argc, char **argv)
         then(script, shows("9 12 @9", "Triangle opens the search again"));
         script.push_back({30, confirm});
         script.push_back({120, 0});
-        expect(session("library", script, "") && started_app_id == 9, "Cross starts what was found");
+        expect(session("library", script, "") && started_app_id == 9,
+               "Cross starts what was found");
         script = {{30, next}, {90, 0}};
         then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @1", "the search is not kept"));
         session("library", script, "");
@@ -2465,8 +2484,7 @@ int main(int argc, char **argv)
         std::vector<Step> script{{30, next}, {90, 0}};
         open(script);
         script.push_back(picture("default"));
-        then(script,
-             [](Model &model)
+        then(script, [](Model &model)
              { expect(model.GameSettings().blank(), "opening the page changes nothing"); });
         press(script, right, 2); // 1080p
         script.push_back(down);
@@ -2891,6 +2909,9 @@ int main(int argc, char **argv)
              right, // Quit game
              picture("idle"),
              down,
+             enter, // Reconnect automatically off
+             picture("reconnect"),
+             down,
              down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
@@ -2957,6 +2978,7 @@ int main(int argc, char **argv)
            "PC settings saves a bitrate for the selected codec only");
     expect(per_pc.idle_timeout == 1 && per_pc.idle_quit,
            "PC settings save the idle time and what it does");
+    expect(!per_pc.reconnect, "PC settings save Reconnect automatically off");
     expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
            "PC settings save display matching and Always without losing the manual mode");
     // Why a stream ended is still there when the player comes back, and goes
@@ -3035,6 +3057,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // Reset PC settings, past the two idle rows
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -3053,11 +3076,13 @@ int main(int argc, char **argv)
            "host changes invalidate pending reset requests");
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
-    session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
-             down, down, down, down,
-             down, // PC commands; its two follow-up rows stay hidden while it is off
-             enter, right, enter, picture("confirmed")},
+    session("reset-pc", {settings, down,  right, right,
+                         enter,    down,  down,  down,
+                         down,     down,  down,  down,
+                         down,     down,  down,  down,
+                         down,     down,
+                         down, // PC commands; its two follow-up rows stay hidden while it is off
+                         enter,    right, enter, picture("confirmed")},
             "");
     const auto reset_pc =
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
@@ -3065,7 +3090,7 @@ int main(int argc, char **argv)
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
                reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
                reset_pc.bitrate_mbps == std::array<unsigned, 3>{} && reset_pc.idle_timeout == 0 &&
-               !reset_pc.idle_quit,
+               !reset_pc.idle_quit && reset_pc.reconnect,
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,
@@ -3174,6 +3199,49 @@ int main(int argc, char **argv)
            "What's new can be read, left and come back to, and Cross updates from it");
     pretend = PretendUpdate{};
     offer_update = false;
+
+    // ---- a keyboard: key names in the hints, and typing in the text fields ----
+    {
+        const auto typing =
+            [](const char *text, const char *capture = nullptr,
+               std::function<void(launcher::Model &, launcher::View &)> check = nullptr)
+        { return Step{10, 0, Direction::none, capture, 0, nullptr, std::move(check), text}; };
+        const auto open = [](bool wanted, const char *what)
+        {
+            return [wanted, what](launcher::Model &, launcher::View &view)
+            { expect(view.text_open() == wanted, what); };
+        };
+        prosperolight::keyboard::last_used = true;
+        session("keyboard",
+                {{40, 0, Direction::none, "pcs"},
+                 {10, next},
+                 {60, 0, Direction::none, "games"},
+                 {10, next},
+                 {60, 0, Direction::none, "settings"}},
+                "");
+        moonlight_config_t saved{};
+        (void)moonlight_config_load(&saved);
+        session("keyboard-address",
+                {{40, 0},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, 0, Direction::down},
+                 {5, confirm, Direction::none, nullptr, 0, nullptr,
+                  open(true, "Add a PC opens its text field")},
+                 // Only what the field takes: no spaces or symbols, and small letters.
+                 typing("1 9!2.168.4.7X\b7"),
+                 {40, 0},
+                 typing("\n", "typed", open(false, "Enter confirms the address")),
+                 {30, 0}},
+                "");
+        moonlight_config_t config{};
+        expect(moonlight_config_load(&config) && config.host_count == saved.host_count + 1 &&
+                   std::strcmp(config.hosts[config.host_count - 1].address, "192.168.4.77") == 0,
+               "an address typed on a keyboard is added");
+        (void)moonlight_config_save(&saved);
+        prosperolight::keyboard::last_used = false;
+    }
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");

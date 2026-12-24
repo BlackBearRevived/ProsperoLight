@@ -129,9 +129,11 @@ class View
     ConnectBar connecting_bar() const;
     // Draws the connecting screen without the fill of its bar: the picture
     // the stream is given, which draws the fill itself from then on.
-    void set_plate(bool plate)
+    // reconnecting: the one it shows after a network drop, which says how to stop.
+    void set_plate(bool plate, bool reconnecting = false)
     {
         plate_ = plate;
+        plate_reconnecting_ = plate && reconnecting;
     }
 
     // True once, when the stream should start.
@@ -151,6 +153,8 @@ class View
     void end_forwarded();
     // The connecting screen says why this takes longer: the PC was sent a wake packet.
     void show_forwarded_waking();
+    // A field is open for typing: a keyboard's keys are then text.
+    bool text_open() const;
     bool forwarding() const
     {
         return forwarding_;
@@ -407,6 +411,7 @@ class View
     // Seconds since Start: the launcher fades to black, then hands over.
     float launch_age_ = 0.0f;
     bool plate_ = false;
+    bool plate_reconnecting_ = false;
     bool forwarding_ = false;
     bool start_stream_ = false;
     hui::ui::ToastStack toasts_;

@@ -893,8 +893,9 @@ void View::draw_form_rows(ui::Canvas &canvas, ui::Painter &paint, const ui::Form
             paint.bounded_label(row.label, left, cy + 10.0f, 27.0f,
                                 focus || plain_actions ? label : t.warning, box.w - 108.0f);
             if (!locked)
-                ui::draw_button(list, canvas.fonts, glyphs(paint), ui::Button::cross, right - 14.0f,
-                                cy, 32.0f);
+                ui::draw_button(list, canvas.fonts, glyphs(paint), ui::Button::cross,
+                                right + 18.0f - ui::button_width(ui::Button::cross, 32.0f), cy,
+                                32.0f);
             continue;
         }
 
@@ -1017,10 +1018,26 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
     {
         const auto style = glyphs(paint);
         const float cy = top + offset;
+        const bool key_names = ui::key_names();
+        const char *const keys = !key_names                      ? nullptr
+                                 : second == ui::Button::options ? "Ctrl+Alt+Shift+O"
+                                 : second == ui::Button::l1      ? "Ctrl+Alt+Shift+Q"
+                                 : second == ui::Button::r1      ? "Ctrl+Alt+Shift+S"
+                                                                 : nullptr;
+        if (keys)
+        {
+            ui::draw_key(list, canvas.fonts, style, keys, left, cy, 32.0f);
+            paint.bounded_body(label, right, cy + 8.0f, 24.0f, t.text,
+                               width - ui::key_width(keys, 32.0f) - 24.0f, gfx::Align::right);
+            return;
+        }
+        // The others only a controller has, so they show its buttons.
+        ui::set_key_names(false);
         ui::draw_button(list, canvas.fonts, style, ui::Button::touchpad, left, cy, 32.0f);
         const float x = left + ui::button_width(ui::Button::touchpad, 32.0f) + 12.0f;
         paint.body("+", x, cy + 8.0f, 24.0f, t.text_muted);
         ui::draw_button(list, canvas.fonts, style, second, x + 28.0f, cy, 32.0f);
+        ui::set_key_names(key_names);
         paint.bounded_body(label, right, cy + 8.0f, 24.0f, t.text, width - 190.0f,
                            gfx::Align::right);
     };

@@ -1,0 +1,328 @@
+diff --git a/src/core/input.hpp b/src/core/input.hpp
+index a1128cb..6df28b3 100644
+--- a/src/core/input.hpp
++++ b/src/core/input.hpp
+@@ -6,6 +6,7 @@
+ 
+ #include <cstdint>
+ #include <span>
++#include <string>
+ 
+ namespace hui
+ {
+@@ -104,6 +105,9 @@ struct InputFrame
+     float trigger_r = 0.0f;
+     bool connected = false;
+     bool focus_lost = false; // disconnected or the system took the input
++    // Typed on a physical keyboard while a text field is open, for an InputPrompt:
++    // characters in order, '\b' for Backspace and '\n' for Enter.
++    std::string text;
+ 
+     bool is_pressed(Action action) const
+     {
+diff --git a/src/ui/components/input_prompt.cpp b/src/ui/components/input_prompt.cpp
+index d97bb06..e84e9f8 100644
+--- a/src/ui/components/input_prompt.cpp
++++ b/src/ui/components/input_prompt.cpp
+@@ -22,6 +22,36 @@ constexpr float kTitleLine = 1.25f; // line height of the title, in title sizes
+ constexpr int kCancel = 0;
+ constexpr int kDone = 1;
+ 
++// What the layouts type for a character of a physical keyboard: itself, the small
++// letter where they have no capitals, or 0 when no key of theirs types it.
++char typable(const std::vector<KeyboardLayout> &layouts, char c)
++{
++    const char small = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
++    char found = 0;
++    for (const KeyboardLayout &layout : layouts)
++    {
++        bool shift = false;
++        for (const auto &row : layout.rows)
++            for (const KeyboardKey &key : row)
++                shift = shift || key.kind == KeyKind::shift;
++        for (const auto &row : layout.rows)
++            for (const KeyboardKey &key : row)
++            {
++                if (key.kind == KeyKind::space && c == ' ')
++                    return c;
++                if (key.kind != KeyKind::character)
++                    continue;
++                if (key.text.size() == 1 && key.text[0] == c)
++                    return c;
++                if (shift && key.shifted.size() == 1 && key.shifted[0] == c)
++                    return c;
++                if (key.text.size() == 1 && key.text[0] == small)
++                    found = small;
++            }
++    }
++    return found;
++}
++
+ } // namespace
+ 
+ // The prompt owns these knobs of its two parts; everything else on them is
+@@ -173,12 +203,46 @@ Event InputPrompt::cancel(Feedback &feedback)
+     return Event::cancelled;
+ }
+ 
++Event InputPrompt::type(const std::string &text, Feedback &feedback)
++{
++    bool changed = false;
++    bool refused = false;
++    for (const char c : text)
++    {
++        if (c == '\n')
++            return submit(feedback);
++        if (c == '\b')
++        {
++            const bool erased = field.backspace();
++            changed = changed || erased;
++            refused = refused || !erased;
++            if (erased)
++                play_cue(feedback, style, keyboard.style.erase, field.bounds().cx());
++            continue;
++        }
++        const char typed = typable(keyboard.layouts(), c);
++        const bool inserted = typed != 0 && field.insert(typed);
++        changed = changed || inserted;
++        refused = refused || !inserted;
++        if (inserted)
++            play_cue(feedback, style, keyboard.style.type, field.bounds().cx());
++    }
++    keyboard.set_text_context(field.text());
++    if (changed)
++        field.set_error("");
++    if (refused)
++        return refuse(feedback, style, InputFrame{}, highlight_.refusal(), field.bounds().cx());
++    return changed ? Event::changed : Event::none;
++}
++
+ Event InputPrompt::handle(const InputFrame &input, Feedback &feedback)
+ {
+     if (!open_)
+         return Event::none;
+     if (input.is_pressed(Action::back))
+         return cancel(feedback);
++    if (!input.text.empty())
++        return type(input.text, feedback);
+ 
+     if (!on_buttons_)
+     {
+@@ -305,8 +369,7 @@ void InputPrompt::draw(Canvas &canvas) const
+             Look look;
+             look.press = i == pressed_ ? tween::clamp01(press_.value) : 0.0f;
+             const std::string &label = i == kDone ? style.done_label : style.cancel_label;
+-            paint.button(r, label,
+-                         i == kDone ? ButtonKind::primary : ButtonKind::secondary, look);
++            paint.button(r, label, i == kDone ? ButtonKind::primary : ButtonKind::secondary, look);
+         }
+         // One ring that glides between the two answers.
+         HighlightStyle ring;
+diff --git a/src/ui/components/input_prompt.hpp b/src/ui/components/input_prompt.hpp
+index fda0494..61f23b2 100644
+--- a/src/ui/components/input_prompt.hpp
++++ b/src/ui/components/input_prompt.hpp
+@@ -119,7 +119,8 @@ class InputPrompt
+ 
+     // activated: Done with a text the prompt accepts (it closes). cancelled:
+     // back or Cancel (it closes). changed: the text changed. refused: Done on
+-    // an empty text, a full field, an edge.
++    // an empty text, a full field, an edge. input.text, from a physical keyboard, is
++    // held to the characters the keyboard's layouts can type.
+     Event handle(const InputFrame &input, Feedback &feedback);
+     void update(float dt);
+     void draw(Canvas &canvas) const;
+@@ -132,6 +133,7 @@ class InputPrompt
+     void place();
+     gfx::Rect button_rect(int index) const;
+     Event submit(Feedback &feedback);
++    Event type(const std::string &text, Feedback &feedback);
+     Event cancel(Feedback &feedback);
+ 
+     std::string title_;
+diff --git a/src/ui/components/keyboard.cpp b/src/ui/components/keyboard.cpp
+index d861a97..17ae52e 100644
+--- a/src/ui/components/keyboard.cpp
++++ b/src/ui/components/keyboard.cpp
+@@ -961,7 +961,7 @@ void Keyboard::draw_cap(Canvas &canvas, Painter &paint, const KeyboardKey &key,
+         word.clear();
+ 
+     const float room = std::max(rect.w - 16.0f, 8.0f);
+-    float glyph_w = style.binding_glyphs && bound != Action::count
++    float glyph_w = style.binding_glyphs && !key_names() && bound != Action::count
+                         ? action_glyph_width(bound, style.glyph_size)
+                         : 0.0f;
+     const float symbol_w = symbol ? style.icon_size * 1.2f : 0.0f;
+diff --git a/src/ui/glyphs.cpp b/src/ui/glyphs.cpp
+index 82f64d4..d94428a 100644
+--- a/src/ui/glyphs.cpp
++++ b/src/ui/glyphs.cpp
+@@ -10,6 +10,55 @@ namespace hui::ui
+ namespace
+ {
+ 
++bool draw_keys = false;
++
++// The key that does what a button does, as the app maps them; null for the others.
++const char *key_for(Button button)
++{
++    switch (button)
++    {
++    case Button::cross:
++        return "Enter";
++    case Button::circle:
++        return "Esc";
++    case Button::square:
++        return "Del";
++    case Button::triangle:
++        return "F2";
++    case Button::l1:
++        return "Shift+Tab";
++    case Button::r1:
++        return "Tab";
++    case Button::l2:
++        return "PgUp";
++    case Button::r2:
++        return "PgDn";
++    case Button::options:
++        return "F1";
++    default:
++        return nullptr;
++    }
++}
++
++// How wide a character of a key's name is in the label face, in type sizes. Widths are
++// asked for without the fonts, so this is a table; the names are plain ASCII.
++float character_width(char c)
++{
++    switch (c)
++    {
++    case 'i':
++    case 'l':
++    case 'I':
++        return 0.3f;
++    case 'f':
++    case 't':
++    case 'r':
++        return 0.42f;
++    default:
++        return c >= 'A' && c <= 'Z' ? 0.72f : 0.62f;
++    }
++}
++
+ // DualSense face-button colours.
+ const gfx::Color kCross = gfx::Color::rgb(0x7fa7ff);
+ const gfx::Color kCircle = gfx::Color::rgb(0xff6b7d);
+@@ -110,8 +159,42 @@ GlyphStyle GlyphStyle::mono(gfx::Color ink, gfx::Color body)
+     return {body, ink.with_alpha(0.7f), ink, ink.with_alpha(0.85f), false};
+ }
+ 
++void set_key_names(bool keys)
++{
++    draw_keys = keys;
++}
++
++bool key_names()
++{
++    return draw_keys;
++}
++
++float key_width(const char *key, float size)
++{
++    float width = size * 0.44f;
++    for (const char *c = key; *c != 0; ++c)
++        width += character_width(*c) * size * 0.42f;
++    return width > size ? width : size;
++}
++
++void draw_key(gfx::DrawList &list, const Fonts &fonts, const GlyphStyle &style, const char *key,
++              float x, float cy, float size)
++{
++    const float w = key_width(key, size);
++    const float h = size * 0.84f;
++    list.bordered_rect({x, cy - h * 0.5f, w, h}, h * 0.22f, style.body, 1.5f, style.edge);
++    label(list, fonts, style, key, x + w * 0.5f, cy, size * 0.42f);
++}
++
+ float button_width(Button button, float size)
+ {
++    if (draw_keys)
++    {
++        if (button == Button::confirm || button == Button::back)
++            button = button == Button::confirm ? Button::cross : Button::circle;
++        if (const char *key = key_for(button))
++            return key_width(key, size);
++    }
+     switch (button)
+     {
+     case Button::l1:
+@@ -126,6 +209,8 @@ float button_width(Button button, float size)
+         return size * 1.6f;
+     case Button::none:
+         return 0.0f;
++    case Button::dpad:
++        return draw_keys ? size * 1.32f : size;
+     default:
+         return size;
+     }
+@@ -138,6 +223,11 @@ void draw_button(gfx::DrawList &list, const Fonts &fonts, const GlyphStyle &styl
+         button = button_for(Action::confirm, style.swap_confirm);
+     else if (button == Button::back)
+         button = button_for(Action::back, style.swap_confirm);
++    if (const char *key = draw_keys ? key_for(button) : nullptr)
++    {
++        draw_key(list, fonts, style, key, x, cy, size);
++        return;
++    }
+     const float w = button_width(button, size);
+     const float cx = x + w * 0.5f;
+     switch (button)
+@@ -199,6 +289,27 @@ void draw_button(gfx::DrawList &list, const Fonts &fonts, const GlyphStyle &styl
+     case Button::dpad:
+     {
+         const float half = size * 0.5f;
++        if (draw_keys)
++        {
++            // The four arrow keys, as they sit on a keyboard.
++            const float cap = size * 0.44f;
++            const auto arrow = [&](float kx, float ky, float dx, float dy)
++            {
++                list.bordered_rect({kx - cap * 0.46f, ky - cap * 0.46f, cap * 0.92f, cap * 0.92f},
++                                   cap * 0.2f, style.body, 1.2f, style.edge);
++                const float r = cap * 0.24f;
++                const float tip[] = {kx + dx * r,          ky + dy * r,
++                                     kx - dx * r - dy * r, ky - dy * r + dx * r,
++                                     kx - dx * r + dy * r, ky - dy * r - dx * r};
++                list.polygon(tip, 3, style.ink);
++            };
++            const float lower = cy + cap * 0.5f;
++            arrow(cx, cy - cap * 0.5f, 0.0f, -1.0f);
++            arrow(cx, lower, 0.0f, 1.0f);
++            arrow(cx - cap, lower, -1.0f, 0.0f);
++            arrow(cx + cap, lower, 1.0f, 0.0f);
++            return;
++        }
+         list.circle(cx, cy, half, style.body);
+         list.ring(cx, cy, half - 1.0f, 1.5f, style.edge);
+         const float arm = size * 0.3f;
+diff --git a/src/ui/glyphs.hpp b/src/ui/glyphs.hpp
+index 92d800f..828c407 100644
+--- a/src/ui/glyphs.hpp
++++ b/src/ui/glyphs.hpp
+@@ -92,6 +92,16 @@ struct GlyphStyle
+     static GlyphStyle mono(gfx::Color ink, gfx::Color body);
+ };
+ 
++// Draws the keys of a physical keyboard instead of the controller's buttons, in every
++// component, from the next draw on: for a player who uses one. A button without a
++// key (the sticks, the touchpad) keeps its glyph.
++void set_key_names(bool keys);
++bool key_names();
++// A key's cap with the text on it, for a key no button stands for ("Ctrl+Q").
++float key_width(const char *key, float size);
++void draw_key(gfx::DrawList &list, const Fonts &fonts, const GlyphStyle &style, const char *key,
++              float x, float cy, float size);
++
+ // Width of a glyph drawn at the given height.
+ float button_width(Button button, float size);
+ // Draws a glyph with its left edge at x, vertically centred on cy.

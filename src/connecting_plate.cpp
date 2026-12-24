@@ -201,6 +201,21 @@ template <typename Sample> void dim(Sample *row, int count, int rest, int scale)
 
 } // namespace
 
+Range changed_rows(const std::vector<std::uint8_t> &from, const std::vector<std::uint8_t> &to)
+{
+    constexpr std::size_t kRow = static_cast<std::size_t>(kWidth) * 4u;
+    if (from.size() != to.size())
+        return {};
+    const auto differs = [&](std::size_t row)
+    { return std::memcmp(from.data() + row * kRow, to.data() + row * kRow, kRow) != 0; };
+    std::size_t first = 0, end = from.size() / kRow;
+    while (first < end && !differs(first))
+        ++first;
+    while (end > first && !differs(end - 1))
+        --end;
+    return {first * kRow, (end - first) * kRow};
+}
+
 void Plate::build(const std::uint8_t *rgba, const Bar &bar, bool hdr)
 {
     clear();

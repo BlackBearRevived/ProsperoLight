@@ -6,6 +6,7 @@
 
 #include "ipv6_text.h"
 #include "i18n.hpp"
+#include "keyboard_control.hpp"
 #include "launcher/launcher_view.hpp"
 
 #include "host_quit_preferences.hpp"
@@ -819,6 +820,9 @@ void View::build()
                     {i18n::tr("Disconnect"), i18n::tr("Quit game")}, 0)
         .description =
         i18n::tr("Disconnect keeps the game running on the PC. Quit game closes it.");
+    form_.add_toggle(kHostReconnect, i18n::tr("Reconnect automatically"), true).description =
+        i18n::tr("After a network drop, tries for up to a minute to resume the game. It never "
+                 "starts or closes a game.");
     form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
         i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
@@ -980,6 +984,9 @@ void View::build()
     port_prompt_.set_title(i18n::tr("Sunshine port"));
     port_prompt_.field.set_helper(i18n::tr("Sunshine's default is 47989"));
     port_prompt_.keyboard.set_layouts({ui::KeyboardLayout::numeric()});
+    // The launcher's glass sound bank has short steps but no typing recordings.
+    port_prompt_.keyboard.style.type = audio::Cue::slider;
+    port_prompt_.keyboard.style.erase = audio::Cue::toggle;
 
     // Wide enough for ten letter keys; a name plus ":65535" fits max_length.
     host_prompt_.style.width = 720.0f;
@@ -993,6 +1000,8 @@ void View::build()
     host_prompt_.field.set_helper(
         i18n::tr("For example 192.168.1.50 or my-pc.example.org, with :48989 for another port"));
     host_prompt_.keyboard.set_layouts(address_layouts());
+    host_prompt_.keyboard.style.type = audio::Cue::slider;
+    host_prompt_.keyboard.style.erase = audio::Cue::toggle;
 
     console_name_prompt_.style.width = 1020.0f;
     console_name_prompt_.style.max_length = CONSOLE_NAME_MAX_LENGTH;
@@ -1007,7 +1016,6 @@ void View::build()
     console_name_prompt_.keyboard.set_layouts({console_name_layout()});
     console_name_prompt_.keyboard.style.space_label = i18n::tr("Space");
     console_name_prompt_.keyboard.style.done_label.clear();
-    // The launcher's glass sound bank has short steps but no typing recordings.
     console_name_prompt_.keyboard.style.type = audio::Cue::slider;
     console_name_prompt_.keyboard.style.erase = audio::Cue::toggle;
     // The same shortcuts as the in-stream keyboard.
@@ -1426,6 +1434,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostIdle, static_cast<int>(host_settings.idle_timeout));
     form_.set_choice(kHostIdleAction, host_settings.idle_quit ? 1 : 0);
+    form_.set_toggle(kHostReconnect, host_settings.reconnect);
     form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
@@ -1436,9 +1445,10 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostCommands, host_settings.commands);
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
-    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions,
-                   kMatchPs5Display, kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands,
-                   kHostCommandsConfirm, kHostCommandsReset, kHostIdle, kHostIdleAction})
+    for (int id :
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
+          kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm,
+          kHostCommandsReset, kHostIdle, kHostIdleAction, kHostReconnect})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1597,6 +1607,7 @@ void View::apply_setting(int id)
     case kHostQuit:
     case kHostIdle:
     case kHostIdleAction:
+    case kHostReconnect:
     case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
@@ -1628,6 +1639,8 @@ void View::apply_setting(int id)
                            static_cast<int>(prosperolight::idle::kTimeoutCount) - 1));
         else if (id == kHostIdleAction)
             preferences.idle_quit = form_.choice_index(id) == 1;
+        else if (id == kHostReconnect)
+            preferences.reconnect = form_.toggle_value(id);
         else if (id == kHostWake)
             preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
@@ -2091,6 +2104,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     age_ += dt;
     clock_ += dt;
     screen_age_ += dt;
+    ui::set_key_names(prosperolight::keyboard::last_used);
 
     if (!welcomed_)
     {
@@ -2109,7 +2123,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         toasts_.push(ui::StatusKind::danger, i18n::tr("The stream ended"), pending_error_, 10.0f);
         pending_error_.clear();
     }
-    if (idle_toast_ && (input.pressed != 0 || input.nav != Direction::none))
+    if (idle_toast_ && (input.pressed != 0 || !input.text.empty() || input.nav != Direction::none))
     {
         toasts_.dismiss(idle_toast_);
         idle_toast_ = 0;
@@ -2492,15 +2506,19 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
         colour.update(dt, 4.0f);
 }
 
+bool View::text_open() const
+{
+    return host_prompt_.is_open() || port_prompt_.is_open() || console_name_prompt_.is_open() ||
+           one_time_pin_prompt_.is_open() || passphrase_prompt_.is_open() ||
+           search_prompt_.is_open();
+}
+
 bool View::quiet() const
 {
     return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
-           age_ > 0.8f && !host_prompt_.is_open() && !port_prompt_.is_open() &&
-           !console_name_prompt_.is_open() && !one_time_pin_prompt_.is_open() &&
-           !passphrase_prompt_.is_open() && !unpair_dialog_.is_open() &&
-           !switch_dialog_.is_open() && !reset_dialog_.is_open() && !copy_from_.is_open() &&
-           !bitrate_dialog_.is_open() && !check_dialog_.is_open() && !app_menu_.is_open() &&
-           !search_prompt_.is_open();
+           age_ > 0.8f && !text_open() && !unpair_dialog_.is_open() && !switch_dialog_.is_open() &&
+           !reset_dialog_.is_open() && !copy_from_.is_open() && !bitrate_dialog_.is_open() &&
+           !check_dialog_.is_open() && !app_menu_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -3192,11 +3210,13 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
     const ui::GlyphStyle keys = glyphs(paint);
     const Rect first = tabs_.tab_rect(canvas.fonts, 0);
     const Rect last = tabs_.tab_rect(canvas.fonts, kScreens - 1);
+    // "Shift+Tab" is much wider than L1: smaller, it stays clear of the title.
+    const float turn = ui::key_names() ? 22.0f : 32.0f;
+    const float gap = ui::key_names() ? 11.0f : 22.0f;
     ui::draw_button(list, canvas.fonts, keys, ui::Button::l1,
-                    first.x - 22.0f - ui::button_width(ui::Button::l1, 32.0f), 88.0f, 32.0f);
+                    first.x - gap - ui::button_width(ui::Button::l1, turn), 88.0f, turn);
     tabs_.draw(canvas);
-    ui::draw_button(list, canvas.fonts, keys, ui::Button::r1, last.x + last.w + 22.0f, 88.0f,
-                    32.0f);
+    ui::draw_button(list, canvas.fonts, keys, ui::Button::r1, last.x + last.w + gap, 88.0f, turn);
 
     profile_.draw(canvas);
     if (!user_name_.empty())
@@ -4064,8 +4084,8 @@ void View::draw_connect_bar(ui::Canvas &canvas) const
     ui::Painter paint(list, canvas.fonts, theme_, 0);
     const Color ink = Color::rgb(0xffffff);
     const float radius = kConnectBar.h * 0.5f;
-    paint.label(i18n::tr("Connecting"), kConnectBar.x, kConnectBar.y - 20.0f, 22.0f,
-                ink.with_alpha(0.85f));
+    paint.label(plate_reconnecting_ ? i18n::tr("Reconnecting to the PC") : i18n::tr("Connecting"),
+                kConnectBar.x, kConnectBar.y - 20.0f, 22.0f, ink.with_alpha(0.85f));
     list.rounded_rect(kConnectBar, radius, ink.with_alpha(0.16f));
     if (!plate_ && load_progress_ > 0.0f)
         list.rounded_rect({kConnectBar.x, kConnectBar.y,
@@ -4089,11 +4109,29 @@ void View::draw_loader_tip(ui::Canvas &canvas) const
     const ui::GlyphStyle glyph = ui::GlyphStyle::dark();
     const float cy = 826.0f;
     float x = kMargin;
-    ui::draw_button(list, canvas.fonts, glyph, ui::Button::touchpad, x, cy, 38.0f);
-    x += ui::button_width(ui::Button::touchpad, 38.0f) + 12.0f;
-    x += paint.body("+", x, cy + 9.0f, 26.0f, ink.with_alpha(0.7f)) + 12.0f;
-    ui::draw_button(list, canvas.fonts, glyph, ui::Button::l1, x, cy, 38.0f);
-    x += ui::button_width(ui::Button::l1, 38.0f) + 18.0f;
+    // With key hints the shortcut below is shown: it also stops reconnecting.
+    if (plate_reconnecting_ && !ui::key_names())
+    {
+        ui::draw_button(list, canvas.fonts, glyph, ui::Button::circle, x, cy, 38.0f);
+        x += ui::button_width(ui::Button::circle, 38.0f) + 18.0f;
+        paint.body(i18n::tr("Hold to stop and return to the launcher"), x, cy + 9.0f, 26.0f, ink);
+        list.pop_opacity();
+        return;
+    }
+    if (ui::key_names())
+    {
+        const char *const keys = "Ctrl+Alt+Shift+Q";
+        ui::draw_key(list, canvas.fonts, glyph, keys, x, cy, 38.0f);
+        x += ui::key_width(keys, 38.0f) + 18.0f;
+    }
+    else
+    {
+        ui::draw_button(list, canvas.fonts, glyph, ui::Button::touchpad, x, cy, 38.0f);
+        x += ui::button_width(ui::Button::touchpad, 38.0f) + 12.0f;
+        x += paint.body("+", x, cy + 9.0f, 26.0f, ink.with_alpha(0.7f)) + 12.0f;
+        ui::draw_button(list, canvas.fonts, glyph, ui::Button::l1, x, cy, 38.0f);
+        x += ui::button_width(ui::Button::l1, 38.0f) + 18.0f;
+    }
     paint.body(i18n::tr("ends the stream and returns here"), x, cy + 9.0f, 26.0f, ink);
     list.pop_opacity();
 }

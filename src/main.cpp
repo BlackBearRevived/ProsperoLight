@@ -21,6 +21,7 @@
 #include "moonlight_stream.hpp"
 #include "native_agc_present.hpp"
 #include "native_modules.hpp"
+#include "stream_reconnect.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -477,7 +478,47 @@ int main(int argc, char **argv)
         std::snprintf(line, sizeof(line), "[PL] main: stream %u starts (%u FPS, hdr=%u)", streams,
                       selection.stream_fps, selection.hdr_enabled);
         Log(line);
-        const int stream_result = moonlight_stream_run(&options, &metrics);
+        int stream_result = moonlight_stream_run(&options, &metrics);
+        // A network drop: resume the same game, without the launcher in between.
+        moonlight::reconnect::Tracker reconnect;
+        char lost_error[sizeof(metrics.error)]{};
+        moonlight_stream_tally_t tally = metrics.tally;
+#if PROSPEROLIGHT_TEST_LAB
+        const bool may_reconnect = !prosperolight::test_lab::active();
+#else
+        constexpr bool may_reconnect = true;
+#endif
+        while (may_reconnect && reconnect.next(static_cast<moonlight::reconnect::End>(metrics.end),
+                                               metrics.reconnect != 0, MonotonicMicroseconds()))
+        {
+            if (metrics.end == static_cast<unsigned>(moonlight::reconnect::End::Lost))
+            {
+                std::memcpy(lost_error, metrics.error, sizeof(lost_error));
+                options.app_id = metrics.app_id;
+            }
+            else
+                sceKernelUsleep(1000000); // the PC answered, but was not ready
+            // The same picture, now saying what is happening and how to stop it.
+            if (!selection.reconnect_rows.empty())
+            {
+                std::memcpy(selection.connecting_rgba.data() + selection.reconnect_offset,
+                            selection.reconnect_rows.data(), selection.reconnect_rows.size());
+                selection.reconnect_rows = {};
+            }
+            options.confirmed_running_app_id = 0;
+            options.resume_until_us = reconnect.deadline_us();
+            sceKernelUsleep(PROSPEROLIGHT_HFR_SETTLE_MS * 1000u);
+            std::snprintf(line, sizeof(line), "[PL] main: stream %u dropped; resuming app %d",
+                          streams, options.app_id);
+            Log(line);
+            stream_result = moonlight_stream_run(&options, &metrics);
+            if (metrics.tally.seconds > tally.seconds)
+                tally = metrics.tally;
+        }
+        metrics.tally = tally; // the longest part says most about the bitrate
+        // Why it ended is the drop, not the last thing that went wrong while resuming.
+        if (metrics.end == static_cast<unsigned>(moonlight::reconnect::End::ResumeFailed))
+            std::memcpy(metrics.error, lost_error, sizeof(lost_error));
         std::snprintf(stream_error, sizeof(stream_error), "%s", metrics.error);
         idle_minutes = metrics.idle_minutes;
         bitrate_offer = {selection.host, selection.host_port,

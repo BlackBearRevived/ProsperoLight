@@ -22,7 +22,10 @@ While a stream is active, the same 4 ms input loop polls `libScePad`,
 `libSceKeyboard`, and `libSceMouse`. Physical keyboard USB-HID usages are
 translated to the Windows virtual-key values used by Moonlight Qt, while
 physical mouse deltas, five buttons, and both wheel axes use Moonlight's native
-input packets. Key repeat remains host-driven. Teardown raises every tracked
+input packets. Three shortcuts and, while the stream menu is open, every key stay on
+the console (`include/keyboard_control.hpp`). The launcher reads the same keyboards
+through `include/ps5_keyboard.hpp` and closes them before a stream opens them.
+Key repeat remains host-driven. Teardown raises every tracked
 key and mouse button before the connection closes so returning to the launcher
 cannot leave input stuck on the host.
 
@@ -103,6 +106,14 @@ can extend the delay for televisions that require it; HDMI mode switching
 may still take additional time. AGC is initialised once per process, by the
 OpenGL runtime when the launcher draws its first frame; the stream's presenter
 uses that initialisation.
+
+A network drop is the exception to "the launcher is built again". The stream
+reports why it ended (`include/stream_reconnect.hpp`), and for a lost connection
+`main.cpp` runs it again with the same options and `resume_until_us` set, up to
+60 seconds after the drop. That run waits for the PC to answer and then resumes
+only if the same app is still running; it never launches or quits one. Its
+connecting screen is the launcher's picture with the few rows that differ
+replaced, captured before the first stream started.
 
 The build creates minimal linker-only import stubs from
 `vendor/ps5/sdk/stubs/*_link_stub.c` for PS5 system modules that are not in the

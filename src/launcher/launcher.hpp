@@ -10,6 +10,7 @@
 #include "moonlight_config.hpp"
 #include "moonlight_stream.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -43,6 +44,10 @@ struct Selection
     float connecting_bar[4] = {}; // x, y, width, height, in pixels of the picture
     std::uint8_t connecting_fill[3] = {};
     float connecting_progress = 0.0f;
+    // The rows of that picture that change when the stream reconnects after a network
+    // drop, and where they go, in bytes. Empty when there are none.
+    std::vector<std::uint8_t> reconnect_rows;
+    std::size_t reconnect_offset = 0;
     // A forwarder started this stream and wants the app closed when it ends.
     bool exit_after_stream = false;
     moonlight_session_overrides_t session_overrides{};

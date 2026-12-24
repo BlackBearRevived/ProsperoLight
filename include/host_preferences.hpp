@@ -37,6 +37,8 @@ struct HostPreferences
     // quits the game. quit_host has no say in an idle stop.
     unsigned idle_timeout = 0;
     bool idle_quit = false;
+    // Resumes the same game when the network drops the stream (stream_reconnect.hpp).
+    bool reconnect = true;
 };
 constexpr unsigned kHostBitrateMax = 1000;
 // The per-PC file name: prosperolight-pc-<hash of the PC's identity><suffix>.
@@ -85,18 +87,18 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
-    unsigned char b[25]{};
+    unsigned char b[26]{};
     const auto size = std::fread(b, 1, sizeof(b), f);
     const bool ok =
         std::fgetc(f) == EOF && !std::ferror(f) &&
         ((b[3] == 1 && size == 11) || (b[3] == 2 && size == 12) || (b[3] == 3 && size == 14) ||
          (b[3] == 4 && size == 16) || (b[3] == 5 && size == 17) || (b[3] == 6 && size == 23) ||
-         (b[3] == 7 && size == 25));
+         (b[3] == 7 && size == 25) || (b[3] == 8 && size == 26));
     std::fclose(f);
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
         b[13] > 2 || b[14] > 1 || b[15] > 2 || b[16] > 1 || b[23] >= idle::kTimeoutCount ||
-        b[24] > 1)
+        b[24] > 1 || b[25] > 1)
         return false;
     std::array<unsigned, 3> bitrates{};
     for (std::size_t i = 0; i < bitrates.size(); ++i)
@@ -105,10 +107,23 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
         if (bitrates[i] > kHostBitrateMax)
             return false;
     }
-    p = {b[4] != 0,  b[5],      b[6],       b[7],
-         b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13],     b[14] != 0, b[15],
-         b[16] != 0, bitrates,  b[23],      b[24] != 0};
+    p = {b[4] != 0,
+         b[5],
+         b[6],
+         b[7],
+         b[8] != 0,
+         b[9] != 0,
+         b[10] != 0,
+         static_cast<NetworkMode>(b[11]),
+         b[12] != 0,
+         b[13],
+         b[14] != 0,
+         b[15],
+         b[16] != 0,
+         bitrates,
+         b[23],
+         b[24] != 0,
+         b[3] < 8 || b[25] != 0}; // on for files from before the setting
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);
@@ -140,7 +155,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
     const unsigned char b[] = {'P',
                                'L',
                                'H',
-                               7,
+                               8,
                                static_cast<unsigned char>(p.extensions),
                                static_cast<unsigned char>(p.vrr),
                                static_cast<unsigned char>(p.display),
@@ -161,7 +176,8 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.bitrate_mbps[2] & 0xff),
                                static_cast<unsigned char>(p.bitrate_mbps[2] >> 8),
                                static_cast<unsigned char>(p.idle_timeout),
-                               static_cast<unsigned char>(p.idle_quit)};
+                               static_cast<unsigned char>(p.idle_quit),
+                               static_cast<unsigned char>(p.reconnect)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

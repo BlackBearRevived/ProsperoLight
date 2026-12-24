@@ -13,7 +13,9 @@
 // The fixture stays in controller mode. Any keyboard or mouse output is a failure,
 // except the movement of gyro aiming in its own test.
 static bool gyro_test;
+const char *gs_error;
 static int gyro_dx, gyro_dy;
+static std::atomic<int> bitrate_offer_result{0}, bitrate_requests{0}, http_interrupts{0};
 // The keyboard test types samples and reads back what the PC got.
 int prosperolight::native_modules::Result(unsigned)
 {
@@ -31,7 +33,20 @@ static std::vector<SentKey> sent_keys;
 static std::vector<ps5_keyboard_state_t> typed;
 static std::string sent_text, clipboard_text;
 static int clipboard_answer;
-const char *gs_error;
+// The HTTP client takes one request at a time, whichever thread it comes from.
+static std::atomic<int> http_requests_open{0};
+struct HttpRequest
+{
+    HttpRequest()
+    {
+        assert(http_requests_open++ == 0);
+        usleep(2000);
+    }
+    ~HttpRequest()
+    {
+        --http_requests_open;
+    }
+};
 extern "C"
 {
     int32_t sceKernelSendNotificationRequest(uint32_t, void *, size_t, int32_t)
@@ -124,6 +139,7 @@ extern "C"
     }
     int gs_set_clipboard(const gs_server_t *, const char *text, size_t length)
     {
+        const HttpRequest request;
         gs_error = "clipboard";
         clipboard_text.assign(text, length);
         return clipboard_answer;
@@ -132,17 +148,41 @@ extern "C"
     {
         return 0;
     }
-    void http_interrupt(void)
-    {
-    }
-    void http_clear_interrupt(void)
-    {
-    }
     // The fixture never opens the PC commands page.
     int LiSendExecServerCmd(uint8_t)
     {
         assert(false);
         return -1;
+    }
+    void gs_logf(const char *, const char *, ...)
+    {
+    }
+    // The PC of the bitrate test: it answers what the test sets.
+    int gs_runtime_bitrate_offered(gs_server_t *)
+    {
+        const HttpRequest request;
+        gs_error = "bitrate request";
+        return bitrate_offer_result;
+    }
+    int gs_set_runtime_bitrate(gs_server_t *server, unsigned kbps, unsigned *applied_kbps)
+    {
+        const HttpRequest request;
+        assert(!strcmp(server->address, "pc"));
+        gs_error = "bitrate request";
+        ++bitrate_requests;
+        *applied_kbps = std::min(kbps, 100000u);
+        return GS_OK;
+    }
+    void http_set_timeout_ms(unsigned)
+    {
+    }
+    void http_interrupt(void)
+    {
+        ++http_interrupts;
+    }
+    void http_clear_interrupt(void)
+    {
+        --http_interrupts;
     }
     int prosperolight_logs_enabled(void)
     {
@@ -157,6 +197,119 @@ int native_agc_hud_enabled()
 void native_agc_set_hud_enabled(int enabled)
 {
     hud_enabled = enabled;
+}
+static void bitrate_wait(ps5_controller_state_t &state, bool (*done)())
+{
+    for (int turn = 0; turn < 5000 && !done(); ++turn)
+    {
+        panel_bitrate_tick(&state);
+        usleep(1000);
+    }
+    assert(done());
+}
+static void test_live_bitrate()
+{
+    using moonlight::live_bitrate::Support;
+    ps5_controller_state_t state{};
+    gs_server_t server{};
+    snprintf(server.address, sizeof(server.address), "pc");
+    gs_error = nullptr;
+    auto &bitrate = panel_model.bitrate;
+    bitrate.start(90000, MOONLIGHT_VIDEO_CODEC_HEVC);
+    panel_model.s.kind = stream_panel::Kind::settings;
+
+    // A PC that did not answer is asked again from the row.
+    bitrate_offer_result = GS_IO_ERROR;
+    bitrate_worker_start(server);
+    bitrate_wait(state, [] { return panel_model.bitrate.support != Support::Asking; });
+    assert(bitrate.support == Support::NoAnswer && panel_model.s.bitrate == 90);
+    bitrate_offer_result = GS_OK;
+    panel_model.s.selected = stream_panel::SettingBitrate;
+    panel_settings_change(&state, 1);
+    assert(bitrate.support == Support::Asking);
+    bitrate_wait(state, [] { return panel_model.bitrate.support == Support::Offered; });
+
+    // Three quick steps are one request; the row then shows what the PC applied.
+    for (int step = 0; step < 3; ++step)
+        panel_settings_change(&state, 1);
+    panel_bitrate_tick(&state);
+    assert(bitrate_requests == 0 && panel_model.s.bitrate == 120 && panel_model.s.bitrate_sending);
+    bitrate_wait(state, [] { return !panel_model.bitrate.busy(); });
+    assert(bitrate_requests == 1 && panel_model.s.bitrate == 100 && !panel_model.s.bitrate_sending);
+    assert(bitrate.changed && panel_model.s.status[0]);
+    // Saving keeps the applied value, for this codec only.
+    char folder[] = "/tmp/prosperolight-bitrate-XXXXXX";
+    assert(mkdtemp(folder));
+    char saved_config[sizeof(storage::g_paths.config)];
+    memcpy(saved_config, storage::g_paths.config, sizeof(saved_config));
+    snprintf(storage::g_paths.config, sizeof(storage::g_paths.config), "%s/config.bin", folder);
+    snprintf(panel_model.bitrate_host.address, sizeof(panel_model.bitrate_host.address), "pc");
+    panel_model.bitrate_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+    panel_model.bitrate_can_save = true;
+    panel_model.s.selected = stream_panel::SettingBitrateSave;
+    panel_settings_change(&state, 0);
+    panel_bitrate_tick(&state);
+    const auto kept = prosperolight::host_preferences(&panel_model.bitrate_host, false);
+    assert(kept.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_HEVC] == 100);
+    assert(kept.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_H264] == 0);
+    prosperolight::host_preferences_remove(panel_model.bitrate_host);
+    // A game with a bitrate of its own keeps it for itself: the PC's stays as it was.
+    panel_model.bitrate_of_game = true;
+    panel_model.game_host = panel_model.bitrate_host;
+    panel_model.game_id = 7;
+    snprintf(panel_model.game_name, sizeof(panel_model.game_name), "Game");
+    panel_settings_change(&state, 0);
+    panel_bitrate_tick(&state);
+    assert(panel_model.s.bitrate_of_game);
+    const auto games = prosperolight::game_settings::load(panel_model.game_host).entries;
+    assert(games.size() == 1 && games[0].id == 7 && games[0].settings.bitrate_mbps == 100u);
+    assert(prosperolight::host_preferences(&panel_model.bitrate_host, false)
+               .bitrate_mbps[MOONLIGHT_VIDEO_CODEC_HEVC] == 0);
+    assert(unlink(prosperolight::host_game_settings_path(panel_model.game_host).c_str()) == 0);
+    panel_model.bitrate_of_game = false;
+    assert(rmdir(folder) == 0);
+    memcpy(storage::g_paths.config, saved_config, sizeof(saved_config));
+    // A lab session's settings are not saved.
+    panel_model.bitrate_can_save = false;
+    panel_settings_change(&state, 0);
+    assert(!bitrate.save);
+
+    // A text copied to the PC's clipboard meanwhile waits for its turn.
+    const int requests = bitrate_requests;
+    for (int turn = 0; turn < 10; ++turn)
+    {
+        bitrate_worker_send(false, 50000);
+        assert(panel_text_copy(&server, "text", 4) == clipboard_answer);
+    }
+    for (int turn = 0; turn < 5000 && bitrate_requests == requests; ++turn)
+        usleep(1000);
+    assert(bitrate_requests > requests);
+    clipboard_text.clear();
+
+    // Ending the stream interrupts, waits, and leaves the stream's own error alone.
+    bitrate_worker_interrupt();
+    assert(http_interrupts == 1);
+    bitrate_worker_join();
+    bitrate_requests = requests; // none is on its way any more
+    assert(http_interrupts == 0 && !bitrate_worker.started && !gs_error);
+    bitrate_worker_interrupt();
+    bitrate_worker_join();
+    assert(http_interrupts == 0);
+
+    // A PC without the call: the row explains, and nothing is sent.
+    bitrate_offer_result = GS_HTTP_NOT_FOUND;
+    bitrate.start(90000, MOONLIGHT_VIDEO_CODEC_HEVC);
+    bitrate_worker_start(server);
+    bitrate_wait(state, [] { return panel_model.bitrate.support == Support::NotOffered; });
+    panel_model.s.selected = stream_panel::SettingBitrate;
+    panel_status(nullptr);
+    panel_settings_change(&state, -1);
+    assert(panel_model.s.status[0] && bitrate.shown == 90 && !bitrate.changed);
+    bitrate_worker_interrupt();
+    bitrate_worker_join();
+    assert(bitrate_requests == 1);
+    panel_model.s = {};
+    stream_panel::hide();
 }
 void test_primary_batch()
 {
@@ -279,6 +432,7 @@ void test_primary_gyro()
     panel_model.gyro_invert = false;
     panel_model.extras_dirty = false;
     gyro_test = false;
+    test_live_bitrate();
 }
 
 namespace

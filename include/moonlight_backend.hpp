@@ -14,6 +14,7 @@
 #include <tuple>
 #include <vector>
 
+#include "host_sleep.h"
 #include "moonlight_wol.hpp"
 
 #ifdef __cplusplus
@@ -24,6 +25,10 @@ extern "C"
 #define MOONLIGHT_BACKEND_PAIR_TIMEOUT_SECONDS 120
 /* host_capabilities: the PC can create a one-time PIN (GS_HOST_ONE_TIME_PIN). */
 #define MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN (1u << 5)
+/* The PC has a sleep request, can sleep, and lets this console ask (GS_HOST_SLEEP_*). */
+#define MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN (1u << 6)
+#define MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED (1u << 7)
+#define MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED (1u << 8)
 
     typedef enum moonlight_backend_pair_state
     {
@@ -144,9 +149,8 @@ extern "C"
                                      uint16_t http_port, uint16_t https_port);
     /* one_time_pin and passphrase are null when the PIN is typed on the PC. With them,
        the state stays at PREPARING until the PC has answered: there is no PIN to show. */
-    int moonlight_backend_pair_start(const char *host, uint16_t http_port,
-                                     const char *console_name, const char *one_time_pin,
-                                     const char *passphrase);
+    int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                     const char *one_time_pin, const char *passphrase);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);
     int moonlight_backend_forget_pin(const char *host, uint16_t http_port);
@@ -154,6 +158,10 @@ extern "C"
                                  moonlight_backend_snapshot_t *snapshot);
     int moonlight_backend_stop_app(const char *host, uint16_t http_port,
                                    moonlight_backend_snapshot_t *snapshot);
+    /* Asks a paired PC to sleep, at most once. A running app is quit first only when it is
+       confirmed_app_id. The PC is not refreshed: it may be asleep already. */
+    host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
+                                                int confirmed_app_id);
     int moonlight_backend_fetch_app_artwork(const char *host, uint16_t http_port,
                                             uint16_t https_port, int app_id);
     const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size);

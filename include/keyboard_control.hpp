@@ -204,8 +204,7 @@ class Tracker
                         const uint32_t control = ControlFor(key, now.modifiers);
                         if (typing_)
                         {
-                            if (const char character =
-                                    CharacterFor(key, now.modifiers, caps_lock_))
+                            if (const char character = CharacterFor(key, now.modifiers, caps_lock_))
                             {
                                 frame_.text += character;
                                 typed_ = {key, slot, character};

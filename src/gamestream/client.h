@@ -15,6 +15,7 @@
 #include "host_launch_options.h"
 #include "host_trust.h"
 #include "mini_xml.h"
+#include "power_actions.h"
 #include "server_commands.h"
 
 #ifdef __cplusplus
@@ -37,6 +38,11 @@ extern "C"
 // load_server_info() reads them. This one is derived: the PC runs Apollo, whose
 // web interface can create a one-time PIN.
 #define GS_HOST_ONE_TIME_PIN (1u << 5)
+// From the paired reply of a host with power actions (Vibepollo): it has the sleep
+// request, the PC can sleep, and this console may ask for it.
+#define GS_HOST_SLEEP_KNOWN (1u << 6)
+#define GS_HOST_SLEEP_SUPPORTED (1u << 7)
+#define GS_HOST_SLEEP_ALLOWED (1u << 8)
 
     typedef struct
     {
@@ -97,6 +103,15 @@ extern "C"
      * sees no stream of this client. GS_FAILED: it could not. GS_HTTP_NOT_FOUND: it has no
      * clipboard request. Anything else: no answer. The text is never logged. */
     int gs_set_clipboard(const gs_server_t *server, const char *text, size_t length);
+    /* Asks the PC to sleep, at most once. A running app is quit first only when it is
+     * confirmed_running_id; the PC then gets some seconds to close it. */
+    host_sleep_result_t gs_put_to_sleep(gs_server_t *server, int confirmed_running_id);
+    /* Whether the PC can change the bitrate of a running stream (Vibepollo). GS_OK: it
+     * can; GS_HTTP_NOT_FOUND: it cannot; GS_NOT_AUTHORIZED: not for this client. */
+    int gs_runtime_bitrate_offered(gs_server_t *server);
+    /* Changes the bitrate of this client's running stream and stores what the PC
+     * applied, which may be less. Errors: gs_parse_runtime_bitrate(). */
+    int gs_set_runtime_bitrate(gs_server_t *server, unsigned kbps, unsigned *applied_kbps);
     int gs_prepare_app_switch(gs_server_t *server, int target_id, int confirmed_running_id);
     int gs_refresh_status(gs_server_t *server);
     /* No discovery fallback: test cleanup requires authenticated host status. */

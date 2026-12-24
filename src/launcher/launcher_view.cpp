@@ -225,7 +225,8 @@ const char *short_codec_name(unsigned codec)
                                                    : "H.264";
 }
 
-const char *codec_name(const moonlight_config_t &config)
+// Of the saved settings, or of one stream's options.
+template <typename Settings> const char *codec_name(const Settings &config)
 {
     if (config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
         return config.hdr_enabled ? "PyroWave HDR" : "PyroWave SDR";
@@ -593,12 +594,28 @@ void View::build()
         [this](ui::Canvas &canvas, const Rect &art, float radius, const ui::CardItem &item, float)
     {
         draw_app_art(canvas, art, radius, item);
-        if (std::find(favourites_.begin(), favourites_.end(), item.tag) == favourites_.end())
-            return;
+        const auto marked = [&item](const std::vector<int> &apps)
+        { return std::find(apps.begin(), apps.end(), item.tag) != apps.end(); };
         const float cx = art.x + art.w - 26.0f;
-        const float cy = art.y + 26.0f;
-        canvas.list.circle(cx, cy, 18.0f, Color::rgb(0x000000, 0.62f));
-        canvas.list.star(cx, cy + 0.5f, 12.0f, Color::rgb(0xffcf5c));
+        float cy = art.y + 26.0f;
+        if (marked(favourites_))
+        {
+            canvas.list.circle(cx, cy, 18.0f, Color::rgb(0x000000, 0.62f));
+            canvas.list.star(cx, cy + 0.5f, 12.0f, Color::rgb(0xffcf5c));
+            cy += 42.0f;
+        }
+        if (marked(tuned_))
+        {
+            // Two sliders: settings of its own.
+            const Color ink = Color::rgb(0xffffff);
+            canvas.list.circle(cx, cy, 18.0f, Color::rgb(0x000000, 0.62f));
+            for (const float side : {-1.0f, 1.0f})
+            {
+                canvas.list.line(cx - 9.0f, cy + 5.0f * side, cx + 9.0f, cy + 5.0f * side, 2.2f,
+                                 ink);
+                canvas.list.circle(cx + 4.0f * side, cy + 5.0f * side, 3.8f, ink);
+            }
+        }
     };
     app_menu_.style.width = 560.0f;
     app_menu_.style.side = ui::MenuSide::right;
@@ -803,6 +820,9 @@ void View::build()
                     {i18n::tr("Disconnect"), i18n::tr("Quit game")}, 0)
         .description =
         i18n::tr("Disconnect keeps the game running on the PC. Quit game closes it.");
+    form_.add_toggle(kHostReconnect, i18n::tr("Reconnect automatically"), true).description =
+        i18n::tr("After a network drop, tries for up to a minute to resume the game. It never "
+                 "starts or closes a game.");
     form_.add_toggle(kHostWake, i18n::tr("Wake PC at start"), false).description =
         i18n::tr("Sends a wake packet once if this PC is offline when ProsperoLight starts.");
     form_
@@ -903,6 +923,7 @@ void View::build()
     }
     menu_.finish(SettingsMenu::general, i18n::tr("General"), form_);
 
+    build_game_form();
     form_.style.description_inline = false;
     form_.set_bounds({kMargin, kContentTop, 1036.0f, 708.0f});
     reset_dialog_.style.width = 832.0f;
@@ -1052,6 +1073,7 @@ void View::build()
     switch_dialog_.style.width = 800.0f;
     bitrate_dialog_.style.width = 800.0f;
     check_dialog_.style.width = 800.0f;
+    sleep_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -1117,6 +1139,7 @@ void View::restyle()
     no_apps_.style.theme = t;
     loading_apps_.style.theme = t;
     form_.style.theme = t;
+    game_form_.style.theme = t;
     copy_from_.style.theme = t;
     reset_dialog_.style.theme = t;
     profile_panel_.style.theme = t;
@@ -1137,6 +1160,7 @@ void View::restyle()
     switch_dialog_.style.theme = t;
     bitrate_dialog_.style.theme = t;
     check_dialog_.style.theme = t;
+    sleep_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1169,8 +1193,7 @@ void View::layout_actions()
     host_panel_bounds_.h += host_action_rects_.back().y - row;
     host_details_.set_bounds({inside.x, inside.y + 78.0f, inside.w, 300.0f});
     open_games_.set_bounds(host_action_rects_[0]);
-    host_actions_.set_item_rects({host_action_rects_[1], host_action_rects_[2],
-                                  host_action_rects_[3], host_action_rects_[4]});
+    host_actions_.set_item_rects({host_action_rects_.begin() + 1, host_action_rects_.end() - 1});
     remove_.set_bounds(host_action_rects_.back());
 
     const auto games = ui::flow_layout(
@@ -1269,6 +1292,7 @@ void View::sync_host_panel()
     const moonlight_config_host_t &host = config.hosts[index];
     const HostStatus status = model_.host_status(index);
     const bool wake_active = model_.wake_state() != WakeState::none;
+    const bool sleeping = model_.sleep_state() != SleepState::none;
     const bool wakeable =
         !wake_active && status.known && !status.online && model_.can_wake_selected();
     const unsigned port = moonlight_config_host_port(&host);
@@ -1280,7 +1304,8 @@ void View::sync_host_panel()
                                                              : "%u",
                   port);
     items.push_back({i18n::tr("Port"), text});
-    items.push_back({i18n::tr("Connection"), wake_active || !status.known ? i18n::tr("Checking")
+    items.push_back({i18n::tr("Connection"), sleeping ? i18n::tr("Going to sleep")
+                                             : wake_active || !status.known ? i18n::tr("Checking")
                                              : status.online ? i18n::tr("Local network")
                                                              : i18n::tr("Not answering")});
     items.push_back({i18n::tr("Pairing"), !status.known || !status.online ? i18n::tr("Unknown")
@@ -1295,17 +1320,30 @@ void View::sync_host_panel()
                                                                              : i18n::tr("An app")});
     }
     host_details_.set_items(std::move(items));
-    open_games_.label = wake_active                      ? i18n::tr("Checking")
+    open_games_.label = sleeping                         ? i18n::tr("Going to sleep")
+                        : wake_active                    ? i18n::tr("Checking")
                         : status.online && status.paired ? i18n::tr("Open games")
                         : status.online                  ? i18n::tr("Pair this PC")
                         : wakeable                       ? i18n::tr("Wake PC")
                                                          : i18n::tr("Try again");
-    open_games_.set_disabled(wake_active);
+    open_games_.set_disabled(wake_active || sleeping);
     host_actions_.item(1).label = status.online && status.paired ? i18n::tr("Unpair")
                                   : status.online && status.one_time_pin
                                       ? i18n::tr("Use one-time PIN")
                                       : i18n::tr("Pair");
-    host_actions_.item(1).disabled = !status.online;
+    host_actions_.item(1).disabled = !status.online || sleeping;
+    // "Sleep" comes last, only for a PC whose host has the request.
+    const bool sleep_shown = sleeping || (status.online && status.sleep_request);
+    if (sleep_shown != (host_actions_.count() > kSleepAction))
+    {
+        std::vector<ui::GroupItem> actions(host_actions_.items().begin(),
+                                           host_actions_.items().begin() + kSleepAction);
+        if (sleep_shown)
+            actions.push_back({i18n::tr("Sleep")});
+        host_actions_.set_items(std::move(actions));
+    }
+    if (sleep_shown)
+        host_actions_.item(kSleepAction).disabled = !model_.can_sleep_selected();
     layout_actions();
     shown_host_ = static_cast<int>(index);
 }
@@ -1316,7 +1354,8 @@ void View::sync_games()
     // Box art belongs to one PC: another PC's apps start without it.
     char key[160];
     std::snprintf(key, sizeof(key), "%s:%u", backend.host, backend.http_port);
-    if (art_host_ != key)
+    const bool art_changed = art_host_ != key;
+    if (art_changed)
     {
         art_host_ = key;
         for (const Artwork &art : artwork_)
@@ -1327,6 +1366,7 @@ void View::sync_games()
     }
     std::vector<ui::CardItem> items;
     favourites_.clear();
+    tuned_.clear();
     for (unsigned index : model_.shown_apps())
     {
         const moonlight_backend_app_t &app = backend.apps[index];
@@ -1339,6 +1379,8 @@ void View::sync_games()
             item.badge = i18n::tr("Hidden");
         if (model_.is_favourite(index))
             favourites_.push_back(app.id);
+        if (model_.has_game_settings(index))
+            tuned_.push_back(app.id);
         if (const Artwork *art = artwork(app.id))
         {
             item.texture = art->texture;
@@ -1365,6 +1407,11 @@ void View::sync_games()
     // The menu is about one app: it goes when a new list selects another.
     if (count == 0 || backend.apps[model_.selected_app()].id != app_menu_id_)
         app_menu_.dismiss();
+    // So does the page with its settings; a new cover (another id) leaves it open.
+    if (count == 0 || art_changed || game_page_name_ != backend.apps[model_.selected_app()].name)
+        close_game_page();
+    else if (game_page_)
+        sync_game_page();
     if (count == 0 && games_zone_ != 0)
     {
         games_zone_ = 0;
@@ -1403,6 +1450,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostQuit, host_settings.quit_host);
     form_.set_choice(kHostIdle, static_cast<int>(host_settings.idle_timeout));
     form_.set_choice(kHostIdleAction, host_settings.idle_quit ? 1 : 0);
+    form_.set_toggle(kHostReconnect, host_settings.reconnect);
     form_.set_toggle(kHostWake, host_settings.wake_at_start);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
@@ -1413,9 +1461,10 @@ void View::sync_settings_from_config()
     form_.set_toggle(kHostCommands, host_settings.commands);
     form_.set_choice(kHostCommandsConfirm,
                      static_cast<int>(std::min(host_settings.commands_confirm, 2u)));
-    for (int id : {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions,
-                   kMatchPs5Display, kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands,
-                   kHostCommandsConfirm, kHostCommandsReset, kHostIdle, kHostIdleAction})
+    for (int id :
+         {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
+          kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm,
+          kHostCommandsReset, kHostIdle, kHostIdleAction, kHostReconnect})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1574,6 +1623,7 @@ void View::apply_setting(int id)
     case kHostQuit:
     case kHostIdle:
     case kHostIdleAction:
+    case kHostReconnect:
     case kHostWake:
     case kHostExtensions:
     case kMatchPs5Display:
@@ -1605,6 +1655,8 @@ void View::apply_setting(int id)
                            static_cast<int>(prosperolight::idle::kTimeoutCount) - 1));
         else if (id == kHostIdleAction)
             preferences.idle_quit = form_.choice_index(id) == 1;
+        else if (id == kHostReconnect)
+            preferences.reconnect = form_.toggle_value(id);
         else if (id == kHostWake)
             preferences.wake_at_start = form_.toggle_value(id);
         else if (id == kHostExtensions)
@@ -1949,6 +2001,7 @@ void View::sync_profile(bool snap)
                   kShort[resolution_choice_index(config.stream_resolution)], config.stream_fps,
                   config.hdr_enabled ? i18n::tr("  \xC2\xB7  HDR") : "");
     profile_.label = chip;
+    sync_selected_stream();
 }
 
 // The glass page takes its colours from the selected app's poster on the
@@ -2049,6 +2102,7 @@ void View::show(int screen, ui::Feedback *feedback)
         menu_.direct = false;
         sync_settings_from_config();
     }
+    close_game_page();
     screen_ = screen;
     screen_age_ = 0.0f;
     tabs_.set_active(screen, feedback == nullptr);
@@ -2321,6 +2375,15 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         check_dialog_.handle(input, feedback);
     }
+    else if (sleep_dialog_.is_open())
+    {
+        const moonlight_config_host_t *host = model_.selected_host();
+        // A search can replace the PC while the question is on screen.
+        if (sleep_dialog_.handle(input, feedback) == ui::Event::activated &&
+            sleep_dialog_.choice() == 1 && host && sleep_host_ == host->address &&
+            sleep_port_ == moonlight_config_host_port(host))
+            model_.SleepSelectedHost(sleep_app_);
+    }
     else if (pairing)
     {
         // Sunshine holds the request until the PIN is typed or it times out.
@@ -2335,7 +2398,12 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         if (reset_dialog_.handle(input, feedback) == ui::Event::activated &&
             reset_dialog_.choice() == 1)
-            apply_setting(form_.focus_id());
+        {
+            if (game_page_)
+                reset_game_settings();
+            else
+                apply_setting(form_.focus_id());
+        }
     }
     else if (search_prompt_.is_open())
     {
@@ -2360,6 +2428,10 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         feedback.play(audio::Cue::tab, 1.08f);
         show(2, &feedback);
+    }
+    else if (screen_ == 1 && game_page_)
+    {
+        update_game_page(input, feedback);
     }
     else if (input.is_pressed(Action::north) && screen_ == 1 && !apps_.items().empty())
     {
@@ -2425,6 +2497,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     no_apps_.update(dt);
     loading_apps_.update(dt);
     form_.update(dt);
+    game_form_.update(dt);
     copy_from_.update(dt);
     reset_dialog_.update(dt);
     files_.update(dt);
@@ -2442,6 +2515,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     switch_dialog_.update(dt);
     bitrate_dialog_.update(dt);
     check_dialog_.update(dt);
+    sleep_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -2470,7 +2544,7 @@ bool View::quiet() const
     return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
            age_ > 0.8f && !text_open() && !unpair_dialog_.is_open() && !switch_dialog_.is_open() &&
            !reset_dialog_.is_open() && !copy_from_.is_open() && !bitrate_dialog_.is_open() &&
-           !check_dialog_.is_open() && !app_menu_.is_open();
+           !check_dialog_.is_open() && !sleep_dialog_.is_open() && !app_menu_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -2493,10 +2567,15 @@ void View::open_bitrate_offer(ui::Feedback &feedback)
                     : suggestion.reason == moonlight::BitrateReason::Decoder
                         ? i18n::tr("The PS5's decoder limited this stream.")
                         : i18n::tr("This stream ran well. A higher bitrate may look better.");
-    content.body = std::string(host->name[0] ? host->name : host->address) + " \xC2\xB7 " +
-                   short_codec_name(suggestion.codec) + "\n" + current + "\n" + suggested;
+    content.body = (!bitrate_offer_.app_name.empty() ? bitrate_offer_.app_name
+                    : host->name[0]                  ? std::string(host->name)
+                                                     : std::string(host->address)) +
+                   " \xC2\xB7 " + short_codec_name(suggestion.codec) + "\n" + current + "\n" +
+                   suggested;
     content.buttons = {{i18n::tr("Not now")},
-                       {i18n::tr("Use for this PC"), ui::ButtonKind::primary}};
+                       {bitrate_offer_.app_name.empty() ? i18n::tr("Use for this PC")
+                                                        : i18n::tr("Use for this game"),
+                        ui::ButtonKind::primary}};
     bitrate_dialog_.open(std::move(content), feedback);
 }
 
@@ -2548,6 +2627,62 @@ void View::open_connection_check(const ConnectionCheck &check, ui::Feedback &fee
         content.body += std::string("\n") + i18n::tr("Requests answered") + ": " +
                         std::to_string(result.answers) + " / " + std::to_string(result.requests);
     content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    check_dialog_.open(std::move(content), feedback);
+}
+
+// Asks before putting the selected PC to sleep, or says why it cannot be done.
+void View::ask_sleep(ui::Feedback &feedback)
+{
+    const moonlight_config_host_t *host = model_.selected_host();
+    if (!host || !model_.can_sleep_selected())
+        return;
+    const moonlight_backend_snapshot_t &backend = model_.backend();
+    ui::DialogContent content;
+    if (!(backend.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED))
+    {
+        content.icon = ui::StatusKind::info;
+        content.title = i18n::tr("This PC cannot sleep");
+        content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    }
+    else if (!(backend.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED))
+    {
+        content.icon = ui::StatusKind::info;
+        content.title = i18n::tr("This PS5 may not put the PC to sleep");
+        content.body = i18n::tr("In Vibepollo's web page, open Devices, edit this PS5 and turn on "
+                                "\"Allow this device to put the PC to sleep\".");
+        content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    }
+    else
+    {
+        char text[512];
+        std::snprintf(text, sizeof(text), i18n::tr("Put %s to sleep?"),
+                      backend.name[0] ? backend.name
+                      : host->name[0] ? host->name
+                                      : host->address);
+        content.icon = ui::StatusKind::question;
+        content.title = text;
+        sleep_host_ = host->address;
+        sleep_port_ = moonlight_config_host_port(host);
+        sleep_app_ = backend.current_app_id;
+        if (sleep_app_)
+        {
+            const HostStatus status = model_.host_status(static_cast<unsigned>(host_focus()));
+            std::snprintf(text, sizeof(text),
+                          i18n::tr("%s is running. Quitting it loses unsaved progress."),
+                          status.running[0] ? status.running : i18n::tr("An app"));
+            content.body = text;
+            content.buttons = {{i18n::tr("Cancel")},
+                               {i18n::tr("Quit game and sleep"), ui::ButtonKind::primary, true}};
+        }
+        else
+        {
+            if (moonlight_wol_mac_is_valid(host->mac))
+                content.body = i18n::tr("You can wake it from this page.");
+            content.buttons = {{i18n::tr("Cancel")}, {i18n::tr("Sleep"), ui::ButtonKind::primary}};
+        }
+        sleep_dialog_.open(std::move(content), feedback);
+        return;
+    }
     check_dialog_.open(std::move(content), feedback);
 }
 
@@ -2649,6 +2784,10 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             {
                 model_.CheckConnection();
             }
+            else if (host_actions_.focus() == kSleepAction)
+            {
+                ask_sleep(feedback);
+            }
             else if (model_.backend().paired)
             {
                 ui::DialogContent content;
@@ -2710,6 +2849,8 @@ void View::set_host_zone(int zone, ui::Feedback &feedback)
 void View::primary_host_action(ui::Feedback &feedback)
 {
     if (model_.wake_state() != WakeState::none)
+        return;
+    if (model_.sleep_state() != SleepState::none)
         return;
     const moonlight_backend_snapshot_t &backend = model_.backend();
     if (!model_.backend_valid())
@@ -2777,6 +2918,7 @@ void View::update_games(const InputFrame &input, ui::Feedback &feedback)
                                ? i18n::tr("Resume stream")
                                : i18n::tr("Start stream");
             apply_ambient(false);
+            sync_selected_stream();
         }
         else if (event == ui::Event::activated)
         {
@@ -2830,6 +2972,7 @@ enum AppMenuItem
 {
     kMenuFavourite,
     kMenuHide,
+    kMenuSettings,
     kMenuSearch,
     kMenuSortHost,
     kMenuSortName,
@@ -2862,6 +3005,7 @@ void View::open_app_menu(ui::Feedback &feedback)
                                                       : i18n::tr("Add to favourites")),
         item(kMenuHide,
              model_.is_hidden(app) ? i18n::tr("Unhide this app") : i18n::tr("Hide this app")),
+        item(kMenuSettings, i18n::tr("Game settings")),
         line,
         item(kMenuSearch, i18n::tr("Search")),
         line,
@@ -2886,6 +3030,9 @@ void View::run_app_menu(int tag, ui::Feedback &feedback)
         break;
     case kMenuHide:
         model_.SetHidden(!model_.is_hidden(app));
+        break;
+    case kMenuSettings:
+        open_game_page(feedback);
         break;
     case kMenuSearch:
         search_prompt_.open(feedback, model_.search());
@@ -2991,13 +3138,14 @@ void View::launch(ui::Feedback &feedback)
 
 void View::begin_stream(ui::Feedback &feedback)
 {
-    const moonlight_config_t &config = model_.config();
+    sync_selected_stream();
+    const moonlight_stream_options_t &stream = selected_stream_;
     const moonlight_backend_snapshot_t &backend = model_.backend();
     char text[2048];
     std::snprintf(text, sizeof(text),
                   i18n::tr("%s  \xC2\xB7  %s  \xC2\xB7  %u FPS  \xC2\xB7  %s  \xC2\xB7  %u Mbps"),
-                  backend.name, resolution_name(config.stream_resolution), config.stream_fps,
-                  codec_name(config), bitrate_mbps_);
+                  backend.name, resolution_name(stream.stream_resolution), stream.stream_fps,
+                  codec_name(stream), stream.bitrate_kbps / 1000u);
     loader_.title = backend.apps[model_.selected_app()].name;
     loader_.subtitle = text;
     load_progress_ = 0.0f;
@@ -3018,12 +3166,12 @@ void View::begin_stream(ui::Feedback &feedback)
             "display=%u scale=%u",
             backend.name, backend.server_version, backend.apps[model_.selected_app()].name,
             backend.apps[model_.selected_app()].id, backend.current_app_id,
-            resolution_name(config.stream_resolution), config.stream_fps, codec_name(config),
-            config.hdr_enabled, config.chroma_sampling, bitrate_mbps_, config.audio_configuration,
-            config.display_area, static_cast<unsigned>(moonlight::presentation_mode()),
-            host_settings.mute_host, host_settings.optimize, host_settings.quit_host,
-            host_settings.extensions, host_settings.vrr, host_settings.display,
-            host_settings.scale);
+            resolution_name(stream.stream_resolution), stream.stream_fps, codec_name(stream),
+            stream.hdr_enabled, stream.chroma_sampling, stream.bitrate_kbps / 1000u,
+            stream.audio_configuration, stream.display_area,
+            prosperolight::game_settings::stream_pacing(stream), host_settings.mute_host,
+            host_settings.optimize, host_settings.quit_host, host_settings.extensions,
+            host_settings.vrr, host_settings.display, host_settings.scale);
     }
     launch_age_ = 0.0f;
 }
@@ -3077,6 +3225,8 @@ void View::draw(Frame &frame) const
     list.push_transform(1.0f, 0.0f, 0.0f, 0.0f, 18.0f * (1.0f - arrive));
     if (screen_ == 0)
         draw_hosts(canvas, paint);
+    else if (screen_ == 1 && game_page_)
+        draw_game_page(canvas, paint);
     else if (screen_ == 1)
         draw_games(canvas, paint);
     else if (screen_ == 2)
@@ -3104,6 +3254,7 @@ void View::draw(Frame &frame) const
     switch_dialog_.draw(above);
     bitrate_dialog_.draw(above);
     check_dialog_.draw(above);
+    sleep_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
@@ -3174,7 +3325,8 @@ bool View::can_hold_to_exit() const
     return screen_ == 0 && update_ui_ == UpdateUi::hidden && !launching_ && !model_.pairing() &&
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
            !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
-           !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open();
+           !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open() &&
+           !sleep_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -3185,6 +3337,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     const moonlight_config_host_t *host = model_.selected_host();
     const Busy busy = model_.busy();
     const WakeState wake = model_.wake_state();
+    const bool sleeping = model_.sleep_state() != SleepState::none;
 
     // What the selected PC is doing, at the leading end.
     if (busy == Busy::searching || !host)
@@ -3200,12 +3353,13 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
     {
         const bool valid = model_.backend_valid();
         const bool ready = valid && backend.online && backend.paired;
-        const Color dot = wake != WakeState::none           ? t.warning
-                          : !valid || model_.reconnecting() ? t.text_muted
-                          : ready                           ? t.success
-                          : backend.online                  ? t.warning
-                                                            : t.danger;
-        const char *state = wake != WakeState::none    ? i18n::tr("Checking")
+        const Color dot = sleeping || wake != WakeState::none ? t.warning
+                          : !valid || model_.reconnecting()   ? t.text_muted
+                          : ready                             ? t.success
+                          : backend.online                    ? t.warning
+                                                              : t.danger;
+        const char *state = sleeping                   ? i18n::tr("Going to sleep")
+                            : wake != WakeState::none  ? i18n::tr("Checking")
                             : busy == Busy::stopping   ? i18n::tr("Stopping the app")
                             : busy == Busy::unpairing  ? i18n::tr("Unpairing")
                             : busy == Busy::refreshing ? i18n::tr("Checking")
@@ -3216,7 +3370,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
                             : backend.online           ? i18n::tr("Pairing required")
                                                        : i18n::tr("Not answering");
         list.circle(kMargin + 8.0f, 1009.0f, 7.0f, dot);
-        if (ready)
+        if (ready && !sleeping)
             list.glow({kMargin + 1.0f, 1002.0f, 14.0f, 14.0f}, 7.0f, 10.0f, dot.with_alpha(0.5f));
         const char *name = backend.name[0] ? backend.name
                            : host->name[0] ? host->name
@@ -3238,6 +3392,7 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
                           !on_host() || model_.config().host_count == 0 ? i18n::tr("Add a PC")
                           : host_zone_ == 3                             ? i18n::tr("Hold to remove")
                           : host_zone_ == 2                             ? i18n::tr("Select")
+                          : sleeping                                    ? i18n::tr("Going to sleep")
                           : model_.wake_state() != WakeState::none      ? i18n::tr("Checking")
                           : status.online && status.paired              ? i18n::tr("Open")
                           : status.online                               ? i18n::tr("Pair")
@@ -3246,6 +3401,15 @@ void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
         hints[count++] = {ui::Button::triangle, i18n::tr("Search again")};
         if (can_hold_to_exit())
             hints[count++] = {ui::Button::circle, i18n::tr("Hold to close app")};
+    }
+    else if (screen_ == 1 && game_page_)
+    {
+        const bool action = game_form_.focus_id() == kGameReset;
+        hints[count++] = {ui::Button::dpad,
+                          action ? i18n::tr("Choose") : i18n::tr("Choose and change")};
+        if (action)
+            hints[count++] = {ui::Button::cross, i18n::tr("Select")};
+        hints[count++] = {ui::Button::circle, i18n::tr("Back")};
     }
     else if (screen_ == 1)
     {
@@ -3442,7 +3606,7 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
     gfx::DrawList &list = canvas.list;
     const ui::Theme &t = theme_;
     const moonlight_backend_snapshot_t &backend = model_.backend();
-    const moonlight_config_t &config = model_.config();
+    const moonlight_stream_options_t &stream = selected_stream_;
     const moonlight_config_host_t *host = model_.selected_host();
     const Color ink = paint.page_text();
     const Color quiet = paint.page_text_muted();
@@ -3522,8 +3686,8 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
     char text[512];
     std::snprintf(text, sizeof(text),
                   i18n::tr("%s   \xC2\xB7   %u FPS   \xC2\xB7   %s   \xC2\xB7   %u Mbps"),
-                  resolution_name(config.stream_resolution), config.stream_fps, codec_name(config),
-                  bitrate_mbps_);
+                  resolution_name(stream.stream_resolution), stream.stream_fps, codec_name(stream),
+                  stream.bitrate_kbps / 1000u);
     paint.body(text, kMargin + 26.0f + word + 30.0f, 325.0f, 24.0f, quiet);
     start_.draw(canvas);
     stop_.draw(canvas);
@@ -3589,6 +3753,48 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
         }
     }
     draw_settings_help(canvas, paint, inside);
+    list.pop_clip();
+}
+
+// One game's settings, over the Games page: its rows, and what they add up to.
+void View::draw_game_page(ui::Canvas &canvas, ui::Painter &paint) const
+{
+    auto &list = canvas.list;
+    const ui::Theme &t = theme_;
+    draw_page_title(canvas, paint, i18n::tr("Games"), i18n::tr("Game settings"), game_page_name_,
+                    t.primary, SettingsMenu::stream);
+    draw_form_rows(canvas, paint, game_form_, 0, game_form_.row_count(), false, false);
+
+    list.push_clip(kProfilePanel);
+    profile_panel_.draw(canvas, kProfilePanel);
+    const Rect inside = profile_inside();
+    const float right = inside.x + inside.w;
+    const moonlight_stream_options_t &stream = selected_stream_;
+    paint.bounded_label(ui::upper(i18n::tr("This stream")), inside.x, inside.y + 20.0f, 21.0f,
+                        t.primary, inside.w);
+    const char *const kShort[] = {"720p", "1080p", "1440p", i18n::tr("4K")};
+    paint.bounded_heading(std::string(kShort[resolution_choice_index(stream.stream_resolution)]) +
+                              "  \xC2\xB7  " + std::to_string(stream.stream_fps) + " FPS",
+                          inside.x, inside.y + 72.0f, 36.0f, t.text, inside.w);
+    float y = inside.y + 135.0f;
+    const auto fact = [&](const char *name, const std::string &value)
+    {
+        const float lane = std::min(0.55f * inside.w, paint.label_width(value, 24.0f));
+        paint.bounded_body(name, inside.x, y, 24.0f, t.text_muted, inside.w - lane - 24.0f);
+        paint.bounded_label(value, right, y, 24.0f, t.text, lane, gfx::Align::right);
+        y += 53.0f;
+    };
+    fact(i18n::tr("Video codec"), codec_name(stream));
+    fact(i18n::tr("Chroma sampling"),
+         stream.chroma_sampling == MOONLIGHT_CHROMA_444 ? "4:4:4" : "4:2:0");
+    fact(i18n::tr("Bitrate"), std::to_string(stream.bitrate_kbps / 1000u) + " Mbps");
+
+    list.line(inside.x, inside.y + 414.0f, right, inside.y + 414.0f, 1.0f,
+              t.text_muted.with_alpha(0.36f));
+    const auto &row = game_form_.row_at(game_form_.focus());
+    paint.bounded_label(row.label, inside.x, inside.y + 465.0f, 27.0f, t.text, inside.w);
+    ui::paragraph(list, canvas.fonts.regular, game_form_.help_text(), inside.x, inside.y + 512.0f,
+                  23.0f, inside.w, 32.0f, t.text_muted, 4);
     list.pop_clip();
 }
 
@@ -3971,8 +4177,8 @@ void View::draw_connect_bar(ui::Canvas &canvas) const
     ui::Painter paint(list, canvas.fonts, theme_, 0);
     const Color ink = Color::rgb(0xffffff);
     const float radius = kConnectBar.h * 0.5f;
-    paint.label(i18n::tr("Connecting"), kConnectBar.x, kConnectBar.y - 20.0f, 22.0f,
-                ink.with_alpha(0.85f));
+    paint.label(plate_reconnecting_ ? i18n::tr("Reconnecting to the PC") : i18n::tr("Connecting"),
+                kConnectBar.x, kConnectBar.y - 20.0f, 22.0f, ink.with_alpha(0.85f));
     list.rounded_rect(kConnectBar, radius, ink.with_alpha(0.16f));
     if (!plate_ && load_progress_ > 0.0f)
         list.rounded_rect({kConnectBar.x, kConnectBar.y,
@@ -3996,6 +4202,15 @@ void View::draw_loader_tip(ui::Canvas &canvas) const
     const ui::GlyphStyle glyph = ui::GlyphStyle::dark();
     const float cy = 826.0f;
     float x = kMargin;
+    // With key hints the shortcut below is shown: it also stops reconnecting.
+    if (plate_reconnecting_ && !ui::key_names())
+    {
+        ui::draw_button(list, canvas.fonts, glyph, ui::Button::circle, x, cy, 38.0f);
+        x += ui::button_width(ui::Button::circle, 38.0f) + 18.0f;
+        paint.body(i18n::tr("Hold to stop and return to the launcher"), x, cy + 9.0f, 26.0f, ink);
+        list.pop_opacity();
+        return;
+    }
     if (ui::key_names())
     {
         const char *const keys = "Ctrl+Alt+Shift+Q";

@@ -149,6 +149,29 @@ int main(int argc, char **argv)
         strcpy(server.server_certificate_pem, pem);
         printf("result=%d\n", gs_set_clipboard(&server, text, length));
     }
+    else if (strcmp(argv[3], "bitrate") == 0)
+    {
+        // "offered" or "missing", then the kbps to ask for and the kbps to expect.
+        char kind[16];
+        unsigned kbps, expected, applied = 1;
+        gs_server_t server = {0};
+        assert(sscanf(argv[4], "%15s %u %u", kind, &kbps, &expected) == 3);
+        server.identity = &identity;
+        server.https_port = port;
+        strcpy(server.address, "127.0.0.1");
+        strcpy(server.server_certificate_pem, pem);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        const bool offered = strcmp(kind, "offered") == 0;
+        assert(gs_runtime_bitrate_offered(&server) == (offered ? GS_OK : GS_HTTP_NOT_FOUND));
+        assert(gs_set_runtime_bitrate(&server, kbps, &applied) ==
+               (offered ? GS_OK : GS_HTTP_NOT_FOUND));
+        assert(applied == expected);
+        // An interrupted request ends as an error, without an answer.
+        http_interrupt();
+        assert(gs_set_runtime_bitrate(&server, kbps, &applied) == GS_IO_ERROR && applied == 0);
+        http_clear_interrupt();
+    }
     else if (strcmp(argv[3], "ipv6") == 0)
     {
         http_response_t response = {0};
@@ -158,6 +181,18 @@ int main(int argc, char **argv)
         assert(http_get("::1", port, 1, pem, "/", &response) == GS_OK && response.length == 2);
         assert(strcmp(http_last_ipv6(), "::1") == 0);
         http_response_free(&response);
+    }
+    else if (strcmp(argv[3], "sleep") == 0)
+    {
+        // The argument is the running app the player agreed to quit. Reports what the
+        // PC offers and what became of the request.
+        gs_server_t server;
+        http_init(&identity, 0);
+        http_set_timeout_ms(3000);
+        assert(gs_init(&server, &identity, "127.0.0.1", port) == GS_OK && server.paired);
+        const unsigned offered = server.host_capabilities / GS_HOST_SLEEP_KNOWN & 7u;
+        const int result = gs_put_to_sleep(&server, atoi(argv[4]));
+        printf("offered=%u result=%d\n", offered, result);
     }
     else if (strcmp(argv[3], "proof") == 0)
     {

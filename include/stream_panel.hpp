@@ -13,6 +13,7 @@
  */
 #pragma once
 #include "host_commands.hpp"
+#include "live_bitrate.hpp"
 #include "moonlight_gyro_mouse.hpp"
 #include "send_text.hpp"
 #include "stream_shortcuts.hpp"
@@ -31,9 +32,9 @@ enum class Kind : uint8_t
     shortcuts,
     settings,
     editor,
-    commands,         // the PC's commands (Apollo server commands)
-    command_options,  // one command's options
-    send_text,        // a text to type on the PC or put on its clipboard
+    commands,        // the PC's commands (Apollo server commands)
+    command_options, // one command's options
+    send_text,       // a text to type on the PC or put on its clipboard
 };
 
 /* DualSense buttons the panel draws as their PlayStation symbols. */
@@ -91,8 +92,8 @@ inline constexpr MenuCard kMenuCards[MenuItemCount] = {
  * cards, two cards, Send text, Settings, PC commands (when on), Back to game, then
  * Disconnect and Quit game side by side. A row with one entry names it twice. */
 inline constexpr uint8_t kMenuRows[][2] = {
-    {MenuKeyboard, MenuMouse},    {MenuShortcuts, MenuStatistics}, {MenuSendText, MenuSendText},
-    {MenuSettings, MenuSettings}, {MenuCommands, MenuCommands},    {MenuResume, MenuResume},
+    {MenuKeyboard, MenuMouse},      {MenuShortcuts, MenuStatistics}, {MenuSendText, MenuSendText},
+    {MenuSettings, MenuSettings},   {MenuCommands, MenuCommands},    {MenuResume, MenuResume},
     {MenuDisconnect, MenuQuitGame},
 };
 constexpr uint32_t kMenuRowCount = sizeof(kMenuRows) / sizeof(kMenuRows[0]);
@@ -139,6 +140,8 @@ enum SettingItem : uint8_t
     SettingKeyboardLayout,
     SettingMicrophone,
     SettingMicrophoneVolume,
+    SettingBitrate,
+    SettingBitrateSave,
     SettingItemCount,
 };
 
@@ -200,8 +203,14 @@ struct Snapshot
     uint8_t right_stick; // moonlight_right_stick_mode
     uint8_t gyro_mode;   // gyro_mouse::Mode
     uint8_t gyro_sensitivity, gyro_invert;
-    uint8_t microphone;  // MicrophoneMode
-    uint8_t mic_volume;  // percent, 0..200
+    uint8_t microphone; // MicrophoneMode
+    uint8_t mic_volume; // percent, 0..200
+    // The running stream's bitrate: whether the PC takes a new one
+    // (live_bitrate::Support), and whether one is on its way there.
+    uint16_t bitrate; // Mbps
+    uint8_t bitrate_support, bitrate_sending;
+    uint8_t bitrate_can_save; // not in a session with its own settings
+    uint8_t bitrate_of_game;  // the game has its own bitrate: saved for it, not the PC
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;
@@ -222,7 +231,7 @@ struct Snapshot
     uint8_t text_hidden, text_caps;
     uint32_t text_edits;
     uint8_t key_names; // hints name a keyboard's keys: the last input came from one
-    char status[512]; // UTF-8; translated text can take 3-4 bytes a character
+    char status[512];  // UTF-8; translated text can take 3-4 bytes a character
 };
 
 /* Shortcuts list: the PC commands marked for it, then the built-ins, the player's
@@ -391,7 +400,8 @@ inline bool text_key_works(const moonlight_keyboard_key &key)
 }
 
 /* The actions the page shows, left to right. Returns how many. */
-inline uint32_t text_actions(const Snapshot &s, uint8_t (&actions)[prosperolight::send_text::ActionCount])
+inline uint32_t text_actions(const Snapshot &s,
+                             uint8_t (&actions)[prosperolight::send_text::ActionCount])
 {
     using namespace prosperolight::send_text;
     uint32_t count = 0;

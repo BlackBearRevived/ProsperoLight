@@ -144,6 +144,18 @@ int main(int argc,char **argv) {
   assert(fwrite(bad7,1,sizeof(bad7),four)==sizeof(bad7));fclose(four);
   assert(!prosperolight::host_preferences(&a).commands);
  }
+ // Reconnecting is on in version 7 files, and round-trips from then on.
+ const unsigned char v7[]={'P','L','H',7,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,44,1,0,0,5,1};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(v7,1,sizeof(v7),four)==sizeof(v7));fclose(four);
+ p=prosperolight::host_preferences(&a);assert(p.reconnect && p.idle_timeout==5 && p.idle_quit);
+ p.reconnect=false;assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);assert(!p.reconnect && p.idle_timeout==5 && p.idle_quit);
+ assert(prosperolight::host_preferences(&b).reconnect);
+ unsigned char bad8[26]={'P','L','H',8,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,44,1,0,0,5,1,2};
+ four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+ assert(fwrite(bad8,1,sizeof(bad8),four)==sizeof(bad8));fclose(four);
+ assert(prosperolight::host_preferences(&a).idle_timeout==0);
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);
  FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);

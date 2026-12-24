@@ -25,6 +25,7 @@
 #include "host_preferences.hpp"
 #include "host_commands.hpp"
 #include "game_library.hpp"
+#include "game_settings.hpp"
 #include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
@@ -356,7 +357,8 @@ int main(int argc, char **argv)
                    "a paired PC is followed to its new address");
             expect(model.backend().online && model.backend().paired,
                    "the PC is still paired at its new address");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.77:47989", "real"}},
                    "its certificate moved with it");
         }
         {
@@ -372,7 +374,8 @@ int main(int argc, char **argv)
             expect(std::string(model.config().hosts[1].address) == "192.168.4.66" &&
                        !model.config().hosts[1].unique_id[0],
                    "the device that copied it is listed on its own");
-            expect(fake::pins() == std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
+            expect(fake::pins() ==
+                       std::map<std::string, std::string>{{"192.168.4.20:47989", "real"}},
                    "the saved certificate stays where it was");
         }
         {
@@ -842,9 +845,9 @@ int main(int argc, char **argv)
                 launch.app = "Desktop";
                 forwarded.Begin(launch, now_ms);
             };
-            const auto advance_until =
-                [&](launcher::Model &model, std::uint64_t &now_ms,
-                    launcher::ForwardedStart &forwarded, std::uint64_t end, std::string *reason)
+            const auto advance_until = [&](launcher::Model &model, std::uint64_t &now_ms,
+                                           launcher::ForwardedStart &forwarded, std::uint64_t end,
+                                           std::string *reason)
             {
                 auto step = launcher::ForwardedStart::Step::waiting;
                 while (now_ms < end && step == launcher::ForwardedStart::Step::waiting)
@@ -988,7 +991,7 @@ int main(int argc, char **argv)
     static int update_exits = 0;
 
     // The picture a session that starts a stream hands to the stream.
-    std::vector<unsigned char> plate;
+    std::vector<unsigned char> plate, reconnecting_plate;
     launcher::View::ConnectBar plate_bar;
 
     // Runs one launcher from start-up until its script ends; returns whether
@@ -996,6 +999,7 @@ int main(int argc, char **argv)
     // What the last session's forwarded launch came to (docs/FORWARDER.md).
     std::string forwarded_app;
     int started_app_id = 0, approved_switch = 0;
+    moonlight_stream_options_t started_options{};
     std::string forwarded_reason;
     const auto session = [&](const char *prefix, const std::vector<Step> &script,
                              const char *stream_error,
@@ -1158,6 +1162,9 @@ int main(int argc, char **argv)
                 started = true;
                 started_app_id = model.backend().apps[model.selected_app()].id;
                 approved_switch = view.confirmed_running_app_id();
+                std::string error;
+                expect(model.ResolveStreamOptions(started_options, error),
+                       "a started stream has its options");
             }
             if (view.take_update_exit())
                 ++update_exits;
@@ -1215,28 +1222,35 @@ int main(int argc, char **argv)
         {
             // What the console does at this moment: the connecting screen once
             // more, without the fill of its bar, read back as pixels.
-            view.set_plate(true);
-            frame.reset();
-            frame.glass_texture = renderer.glass_texture();
-            view.draw(frame);
-            view.set_plate(false);
-            renderer.begin();
-            renderer.backdrop(frame.backdrop);
-            renderer.draw(frame.scene);
-            renderer.glass();
-            renderer.draw(frame.overlay);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glClearColor(0, 0, 0, 1);
-            glClear(GL_COLOR_BUFFER_BIT);
-            renderer.present(framebuffer, width, height);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            const std::size_t row = static_cast<std::size_t>(width) * 4;
-            plate.resize(pixels.size());
-            for (int y = 0; y < height; ++y)
-                std::memcpy(plate.data() + static_cast<std::size_t>(y) * row,
-                            pixels.data() + static_cast<std::size_t>(height - 1 - y) * row, row);
+            // Then the one it shows while it reconnects.
+            const auto read = [&](bool reconnecting, std::vector<unsigned char> &picture)
+            {
+                view.set_plate(true, reconnecting);
+                frame.reset();
+                frame.glass_texture = renderer.glass_texture();
+                view.draw(frame);
+                view.set_plate(false);
+                renderer.begin();
+                renderer.backdrop(frame.backdrop);
+                renderer.draw(frame.scene);
+                renderer.glass();
+                renderer.draw(frame.overlay);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glClearColor(0, 0, 0, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+                renderer.present(framebuffer, width, height);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                const std::size_t row = static_cast<std::size_t>(width) * 4;
+                picture.resize(pixels.size());
+                for (int y = 0; y < height; ++y)
+                    std::memcpy(picture.data() + static_cast<std::size_t>(y) * row,
+                                pixels.data() + static_cast<std::size_t>(height - 1 - y) * row,
+                                row);
+            };
+            read(false, plate);
             plate_bar = view.connecting_bar();
+            read(true, reconnecting_plate);
         }
         if (std::strcmp(prefix, "large-library") == 0)
         {
@@ -1447,6 +1461,173 @@ int main(int argc, char **argv)
         expect(fake::wake_sends() == 1, "the failure scenario emits exactly one packet");
         fake::set_wake_failure(false);
 
+        // ---- "Sleep" on the PCs page (issue #230) ----
+        const auto sleep_world = [&](auto change)
+        {
+            save_wake_host(true);
+            prepare_wake_world(true, true);
+            fake::world()[0].apps = {{7, "Hades II"}};
+            fake::world()[0].sleep_known = true;
+            change(fake::world()[0]);
+        };
+        // From the PC in the list to its last action, then Cross.
+        const auto open_sleep = [&](std::vector<Step> rest)
+        {
+            std::vector<Step> script{{20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                                     {60, 0, Direction::none, nullptr, 0, nullptr, nullptr}};
+            for (int i = 0; i < 6; ++i)
+                script.push_back({8, 0, Direction::right, nullptr, 0, nullptr, nullptr});
+            script.push_back({12, confirm, Direction::none, nullptr, 0, nullptr, nullptr});
+            script.insert(script.end(), rest.begin(), rest.end());
+            return script;
+        };
+        const auto asks = [](const char *title)
+        {
+            return [title](launcher::Model &, launcher::View &view)
+            { expect(view.dialog_title() == title, title); };
+        };
+
+        // The question starts on Cancel; one confirmation is one request; the PC is shown
+        // going to sleep, never reconnecting, and then offline with Wake PC.
+        sleep_world([](fake::Pc &) {});
+        session("sleep",
+                open_sleep({
+                    {30, confirm, Direction::none, "question", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &view)
+                     {
+                         expect(view.dialog_title().empty() && fake::sleep_requests() == 0 &&
+                                    model.sleep_state() == launcher::SleepState::none,
+                                "the sleep question starts on Cancel");
+                     }},
+                    {20, confirm, Direction::none, nullptr, 0, nullptr,
+                     asks("Put Gaming-PC to sleep?")},
+                    {12, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {20, confirm, Direction::none, "going", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &view)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::checking,
+                                "an accepted request is watched");
+                         expect(!model.can_sleep_selected() && view.dialog_title().empty(),
+                                "a PC going to sleep is not asked again");
+                         expect(!model.RequestStream(), "no stream starts on a PC going to sleep");
+                     }},
+                    {75, 0, Direction::none, "still-going", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.reconnecting() &&
+                                    model.sleep_state() == launcher::SleepState::checking,
+                                "a missed answer still shows Going to sleep");
+                     }},
+                    {180, 0, Direction::none, "asleep", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    !model.host_status(0).online && model.can_wake_selected(),
+                                "a sleeping PC is offline and can be woken");
+                     }},
+                }),
+                "");
+        expect(fake::sleep_requests() == 1, "one confirmation sends one sleep request");
+
+        // A running game is named, and quit only when the player chooses it.
+        sleep_world([](fake::Pc &pc) { pc.current_app = 7; });
+        session("sleep-game",
+                open_sleep({
+                    {30, 0, Direction::right, "question", 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {40, 0, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(fake::world()[0].current_app == 0 && !fake::world()[0].online &&
+                                    model.sleep_state() == launcher::SleepState::checking,
+                                "Quit game and sleep quits the game the player was asked about");
+                     }},
+                }),
+                "");
+
+        // Another game started while the question was on screen: nothing is quit.
+        sleep_world([](fake::Pc &pc) { pc.current_app = 7; });
+        session("sleep-other-game",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {1, confirm, Direction::none, nullptr, 0,
+                     [] { fake::world()[0].current_app = 9; }, nullptr},
+                    {40, 0, Direction::none, "in-use", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(fake::world()[0].current_app == 9 && fake::world()[0].online &&
+                                    model.sleep_state() == launcher::SleepState::none,
+                                "a game the player was not asked about is not quit");
+                     }},
+                }),
+                "");
+
+        // Accepted, but awake 30 seconds later.
+        sleep_world([](fake::Pc &pc) { pc.stays_awake = true; });
+        session("sleep-stays-awake",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {1650, 0, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::checking,
+                                "the PC has thirty seconds to go to sleep");
+                     }},
+                    {240, 0, Direction::none, "still-awake", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    model.backend().online && model.can_sleep_selected(),
+                                "a PC that stays awake can be asked again");
+                     }},
+                }),
+                "");
+        expect(fake::sleep_requests() == 1, "the launcher never repeats a sleep request");
+
+        // Refused when asked, not allowed, not able to, and a host without the request.
+        sleep_world([](fake::Pc &pc) { pc.sleep_answer = HOST_SLEEP_NOT_ALLOWED; });
+        session("sleep-refused",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {40, 0, Direction::none, "notice", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    model.host_status(0).online,
+                                "a refused request leaves the PC as it was");
+                     }},
+                }),
+                "");
+        sleep_world([](fake::Pc &pc) { pc.sleep_allowed = false; });
+        session("sleep-not-allowed",
+                open_sleep({{30, 0, Direction::none, "explained", 0, nullptr,
+                             asks(i18n::tr("This PS5 may not put the PC to sleep"))}}),
+                "");
+        sleep_world([](fake::Pc &pc) { pc.sleep_supported = false; });
+        session("sleep-not-supported",
+                open_sleep({{30, 0, Direction::none, nullptr, 0, nullptr,
+                             asks(i18n::tr("This PC cannot sleep"))}}),
+                "");
+        fake::reset_wake();
+        sleep_world([](fake::Pc &pc) { pc.sleep_known = false; });
+        session("sleep-sunshine",
+                {{20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                 {60, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      expect(model.backend().online && !model.can_sleep_selected() &&
+                                 !model.host_status(0).sleep_request,
+                             "Sunshine and Apollo get no Sleep action");
+                      model.SleepSelectedHost(0);
+                      expect(model.sleep_state() == launcher::SleepState::none,
+                             "a host without the request is never asked");
+                  }}},
+                "");
+        expect(fake::sleep_requests() == 0, "refusals known beforehand send nothing");
+
         fake::erase_saved_file();
         fake::world() = initial_world;
     }
@@ -1564,7 +1745,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(17, true);
+            visit(18, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -1630,6 +1811,17 @@ int main(int argc, char **argv)
             expect(profiles::detail::read(preferences + "/copy-from") == "shared",
                    "profile picker queues a copy of shared settings");
             profiles::session = {};
+            {
+                // One game's settings, with every row shown and the longest help texts.
+                std::vector<Step> page{{30, next},       {60, 0}, {20, triangle},     down, down,
+                                       picture("menu"),  enter,   picture("default"), down, left,
+                                       picture("custom")};
+                for (int i = 0; i < 9; ++i)
+                    page.insert(page.end(), {down, picture("row-game")});
+                page.insert(page.end(), {up, picture("gyro"), down, enter, picture("reset"), right,
+                                         enter, leave});
+                session(("layout-game-settings-" + locale).c_str(), page, "");
+            }
             session(("layout-pcs-" + locale).c_str(),
                     {{90, 0, Direction::none, "pcs"},
                      {20, 0, Direction::right},
@@ -2011,9 +2203,7 @@ int main(int argc, char **argv)
                       {10, options}, // one character
                       {30, 0, Direction::none, "short-passphrase", 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "a short passphrase is not sent");
-                       }},
+                       { expect(!model.pairing(), "a short passphrase is not sent"); }},
                       {5, confirm},
                       {5, confirm},
                       {5, confirm},
@@ -2037,9 +2227,7 @@ int main(int argc, char **argv)
                       {20, back},
                       {5, 0, Direction::none, nullptr, 0, nullptr,
                        [](launcher::Model &model, launcher::View &)
-                       {
-                           expect(!model.pairing(), "an emptied PIN prompt sends nothing");
-                       }}}),
+                       { expect(!model.pairing(), "an emptied PIN prompt sends nothing"); }}}),
                 "");
         fake::world()[1] = before;
     }
@@ -2086,6 +2274,14 @@ int main(int argc, char **argv)
         bar.fill[1] = static_cast<std::uint8_t>(plate_bar.fill.g * 255.0f + 0.5f);
         bar.fill[2] = static_cast<std::uint8_t>(plate_bar.fill.b * 255.0f + 0.5f);
         connecting::Plate video;
+        // After a network drop only these rows change; the title, art and bar stay.
+        const connecting::Range changed = connecting::changed_rows(plate, reconnecting_plate);
+        expect(changed.bytes > 0 && changed.bytes < plate.size() / 3,
+               "reconnecting changes only the text at the bottom of the connecting screen");
+        std::vector<unsigned char> resumed(plate);
+        std::memcpy(resumed.data() + changed.offset, reconnecting_plate.data() + changed.offset,
+                    changed.bytes);
+        expect(resumed == reconnecting_plate, "those rows make the whole reconnecting screen");
         video.build(plate.data(), bar, false);
         std::vector<unsigned char> surface(connecting::surface_bytes(false));
         const std::size_t luma =
@@ -2126,6 +2322,9 @@ int main(int argc, char **argv)
             return surface[static_cast<std::size_t>(middle) * width +
                            static_cast<int>(bar.x + bar.width * share)];
         };
+        video.build(resumed.data(), bar, false);
+        save("reconnecting", 0.65f, 1.0f);
+        video.build(plate.data(), bar, false);
         save("connecting", 0.65f, 1.0f);
         const int filled = bar_luma(0.3f);
         const int empty = bar_luma(0.9f);
@@ -2237,8 +2436,8 @@ int main(int argc, char **argv)
                 expect(now == expected, what);
             };
         };
-        // Opens the menu and moves down to a row (0 favourite, 1 hide, 2 search, 3-5 sort,
-        // 6 show hidden).
+        // Opens the menu and moves down to a row (0 favourite, 1 hide, 2 game settings,
+        // 3 search, 4-6 sort, 7 show hidden).
         const auto menu = [&](std::vector<Step> &script, int row, const char *capture = nullptr)
         {
             script.push_back({10, triangle});
@@ -2259,17 +2458,19 @@ int main(int argc, char **argv)
         prosperolight::host_preferences_remove(saved.hosts[0]);
         const std::vector<fake::App> pc_apps = fake::world()[0].apps;
 
-        std::vector<Step> script = {{30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
-        then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
+        std::vector<Step> script = {
+            {30, next}, {90, 0, Direction::right}, {5, 0, Direction::right}};
+        then(script,
+             shows("1 2 3 4 5 6 7 8 9 10 11 12 @3", "without choices the PC's order is kept"));
         menu(script, 0, "menu");
-        then(script, shows("3 1 2 4 5 6 7 8 9 10 11 12 @3",
-                           "a favourite comes first and stays selected"));
+        then(script,
+             shows("3 1 2 4 5 6 7 8 9 10 11 12 @3", "a favourite comes first and stays selected"));
         script.push_back({5, 0, Direction::right});
         script.push_back({5, 0, Direction::right});
         menu(script, 1);
         then(script, shows("3 1 4 5 6 7 8 9 10 11 12 @4",
                            "hiding an app selects the one that takes its place"));
-        menu(script, 4);
+        menu(script, 5);
         then(script, shows("3 12 8 1 4 7 5 9 6 11 10 @4", "names sort without case and accents"));
         // The same app stays selected when the PC's own list changes under it.
         script.push_back({5, 0, Direction::none, nullptr, 0, []
@@ -2284,10 +2485,10 @@ int main(int argc, char **argv)
         script.push_back({60, 0});
         then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @4",
                            "a changed list keeps the selection and the favourite"));
-        menu(script, 6);
+        menu(script, 7);
         then(script, shows("33 12 8 1 4 7 2 5 9 6 11 10 @4", "hidden apps can be shown"));
         script.push_back({90, 0, Direction::none, "sorted"});
-        menu(script, 6);
+        menu(script, 7);
         script.push_back({30, confirm});
         script.push_back({120, 0});
         expect(session("library", script, "") && started_app_id == 4,
@@ -2299,18 +2500,18 @@ int main(int argc, char **argv)
                "a started stream is recorded");
         script = {{30, next}, {90, 0}};
         then(script, shows("33 12 8 1 4 7 5 9 6 11 10 @33", "the choices survive a restart"));
-        menu(script, 5);
+        menu(script, 6);
         then(script, shows("33 7 12 11 10 9 8 6 5 4 1 @33",
                            "recently played apps follow the favourites, then the PC's order"));
         session("library", script, "");
 
         // The menu closes when its app leaves the PC's list, instead of acting on another.
         script = {{30, next}, {90, 0}, {20, triangle}};
-        script.push_back({5, 0, Direction::none, nullptr, 0,
-                          []
+        script.push_back({5, 0, Direction::none, nullptr, 0, []
                           {
                               auto &apps = fake::world()[0].apps;
-                              std::erase_if(apps, [](const fake::App &app) { return app.id == 33; });
+                              std::erase_if(apps,
+                                            [](const fake::App &app) { return app.id == 33; });
                           }});
         then(script, [](Model &model, View &) { model.Refresh(false); });
         script.push_back({60, 0});
@@ -2329,12 +2530,10 @@ int main(int argc, char **argv)
         script = {{30, next}, {90, 0}};
         for (int i = 0; i < 11; ++i)
             menu(script, 1);
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty(), "every app can be hidden"); });
         script.push_back({40, confirm, Direction::none, "all-hidden"});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().size() == 12, "Cross shows the hidden apps again"); });
         session("library", script, "");
 
@@ -2352,7 +2551,7 @@ int main(int argc, char **argv)
             script.push_back({5, confirm});
         };
         script = {{30, next}, {90, 0}};
-        menu(script, 2);
+        menu(script, 3);
         type_fe();
         script.push_back({60, 0, Direction::none, "search-keyboard"});
         script.push_back({10, done});
@@ -2365,14 +2564,13 @@ int main(int argc, char **argv)
         then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @9",
                            "Circle clears the search and keeps the selected app"));
         // "fef" matches nothing: Triangle edits the text and Cross clears it.
-        menu(script, 2);
+        menu(script, 3);
         type_fe();
         script.push_back({10, 0, Direction::right});
         script.push_back({10, 0, Direction::down});
         script.push_back({10, confirm});
         script.push_back({10, done});
-        then(script,
-             [](Model &model, View &)
+        then(script, [](Model &model, View &)
              { expect(model.shown_apps().empty() && !model.search().empty(), "nothing matches"); });
         script.push_back({90, 0, Direction::none, "search-empty"});
         script.push_back({30, triangle});
@@ -2381,7 +2579,8 @@ int main(int argc, char **argv)
         then(script, shows("9 12 @9", "Triangle opens the search again"));
         script.push_back({30, confirm});
         script.push_back({120, 0});
-        expect(session("library", script, "") && started_app_id == 9, "Cross starts what was found");
+        expect(session("library", script, "") && started_app_id == 9,
+               "Cross starts what was found");
         script = {{30, next}, {90, 0}};
         then(script, shows("1 2 3 4 5 6 7 8 9 10 11 12 @1", "the search is not kept"));
         session("library", script, "");
@@ -2392,7 +2591,7 @@ int main(int argc, char **argv)
             fake::world()[0].apps.push_back({i, "Game " + std::to_string(1000 - i)});
         prosperolight::host_preferences_remove(saved.hosts[0]);
         script = {{30, next}, {90, 0}};
-        menu(script, 4);
+        menu(script, 5);
         script.push_back({5, 0, Direction::up}); // Start: the grid is left, then entered again
         script.push_back({5, 0, Direction::down});
         for (int i = 0; i < 30; ++i)
@@ -2402,6 +2601,172 @@ int main(int argc, char **argv)
 
         fake::world()[0].apps = pc_apps;
         prosperolight::host_preferences_remove(saved.hosts[0]);
+    }
+
+    // ---- the settings of one game (#229) ----
+    {
+        using launcher::Model;
+        using launcher::View;
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        const moonlight_config_t restored = saved;
+        const moonlight_config_host_t host = saved.hosts[0];
+        const std::vector<fake::App> pc_apps = fake::world()[0].apps;
+        prosperolight::host_preferences_remove(host);
+        saved.selected_host = 0;
+        saved.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_2160P;
+        saved.stream_fps = 60;
+        saved.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+        saved.hdr_enabled = 0;
+        saved.chroma_sampling = MOONLIGHT_CHROMA_420;
+        saved.bitrate_mbps = 50;
+        const unsigned saved_pacing = moonlight::presentation_mode();
+        expect(moonlight_config_save(&saved) && moonlight::save_presentation_mode(1),
+               "known settings for every PC");
+        const auto then = [](std::vector<Step> &script, std::function<void(Model &)> check)
+        {
+            Step step{5, 0};
+            step.check = [check = std::move(check)](Model &model, View &) { check(model); };
+            script.push_back(std::move(step));
+        };
+        const auto press = [](std::vector<Step> &script, const Step &step, int times)
+        {
+            for (int i = 0; i < times; ++i)
+                script.push_back(step);
+        };
+        const auto open = [&](std::vector<Step> &script)
+        {
+            script.push_back({10, triangle});
+            press(script, down, 2);
+            script.push_back(enter);
+        };
+        const auto stored = [&](int id)
+        {
+            for (const auto &entry : prosperolight::game_settings::load(host).entries)
+                if (entry.id == id)
+                    return entry.settings;
+            return prosperolight::game_settings::Settings{};
+        };
+
+        std::vector<Step> script{{30, next}, {90, 0}};
+        open(script);
+        script.push_back(picture("default"));
+        then(script, [](Model &model)
+             { expect(model.GameSettings().blank(), "opening the page changes nothing"); });
+        press(script, right, 2); // 1080p
+        script.push_back(down);
+        press(script, right, 4); // 120 FPS
+        script.push_back(down);
+        press(script, right, 1); // H.264
+        script.push_back(down);
+        press(script, right, 2); // HDR on: HEVC
+        script.push_back(picture("corrected"));
+        press(script, down, 2);
+        press(script, right, 2); // from the default 50 to 60
+        script.push_back(down);
+        press(script, right, 3); // Paced+VRR
+        script.push_back(down);
+        press(script, right, 2); // starts in mouse mode
+        script.push_back(down);
+        press(script, right, 2); // gyro while L2 is held
+        script.push_back(picture("own"));
+        script.push_back(leave);
+        script.push_back(picture("mark"));
+        script.push_back({30, confirm});
+        script.push_back({120, 0});
+        expect(session("game-settings", script, "") && started_app_id == 1,
+               "the game with its own settings starts");
+        {
+            const moonlight_stream_options_t &o = started_options;
+            expect(o.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
+                       o.stream_fps == 120 && o.video_codec == MOONLIGHT_VIDEO_CODEC_HEVC &&
+                       o.hdr_enabled == 1 && o.bitrate_kbps == 60000,
+                   "a game streams with its own values");
+            expect(o.game.own == 15u && o.game.pacing == 2 && o.game.mouse_mode == 1 &&
+                       o.game.gyro_mode == 1 && moonlight::presentation_mode() == 1,
+                   "pacing, mouse mode and gyro go to the stream, not to the saved settings");
+        }
+
+        // The next game follows the global settings, also after they change.
+        saved.stream_fps = 90;
+        (void)moonlight_config_save(&saved);
+        script = {{30, next}, {90, 0}, right, {30, confirm}, {120, 0}};
+        expect(session("game-settings-next", script, "") && started_app_id == 2 &&
+                   started_options.stream_fps == 90 && started_options.hdr_enabled == 0 &&
+                   started_options.bitrate_kbps == 50000 && !started_options.game.own,
+               "a game without settings follows the global ones");
+
+        // Forwarders, and a new cover on the PC.
+        fake::world()[0].apps[0].id = 101;
+        prosperolight::pending_forwarded_launch() = {"gaming-pc", pc_apps[0].name, false};
+        expect(session("game-settings-forwarded", {{220, 0}}, "") && started_app_id == 101 &&
+                   started_options.stream_fps == 120 && started_options.game.own == 15u,
+               "a forwarder uses the game's settings");
+        expect(stored(101).fps == 120u && stored(1).blank(), "settings move to the new id");
+
+        // The suggestion after a stream with the game's own bitrate is for the game.
+        script = {{60, 0},
+                  {1, 0, Direction::none, nullptr, 0, nullptr,
+                   [](Model &model, View &view)
+                   {
+                       auto offer = suggestion_for(model, moonlight::BitrateReason::Headroom);
+                       offer.app_id = 101;
+                       offer.app_name = model.backend().apps[0].name;
+                       view.suggest_bitrate(offer);
+                   }},
+                  picture("suggestion"),
+                  right,
+                  enter,
+                  {30, 0}};
+        session("game-settings-bitrate", script, "");
+        expect(stored(101).bitrate_mbps == 100u &&
+                   prosperolight::host_preferences(&host).bitrate_mbps == std::array<unsigned, 3>{},
+               "Use for this game changes that game only");
+        fake::world()[0].apps = pc_apps;
+
+        // Custom frame rate and PyroWave 4:4:4; then the reset, which starts on Cancel.
+        script = {{30, next}, {90, 0}};
+        open(script);
+        script.push_back(down);
+        script.push_back(right); // Custom, from 120
+        script.push_back(down);
+        press(script, left, 2);
+        script.push_back(down);
+        script.push_back(right); // PyroWave
+        press(script, down, 2);
+        press(script, right, 2); // 4:4:4
+        script.push_back(picture("pyrowave"));
+        then(script,
+             [](Model &model)
+             {
+                 const auto own = model.GameSettings();
+                 expect(own.fps == 118u && own.codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE &&
+                            own.chroma == MOONLIGHT_CHROMA_444,
+                        "a custom frame rate and 4:4:4 with PyroWave are kept");
+             });
+        press(script, down, 5);
+        script.push_back(enter);
+        script.push_back(picture("reset"));
+        script.push_back(enter);
+        then(script, [](Model &model)
+             { expect(!model.GameSettings().blank(), "the reset question starts on Cancel"); });
+        script.insert(script.end(), {enter, right, enter});
+        then(script,
+             [](Model &model)
+             {
+                 expect(model.GameSettings().blank() && !model.has_game_settings(0),
+                        "the reset clears the game's settings");
+             });
+        script.push_back(picture("after-reset"));
+        script.push_back({12, next}); // the page goes with its tab
+        script.push_back({12, hui::action_bit(Action::page_prev)});
+        script.push_back(picture("left"));
+        session("game-settings-reset", script, "");
+        expect(prosperolight::game_settings::load(host).entries.empty(), "nothing is left saved");
+
+        (void)moonlight_config_save(&restored);
+        (void)moonlight::save_presentation_mode(saved_pacing);
+        prosperolight::host_preferences_remove(host);
     }
 
     // ---- back from a stream that failed ----
@@ -2711,6 +3076,9 @@ int main(int argc, char **argv)
              right, // Quit game
              picture("idle"),
              down,
+             enter, // Reconnect automatically off
+             picture("reconnect"),
+             down,
              down,
              right, // Vibepollo
              down,  // Match PS5 display stays off. Fractional rates are hidden.
@@ -2777,6 +3145,7 @@ int main(int argc, char **argv)
            "PC settings saves a bitrate for the selected codec only");
     expect(per_pc.idle_timeout == 1 && per_pc.idle_quit,
            "PC settings save the idle time and what it does");
+    expect(!per_pc.reconnect, "PC settings save Reconnect automatically off");
     expect(per_pc.match_ps5_display && per_pc.fractional_refresh == 1,
            "PC settings save display matching and Always without losing the manual mode");
     // Why a stream ended is still there when the player comes back, and goes
@@ -2855,6 +3224,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // Reset PC settings, past the two idle rows
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -2873,11 +3243,13 @@ int main(int argc, char **argv)
            "host changes invalidate pending reset requests");
     expect(moonlight_config_save(&per_pc_config), "restore the selected PC");
 
-    session("reset-pc",
-            {settings, down, right, right, enter, down, down, down, down, down, down, down, down,
-             down, down, down, down,
-             down, // PC commands; its two follow-up rows stay hidden while it is off
-             enter, right, enter, picture("confirmed")},
+    session("reset-pc", {settings, down,  right, right,
+                         enter,    down,  down,  down,
+                         down,     down,  down,  down,
+                         down,     down,  down,  down,
+                         down,     down,
+                         down, // PC commands; its two follow-up rows stay hidden while it is off
+                         enter,    right, enter, picture("confirmed")},
             "");
     const auto reset_pc =
         prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host]);
@@ -2885,7 +3257,7 @@ int main(int argc, char **argv)
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
                reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
                reset_pc.bitrate_mbps == std::array<unsigned, 3>{} && reset_pc.idle_timeout == 0 &&
-               !reset_pc.idle_quit,
+               !reset_pc.idle_quit && reset_pc.reconnect,
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,
@@ -2997,11 +3369,10 @@ int main(int argc, char **argv)
 
     // ---- a keyboard: key names in the hints, and typing in the text fields ----
     {
-        const auto typing = [](const char *text, const char *capture = nullptr,
-                               std::function<void(launcher::Model &, launcher::View &)> check =
-                                   nullptr) {
-            return Step{10, 0, Direction::none, capture, 0, nullptr, std::move(check), text};
-        };
+        const auto typing =
+            [](const char *text, const char *capture = nullptr,
+               std::function<void(launcher::Model &, launcher::View &)> check = nullptr)
+        { return Step{10, 0, Direction::none, capture, 0, nullptr, std::move(check), text}; };
         const auto open = [](bool wanted, const char *what)
         {
             return [wanted, what](launcher::Model &, launcher::View &view)

@@ -422,11 +422,12 @@ int http_probe(const char *host, unsigned short port)
     return result;
 }
 
-/* One request. With a `body` it is a POST that ends at the reply's status, written to
- * `post_status`; without one, a GET whose reply must be 200 and is read into `response`. */
-static int http_request(const char *host, unsigned short port, int use_tls, const char *peer_pem,
-                        const char *path, const char *body, size_t body_length, int *post_status,
-                        http_response_t *response)
+/* One request. Without a `body` a GET, which fails unless the answer is 200; with one, which
+ * may be empty, a POST: `post_status` is as for http_post_empty(). Without a `response` the
+ * exchange ends at the answer's status, and what follows is not read. */
+static int http_exchange(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                         const char *path, const char *body, size_t body_length, int *post_status,
+                         http_response_t *response)
 {
     http_connection_t connection;
     char request[HTTP_REQUEST_CAPACITY];
@@ -436,8 +437,13 @@ static int http_request(const char *host, unsigned short port, int use_tls, cons
     int status = 0;
     int result;
 
-    response->body = NULL;
-    response->length = 0;
+    if (response)
+    {
+        response->body = NULL;
+        response->length = 0;
+    }
+    if (post_status)
+        *post_status = -1;
     LOGI("%s %s://%s%s%s:%u path_bytes=%zu body_bytes=%zu", body ? "POST" : "GET",
          use_tls ? "https" : "http", ipv6_open(host), host, ipv6_close(host), port, strlen(path),
          body_length);
@@ -458,11 +464,11 @@ static int http_request(const char *host, unsigned short port, int use_tls, cons
     if (result > 0 && result < (int)sizeof(request))
     {
         const size_t used = (size_t)result;
-        const int ending = body ? snprintf(request + used, sizeof(request) - used,
-                                           "Content-Type: text/plain; charset=utf-8\r\n"
-                                           "Content-Length: %zu\r\n\r\n",
-                                           body_length)
-                                : snprintf(request + used, sizeof(request) - used, "\r\n");
+        const int ending =
+            body ? snprintf(request + used, sizeof(request) - used, "%sContent-Length: %zu\r\n\r\n",
+                            body_length ? "Content-Type: text/plain; charset=utf-8\r\n" : "",
+                            body_length)
+                 : snprintf(request + used, sizeof(request) - used, "\r\n");
         result = ending > 0 ? result + ending : ending;
     }
     if (result <= 0 || result >= (int)sizeof(request))
@@ -471,8 +477,11 @@ static int http_request(const char *host, unsigned short port, int use_tls, cons
         result = GS_INVALID;
         goto done;
     }
+    if (post_status)
+        *post_status = 0;
     if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0 ||
-        (body && connection_write_all(&connection, (const unsigned char *)body, body_length) != 0))
+        (body_length &&
+         connection_write_all(&connection, (const unsigned char *)body, body_length) != 0))
     {
         gs_error = "Could not send NVHTTP request";
         result = GS_IO_ERROR;
@@ -512,7 +521,7 @@ static int http_request(const char *host, unsigned short port, int use_tls, cons
         else if (!strncasecmp(line, "Transfer-Encoding:", 18) && strstr(line, "chunked"))
             chunked = 1;
     }
-    if (body)
+    if (!response)
     {
         LOGI("HTTP %d", status);
         *post_status = status;
@@ -614,7 +623,9 @@ static int http_request(const char *host, unsigned short port, int use_tls, cons
         }
     }
     response->body[response->length] = '\0';
-    if (status != 200)
+    if (post_status)
+        *post_status = status;
+    else if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
         result = status == 404                      ? GS_HTTP_NOT_FOUND
@@ -631,7 +642,7 @@ done:
         gs_error = "Connection cancelled";
         result = GS_IO_ERROR;
     }
-    if (result != GS_OK)
+    if (result != GS_OK && response)
         http_response_free(response);
     connection_close(&connection);
     return result;
@@ -640,13 +651,17 @@ done:
 int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
              const char *path, http_response_t *response)
 {
-    return http_request(host, port, use_tls, peer_pem, path, NULL, 0, NULL, response);
+    return http_exchange(host, port, use_tls, peer_pem, path, NULL, 0, NULL, response);
 }
 
 int http_post(const char *host, unsigned short port, const char *peer_pem, const char *path,
               const char *body, size_t body_length, int *status)
 {
-    http_response_t response = {0};
+    return http_exchange(host, port, 1, peer_pem, path, body, body_length, status, NULL);
+}
 
-    return http_request(host, port, 1, peer_pem, path, body, body_length, status, &response);
+int http_post_empty(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                    const char *path, int *status, http_response_t *response)
+{
+    return http_exchange(host, port, use_tls, peer_pem, path, "", 0, status, response);
 }

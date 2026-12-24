@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Settings for each game (#229).** On the **Games** page, press **Triangle** on an app and choose **Game settings** to give it its own resolution, frame rate, codec, HDR, chroma sampling, bitrate and frame pacing, to start it in mouse mode, or to set its gyro aiming. Everything starts at **Use default**, which follows the normal settings. Apps with their own settings have a mark on their cover, forwarders use them too, and **Reset game settings** clears them. A bitrate suggested after a stream with the game's own bitrate is saved for that game. See [USER_GUIDE.md](docs/USER_GUIDE.md#settings-for-each-game).
+
 ## 1.000.400
 
 ### Upgrading from 1.000.380

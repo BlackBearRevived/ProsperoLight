@@ -33,6 +33,17 @@ extern "C"
         uint32_t extensions, host_vrr, display, scale, optimize, mute_host, quit_host, network_mode;
     } moonlight_session_overrides_t;
 
+    /* What the game being streamed has of its own (game_settings.hpp). A value counts when
+     * its bit is in `own`; without it the saved setting applies. */
+#define MOONLIGHT_GAME_OWN_BITRATE 1u /* bitrate_kbps came from the game */
+#define MOONLIGHT_GAME_OWN_PACING 2u
+#define MOONLIGHT_GAME_OWN_MOUSE_MODE 4u
+#define MOONLIGHT_GAME_OWN_GYRO 8u
+    typedef struct moonlight_game_options
+    {
+        uint32_t own, pacing, mouse_mode, gyro_mode;
+    } moonlight_game_options_t;
+
     typedef struct moonlight_stream_options
     {
         const char *host;
@@ -54,6 +65,7 @@ extern "C"
         uint32_t decoder_pipeline; /* MOONLIGHT_DECODER_PIPELINE_* */
         uint32_t decoder_cores;    /* 3-5 physical cores for Videodec2 workers */
         moonlight_session_overrides_t session_overrides;
+        moonlight_game_options_t game;
         /* NULL shows a black screen until the first picture */
         const moonlight_connecting_picture_t *connecting;
     } moonlight_stream_options_t;

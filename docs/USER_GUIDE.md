@@ -83,6 +83,7 @@ Press **Triangle** on the **Games** page to open the menu of the selected app:
 | --- | --- |
 | **Add to favourites** / **Remove from favourites** | A favourite has a star and comes before the other apps in every order |
 | **Hide this app** / **Unhide this app** | Leaves the app out of the page. The running app is always listed |
+| **Game settings** | Stream settings of the selected app only; see [Settings for each game](#settings-for-each-game) |
 | **Search** | Opens the on-screen keyboard, then lists only the apps whose name contains the text |
 | **Sort in the PC's order** | The order Sunshine lists them in (the default) |
 | **Sort by name** | Alphabetical, ignoring case and accents |
@@ -183,7 +184,7 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | Hold Circle for 2 seconds on the PCs page | Close ProsperoLight; release to cancel |
 | Square | Stop the running host application |
 | Triangle on the PCs page | Rediscover Sunshine hosts |
-| Triangle on the Games page | Favourite or hide the selected app, search, sort the page, show hidden apps |
+| Triangle on the Games page | Favourite or hide the selected app, open its settings, search, sort the page, show hidden apps |
 | L1 / R1 | Switch launcher pages |
 | Options | Open the Settings grid |
 
@@ -206,7 +207,7 @@ The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main blo
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings and in the [settings of each game](#settings-for-each-game).
 
 ### Gyro aiming
 
@@ -223,6 +224,7 @@ It is **off by default**. Open the stream menu (Touchpad + Options) and choose *
 - **While L2 is held** suits games that aim with L2, which still reaches the game. To recentre the controller, release L2, move it back and press L2 again.
 - **Gyro sensitivity** is separate from **Mouse speed**. 100% is 20 mouse counts for each degree; how far the camera turns also depends on the game's own mouse sensitivity.
 - If the pointer drifts, put the controller on a table for two seconds: ProsperoLight measures the gyro at rest and corrects it.
+- A game can have its own mode; see [Settings for each game](#settings-for-each-game).
 - Gyro aiming stops while the stream menu, the on-screen keyboard or the PS5's own menus are open.
 - **Use either this or Steam Input's gyro to mouse, not both.** ProsperoLight still sends the controller's motion to a PC that asks for it, so with both on the mouse moves twice.
 
@@ -287,7 +289,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
 | **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
-| **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC can have its own value; see [Settings for each PC](#settings-for-each-pc) |
+| **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR immediate flips** | On by default, PyroWave with Paced+VRR only. Shows a frame at once while the TV is idle instead of waiting for a vblank, which keeps capped frame rates such as 60 FPS evenly spaced. Turn it off for the previous behaviour |
@@ -337,6 +339,22 @@ With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/de
 The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective`, `network_address_family` and `video_packet_size_bytes` appear only after a successful handshake.
 
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
+
+### Settings for each game
+
+On the **Games** page, press **Triangle** on an app and choose **Game settings**. Every row starts at **Use default**, which shows the value it stands for and follows later changes to it. Choosing another value affects only that app on that PC, from its next stream.
+
+| Setting | Use default means |
+| --- | --- |
+| **Stream resolution**, **Frame rate**, **Video codec**, **HDR**, **Chroma sampling** | The value in Stream quality |
+| **Bitrate** | The PC's bitrate for the codec, or else the one in Stream quality |
+| **Frame pacing** | The value in Display & VRR |
+| **Start in mouse mode** | Off: the controller plays the game. **On** starts with the controller moving the pointer; Touchpad + Square switches back |
+| **Gyro aiming** | The mode last chosen in the stream menu |
+
+The panel on the right shows what the stream will use. HDR and H.264 cannot be combined here either: turning on HDR selects HEVC, and choosing H.264 turns HDR off. Once a game has its own **Gyro aiming**, changing the mode in the stream menu is saved for that game and leaves the other games alone. A game's own bitrate is one value, whichever codec it uses.
+
+Apps with their own settings carry a mark with two sliders on their cover. **Reset game settings** puts every row back to **Use default**; its question starts on **Cancel**. [Forwarders](FORWARDER.md) use the game's settings too. As with favourites, an app is known by its name, and removing the PC deletes the settings of its games.
 
 ## Diagnostics and saved data
 

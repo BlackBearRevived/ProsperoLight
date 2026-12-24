@@ -573,5 +573,14 @@
   "Disconnecting in %u s": "%u 秒后断开连接",
   "Quitting the game in %u s": "%u 秒后退出游戏",
   "Press any button to keep streaming": "按任意键继续串流",
-  "No input for %u minutes.": "已有 %u 分钟没有输入。"
+  "No input for %u minutes.": "已有 %u 分钟没有输入。",
+  "Use default": "默认",
+  "Game settings": "游戏设置",
+  "Start in mouse mode": "以鼠标模式开始",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "从一开始就用控制器移动指针。触摸板 + 方块键可切换回来。",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "转动控制器来瞄准。在此设置后，串流菜单中的更改会为此游戏保存。",
+  "Reset game settings": "重置游戏设置",
+  "Every setting of this game goes back to Use default.": "此游戏的所有设置都恢复为默认。",
+  "%s will use the default settings again.": "%s 将重新使用默认设置。",
+  "Use for this game": "用于此游戏"
 }

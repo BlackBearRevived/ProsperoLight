@@ -573,5 +573,14 @@
   "Disconnecting in %u s": "Ngắt kết nối sau %u giây",
   "Quitting the game in %u s": "Thoát trò chơi sau %u giây",
   "Press any button to keep streaming": "Nhấn nút bất kỳ để tiếp tục",
-  "No input for %u minutes.": "Không có thao tác trong %u phút."
+  "No input for %u minutes.": "Không có thao tác trong %u phút.",
+  "Use default": "Mặc định",
+  "Game settings": "Cài đặt trò chơi",
+  "Start in mouse mode": "Bắt đầu ở chế độ chuột",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "Tay cầm di chuyển con trỏ ngay từ đầu. Touchpad + Vuông để chuyển lại.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Ngắm bằng cách xoay tay cầm. Khi đã đặt ở đây, thay đổi trong menu stream được lưu cho trò chơi này.",
+  "Reset game settings": "Đặt lại cài đặt trò chơi",
+  "Every setting of this game goes back to Use default.": "Mọi cài đặt của trò chơi này trở về Mặc định.",
+  "%s will use the default settings again.": "%s sẽ dùng lại cài đặt mặc định.",
+  "Use for this game": "Dùng cho trò chơi này"
 }

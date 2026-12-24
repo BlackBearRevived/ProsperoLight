@@ -573,5 +573,14 @@
   "Disconnecting in %u s": "Desconectando em %u s",
   "Quitting the game in %u s": "Encerrando o jogo em %u s",
   "Press any button to keep streaming": "Aperte qualquer botão para continuar",
-  "No input for %u minutes.": "Nenhum comando por %u minutos."
+  "No input for %u minutes.": "Nenhum comando por %u minutos.",
+  "Use default": "Usar padrão",
+  "Game settings": "Configurações do jogo",
+  "Start in mouse mode": "Iniciar no modo de mouse",
+  "The controller moves the pointer from the start. Touchpad + Square switches back.": "O controle move o ponteiro desde o início. Touchpad + Quadrado volta ao controle.",
+  "Aim by turning the controller. Once set here, a change in the stream menu is kept for this game.": "Mire girando o controle. Depois de definido aqui, uma mudança no menu do stream fica salva para este jogo.",
+  "Reset game settings": "Redefinir configurações do jogo",
+  "Every setting of this game goes back to Use default.": "Todas as configurações deste jogo voltam para Usar padrão.",
+  "%s will use the default settings again.": "%s voltará a usar as configurações padrão.",
+  "Use for this game": "Usar neste jogo"
 }

@@ -8,6 +8,7 @@
 
 #include "bitrate_suggestion.hpp"
 #include "game_library.hpp"
+#include "game_settings.hpp"
 #include "moonlight_backend.hpp"
 #include "moonlight_config.hpp"
 #include "moonlight_discovery.hpp"
@@ -248,6 +249,16 @@ class Model
     void SetFavourite(bool favourite);
     void SetHidden(bool hidden);
 
+    // ---- settings of one game (game_settings.hpp) ----
+    bool has_game_settings(unsigned index) const;
+    // The selected app's own values.
+    prosperolight::game_settings::Settings GameSettings() const;
+    // Saved at once, like the favourites.
+    bool SetGameSettings(const prosperolight::game_settings::Settings &settings);
+    // What the selected PC would stream a game with that has these values.
+    moonlight_stream_options_t
+    StreamOptionsWith(const prosperolight::game_settings::Settings &settings) const;
+
     // ---- pairing ----
     bool pairing() const
     {
@@ -319,7 +330,7 @@ class Model
     unsigned stream_bitrate_mbps() const;
     // The saved PC at this address, or null.
     const moonlight_config_host_t *FindHost(const std::string &address, std::uint16_t port) const;
-    // Saves a suggested bitrate for its PC and codec only.
+    // Saves a suggested bitrate for its PC and codec, or for its game, only.
     bool SaveSuggestedBitrate(const moonlight::BitrateOffer &offer);
 
     // Asks the selected PC a few short questions; it starts and stops nothing.
@@ -474,6 +485,9 @@ class Model
     prosperolight::game_library::Library library_;
     std::string library_path_;
     std::vector<int> app_entries_;
+    // Its games' own settings, kept in step with the library.
+    prosperolight::game_settings::Store game_settings_;
+    std::vector<int> setting_entries_;
     std::vector<unsigned> shown_apps_;
     std::string search_;
     int asked_app_ = 0; // selected although it is hidden, by a forwarder: listed too

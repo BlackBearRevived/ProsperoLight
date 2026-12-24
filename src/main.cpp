@@ -8,6 +8,7 @@
 #include "lan_http_report.hpp"
 #include "crash_report.hpp"
 #include "forwarded_launch.hpp"
+#include "game_settings.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_profile.hpp"
 #include "test_lab_lifecycle.hpp"
@@ -20,7 +21,6 @@
 #include "moonlight_stream.hpp"
 #include "native_agc_present.hpp"
 #include "native_modules.hpp"
-#include "presentation_preferences.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -458,6 +458,7 @@ int main(int argc, char **argv)
         options.decoder_pipeline = selection.decoder_pipeline;
         options.decoder_cores = selection.decoder_cores;
         options.session_overrides = selection.session_overrides;
+        options.game = selection.game;
         moonlight_connecting_picture_t picture{};
         if (selection.connecting_rgba.size() ==
             static_cast<std::size_t>(connecting::kWidth) * connecting::kHeight * 4u)
@@ -481,6 +482,11 @@ int main(int argc, char **argv)
         idle_minutes = metrics.idle_minutes;
         bitrate_offer = {selection.host, selection.host_port,
                          moonlight::suggest_bitrate(metrics.tally, options)};
+        if (options.game.own & MOONLIGHT_GAME_OWN_BITRATE)
+        {
+            bitrate_offer.app_id = selection.app_id;
+            bitrate_offer.app_name = selection.app_name;
+        }
         prosperolight_debug_line(
             "bitrate",
             "reason=%s codec=%u setting=%u suggested=%u Mbps | seconds=%u lossy=%u slow_decode=%u "
@@ -494,7 +500,7 @@ int main(int argc, char **argv)
             metrics.tally.sustained_kbps);
         const bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
                                   selection.hdr_enabled != 0 ||
-                                  moonlight::presentation_mode() == 2u;
+                                  prosperolight::game_settings::stream_pacing(options) == 2u;
         awaiting_display_handoff = mode_changed;
         const unsigned settle_ms = mode_changed ? PROSPEROLIGHT_HFR_SETTLE_MS : 100;
         std::snprintf(line, sizeof(line),

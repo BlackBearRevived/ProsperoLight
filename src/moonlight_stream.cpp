@@ -13,6 +13,7 @@
 #include "pacing_decision_trace.hpp"
 #include "host_preferences.hpp"
 #include "game_library.hpp"
+#include "game_settings.hpp"
 #include "host_commands.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_lifecycle.hpp"
@@ -4232,6 +4233,14 @@ struct StreamPanelModel
     uint8_t mouse_speed = stream_panel::kMouseSpeedDefault;
     uint8_t right_stick = MOONLIGHT_RIGHT_STICK_SMOOTH_SCROLL;
     uint8_t gyro_mode = prosperolight::gyro_mouse::ModeOff;
+    // This game has its own gyro mode: a change is saved for it, and the mode of the
+    // other games stays as the file has it.
+    bool gyro_of_game = false;
+    bool game_gyro_dirty = false;
+    uint8_t gyro_mode_saved = prosperolight::gyro_mouse::ModeOff;
+    moonlight_config_host_t game_host{};
+    int game_id = 0;
+    char game_name[64] = {};
     uint8_t gyro_sensitivity = prosperolight::gyro_mouse::kSensitivityDefault;
     bool gyro_invert = false;
     bool keyboard_from_menu = false;
@@ -4335,7 +4344,8 @@ void panel_save_extras()
                                    stream_panel::statistics_style(),
                                    stream_panel::statistics_size(),
                                    panel_model.right_stick,
-                                   panel_model.gyro_mode,
+                                   panel_model.gyro_of_game ? panel_model.gyro_mode_saved
+                                                            : panel_model.gyro_mode,
                                    panel_model.gyro_sensitivity,
                                    panel_model.gyro_invert};
     const bool written = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
@@ -4354,6 +4364,13 @@ void panel_flush_extras()
         prosperolight::MicPreferences preferences = prosperolight::mic_preferences();
         preferences.volume = prosperolight::mic::Volume();
         (void)prosperolight::mic_preferences_save(preferences);
+    }
+    if (panel_model.game_gyro_dirty)
+    {
+        panel_model.game_gyro_dirty = false;
+        (void)prosperolight::game_settings::edit(panel_model.game_host, panel_model.game_id,
+                                                 panel_model.game_name, [](auto &settings)
+                                                 { settings.gyro_mode = panel_model.gyro_mode; });
     }
     if (!panel_model.extras_dirty)
         return;
@@ -4392,6 +4409,19 @@ static void panel_reset_for_stream(void)
     prosperolight::dualsense::KeepMotionOn(panel_model.gyro_mode !=
                                            prosperolight::gyro_mouse::ModeOff);
     stream_panel::hide();
+}
+
+/* The gyro mode this game has of its own. Called before the controller is first polled. */
+static void panel_apply_game(const moonlight_game_options_t &game)
+{
+    if (!(game.own & MOONLIGHT_GAME_OWN_GYRO) ||
+        game.gyro_mode >= prosperolight::gyro_mouse::ModeCount)
+        return;
+    panel_model.gyro_of_game = true;
+    panel_model.gyro_mode_saved = panel_model.gyro_mode;
+    panel_model.gyro_mode = (uint8_t)game.gyro_mode;
+    prosperolight::dualsense::KeepMotionOn(panel_model.gyro_mode !=
+                                           prosperolight::gyro_mouse::ModeOff);
 }
 
 static int ps5_controller_init(ps5_controller_state_t *state)
@@ -5527,7 +5557,7 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         state->gyro.Pause();
         prosperolight::dualsense::KeepMotionOn(panel_model.gyro_mode !=
                                                prosperolight::gyro_mouse::ModeOff);
-        panel_model.extras_dirty = true;
+        (panel_model.gyro_of_game ? panel_model.game_gyro_dirty : panel_model.extras_dirty) = true;
         break;
     }
     case stream_panel::SettingGyroSensitivity:
@@ -6804,9 +6834,8 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     apply_stream_statistics_preference();
     // The loading renderer opens VideoOut before decoder/connection setup.
     // Apply this session's policy before that first open, not after negotiation.
-    stream_presentation_mode = options && options->session_overrides.enabled
-                                   ? options->session_overrides.pacing
-                                   : moonlight::presentation_mode();
+    stream_presentation_mode = options ? prosperolight::game_settings::stream_pacing(*options)
+                                       : moonlight::presentation_mode();
     stream_vrr_profile = options && options->session_overrides.enabled
                              ? options->session_overrides.vrr_profile
                              : moonlight::vrr_profile();
@@ -6987,6 +7016,8 @@ configure_stream:
     stream_config.encryptionFlags = ENCFLG_NONE;
     prosperolight::speaker::SetVolume(prosperolight::speaker_volume());
     controller_result = ps5_controller_init(&controller);
+    if (options)
+        panel_apply_game(options->game);
 #if PROSPEROLIGHT_TEST_LAB
     test_probe.controller_initialized.store(true, std::memory_order_release);
 #endif
@@ -7054,6 +7085,14 @@ configure_stream:
         goto done;
     panel_set_commands(gs_server, session_preferences);
     session_started = 1;
+    // Where a gyro mode of this game's own is saved.
+    snprintf(panel_model.game_host.address, sizeof(panel_model.game_host.address), "%s",
+             gs_server.address);
+    snprintf(panel_model.game_host.unique_id, sizeof(panel_model.game_host.unique_id), "%s",
+             gs_server.unique_id);
+    panel_model.game_host.http_port = gs_server.http_port;
+    panel_model.game_id = app_id;
+    snprintf(panel_model.game_name, sizeof(panel_model.game_name), "%s", app_name);
     {
         const auto &requested = gs_server.requested_mode;
         stream_overlay::host_mode = {requested.width, requested.height, requested.fps,
@@ -7169,6 +7208,8 @@ configure_stream:
     test_probe.connected.store(true, std::memory_order_release);
 #endif
     stream_started = 1;
+    if (options && (options->game.own & MOONLIGHT_GAME_OWN_MOUSE_MODE) && options->game.mouse_mode)
+        ps5_controller_set_mouse_mode(&controller, 1);
     // Connected: what is left is the first picture.
     connecting_screen_stage(0.88f, 0.97f);
     first_frame_wait_start_us = monotonic_us();

@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Ez a bitráta nem fér bele a PC korlátaiba",
   "The PC limits the bitrate to %u Mbps": "A PC legfeljebb %u Mbps bitrátát enged",
   "The PC cannot go above 500 Mbps during a stream": "A PC stream közben nem mehet 500 Mbps fölé",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps-on vagy alatta a PC a következő streamig nem mehet vissza 500 fölé. A csökkentéshez nyomd meg újra."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps-on vagy alatta a PC a következő streamig nem mehet vissza 500 fölé. A csökkentéshez nyomd meg újra.",
+  "Automatic bitrate": "Automatikus bitráta",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Csökkenti a bitrátát, ha képkockák vesznek el vagy a dekódolás lemarad, majd lassan növeli, de soha nem a beállított fölé. Vibepollo szükséges a számítógépen.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Csökkentés után az 500 Mbps feletti közvetítés a következő közvetítésig legfeljebb 500 marad."
 }

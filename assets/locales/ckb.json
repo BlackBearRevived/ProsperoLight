@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "ئەم بیتڕەیتە لەگەڵ سنوورەکانی کۆمپیوتەر ناگونجێت",
   "The PC limits the bitrate to %u Mbps": "کۆمپیوتەر بیتڕەیت سنووردار دەکات بۆ %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "کۆمپیوتەر ناتوانێت لە کاتی ستریمدا لە 500 Mbps زیاتر بێت",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "لە 500 Mbps یان کەمتر، کۆمپیوتەر تا ستریمی داهاتوو ناگەڕێتەوە سەرووی 500. دووبارە دابگرە بۆ کەمکردنەوە."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "لە 500 Mbps یان کەمتر، کۆمپیوتەر تا ستریمی داهاتوو ناگەڕێتەوە سەرووی 500. دووبارە دابگرە بۆ کەمکردنەوە.",
+  "Automatic bitrate": "بیتڕەیتی خۆکار",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "بیتڕەیت کەم دەکاتەوە کاتێک فرەیم ون دەبن یان دیکۆدکردن دوا دەکەوێت، پاشان بە هێواشی زیادی دەکات، بەڵام هەرگیز لەوەی داتناوە زیاتر نابێت. پێویستی بە Vibepollo هەیە لەسەر کۆمپیوتەرەکە.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "دوای کەمکردنەوە، پەخشی سەروو 500 Mbps تا پەخشی داهاتوو لە 500 یان کەمتر دەمێنێتەوە."
 }

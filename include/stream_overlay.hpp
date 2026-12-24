@@ -12,6 +12,7 @@
  * number.
  */
 #pragma once
+#include "auto_bitrate.hpp"
 #include "native_agc_present.hpp"
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_canvas.hpp"
@@ -605,6 +606,26 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
     }
     y += box_height + 14.0f * k;
 
+    const auto draw_row = [&](const char *label, const char *value)
+    {
+        const float room =
+            std::max(inner - overlay_measure(label, row_glyph) - 16.0f * k, inner * 0.45f);
+        char lines[4][112];
+        int n = hud_wrap(value, room, row_glyph, lines, 4);
+        if (n == 0)
+        {
+            lines[0][0] = '\0';
+            n = 1;
+        }
+        if (canvas)
+        {
+            canvas->text(label, pad, y, row_glyph, palette::dim, inner - room);
+            for (int j = 0; j < n; ++j)
+                canvas->text_right(lines[j], width - pad, y + (float)j * line_height, row_glyph,
+                                   palette::text, room);
+        }
+        y += (float)n * line_height + 3.0f * k;
+    };
     const auto section = [&](const char *title, const unsigned *rows, size_t count)
     {
         if (canvas)
@@ -615,27 +636,15 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
             const unsigned row = rows[i];
             if (row >= hud.lines)
                 continue;
-            const char *label = kHudRows[row].label;
-            const float room =
-                std::max(inner - overlay_measure(label, row_glyph) - 16.0f * k, inner * 0.45f);
-            char lines[4][112];
-            int n = hud_wrap(hud_row_value(row), room, row_glyph, lines, 4);
-            if (n == 0)
-            {
-                lines[0][0] = '\0';
-                n = 1;
-            }
-            if (canvas)
-            {
-                canvas->text(label, pad, y, row_glyph, palette::dim, inner - room);
-                for (int j = 0; j < n; ++j)
-                    canvas->text_right(lines[j], width - pad, y + (float)j * line_height, row_glyph,
-                                       palette::text, room);
-            }
-            y += (float)n * line_height + 3.0f * k;
+            draw_row(kHudRows[row].label, hud_row_value(row));
         }
     };
     section("Network", kHudNetworkRows, std::size(kHudNetworkRows));
+    char automatic[112];
+    moonlight::auto_bitrate::format_status(automatic, sizeof(automatic),
+                                           moonlight::auto_bitrate::status());
+    if (automatic[0])
+        draw_row("Auto bitrate", automatic);
     y += 4.0f * k;
     if (canvas)
         canvas->fill_rect(pad, y, inner, std::max(1.0f, k), palette::divider);
@@ -1404,6 +1413,13 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
     char bitrate[256];
     snprintf(bitrate, sizeof(bitrate), "%u Mbps%s%s", (unsigned)s.bitrate,
              bitrate_note != stream_text::Count ? "  \xC2\xB7  " : "", text(bitrate_note));
+    char automatic[256];
+    if (s.bitrate_auto && bitrate_offered)
+        snprintf(automatic, sizeof(automatic), "%s  \xC2\xB7  %u Mbps", text(stream_text::On),
+                 (unsigned)s.bitrate_now);
+    else
+        snprintf(automatic, sizeof(automatic), "%s",
+                 text(s.bitrate_auto ? stream_text::On : stream_text::Off));
     const stream_text::Id names[SettingItemCount] = {
         stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
         stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
@@ -1413,10 +1429,11 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         stream_text::SettingKeyboardLayout,
         stream_text::SettingMicrophone,     stream_text::SettingMicrophoneVolume,
         stream_text::SettingBitrate,        stream_text::SettingBitrateSave,
+        stream_text::SettingBitrateAuto,
     };
     // A switch for each on/off setting; the others step through values.
     const int switches[SettingItemCount] = {
-        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1, -1, -1, -1};
+        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1, -1, -1, -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
         s.statistics_style == StatisticsGraphs
@@ -1436,6 +1453,7 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         mic_volume,
         bitrate,
         nullptr, // an action: no switch and no value
+        automatic,
     };
 
     char footer[3][256];
@@ -1452,7 +1470,7 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         focus_box(c, box.left, y, box.width(), row_height, 12.0f, selected,
                   selected ? palette::card_focus : palette::card);
         const char *name = text(names[i]);
-        const bool enabled = i == SettingBitrate       ? bitrate_offered
+        const bool enabled = i == SettingBitrate || i == SettingBitrateAuto ? bitrate_offered
                              : i == SettingBitrateSave ? bitrate_offered && s.bitrate_can_save
                                                        : true;
         const uint32_t name_color = enabled ? palette::text : palette::dim;
@@ -1468,14 +1486,21 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         }
         else
         {
-            c.text(name, box.left + 16.0f, y + row_height * 0.16f, 14.0f, name_color,
-                   box.width() - 32.0f);
-            // < value >, the D-pad's left and right.
-            const float value_top = y + row_height * 0.56f, middle = value_top + 6.5f;
-            const float x = box.left + 16.0f;
+            // < value >, the D-pad's left and right: at the row's end, or under a name that
+            // leaves no room for it.
+            const float value_width = overlay_measure(values[i], 13.0f) + 32.0f;
+            const bool beside =
+                overlay_measure(name, 14.0f) + value_width + 48.0f <= box.width();
+            c.text(name, box.left + 16.0f,
+                   beside ? y + (row_height - 14.0f) * 0.5f : y + row_height * 0.14f, beside ? 14.0f : 12.0f,
+                   name_color, box.width() - 32.0f);
+            const float value_top =
+                beside ? y + (row_height - 13.0f) * 0.5f : y + row_height * 0.56f;
+            const float middle = value_top + (beside ? 6.5f : 5.5f);
+            const float x = beside ? box.right - 16.0f - value_width : box.left + 16.0f;
             c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, value_color);
             c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, value_color);
-            const float drawn = c.text(values[i], x + 16.0f, value_top, 13.0f, value_color,
+            const float drawn = c.text(values[i], x + 16.0f, value_top, beside ? 13.0f : 11.0f, value_color,
                                        box.width() - 64.0f);
             const float after = x + 16.0f + drawn + 10.0f;
             c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, value_color);

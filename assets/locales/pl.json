@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Ten bitrate nie mieści się w limitach PC",
   "The PC limits the bitrate to %u Mbps": "PC ogranicza bitrate do %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC nie może przekroczyć 500 Mbps podczas strumienia",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Przy 500 Mbps lub mniej PC nie wróci powyżej 500 do następnego strumienia. Naciśnij ponownie, aby obniżyć."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Przy 500 Mbps lub mniej PC nie wróci powyżej 500 do następnego strumienia. Naciśnij ponownie, aby obniżyć.",
+  "Automatic bitrate": "Automatyczny bitrate",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Obniża bitrate, gdy giną klatki lub dekodowanie nie nadąża, a potem powoli go podnosi, nigdy powyżej ustawionego. Wymaga Vibepollo na komputerze.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Po obniżeniu transmisja powyżej 500 Mbps pozostaje na poziomie 500 lub niższym do następnej transmisji."
 }

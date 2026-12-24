@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "此位元率超出電腦的限制",
   "The PC limits the bitrate to %u Mbps": "電腦將位元率限制為 %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "串流期間電腦無法超過 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "降到 500 Mbps 或以下後，下次串流前無法再超過 500。再按一次即可降低。"
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "降到 500 Mbps 或以下後，下次串流前無法再超過 500。再按一次即可降低。",
+  "Automatic bitrate": "自動位元率",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "遺失影格或解碼跟不上時降低位元率，之後再慢慢提高，但不會超過您設定的值。電腦上需要 Vibepollo。",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "超過 500 Mbps 的串流一旦降低，在下次串流之前會維持在 500 或更低。"
 }

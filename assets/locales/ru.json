@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Этот битрейт не укладывается в ограничения ПК",
   "The PC limits the bitrate to %u Mbps": "ПК ограничивает битрейт до %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "ПК не может превысить 500 Mbps во время трансляции",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "При 500 Mbps и ниже ПК не сможет вернуться выше 500 до следующей трансляции. Нажмите ещё раз, чтобы снизить."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "При 500 Mbps и ниже ПК не сможет вернуться выше 500 до следующей трансляции. Нажмите ещё раз, чтобы снизить.",
+  "Automatic bitrate": "Автоматический битрейт",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Снижает битрейт, когда теряются кадры или отстаёт декодирование, затем медленно повышает его, но не выше заданного. Требуется Vibepollo на ПК.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "После снижения поток выше 500 Mbps остаётся на уровне 500 или ниже до следующего потока."
 }

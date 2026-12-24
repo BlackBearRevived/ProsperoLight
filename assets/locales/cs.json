@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Tento datový tok se nevejde do limitů PC",
   "The PC limits the bitrate to %u Mbps": "PC omezuje datový tok na %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC nemůže během streamu překročit 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Na 500 Mbps nebo méně se PC do dalšího streamu nevrátí nad 500. Dalším stiskem snížíte."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Na 500 Mbps nebo méně se PC do dalšího streamu nevrátí nad 500. Dalším stiskem snížíte.",
+  "Automatic bitrate": "Automatický datový tok",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Sníží datový tok, když se ztrácejí snímky nebo dekódování nestíhá, a pak ho pomalu zvyšuje, nikdy ne nad vámi nastavený. Vyžaduje Vibepollo v počítači.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Stream nad 500 Mbps zůstane po snížení na 500 nebo méně až do dalšího streamu."
 }

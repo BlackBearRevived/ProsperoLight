@@ -144,6 +144,20 @@ int main(int argc,char **argv) {
   assert(fwrite(bad7,1,sizeof(bad7),four)==sizeof(bad7));fclose(four);
   assert(!prosperolight::host_preferences(&a).commands);
  }
+ // Automatic bitrate round-trips, and is off in files from before it. Version 8 files
+ // come from builds with "Reconnect automatically": its byte is not this setting.
+ for(int version : {7,8}) {
+  unsigned char old[26]={'P','L','H',7,1,2,1,80,0,1,1,2,1,2,1,1,1,40,0,44,1,0,0,2,1,1};old[3]=version;
+  four=fopen(prosperolight::host_preferences_path(a).c_str(),"wb");assert(four);
+  const size_t length=version==7?25:26;
+  assert(fwrite(old,1,length,four)==length);fclose(four);
+  p=prosperolight::host_preferences(&a);
+  assert(p.commands && p.idle_timeout==2 && !p.auto_bitrate);
+ }
+ p.auto_bitrate=true;assert(prosperolight::host_preferences_save(a,p));
+ p=prosperolight::host_preferences(&a);
+ assert(p.auto_bitrate && p.idle_timeout==2 && p.idle_quit && (p.bitrate_mbps==Bitrates{40,300,0}));
+ assert(!prosperolight::host_preferences(&b).auto_bitrate);
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);
  FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);

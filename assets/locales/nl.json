@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Deze bitrate past niet binnen de limieten van de pc",
   "The PC limits the bitrate to %u Mbps": "De pc beperkt de bitrate tot %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "De pc kan tijdens een stream niet boven 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Bij 500 Mbps of minder kan de pc tot de volgende stream niet meer boven 500. Druk nogmaals om te verlagen."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Bij 500 Mbps of minder kan de pc tot de volgende stream niet meer boven 500. Druk nogmaals om te verlagen.",
+  "Automatic bitrate": "Automatische bitrate",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Verlaagt de bitrate als er beelden verloren gaan of het decoderen achterloopt, en verhoogt hem daarna langzaam, nooit boven de ingestelde. Vereist Vibepollo op de pc.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Een stream boven 500 Mbps blijft na verlaging tot de volgende stream op 500 of minder."
 }

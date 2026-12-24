@@ -218,6 +218,17 @@ Open the stream menu (Touchpad + Options), choose **Settings** and go to **Bitra
 - The range is 10-300 Mbps for H.264 and HEVC. PyroWave goes up to 500 Mbps: Vibepollo applies no more than that to a running stream, or less if the PC has a lower limit. A PyroWave stream that started above 500 Mbps can be lowered, after a second press, but not raised above 500 again until the next stream.
 - Most graphics cards change the bitrate without interruption. If the encoder cannot, Vibepollo restarts it, which may cause a short hitch.
 
+#### Automatic bitrate
+
+Turn on **Automatic bitrate** in **Settings → PC settings**, or in the stream menu's **Settings**, where it also takes effect at once. It is **off by default**, set for each PC, and needs Vibepollo like the **Bitrate** row.
+
+- **It lowers the bitrate** when frames are lost in two of the last five seconds, or decoding is too slow in three of them. Usually it goes to three quarters of the current value, and to as little as half when many frames are lost, but not below 5 Mbps.
+- **It raises the bitrate slowly**, by at most a tenth of your bitrate at a time, after at least 20 clean seconds in which the stream used the bitrate it had. If the trouble comes back, it returns to the value that worked and waits twice as long before the next try, up to about five minutes.
+- **Your bitrate is the upper limit** and stays in the **Bitrate** row; the **Automatic bitrate** row shows what the PC uses now. **Save bitrate for this PC** keeps your value, not the lowered one. Turning automatic bitrate off returns to your bitrate.
+- With **Detailed** statistics, **Auto bitrate** shows the current value and why it last changed.
+- A PyroWave stream above 500 Mbps that is lowered stays at 500 Mbps or less until the next stream.
+- Loss that has nothing to do with the amount of data, such as a weak Wi-Fi signal, can still lower the bitrate without helping. Turn it off there.
+
 ### Gyro aiming
 
 With gyro aiming, turning the controller left, right, up or down moves the PC's mouse, while the sticks, buttons and triggers still reach the game as a gamepad. It is for games that accept a gamepad and a mouse at the same time; some games ignore one of them or keep switching their button prompts, which ProsperoLight cannot change. It works with any virtual controller the PC creates, Xbox or PlayStation, and only with the first controller.

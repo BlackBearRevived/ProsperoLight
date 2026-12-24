@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Bu bit hızı PC'nin sınırlarına uymuyor",
   "The PC limits the bitrate to %u Mbps": "PC bit hızını %u Mbps ile sınırlıyor",
   "The PC cannot go above 500 Mbps during a stream": "PC yayın sırasında 500 Mbps üzerine çıkamaz",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps veya altında, PC bir sonraki yayına kadar yeniden 500 üzerine çıkamaz. Düşürmek için tekrar bas."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps veya altında, PC bir sonraki yayına kadar yeniden 500 üzerine çıkamaz. Düşürmek için tekrar bas.",
+  "Automatic bitrate": "Otomatik bit hızı",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Kareler kaybolduğunda veya kod çözme geride kaldığında bit hızını düşürür, sonra yavaşça artırır; ayarladığınız değerin üstüne asla çıkmaz. PC'de Vibepollo gerekir.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Düşürüldükten sonra 500 Mbps üzerindeki bir yayın, sonraki yayına kadar 500 veya altında kalır."
 }

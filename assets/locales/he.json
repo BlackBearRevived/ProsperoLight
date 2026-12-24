@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "קצב הסיביות הזה חורג ממגבלות המחשב",
   "The PC limits the bitrate to %u Mbps": "המחשב מגביל את קצב הסיביות ל-%u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "המחשב לא יכול לעבור 500 Mbps במהלך סטרים",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד.",
+  "Automatic bitrate": "קצב סיביות אוטומטי",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "מוריד את קצב הסיביות כשפריימים אובדים או כשהפענוח מפגר, ואז מעלה אותו לאט, אף פעם לא מעל מה שהגדרתם. דורש Vibepollo במחשב.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "אחרי הורדה, שידור מעל 500 Mbps נשאר ב-500 או פחות עד השידור הבא."
 }

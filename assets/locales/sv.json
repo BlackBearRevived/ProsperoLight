@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Bithastigheten ryms inte inom datorns gränser",
   "The PC limits the bitrate to %u Mbps": "Datorn begränsar bithastigheten till %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "Datorn kan inte gå över 500 Mbps under en ström",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Vid 500 Mbps eller mindre kan datorn inte gå över 500 igen förrän nästa ström. Tryck igen för att sänka."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Vid 500 Mbps eller mindre kan datorn inte gå över 500 igen förrän nästa ström. Tryck igen för att sänka.",
+  "Automatic bitrate": "Automatisk bithastighet",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Sänker bithastigheten när bildrutor går förlorade eller avkodningen halkar efter och höjer den sedan långsamt, aldrig över den du valt. Kräver Vibepollo på datorn.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Efter en sänkning stannar en ström över 500 Mbps på 500 eller lägre till nästa ström."
 }

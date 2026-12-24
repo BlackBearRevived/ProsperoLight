@@ -136,6 +136,7 @@ enum SettingItem : uint8_t
     SettingMicrophoneVolume,
     SettingBitrate,
     SettingBitrateSave,
+    SettingBitrateAuto,
     SettingItemCount,
 };
 
@@ -204,6 +205,8 @@ struct Snapshot
     uint16_t bitrate; // Mbps
     uint8_t bitrate_support, bitrate_sending;
     uint8_t bitrate_can_save; // not in a session with its own settings
+    uint8_t bitrate_auto;     // automatic bitrate is on
+    uint16_t bitrate_now;     // Mbps the PC uses; automatic bitrate can keep it lower
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;

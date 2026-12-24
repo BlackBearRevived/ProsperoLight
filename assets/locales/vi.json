@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "Bitrate này không nằm trong giới hạn của PC",
   "The PC limits the bitrate to %u Mbps": "PC giới hạn bitrate ở %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC không thể vượt quá 500 Mbps trong khi stream",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Ở 500 Mbps trở xuống, PC không thể trở lại trên 500 cho đến lần stream sau. Nhấn lần nữa để giảm."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Ở 500 Mbps trở xuống, PC không thể trở lại trên 500 cho đến lần stream sau. Nhấn lần nữa để giảm.",
+  "Automatic bitrate": "Bitrate tự động",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Giảm bitrate khi mất khung hình hoặc giải mã bị chậm, sau đó tăng dần lại, không bao giờ vượt mức bạn đã đặt. Cần Vibepollo trên PC.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Sau khi giảm, luồng trên 500 Mbps sẽ giữ ở mức 500 trở xuống cho đến luồng tiếp theo."
 }

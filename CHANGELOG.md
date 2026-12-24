@@ -5,6 +5,7 @@
 ### Streaming
 
 - **Change the bitrate during a stream (#227).** In the stream menu's **Settings**, **Bitrate** changes the running stream with Left and Right, without reconnecting, and shows the value the PC applied. It lasts for that stream; **Save bitrate for this PC** keeps it for this PC and codec. The PC must run Vibepollo: with Sunshine or Apollo the row is dimmed and says so. The PC applies at most 500 Mbps to a running stream, so a PyroWave stream that started higher asks before it is lowered. A stream whose bitrate was changed gets no [bitrate suggestion](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions) afterwards. See [USER_GUIDE.md](docs/USER_GUIDE.md#change-the-bitrate-during-a-stream).
+- **Automatic bitrate (#227).** Lowers the running stream's bitrate when frames are lost or decoding falls behind, and raises it slowly once the stream is clean, never above the bitrate you set. It is off by default, set for each PC in **PC settings** or in the stream menu, and needs Vibepollo on the PC. See [USER_GUIDE.md](docs/USER_GUIDE.md#automatic-bitrate).
 
 ### Languages
 

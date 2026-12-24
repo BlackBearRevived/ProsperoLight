@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "यह बिटरेट PC की सीमाओं में नहीं आता",
   "The PC limits the bitrate to %u Mbps": "PC बिटरेट को %u Mbps तक सीमित करता है",
   "The PC cannot go above 500 Mbps during a stream": "स्ट्रीम के दौरान PC 500 Mbps से ऊपर नहीं जा सकता",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps या कम पर, PC अगली स्ट्रीम तक 500 से ऊपर वापस नहीं जा सकता। घटाने के लिए फिर से दबाएँ।"
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps या कम पर, PC अगली स्ट्रीम तक 500 से ऊपर वापस नहीं जा सकता। घटाने के लिए फिर से दबाएँ।",
+  "Automatic bitrate": "स्वचालित बिटरेट",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "फ़्रेम खोने या डिकोडिंग पिछड़ने पर बिटरेट घटाता है, फिर धीरे-धीरे बढ़ाता है, पर आपके चुने हुए से ऊपर कभी नहीं। कंप्यूटर पर Vibepollo चाहिए।",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "एक बार घटने पर, 500 Mbps से ऊपर की स्ट्रीम अगली स्ट्रीम तक 500 या कम पर रहती है।"
 }

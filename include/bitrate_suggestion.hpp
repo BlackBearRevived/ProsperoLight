@@ -70,6 +70,12 @@ struct StreamTally
             std::max(tally.sustained_kbps, static_cast<uint32_t>(sum / kSustainedSeconds));
     }
 
+    // The video received in the last counted second.
+    uint64_t last_kbps() const
+    {
+        return windows ? rates[(windows - 1u) % kSustainedSeconds] : 0;
+    }
+
   private:
     static uint64_t grown(uint64_t now, uint64_t before)
     {

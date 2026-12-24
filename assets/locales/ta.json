@@ -585,5 +585,8 @@
   "This bitrate does not fit the PC's limits": "இந்த பிட்ரேட் PC-யின் வரம்புகளுக்குள் இல்லை",
   "The PC limits the bitrate to %u Mbps": "PC பிட்ரேட்டை %u Mbps ஆக வரம்பிடுகிறது",
   "The PC cannot go above 500 Mbps during a stream": "ஸ்ட்ரீமின் போது PC 500 Mbps-ஐத் தாண்ட முடியாது",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps அல்லது குறைவாக இருந்தால், அடுத்த ஸ்ட்ரீம் வரை PC 500-ஐத் தாண்ட முடியாது. குறைக்க மீண்டும் அழுத்தவும்."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps அல்லது குறைவாக இருந்தால், அடுத்த ஸ்ட்ரீம் வரை PC 500-ஐத் தாண்ட முடியாது. குறைக்க மீண்டும் அழுத்தவும்.",
+  "Automatic bitrate": "தானியங்கி பிட்ரேட்",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "பிரேம்கள் இழக்கப்பட்டால் அல்லது டிகோடிங் தாமதமானால் பிட்ரேட்டைக் குறைத்து, பின்னர் மெதுவாக உயர்த்தும்; நீங்கள் அமைத்ததை ஒருபோதும் தாண்டாது. கணினியில் Vibepollo தேவை.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "குறைக்கப்பட்ட பிறகு, 500 Mbps-க்கு மேலான ஸ்ட்ரீம் அடுத்த ஸ்ட்ரீம் வரை 500 அல்லது அதற்குக் குறைவாகவே இருக்கும்."
 }

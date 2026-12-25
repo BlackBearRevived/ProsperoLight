@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PC không thấy luồng của máy console này. Hãy bắt đầu lại luồng.",
   "The PC could not copy the text. Type it instead.": "PC không sao chép được văn bản. Hãy dùng cách gõ.",
   "The PC did not answer, so the text may not be copied.": "PC không trả lời, văn bản có thể chưa được sao chép.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC có thể chưa nhận đủ văn bản."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC có thể chưa nhận đủ văn bản.",
+  "Automatic bitrate": "Bitrate tự động",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Giảm bitrate khi mất khung hình hoặc giải mã bị chậm, sau đó tăng dần lại, không bao giờ vượt mức bạn đã đặt. Cần Vibepollo trên PC.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Sau khi giảm, luồng trên 500 Mbps sẽ giữ ở mức 500 trở xuống cho đến luồng tiếp theo."
 }

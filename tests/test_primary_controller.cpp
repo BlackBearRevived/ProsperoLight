@@ -252,6 +252,33 @@ static void test_live_bitrate()
     const auto kept = prosperolight::host_preferences(&panel_model.bitrate_host, false);
     assert(kept.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_HEVC] == 100);
     assert(kept.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_H264] == 0);
+    // Automatic bitrate: on for this PC, lowers a stream that loses frames, and turning
+    // it off brings the chosen bitrate back.
+    panel_model.s.selected = stream_panel::SettingBitrateAuto;
+    panel_settings_change(&state, 0);
+    assert(panel_model.bitrate_auto &&
+           prosperolight::host_preferences(&panel_model.bitrate_host, false).auto_bitrate);
+    auto &feed = moonlight::auto_bitrate::feed;
+    const int before = bitrate_requests;
+    for (int second = 0; second < 5; ++second)
+    {
+        feed.frames += 60;
+        feed.lost += 6;
+        feed.kbps = 80000;
+        ++feed.seconds;
+        panel_bitrate_tick(&state);
+    }
+    bitrate_wait(state, [] { return !panel_model.bitrate.sending(); });
+    assert(bitrate_requests == before + 1 && bitrate.shown == 100 && bitrate.applied < 100);
+    assert(panel_model.s.bitrate == 100 && panel_model.s.bitrate_now == bitrate.applied);
+    assert(moonlight::auto_bitrate::status().current == bitrate.applied);
+    panel_settings_change(&state, 0);
+    assert(!panel_model.bitrate_auto);
+    bitrate_wait(state, [] { return panel_model.bitrate.applied == 100; });
+    assert(bitrate_requests == before + 2 && moonlight::auto_bitrate::status().current == 0);
+    assert(!prosperolight::host_preferences(&panel_model.bitrate_host, false).auto_bitrate);
+    bitrate_requests = before;
+    panel_model.s.selected = stream_panel::SettingBitrateSave;
     prosperolight::host_preferences_remove(panel_model.bitrate_host);
     // A game with a bitrate of its own keeps it for itself: the PC's stays as it was.
     panel_model.bitrate_of_game = true;
@@ -267,12 +294,12 @@ static void test_live_bitrate()
                .bitrate_mbps[MOONLIGHT_VIDEO_CODEC_HEVC] == 0);
     assert(unlink(prosperolight::host_game_settings_path(panel_model.game_host).c_str()) == 0);
     panel_model.bitrate_of_game = false;
-    assert(rmdir(folder) == 0);
-    memcpy(storage::g_paths.config, saved_config, sizeof(saved_config));
     // A lab session's settings are not saved.
     panel_model.bitrate_can_save = false;
     panel_settings_change(&state, 0);
     assert(!bitrate.save);
+    assert(rmdir(folder) == 0);
+    memcpy(storage::g_paths.config, saved_config, sizeof(saved_config));
 
     // A text copied to the PC's clipboard meanwhile waits for its turn.
     const int requests = bitrate_requests;

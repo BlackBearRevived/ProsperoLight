@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "کۆمپیوتەر پەخشی ئەم کۆنسۆڵە نابینێت. پەخشەکە دووبارە دەستپێبکە.",
   "The PC could not copy the text. Type it instead.": "کۆمپیوتەر نەیتوانی دەقەکە لەبەربگرێتەوە. لەجیاتی ئەوە بینووسە.",
   "The PC did not answer, so the text may not be copied.": "کۆمپیوتەر وەڵامی نەدایەوە، لەوانەیە دەقەکە لەبەرنەگیرابێتەوە.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: لەوانەیە کۆمپیوتەر هەموو دەقەکەی پێنەگەیشتبێت."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: لەوانەیە کۆمپیوتەر هەموو دەقەکەی پێنەگەیشتبێت.",
+  "Automatic bitrate": "بیتڕەیتی خۆکار",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "بیتڕەیت کەم دەکاتەوە کاتێک فرەیم ون دەبن یان دیکۆدکردن دوا دەکەوێت، پاشان بە هێواشی زیادی دەکات، بەڵام هەرگیز لەوەی داتناوە زیاتر نابێت. پێویستی بە Vibepollo هەیە لەسەر کۆمپیوتەرەکە.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "دوای کەمکردنەوە، پەخشی سەروو 500 Mbps تا پەخشی داهاتوو لە 500 یان کەمتر دەمێنێتەوە."
 }

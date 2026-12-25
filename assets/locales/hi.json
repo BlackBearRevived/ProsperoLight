@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PC को इस कंसोल की स्ट्रीम नहीं दिख रही। स्ट्रीम फिर शुरू करें।",
   "The PC could not copy the text. Type it instead.": "PC टेक्स्ट कॉपी नहीं कर सका। उसे टाइप करें।",
   "The PC did not answer, so the text may not be copied.": "PC ने जवाब नहीं दिया, शायद टेक्स्ट कॉपी नहीं हुआ।",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: शायद PC को पूरा टेक्स्ट नहीं मिला।"
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: शायद PC को पूरा टेक्स्ट नहीं मिला।",
+  "Automatic bitrate": "स्वचालित बिटरेट",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "फ़्रेम खोने या डिकोडिंग पिछड़ने पर बिटरेट घटाता है, फिर धीरे-धीरे बढ़ाता है, पर आपके चुने हुए से ऊपर कभी नहीं। कंप्यूटर पर Vibepollo चाहिए।",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "एक बार घटने पर, 500 Mbps से ऊपर की स्ट्रीम अगली स्ट्रीम तक 500 या कम पर रहती है।"
 }

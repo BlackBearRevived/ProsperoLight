@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PC에서 이 콘솔의 스트림이 보이지 않습니다. 스트림을 다시 시작하세요.",
   "The PC could not copy the text. Type it instead.": "PC가 텍스트를 복사하지 못했습니다. 대신 입력하세요.",
   "The PC did not answer, so the text may not be copied.": "PC가 응답하지 않아 복사되지 않았을 수 있습니다.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC가 텍스트 전체를 받지 못했을 수 있습니다."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC가 텍스트 전체를 받지 못했을 수 있습니다.",
+  "Automatic bitrate": "자동 비트레이트",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "프레임이 손실되거나 디코딩이 늦어지면 비트레이트를 낮춘 다음 천천히 높입니다. 설정한 값을 넘지 않습니다. PC에 Vibepollo가 필요합니다.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "500 Mbps를 넘는 스트림은 한 번 낮아지면 다음 스트림까지 500 이하로 유지됩니다."
 }

@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "Der PC sieht keinen Stream dieser Konsole. Starte den Stream neu.",
   "The PC could not copy the text. Type it instead.": "Der PC konnte den Text nicht kopieren. Tippe ihn stattdessen.",
   "The PC did not answer, so the text may not be copied.": "Der PC hat nicht geantwortet. Der Text ist eventuell nicht kopiert.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: Der PC hat eventuell nicht den ganzen Text erhalten."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: Der PC hat eventuell nicht den ganzen Text erhalten.",
+  "Automatic bitrate": "Automatische Bitrate",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Senkt die Bitrate, wenn Bilder verloren gehen oder das Dekodieren nicht nachkommt, und erhöht sie dann langsam wieder, nie über die eingestellte. Benötigt Vibepollo auf dem PC.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Ein Stream über 500 Mbps bleibt nach dem Senken bis zum nächsten Stream bei höchstens 500."
 }

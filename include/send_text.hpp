@@ -33,7 +33,12 @@ inline void wipe(void *memory, size_t size)
 constexpr size_t character_size(char first)
 {
     const auto byte = static_cast<unsigned char>(first);
-    return byte < 0x80 ? 1u : byte < 0xc2 ? 0u : byte < 0xe0 ? 2u : byte < 0xf0 ? 3u : byte < 0xf5 ? 4u : 0u;
+    return byte < 0x80   ? 1u
+           : byte < 0xc2 ? 0u
+           : byte < 0xe0 ? 2u
+           : byte < 0xf0 ? 3u
+           : byte < 0xf5 ? 4u
+                         : 0u;
 }
 
 /* Bytes of the one whole character `text` starts with; 0 for anything else. */
@@ -65,12 +70,12 @@ inline size_t part_size(const char *text, size_t length, size_t limit = kPartByt
 /* A character and the ones the accent button turns it into, in turn. Latin letters
  * that no US key types, and a few signs. */
 inline constexpr const char *kVariants[] = {
-    "aáàâäãåæāăą", "cçćč",  "dďđð",      "eéèêëēėęě",  "gğģ",   "iíìîïīįı", "kķ",
-    "lłĺľļ",       "nñńňņ", "oóòôöõøœōő", "rŕř",        "sßśšşș", "tťțþ",     "uúùûüūůűų",
-    "wŵ",          "yýÿŷ",  "zžźż",      "AÁÀÂÄÃÅÆĀĂĄ", "CÇĆČ",  "DĎĐÐ",     "EÉÈÊËĒĖĘĚ",
-    "GĞĢ",         "IÍÌÎÏĪĮİ", "KĶ",     "LŁĹĽĻ",      "NÑŃŇŅ", "OÓÒÔÖÕØŒŌŐ", "RŔŘ",
-    "SŚŠŞȘ",       "TŤȚÞ",  "UÚÙÛÜŪŮŰŲ", "WŴ",         "YÝŸŶ",  "ZŽŹŻ",     "?¿",
-    "!¡",          "$€£¥",  "*°",
+    "aáàâäãåæāăą", "cçćč",     "dďđð",       "eéèêëēėęě",   "gğģ",    "iíìîïīįı",   "kķ",
+    "lłĺľļ",       "nñńňņ",    "oóòôöõøœōő", "rŕř",         "sßśšşș", "tťțþ",       "uúùûüūůűų",
+    "wŵ",          "yýÿŷ",     "zžźż",       "AÁÀÂÄÃÅÆĀĂĄ", "CÇĆČ",   "DĎĐÐ",       "EÉÈÊËĒĖĘĚ",
+    "GĞĢ",         "IÍÌÎÏĪĮİ", "KĶ",         "LŁĹĽĻ",       "NÑŃŇŅ",  "OÓÒÔÖÕØŒŌŐ", "RŔŘ",
+    "SŚŠŞȘ",       "TŤȚÞ",     "UÚÙÛÜŪŮŰŲ",  "WŴ",          "YÝŸŶ",   "ZŽŹŻ",       "?¿",
+    "!¡",          "$€£¥",     "*°",
 };
 
 /* The ABNT2 keyboard's dead keys: the mark, and the letters it joins with. */
@@ -118,8 +123,9 @@ struct Text
     }
     size_t characters() const
     {
-        return (size_t)std::count_if(bytes, bytes + length, [](char byte)
-                                     { return (static_cast<unsigned char>(byte) & 0xc0u) != 0x80u; });
+        return (size_t)std::count_if(
+            bytes, bytes + length,
+            [](char byte) { return (static_cast<unsigned char>(byte) & 0xc0u) != 0x80u; });
     }
 
     /* Writes one character at the caret. False when it is not one printable character,

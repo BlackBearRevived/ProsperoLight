@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PCがこの本体のストリームを確認できません。ストリームを開始し直してください。",
   "The PC could not copy the text. Type it instead.": "PCはテキストをコピーできませんでした。代わりに入力してください。",
   "The PC did not answer, so the text may not be copied.": "PCが応答しませんでした。コピーされていない可能性があります。",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PCがテキスト全体を受け取っていない可能性があります。"
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PCがテキスト全体を受け取っていない可能性があります。",
+  "Automatic bitrate": "自動ビットレート",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "フレームの損失やデコードの遅れがあるとビットレートを下げ、その後ゆっくり上げます。設定した値を超えることはありません。PCにVibepolloが必要です。",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "500 Mbpsを超えるストリームは、一度下げると次のストリームまで500以下のままです。"
 }

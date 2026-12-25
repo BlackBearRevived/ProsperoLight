@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "המחשב לא רואה את הסטרים של הקונסולה. התחילו את הסטרים מחדש.",
   "The PC could not copy the text. Type it instead.": "המחשב לא הצליח להעתיק את הטקסט. הקלידו אותו במקום.",
   "The PC did not answer, so the text may not be copied.": "המחשב לא ענה, וייתכן שהטקסט לא הועתק.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: ייתכן שהמחשב לא קיבל את כל הטקסט."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: ייתכן שהמחשב לא קיבל את כל הטקסט.",
+  "Automatic bitrate": "קצב סיביות אוטומטי",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "מוריד את קצב הסיביות כשפריימים אובדים או כשהפענוח מפגר, ואז מעלה אותו לאט, אף פעם לא מעל מה שהגדרתם. דורש Vibepollo במחשב.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "אחרי הורדה, שידור מעל 500 Mbps נשאר ב-500 או פחות עד השידור הבא."
 }

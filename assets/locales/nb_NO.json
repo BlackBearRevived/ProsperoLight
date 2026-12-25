@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PC-en ser ikke strømmen fra denne konsollen. Start strømmen på nytt.",
   "The PC could not copy the text. Type it instead.": "PC-en kunne ikke kopiere teksten. Skriv den i stedet.",
   "The PC did not answer, so the text may not be copied.": "PC-en svarte ikke, så teksten er kanskje ikke kopiert.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC-en har kanskje ikke fått hele teksten."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC-en har kanskje ikke fått hele teksten.",
+  "Automatic bitrate": "Automatisk bitrate",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Senker bitraten når bilder går tapt eller dekodingen henger etter, og øker den sakte igjen, aldri over den du har valgt. Krever Vibepollo på PC-en.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Etter en senking blir en strøm over 500 Mbps på 500 eller mindre til neste strøm."
 }

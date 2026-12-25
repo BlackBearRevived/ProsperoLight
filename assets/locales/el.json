@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "Ο υπολογιστής δεν βλέπει τη ροή αυτής της κονσόλας. Ξεκινήστε ξανά τη ροή.",
   "The PC could not copy the text. Type it instead.": "Ο υπολογιστής δεν μπόρεσε να αντιγράψει το κείμενο. Πληκτρολογήστε το.",
   "The PC did not answer, so the text may not be copied.": "Ο υπολογιστής δεν απάντησε. Το κείμενο ίσως δεν αντιγράφηκε.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: Ο υπολογιστής ίσως δεν έλαβε όλο το κείμενο."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: Ο υπολογιστής ίσως δεν έλαβε όλο το κείμενο.",
+  "Automatic bitrate": "Αυτόματος ρυθμός bit",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Μειώνει τον ρυθμό bit όταν χάνονται καρέ ή καθυστερεί η αποκωδικοποίηση και μετά τον αυξάνει αργά, ποτέ πάνω από αυτόν που ορίσατε. Απαιτεί Vibepollo στον υπολογιστή.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Μετά τη μείωση, μια ροή πάνω από 500 Mbps μένει στα 500 ή λιγότερο μέχρι την επόμενη ροή."
 }

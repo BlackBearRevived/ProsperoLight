@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "电脑没有看到此主机的串流。请重新开始串流。",
   "The PC could not copy the text. Type it instead.": "电脑无法复制文本。请改用输入。",
   "The PC did not answer, so the text may not be copied.": "电脑没有回应，文本可能未复制。",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight：电脑可能没有收到完整的文本。"
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight：电脑可能没有收到完整的文本。",
+  "Automatic bitrate": "自动码率",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "丢帧或解码跟不上时降低码率，之后再慢慢提高，但不会超过您设置的值。电脑上需要 Vibepollo。",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "超过 500 Mbps 的串流一旦降低，在下次串流之前会保持在 500 或更低。"
 }

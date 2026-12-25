@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "Компютърът не вижда потока на тази конзола. Стартирайте потока отново.",
   "The PC could not copy the text. Type it instead.": "Компютърът не можа да копира текста. Въведете го вместо това.",
   "The PC did not answer, so the text may not be copied.": "Компютърът не отговори и текстът може да не е копиран.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: компютърът може да не е получил целия текст."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: компютърът може да не е получил целия текст.",
+  "Automatic bitrate": "Автоматичен битрейт",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Намалява битрейта, когато се губят кадри или декодирането изостава, после бавно го увеличава, но никога над зададения от вас. Изисква Vibepollo на компютъра.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "След намаляване стрийм над 500 Mbps остава на 500 или по-малко до следващия стрийм."
 }

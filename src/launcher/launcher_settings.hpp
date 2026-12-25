@@ -79,6 +79,7 @@ enum FormId
     kHostIdle,
     kHostIdleAction,
     kHostReconnect,
+    kHostAutoBitrate,
     // The rows of one game's settings, in a form of their own.
     kGameResolution,
     kGameFrameRate,

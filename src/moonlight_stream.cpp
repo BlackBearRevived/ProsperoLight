@@ -44,6 +44,7 @@
 #include <opus_multistream.h>
 
 #include "moonlight_stream.hpp"
+#include "auto_bitrate.hpp"
 #include "bitrate_suggestion.hpp"
 #include "live_bitrate.hpp"
 #include "host_session_exit.hpp"
@@ -2959,6 +2960,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         arrival_us,
         {state->stream_bytes, state->access_units, state->drops.network, state->drops.decoder},
         state->decode_window.last_p95_us, 1000000u / state->stream_fps);
+    moonlight::auto_bitrate::feed.publish(state->tally);
     if (!state->access_units || rate_updated)
         state->rtt_valid = LiGetEstimatedRttInfo(&state->rtt_ms, &state->rtt_variance_ms);
     if (decode_unit->frameHostProcessingLatency)
@@ -4442,7 +4444,11 @@ struct StreamPanelModel
     moonlight_config_host_t bitrate_host{};
     unsigned bitrate_codec = 0;
     bool bitrate_can_save = false;
-    bool bitrate_of_game = false;    // saved for the game, which has its own
+    bool bitrate_of_game = false; // saved for the game, which has its own
+    // Automatic bitrate: whether it is on, and what it has seen of this stream.
+    bool bitrate_auto = false;
+    moonlight::auto_bitrate::Automatic automatic{};
+    moonlight::auto_bitrate::Reader measured{};
     bool direction_repeated = false; // the D-pad press is a held one's repeat
     // A command's "After running" asked to close ProsperoLight after the stream.
     bool close_after_stream = false;
@@ -5132,6 +5138,8 @@ static void panel_publish(const ps5_controller_state_t *state)
     s.bitrate_can_save = panel_model.bitrate_can_save;
     s.bitrate_of_game = panel_model.bitrate_of_game;
     s.key_names = prosperolight::keyboard::last_used.load(std::memory_order_relaxed);
+    s.bitrate_auto = panel_model.bitrate_auto;
+    s.bitrate_now = (uint16_t)panel_model.bitrate.applied;
     s.mouse = state->mouse_mode != 0;
     s.statistics = native_agc_hud_enabled() != 0;
     s.statistics_at_start = prosperolight::client_preferences().show_statistics_at_start;
@@ -5844,7 +5852,11 @@ static void panel_bitrate_change(int direction)
 {
     using moonlight::live_bitrate::Notice;
     moonlight::live_bitrate::Control &bitrate = panel_model.bitrate;
-    switch (bitrate.adjust(direction, monotonic_us(), panel_model.direction_repeated))
+    const unsigned before = bitrate.shown;
+    const Notice notice = bitrate.adjust(direction, monotonic_us(), panel_model.direction_repeated);
+    if (bitrate.shown != before)
+        panel_model.automatic = {}; // what it learned was about another limit
+    switch (notice)
     {
     case Notice::NotReady:
         panel_bitrate_not_ready();
@@ -5866,6 +5878,68 @@ static void panel_bitrate_change(int direction)
         panel_status(nullptr);
         break;
     }
+}
+
+static bool panel_auto_bitrate_active(void)
+{
+    return panel_model.bitrate_auto &&
+           panel_model.bitrate.support == moonlight::live_bitrate::Support::Offered;
+}
+
+/* Turns automatic bitrate on or off for this stream and, where settings are kept, for
+ * this PC. */
+static void panel_bitrate_auto_toggle(void)
+{
+    using namespace moonlight::live_bitrate;
+    Control &bitrate = panel_model.bitrate;
+    if (bitrate.support != Support::Offered)
+    {
+        panel_bitrate_not_ready();
+        return;
+    }
+    panel_model.bitrate_auto = !panel_model.bitrate_auto;
+    panel_model.automatic = {};
+    if (!panel_model.bitrate_auto && (bitrate.held || bitrate.sent_auto))
+        bitrate.release(monotonic_us());
+    panel_status(nullptr);
+    if (panel_model.bitrate_can_save)
+    {
+        prosperolight::HostPreferences preferences =
+            prosperolight::host_preferences(&panel_model.bitrate_host);
+        preferences.auto_bitrate = panel_model.bitrate_auto;
+        const bool saved =
+            prosperolight::host_preferences_save(panel_model.bitrate_host, preferences);
+        panel_status(panel_text(saved ? stream_text::Saved : stream_text::NotSaved));
+    }
+    if (panel_model.bitrate_auto && bitrate.applied > kRuntimeMaxMbps)
+        panel_status(panel_text(stream_text::BitrateAutoOver500));
+}
+
+/* Lets automatic bitrate look at each new second of the stream. */
+static void panel_auto_bitrate_tick(void)
+{
+    moonlight::live_bitrate::Control &bitrate = panel_model.bitrate;
+    moonlight::auto_bitrate::Second second{};
+    const bool measured = panel_model.measured.next(moonlight::auto_bitrate::feed, second);
+    const bool active = panel_auto_bitrate_active();
+    // Seconds with a change under way belong to no one bitrate.
+    if (measured && active && !bitrate.sending() && !bitrate.busy())
+    {
+        const unsigned chosen = bitrate.chosen();
+        const unsigned mbps = panel_model.automatic.decide(second, bitrate.applied, chosen);
+        if (mbps != bitrate.applied)
+        {
+            LOGI("Automatic bitrate: %u -> %u of %u Mbps reason=%u lost=%llu/%llu slow=%d kbps=%u",
+                 bitrate.applied, mbps, chosen, (unsigned)panel_model.automatic.reason,
+                 (unsigned long long)second.lost, (unsigned long long)(second.frames + second.lost),
+                 second.slow, second.kbps);
+            bitrate.hold(mbps, monotonic_us());
+        }
+    }
+    moonlight::auto_bitrate::publish(
+        active ? moonlight::auto_bitrate::Status{bitrate.applied, bitrate.shown,
+                                                 panel_model.automatic.reason}
+               : moonlight::auto_bitrate::Status{});
 }
 
 /* Takes the PC's answers, sends a bitrate that has settled, and saves one that was
@@ -5893,13 +5967,16 @@ static void panel_bitrate_tick(const ps5_controller_state_t *state)
     else if (answered)
     {
         const unsigned sent = bitrate.sent;
+        const bool automatic = bitrate.sent_auto;
         const Reply reply = result == GS_OK               ? Reply::Applied
                             : result == GS_NOT_AUTHORIZED ? Reply::Refused
                             : result == GS_WRONG_STATE    ? Reply::NoStream
                             : result == GS_INVALID        ? Reply::DoesNotFit
                                                           : Reply::NoAnswer;
         bitrate.finish(reply, applied_kbps);
-        if (settings)
+        if (automatic && reply != Reply::Applied)
+            panel_model.automatic.failed();
+        if (settings && (!automatic || reply == Reply::Refused))
         {
             char text[sizeof(panel_model.s.status)] = {};
             if (reply != Reply::Applied)
@@ -5918,6 +5995,7 @@ static void panel_bitrate_tick(const ps5_controller_state_t *state)
             }
         }
     }
+    panel_auto_bitrate_tick();
     if (const unsigned mbps = bitrate.take(monotonic_us()))
         bitrate_worker_send(false, mbps * 1000u);
     if (const unsigned mbps = bitrate.take_save())
@@ -5944,9 +6022,10 @@ static void panel_bitrate_tick(const ps5_controller_state_t *state)
         }
     }
     const stream_panel::Snapshot &shown = panel_model.s;
-    if (settings && (notify || shown.bitrate != bitrate.shown ||
-                     shown.bitrate_support != (uint8_t)bitrate.support ||
-                     (shown.bitrate_sending != 0) != bitrate.busy()))
+    if (settings &&
+        (notify || shown.bitrate != bitrate.shown || shown.bitrate_now != bitrate.applied ||
+         shown.bitrate_support != (uint8_t)bitrate.support ||
+         (shown.bitrate_sending != 0) != bitrate.busy()))
         panel_publish(state);
 }
 
@@ -6096,6 +6175,9 @@ static void panel_settings_change(ps5_controller_state_t *state, int direction)
         else
             panel_model.bitrate.request_save(monotonic_us());
         break;
+    case stream_panel::SettingBitrateAuto:
+        panel_bitrate_auto_toggle();
+        break;
     default:
         break;
     }
@@ -6215,7 +6297,8 @@ static void ps5_controller_panel_input(ps5_controller_state_t *state, uint32_t c
                   s.selected == stream_panel::SettingKeyboardLayout ||
                   s.selected == stream_panel::SettingMicrophone ||
                   s.selected == stream_panel::SettingMicrophoneVolume ||
-                  s.selected == stream_panel::SettingBitrate) &&
+                  s.selected == stream_panel::SettingBitrate ||
+                  s.selected == stream_panel::SettingBitrateAuto) &&
                  (direction == PS5_PAD_BUTTON_LEFT || direction == PS5_PAD_BUTTON_RIGHT))
             panel_settings_change(state, direction == PS5_PAD_BUTTON_LEFT ? -1 : 1);
         else if (direction == PS5_PAD_BUTTON_SQUARE)
@@ -7867,6 +7950,11 @@ configure_stream:
         panel_model.bitrate_of_game =
             options && (options->game.own & MOONLIGHT_GAME_OWN_BITRATE) != 0;
         panel_model.bitrate.start(bitrate_kbps, panel_model.bitrate_codec);
+        panel_model.bitrate_auto = !lab_session && session_preferences.auto_bitrate;
+        panel_model.automatic = {};
+        panel_model.measured = {};
+        moonlight::auto_bitrate::feed.reset();
+        moonlight::auto_bitrate::publish({});
     }
     session_started = 1;
     // Where a gyro mode of this game's own is saved.
@@ -8102,7 +8190,7 @@ configure_stream:
     last_mouse_mode = controller.mouse_mode != 0;
     last_gyro_mode = panel_model.gyro_mode;
     last_bitrate_kbps =
-        panel_model.bitrate.changed ? panel_model.bitrate.applied * 1000u : bitrate_kbps;
+        panel_model.bitrate.changed ? panel_model.bitrate.shown * 1000u : bitrate_kbps;
     if (user_stop && !terminated && !first_frame_timed_out)
         host_exit = moonlight::HostSessionExit::PlayerDisconnect;
     prosperolight::idle::monitor.stop();

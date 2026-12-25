@@ -1745,7 +1745,7 @@ int main(int argc, char **argv)
             visit(5, true); // Picture
             script.push_back(down);
             // Enabling PC commands adds two rows before Reset PC settings.
-            visit(18, true);
+            visit(19, true);
             // Reopen at Reset, audit the separate command reset, then enable matching.
             script.insert(script.end(),
                           {enter, up, enter, picture("row-command-reset"), leave, up, up, up, up,
@@ -2938,6 +2938,7 @@ int main(int argc, char **argv)
                 down,
                 down,
                 down,
+                down,
                 enter,
                 picture("host-quit-on"),
                 leave,
@@ -3068,6 +3069,9 @@ int main(int argc, char **argv)
              right, // 20 Mbps for H.264
              picture("host-bitrate"),
              down,
+             enter,
+             picture("auto-bitrate"),
+             down,
              down,
              down,
              down,
@@ -3143,6 +3147,7 @@ int main(int argc, char **argv)
            "PC settings saves Remote for the selected host");
     expect(per_pc.bitrate_mbps == std::array<unsigned, 3>{20, 0, 0},
            "PC settings saves a bitrate for the selected codec only");
+    expect(per_pc.auto_bitrate, "PC settings turn automatic bitrate on for this PC");
     expect(per_pc.idle_timeout == 1 && per_pc.idle_quit,
            "PC settings save the idle time and what it does");
     expect(!per_pc.reconnect, "PC settings save Reconnect automatically off");
@@ -3225,6 +3230,7 @@ int main(int argc, char **argv)
              down,
              down,
              down,
+             down,
              down, // Reset PC settings, past the two idle rows
              enter,
              {20, 0, Direction::right, nullptr, 0, nullptr,
@@ -3238,6 +3244,8 @@ int main(int argc, char **argv)
             "");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host])
                    .extensions &&
+               !prosperolight::host_preferences(&per_pc_config.hosts[per_pc_config.selected_host])
+                    .commands &&
                prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                    prosperolight::NetworkMode::Lan,
            "host changes invalidate pending reset requests");
@@ -3247,7 +3255,7 @@ int main(int argc, char **argv)
                          enter,    down,  down,  down,
                          down,     down,  down,  down,
                          down,     down,  down,  down,
-                         down,     down,
+                         down,     down,  down,
                          down, // PC commands; its two follow-up rows stay hidden while it is off
                          enter,    right, enter, picture("confirmed")},
             "");
@@ -3257,7 +3265,7 @@ int main(int argc, char **argv)
                !reset_pc.match_ps5_display && reset_pc.fractional_refresh == 0 &&
                reset_pc.network_mode == prosperolight::NetworkMode::Auto &&
                reset_pc.bitrate_mbps == std::array<unsigned, 3>{} && reset_pc.idle_timeout == 0 &&
-               !reset_pc.idle_quit && reset_pc.reconnect,
+               !reset_pc.idle_quit && reset_pc.reconnect && !reset_pc.auto_bitrate,
            "confirmed PC reset restores this PC's defaults");
     expect(prosperolight::host_preferences(&per_pc_config.hosts[alternate]).network_mode ==
                prosperolight::NetworkMode::Lan,

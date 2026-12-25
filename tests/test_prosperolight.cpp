@@ -5811,6 +5811,263 @@ TEST(LiveBitrate, SavesOnlyWhatThePcApplied)
     EXPECT_EQ(control.take_save(), 55u);
 }
 
+TEST(LiveBitrate, AutomaticBitrateLeavesThePlayersValueAlone)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(80);
+    control.hold(60, 5);
+    EXPECT_FALSE(control.busy()); // nothing of the player's is on its way
+    EXPECT_EQ(control.take(5), 60u);
+    EXPECT_FALSE(control.busy());
+    control.finish(Reply::Applied, 60000);
+    EXPECT_EQ(control.shown, 80u);
+    EXPECT_EQ(control.applied, 60u);
+    EXPECT_TRUE(control.changed);
+    EXPECT_EQ(control.take(10 * kSettleUs), 0u);
+    // Saving keeps the player's value.
+    control.request_save(0);
+    EXPECT_EQ(control.take_save(), 80u);
+    // A new limit above the held value changes nothing now; one below it does.
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.shown, 70u);
+    EXPECT_EQ(control.take(kSettleUs), 0u);
+    control.adjust(-1, 0);
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 50u);
+    control.finish(Reply::Applied, 50000);
+    EXPECT_EQ(control.applied, 50u);
+    // Turned off: back to the player's value.
+    control.hold(30, 0);
+    EXPECT_EQ(control.take(0), 30u);
+    control.finish(Reply::Applied, 30000);
+    control.release(0);
+    EXPECT_TRUE(control.busy());
+    EXPECT_EQ(control.take(0), 50u);
+}
+
+TEST(LiveBitrate, AFailedAutomaticChangeKeepsBothValues)
+{
+    using namespace moonlight::live_bitrate;
+    for (const Reply reply : {Reply::Refused, Reply::NoStream, Reply::DoesNotFit, Reply::NoAnswer})
+    {
+        Control control = LiveBitrate(80);
+        control.hold(40, 0);
+        EXPECT_EQ(control.take(0), 40u);
+        control.finish(Reply::Applied, 40000);
+        // Up to the player's value, and refused.
+        control.hold(80, 0);
+        EXPECT_EQ(control.take(0), 80u);
+        control.finish(reply, 0);
+        EXPECT_EQ(control.shown, 80u);
+        EXPECT_EQ(control.applied, 40u);
+        EXPECT_EQ(control.take(10 * kSettleUs), 0u);
+        EXPECT_EQ(control.support, reply == Reply::Refused ? Support::Refused : Support::Offered);
+    }
+}
+
+TEST(LiveBitrate, TurningAutomaticOffDuringARequestReturnsToThePlayersValue)
+{
+    using namespace moonlight::live_bitrate;
+    for (const unsigned asked : {30u, 80u})
+    {
+        Control control = LiveBitrate(80);
+        control.hold(40, 0);
+        control.take(0);
+        control.finish(Reply::Applied, 40000);
+        control.hold(asked, 0);
+        EXPECT_EQ(control.take(0), asked);
+        control.release(0);
+        control.finish(Reply::NoAnswer, 0);
+        EXPECT_EQ(control.held, 0u);
+        EXPECT_EQ(control.take(0), 80u);
+        control.finish(Reply::Applied, 80000);
+        EXPECT_EQ(control.applied, 80u);
+        EXPECT_FALSE(control.busy());
+    }
+}
+
+TEST(LiveBitrate, AutomaticBitrateKeepsThePcsLimits)
+{
+    using namespace moonlight::live_bitrate;
+    // A PC that rounds has not shown a limit.
+    Control rounds = LiveBitrate(80);
+    rounds.hold(60, 0);
+    rounds.take(0);
+    rounds.finish(Reply::Applied, 59000);
+    EXPECT_EQ(rounds.shown, 80u);
+    EXPECT_EQ(rounds.pc_limit, 0u);
+    // Under 500 Mbps there is no way back, so the player's value follows.
+    Control control = LiveBitrate(800, MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+    control.hold(600, 0);
+    EXPECT_EQ(control.take(0), 600u);
+    control.finish(Reply::Applied, 500000);
+    EXPECT_EQ(control.shown, 500u);
+    EXPECT_EQ(control.applied, 500u);
+    EXPECT_EQ(control.held, 0u);
+    // The PC's own limit is found while raising.
+    control = LiveBitrate(80);
+    control.hold(30, 0);
+    control.take(0);
+    control.finish(Reply::Applied, 30000);
+    control.hold(60, 0);
+    control.take(0);
+    control.finish(Reply::Applied, 45000);
+    EXPECT_EQ(control.applied, 45u);
+    EXPECT_EQ(control.chosen(), 45u);
+}
+
+// A stream of `chosen` Mbps over a link that carries `capacity` of it, second by second.
+struct AutoBitrateRun
+{
+    unsigned chosen = 80, current = 80, demand = 1000;
+    unsigned changes = 0, lossy = 0, highest = 0, lowest = 1000;
+    moonlight::auto_bitrate::Automatic automatic{};
+
+    void run(unsigned seconds, unsigned capacity, unsigned random_loss_every = 0)
+    {
+        for (unsigned second = 0; second < seconds; ++second)
+        {
+            const unsigned sent = std::min(current, demand);
+            moonlight::auto_bitrate::Second now{60, 0, false, std::min(sent, capacity) * 800u};
+            if (sent > capacity)
+                now.lost = 60u * (sent - capacity) / sent + 1u;
+            else if (random_loss_every && second % random_loss_every == 0)
+                now.lost = 1;
+            now.frames -= std::min<uint64_t>(now.lost, 60u);
+            lossy += now.lost ? 1u : 0u;
+            const unsigned next = automatic.decide(now, current, chosen);
+            EXPECT_LE(next, chosen);
+            changes += next != current ? 1u : 0u;
+            current = next;
+            highest = std::max(highest, current);
+            lowest = std::min(lowest, current);
+        }
+    }
+    void forget()
+    {
+        changes = lossy = highest = 0;
+        lowest = 1000;
+    }
+};
+
+TEST(AutoBitrate, SettlesUnderALimitedLinkWithoutSwinging)
+{
+    for (const unsigned capacity : {8u, 15u, 25u, 45u, 70u})
+    {
+        AutoBitrateRun link;
+        link.run(60, capacity);
+        EXPECT_LE(link.current, capacity);
+        link.forget();
+        // Half an hour later: a few short tests of a higher bitrate, each undone.
+        link.run(1800, capacity);
+        EXPECT_GE(link.current * 10u, capacity * 6u) << capacity;
+        EXPECT_LE(link.changes, 30u) << capacity;
+        EXPECT_LE(link.lossy * 100u, 1800u * 3u) << capacity;
+    }
+}
+
+TEST(AutoBitrate, ReturnsToTheChosenBitrateAndNeverAboveIt)
+{
+    AutoBitrateRun link;
+    link.run(40, 20);
+    EXPECT_LE(link.current, 20u);
+    link.forget();
+    link.run(1200, 1000);
+    EXPECT_EQ(link.current, 80u);
+    EXPECT_EQ(link.highest, 80u);
+    EXPECT_EQ(link.lossy, 0u);
+    // One step at a time.
+    EXPECT_GE(link.changes, 6u);
+    EXPECT_EQ(link.automatic.reason, moonlight::auto_bitrate::Reason::Clean);
+}
+
+TEST(AutoBitrate, IgnoresStrayLossAndQuietStreams)
+{
+    // One lost frame now and then is no reason, and neither is a lossy link that hardly
+    // carries anything.
+    AutoBitrateRun stray;
+    stray.run(600, 1000, 12);
+    EXPECT_EQ(stray.changes, 0u);
+    AutoBitrateRun quiet;
+    quiet.demand = 5;
+    quiet.run(600, 1000, 2);
+    EXPECT_EQ(quiet.changes, 0u);
+    // A lowered bitrate is not raised on the strength of a quiet scene.
+    AutoBitrateRun menu;
+    menu.current = 40;
+    menu.demand = 5;
+    menu.run(600, 1000);
+    EXPECT_EQ(menu.changes, 0u);
+}
+
+TEST(AutoBitrate, LowersForASlowDecoderAndRetriesAfterAFailure)
+{
+    using moonlight::auto_bitrate::Automatic;
+    using moonlight::auto_bitrate::Reason;
+    Automatic automatic;
+    const moonlight::auto_bitrate::Second slow{120, 0, true, 80000};
+    EXPECT_EQ(automatic.decide(slow, 100, 100), 100u);
+    EXPECT_EQ(automatic.decide(slow, 100, 100), 100u);
+    EXPECT_EQ(automatic.decide(slow, 100, 100), 75u);
+    EXPECT_EQ(automatic.reason, Reason::Decoder);
+    automatic.failed();
+    unsigned seconds = 0;
+    while (automatic.decide(slow, 100, 100) == 100u)
+        ASSERT_LT(++seconds, 30u);
+    EXPECT_EQ(seconds, Automatic::kRetrySeconds + Automatic::kSlowSeconds - 1u);
+    // It stops at the minimum, and leaves a lower choice alone.
+    unsigned current = 100;
+    for (int second = 0; second < 200; ++second)
+        current = automatic.decide({10, 50, true, 100}, current, 100);
+    EXPECT_EQ(current, Automatic::kMinimumMbps);
+    Automatic low;
+    for (int second = 0; second < 50; ++second)
+        EXPECT_EQ(low.decide({10, 50, true, 100}, 3, 3), 3u);
+}
+
+TEST(AutoBitrate, ReadsEachSecondOnceAndShowsTheLastReason)
+{
+    using namespace moonlight::auto_bitrate;
+    moonlight::StreamTally tally;
+    Feed from;
+    Reader reader;
+    Second second;
+    uint64_t bytes = 0, frames = 0, lost = 0;
+    unsigned read = 0;
+    for (uint64_t now = 1; now <= 10; ++now)
+    {
+        bytes += 1000000;
+        frames += 60;
+        lost += now == 9 ? 3 : 0;
+        tally.update(now * 1000000u, {bytes, frames, lost, 0}, now == 10 ? 20000 : 1000, 16666);
+        from.publish(tally);
+        if (!reader.next(from, second))
+            continue;
+        ++read;
+        EXPECT_EQ(second.frames, 60u);
+        EXPECT_EQ(second.lost, now == 9 ? 3u : 0u);
+        EXPECT_EQ(second.slow, now == 10);
+        EXPECT_EQ(second.kbps, 8000u);
+        EXPECT_FALSE(reader.next(from, second));
+    }
+    EXPECT_EQ(read, tally.tally.seconds);
+    EXPECT_GT(read, 3u);
+
+    char line[64];
+    format_status(line, sizeof(line), {60, 80, Reason::Network});
+    EXPECT_STREQ(line, "60 of 80 Mbps | lowered: frames lost");
+    format_status(line, sizeof(line), {80, 80, Reason::None});
+    EXPECT_STREQ(line, "80 of 80 Mbps");
+    format_status(line, sizeof(line), {});
+    EXPECT_STREQ(line, "");
+    publish({1000, 1000, Reason::Decoder});
+    EXPECT_EQ(status().current, 1000u);
+    EXPECT_EQ(status().chosen, 1000u);
+    EXPECT_EQ(status().reason, Reason::Decoder);
+    expect_hud_draws({}, 1);
+    publish({});
+}
+
 TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
 {
     const auto suggest = [](unsigned codec, unsigned resolution, unsigned fps, unsigned mbps)

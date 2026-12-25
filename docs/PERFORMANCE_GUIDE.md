@@ -47,6 +47,7 @@ When a stream ends, ProsperoLight looks at what it measured, one second at a tim
 | Anything else, or a bitrate [changed during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream) | No suggestion |
 
 - The first five seconds are left out, and at least 60 more are needed.
+- [Automatic bitrate](USER_GUIDE.md#automatic-bitrate) looks for the same two kinds of trouble during the stream. If it changed the bitrate, there is no suggestion.
 - About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.
 - A stream that used less than 30% of its setting gets no lower suggestion: its bitrate was not the problem.
 - A lower suggestion is three quarters of the setting, or of what the stream used if that is less.

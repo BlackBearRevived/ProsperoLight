@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "A PC nem látja a konzol streamjét. Indítsd újra a streamet.",
   "The PC could not copy the text. Type it instead.": "A PC nem tudta másolni a szöveget. Inkább írasd be.",
   "The PC did not answer, so the text may not be copied.": "A PC nem válaszolt, lehet, hogy a szöveg nincs másolva.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: lehet, hogy a PC nem kapta meg a teljes szöveget."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: lehet, hogy a PC nem kapta meg a teljes szöveget.",
+  "Automatic bitrate": "Automatikus bitráta",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Csökkenti a bitrátát, ha képkockák vesznek el vagy a dekódolás lemarad, majd lassan növeli, de soha nem a beállított fölé. Vibepollo szükséges a számítógépen.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Csökkentés után az 500 Mbps feletti közvetítés a következő közvetítésig legfeljebb 500 marad."
 }

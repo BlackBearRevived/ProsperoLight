@@ -230,7 +230,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
 		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
-		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp \
+		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp include/auto_bitrate.hpp \
 		include/send_text.hpp include/text_sender.hpp \
 		src/native_agc_present.hpp \
 		include/video_calibration.hpp include/hdr_tone_mapping.hpp \

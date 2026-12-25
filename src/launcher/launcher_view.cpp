@@ -795,6 +795,7 @@ void View::build()
     };
     host_bitrate.description =
         i18n::tr("This PC's bitrate for the selected codec. Each codec keeps its own.");
+    form_.add_toggle(kHostAutoBitrate, i18n::tr("Automatic bitrate"), false);
     form_.add_toggle(kMuteHost, i18n::tr("Mute host audio"), true).description = i18n::tr(
         "Stream audio to PS5 without playing it on the PC. Host audio routing must support this.");
     form_.add_toggle(kOptimizeHost, i18n::tr("Optimize game/display settings"), true).description =
@@ -1452,6 +1453,7 @@ void View::sync_settings_from_config()
     form_.set_choice(kHostIdleAction, host_settings.idle_quit ? 1 : 0);
     form_.set_toggle(kHostReconnect, host_settings.reconnect);
     form_.set_toggle(kHostWake, host_settings.wake_at_start);
+    form_.set_toggle(kHostAutoBitrate, host_settings.auto_bitrate);
     form_.set_choice(kHostExtensions, host_settings.extensions ? 1 : 0);
     form_.set_toggle(kMatchPs5Display, host_settings.match_ps5_display);
     form_.set_choice(kFractionalRefresh, static_cast<int>(host_settings.fractional_refresh));
@@ -1464,7 +1466,7 @@ void View::sync_settings_from_config()
     for (int id :
          {kMuteHost, kOptimizeHost, kHostQuit, kHostWake, kHostExtensions, kMatchPs5Display,
           kHostNetworkMode, kHostBitrate, kHostReset, kHostCommands, kHostCommandsConfirm,
-          kHostCommandsReset, kHostIdle, kHostIdleAction, kHostReconnect})
+          kHostCommandsReset, kHostIdle, kHostIdleAction, kHostReconnect, kHostAutoBitrate})
         form_.row(id)->disabled = !host;
     form_.row(kFractionalRefresh)->disabled = !host || !host_settings.match_ps5_display;
     form_.row(kHostVrr)->disabled = !host || !host_settings.extensions;
@@ -1492,6 +1494,13 @@ void View::sync_settings_from_config()
         std::string(i18n::tr("Bitrate")) + " \xC2\xB7 " + short_codec_name(codec);
     form_.row(kHostBitrate)->maximum = std::max(bitrate_max, static_cast<float>(host_bitrate));
     form_.set_slider(kHostBitrate, static_cast<float>(host_bitrate));
+    form_.row(kHostAutoBitrate)->description =
+        i18n::tr("Lowers the bitrate when frames are lost or decoding falls behind, then raises "
+                 "it slowly, never above the one you set. Needs Vibepollo on the PC.");
+    if (codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
+        form_.row(kHostAutoBitrate)->description +=
+            std::string(" ") + i18n::tr("Once lowered, a stream above 500 Mbps stays at 500 or "
+                                        "less until the next stream.");
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
@@ -1632,6 +1641,7 @@ void View::apply_setting(int id)
     case kHostDisplay:
     case kHostScale:
     case kHostBitrate:
+    case kHostAutoBitrate:
     case kHostNetworkMode:
     case kHostReset:
     case kHostCommands:
@@ -1659,6 +1669,8 @@ void View::apply_setting(int id)
             preferences.reconnect = form_.toggle_value(id);
         else if (id == kHostWake)
             preferences.wake_at_start = form_.toggle_value(id);
+        else if (id == kHostAutoBitrate)
+            preferences.auto_bitrate = form_.toggle_value(id);
         else if (id == kHostExtensions)
             preferences.extensions = form_.choice_index(id) == 1;
         else if (id == kMatchPs5Display)

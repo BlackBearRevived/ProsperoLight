@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "PC bu konsolun yayınını görmüyor. Yayını yeniden başlatın.",
   "The PC could not copy the text. Type it instead.": "PC metni kopyalayamadı. Bunun yerine yazdırın.",
   "The PC did not answer, so the text may not be copied.": "PC yanıt vermedi, metin kopyalanmamış olabilir.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC metnin tamamını almamış olabilir."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC metnin tamamını almamış olabilir.",
+  "Automatic bitrate": "Otomatik bit hızı",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Kareler kaybolduğunda veya kod çözme geride kaldığında bit hızını düşürür, sonra yavaşça artırır; ayarladığınız değerin üstüne asla çıkmaz. PC'de Vibepollo gerekir.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Düşürüldükten sonra 500 Mbps üzerindeki bir yayın, sonraki yayına kadar 500 veya altında kalır."
 }

@@ -58,10 +58,13 @@ struct Control
     unsigned applied = 0; // Mbps the PC uses
     unsigned maximum = kMaxMbps;
     unsigned pc_limit = 0; // the most the PC applied when asked for more; 0: unknown
+    unsigned held = 0;     // automatic bitrate keeps the stream under `shown`, here; 0: no
     unsigned sent = 0;     // Mbps in the request being answered; 0: none
-    bool changed = false;  // the bitrate may differ from the one the stream started with
-    bool save = false;     // to be saved for this PC once the PC has applied it
-    bool armed = false;    // ConfirmLower was shown
+    bool by_auto = false;  // the next request is automatic bitrate's, not the player's
+    bool sent_auto = false;
+    bool changed = false; // the bitrate may differ from the one the stream started with
+    bool save = false;    // to be saved for this PC once the PC has applied it
+    bool armed = false;   // ConfirmLower was shown
     uint64_t send_at = 0;
 
     void start(unsigned kbps, unsigned codec)
@@ -75,10 +78,35 @@ struct Control
     {
         return sent != 0;
     }
-    // Something is on its way to the PC, or waiting for the value to settle.
+    // The Mbps the PC should use.
+    unsigned target() const
+    {
+        return held ? held : shown;
+    }
+    // The player's value is on its way to the PC, or waiting to settle.
     bool busy() const
     {
-        return sending() || shown != applied;
+        return (sending() && !sent_auto) || (!by_auto && target() != applied);
+    }
+    // The most the PC gives a running stream, up to the player's value.
+    unsigned chosen() const
+    {
+        return std::min(shown, highest());
+    }
+
+    // Automatic bitrate: use this much, up to the player's value, which stays as it is.
+    void hold(unsigned mbps, uint64_t now)
+    {
+        held = mbps < shown ? mbps : 0;
+        by_auto = true;
+        send_at = now;
+    }
+    // Automatic bitrate was turned off: back to the player's value.
+    void release(uint64_t now)
+    {
+        held = 0;
+        by_auto = false;
+        send_at = now;
     }
 
     // One step up or down. `repeated`: a held D-pad, which never confirms anything.
@@ -118,6 +146,8 @@ struct Control
                 shown = (shown - 1u) / kStepMbps * kStepMbps;
         }
         save = false;
+        by_auto = false;
+        held = held < shown ? held : 0;
         send_at = now + kSettleUs;
         return Notice::None;
     }
@@ -125,13 +155,19 @@ struct Control
     // The Mbps to ask the PC for now; 0: nothing to send yet.
     unsigned take(uint64_t now)
     {
-        if (support != Support::Offered || sending() || shown == applied || now < send_at)
+        if (support != Support::Offered || sending() || target() == applied || now < send_at)
             return 0;
-        return sent = shown;
+        sent_auto = by_auto;
+        return sent = target();
     }
 
     void finish(Reply reply, unsigned applied_kbps)
     {
+        if (sent_auto)
+        {
+            finish_auto(reply, applied_kbps);
+            return;
+        }
         // Pressed again while the PC was answering: that value is sent next.
         const bool newer = shown != sent;
         if (reply == Reply::Applied && applied_kbps)
@@ -166,10 +202,39 @@ struct Control
         if (!save || busy())
             return 0;
         save = false;
-        return applied;
+        return shown;
     }
 
   private:
+    // The player's value only changes when the PC cannot go back to it.
+    void finish_auto(Reply reply, unsigned applied_kbps)
+    {
+        const bool newer = target() != sent;
+        const unsigned before = applied;
+        if (reply == Reply::Applied && applied_kbps)
+        {
+            applied = std::max((applied_kbps + 500u) / 1000u, 1u);
+            changed = true;
+            // Only a raise can meet the PC's limit.
+            pc_limit = sent > before && applied < sent ? applied : pc_limit;
+            shown = std::min(shown, highest());
+        }
+        else
+        {
+            changed = changed || reply == Reply::NoAnswer;
+            if (reply == Reply::Refused)
+            {
+                support = Support::Refused;
+                save = false;
+            }
+        }
+        // Turned off meanwhile: the player's value is sent next, if it differs.
+        if (!newer && by_auto)
+            held = applied;
+        held = held < shown ? held : 0;
+        sent = 0;
+        sent_auto = false;
+    }
     unsigned highest() const
     {
         const unsigned limit = std::min(maximum, kRuntimeMaxMbps);

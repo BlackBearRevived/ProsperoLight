@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "இந்தக் கன்சோலின் ஸ்ட்ரீமை PC காணவில்லை. ஸ்ட்ரீமை மீண்டும் தொடங்குங்கள்.",
   "The PC could not copy the text. Type it instead.": "PC உரையை நகலெடுக்க முடியவில்லை. பதிலாகத் தட்டச்சு செய்யுங்கள்.",
   "The PC did not answer, so the text may not be copied.": "PC பதிலளிக்கவில்லை, உரை நகலெடுக்கப்படாமல் இருக்கலாம்.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC முழு உரையையும் பெறாமல் இருக்கலாம்."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC முழு உரையையும் பெறாமல் இருக்கலாம்.",
+  "Automatic bitrate": "தானியங்கி பிட்ரேட்",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "பிரேம்கள் இழக்கப்பட்டால் அல்லது டிகோடிங் தாமதமானால் பிட்ரேட்டைக் குறைத்து, பின்னர் மெதுவாக உயர்த்தும்; நீங்கள் அமைத்ததை ஒருபோதும் தாண்டாது. கணினியில் Vibepollo தேவை.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "குறைக்கப்பட்ட பிறகு, 500 Mbps-க்கு மேலான ஸ்ட்ரீம் அடுத்த ஸ்ட்ரீம் வரை 500 அல்லது அதற்குக் குறைவாகவே இருக்கும்."
 }

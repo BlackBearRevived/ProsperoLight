@@ -634,5 +634,8 @@
   "The PC does not see this console's stream. Start the stream again.": "La komputilo ne vidas la fluon de ĉi tiu konzolo. Komencu la fluon denove.",
   "The PC could not copy the text. Type it instead.": "La komputilo ne povis kopii la tekston. Tajpu ĝin anstataŭe.",
   "The PC did not answer, so the text may not be copied.": "La komputilo ne respondis; la teksto eble ne estas kopiita.",
-  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: La komputilo eble ne ricevis la tutan tekston."
+  "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: La komputilo eble ne ricevis la tutan tekston.",
+  "Automatic bitrate": "Aŭtomata bitrapido",
+  "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Malaltigas la bitrapidon kiam kadroj perdiĝas aŭ malkodado malfruas, poste altigas ĝin malrapide, neniam super la agordita. Bezonas Vibepollo en la komputilo.",
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Post malaltigo, elsendo super 500 Mbps restas ĉe 500 aŭ malpli ĝis la sekva elsendo."
 }

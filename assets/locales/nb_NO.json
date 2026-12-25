@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "HEVC valgt for HDR",
   "VRR repeat near minimum": "Gjenta nær VRR-minimum",
   "Ask PC for VRR": "Be PC-en om VRR",
+  "VRR at 60 Hz": "VRR ved 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Opptil 60 FPS: for TV-er med 4K ved 60 Hz, men ikke ved 120 Hz.",
   "VRR immediate flips": "Vis VRR-bilder straks",
   "VRR re-flip repeats": "Vis VRR-bilder på nytt",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Bildet Sunshine koder. Velg TV-utgang under Skjerm og VRR.",

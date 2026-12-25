@@ -1740,7 +1740,7 @@ int main(int argc, char **argv)
             };
             visit(7); // Stream, with custom FPS
             script.push_back(right);
-            visit(9); // Display, with VRR
+            visit(10); // Display, with VRR
             script.push_back(right);
             visit(5, true); // Picture
             script.push_back(down);
@@ -2979,6 +2979,9 @@ int main(int argc, char **argv)
                 picture("vrr-timing"),
                 down,
                 enter,
+                picture("vrr-60hz"),
+                down,
+                enter,
                 picture("vrr-near-floor"),
                 down,
                 down,
@@ -3041,10 +3044,12 @@ int main(int argc, char **argv)
         expect(saved.video_codec == MOONLIGHT_VIDEO_CODEC_H264 && saved.hdr_enabled == 0,
                "choosing H.264 turns HDR off");
         expect(moonlight::presentation_mode() == 2u, "the new pacing row persists Paced+VRR");
-        expect(moonlight::vrr_options() ==
-                   (moonlight::kVrrOptionRepeatNearFloor | moonlight::kVrrOptionImmediateFlips),
-               "VRR repeat near minimum persists; without PyroWave, re-flip stays off and "
-               "immediate flips keep their default");
+        expect(
+            moonlight::vrr_options() ==
+                (moonlight::kVrrOptionStandardRate | moonlight::kVrrOptionRepeatNearFloor |
+                 moonlight::kVrrOptionImmediateFlips),
+            "VRR at 60 Hz and repeat near minimum persist; without PyroWave, re-flip stays off and "
+            "immediate flips keep their default");
         expect(saved.host_count &&
                    prosperolight::host_preferences(&saved.hosts[saved.selected_host]).quit_host,
                "per-PC host app quit toggle persists");

@@ -78,7 +78,7 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
             if (id == kHostIdleAction && !idle)
                 parent = kHostIdle;
             if ((id == kVrrTiming || id == kVrrNearFloor || id == kVrrHostRequest ||
-                 id == kVrrImmediateFlips || id == kVrrReflip) &&
+                 id == kVrrImmediateFlips || id == kVrrReflip || id == kVrrStandardRate) &&
                 !vrr)
                 parent = kPacing;
             if (id == kPeakBrightness && !tone_mapping)

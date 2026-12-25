@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "Επιλέχθηκε HEVC για HDR",
   "VRR repeat near minimum": "Επανάληψη κοντά στο ελάχιστο VRR",
   "Ask PC for VRR": "Αίτημα VRR στον υπολογιστή",
+  "VRR at 60 Hz": "VRR στα 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Έως 60 FPS: για τηλεοράσεις με 4K στα 60 Hz αλλά όχι στα 120 Hz.",
   "VRR immediate flips": "Άμεση προβολή με VRR",
   "VRR re-flip repeats": "Επανάληψη προβολής με VRR",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Η εικόνα που κωδικοποιεί το Sunshine. Η έξοδος της TV ρυθμίζεται στην Οθόνη και VRR.",

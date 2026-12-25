@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "HDR-i jaoks valiti HEVC",
   "VRR repeat near minimum": "Kordus VRR-i alampiiri lähedal",
   "Ask PC for VRR": "Küsi arvutilt VRR-i",
+  "VRR at 60 Hz": "VRR 60 Hz juures",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Kuni 60 FPS: teleritele, millel on 4K 60 Hz, kuid mitte 120 Hz juures.",
   "VRR immediate flips": "VRR-i kohene kuvamine",
   "VRR re-flip repeats": "VRR-i korduv kuvamine",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Sunshine'i kodeeritav pilt. Teleri väljundit muuda jaotises Ekraan ja VRR.",

@@ -89,7 +89,8 @@ The platform continues using its HDR calibration/output semantics as HEVC does;
 no separate dynamic-metadata output implementation is introduced.
 
 Fixed output requests the normal mode at FPS ≤60 and high refresh above 60.
-Paced+VRR requests HFR-capable variable output at every FPS and forces VSync;
+Paced+VRR requests HFR-capable variable output at every FPS, or 59.94 Hz up to 60 FPS
+with **VRR at 60 Hz**, and forces VSync;
 its source-dependent repeat policy is shared with native H.264/HEVC. See
 [frame pacing configuration](CONFIGURATION.md#custom-fps-and-low-rate-vrr-compensation).
 Outside that mode, V-Sync Off

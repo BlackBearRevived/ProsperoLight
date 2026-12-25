@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "Đã chọn HEVC cho HDR",
   "VRR repeat near minimum": "Lặp gần ngưỡng VRR tối thiểu",
   "Ask PC for VRR": "Yêu cầu VRR từ PC",
+  "VRR at 60 Hz": "VRR ở 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Tối đa 60 FPS: cho TV có 4K ở 60 Hz nhưng không có ở 120 Hz.",
   "VRR immediate flips": "Hiển thị khung hình VRR ngay",
   "VRR re-flip repeats": "Hiển thị lại khung hình VRR",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Hình ảnh do Sunshine mã hóa. Đặt đầu ra TV trong Màn hình và VRR.",

@@ -707,6 +707,30 @@ void *worker(void *)
                 }
             }
 
+            // At the 59.94 Hz ceiling, a picture facing a long wait gives way to the next one.
+            // PyroWave frames are independent, so it is skipped before decoding.
+            if (paced && ps5_vrr_output_active())
+            {
+                const uint64_t lead = preparation_lead.lead_us();
+                std::unique_lock<std::mutex> lock(s.mutex);
+                while (const uint64_t until = vrr_repeats.replacement_deadline(now_us() + lead))
+                {
+                    const uint64_t current = now_us();
+                    if (current + lead < until)
+                        s.wake.wait_for(lock, std::chrono::microseconds(until - lead - current),
+                                        [&] { return !s.running || !s.queue.empty(); });
+                    if (!s.running || s.queue.empty())
+                        break;
+                    s.decisions.record(frame.number, frame.rtp_timestamp, now_us(), until,
+                                       "drop-behind");
+                    frame = std::move(s.queue.front());
+                    s.queue.pop_front();
+                    ++s.stale;
+                }
+                if (!s.running)
+                    break;
+            }
+
             const uint64_t dequeued = now_us();
             // Unpaced never waits for a stale image when an actual successor
             // arrived after the first latest-picture selection. Skip work

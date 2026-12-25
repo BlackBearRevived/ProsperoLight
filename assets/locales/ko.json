@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "HDR용으로 HEVC 선택됨",
   "VRR repeat near minimum": "VRR 최솟값 근처에서 반복",
   "Ask PC for VRR": "PC에 VRR 요청",
+  "VRR at 60 Hz": "60 Hz VRR",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "60 FPS 이하: 4K를 60 Hz만 지원하고 120 Hz는 지원하지 않는 TV용.",
   "VRR immediate flips": "VRR 즉시 표시",
   "VRR re-flip repeats": "VRR 다시 표시",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Sunshine이 인코딩하는 영상입니다. TV 출력은 디스플레이 및 VRR에서 설정하세요.",

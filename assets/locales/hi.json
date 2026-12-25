@@ -484,6 +484,8 @@
   "HEVC selected for HDR": "HDR के लिए HEVC चुना गया",
   "VRR repeat near minimum": "न्यूनतम VRR के पास दोहराएँ",
   "Ask PC for VRR": "पीसी से VRR का अनुरोध करें",
+  "VRR at 60 Hz": "VRR at 60 Hz",
+  "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.": "Up to 60 FPS: for TVs with 4K at 60 Hz but not at 120 Hz.",
   "VRR immediate flips": "तुरंत VRR फ़्रेम दिखाएँ",
   "VRR re-flip repeats": "VRR फ़्रेम फिर दिखाएँ",
   "The picture Sunshine encodes. Set the TV output in Display & VRR.": "Sunshine द्वारा एन्कोड की गई तस्वीर। टीवी आउटपुट डिस्प्ले और VRR में सेट करें।",

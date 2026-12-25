@@ -56,6 +56,7 @@ enum FormId
     kVrrNearFloor,
     kVrrHostRequest,
     kVrrImmediateFlips,
+    kVrrStandardRate,
     kDecoderLevel,
     kDecoderPictures,
     kOutput,

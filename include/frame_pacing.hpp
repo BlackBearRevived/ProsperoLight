@@ -491,7 +491,7 @@ class VrrRepeatPolicy
         reserve_.configure(profile_);
         spacing_feedback_.configure(profile_);
         // The ceiling is the selected output mode: 119.88 Hz, or 59.94 Hz where
-        // 120 Hz is refused or would lower the resolution. Callers pass the mode,
+        // 120 Hz is refused or the user keeps VRR at 60 Hz. Callers pass the mode,
         // not the momentary scanout rate. WSI may round 119.88 Hz to 120.00:
         // never assume the rounded value allows a faster scanout than the PS5
         // VideoOut HFR mode.
@@ -557,7 +557,14 @@ class VrrRepeatPolicy
     }
     bool repeat_near_floor() const
     {
-        return near_floor_;
+        return near_floor_ || slow_ceiling();
+    }
+    // At 59.94 Hz a repeat occupies the display for a whole 60 FPS frame, and
+    // two scanouts do not fit in a 50--59 FPS period. Always repeat near the
+    // VRR minimum there; the option only matters at 119.88 Hz.
+    bool slow_ceiling() const
+    {
+        return display_floor_us_ > 16000;
     }
     // 48 Hz is 20833 us; leave room for flip polling and submission.
     static constexpr uint64_t kNearFloorRepeatUs = 19000;
@@ -566,6 +573,23 @@ class VrrRepeatPolicy
     static constexpr uint64_t kNearFloorLatestRepeatUs = 20500;
     // Longest source period shown once per frame with near-floor repeats.
     static constexpr uint64_t kNearFloorSingleScanoutUs = 20000;
+    // A picture that would wait this long for its slot is replaced by the next
+    // one. At 60 FPS the replacement then follows the picture on screen by about
+    // 19.4 ms, inside the VRR range, so no repeat is needed in between.
+    static constexpr uint64_t kReplaceWaitUs = 14000;
+    // 60.00 FPS is slightly faster than the 59.94 Hz ceiling, so waiting time
+    // builds up there and spacing cannot win it back: only skipping a picture
+    // can. Returns 0 to show a picture ready at ready_us as usual, else how long
+    // to hold it for a newer one. The holder still shows it when none comes, so
+    // the last picture before a pause is never lost.
+    uint64_t replacement_deadline(uint64_t ready_us) const
+    {
+        if (!slow_ceiling() || low_ || !submitted_at_ ||
+            display_floor_us_ <= moving_period_ * 98 / 100 ||
+            submitted_at_ + display_floor_us_ < ready_us + kReplaceWaitUs)
+            return 0;
+        return submitted_at_ + kNearFloorLatestRepeatUs;
+    }
     void observe_picture(uint64_t pts, uint32_t frame_number = 0)
     {
         if (!pts || !last_pts_ || pts <= last_pts_ || pts - last_pts_ >= 1000000)
@@ -729,10 +753,12 @@ class VrrRepeatPolicy
             return next_;
         const uint64_t grace = profile_ == 0 ? 750 : profile_ == 1 ? 1500 : 2500;
         const uint64_t expected = last_picture_at_ + period_;
-        if (!low_ && near_floor_)
+        if (!low_ && repeat_near_floor())
         {
             uint64_t due = submitted_at_ + kNearFloorRepeatUs;
-            if (last_was_picture_)
+            if (last_was_picture_ && slow_ceiling())
+                due = submitted_at_ + kNearFloorLatestRepeatUs;
+            else if (last_was_picture_)
                 due = std::max(
                     due, std::min(expected + grace, submitted_at_ + kNearFloorLatestRepeatUs));
             return std::max(next_, due);
@@ -743,7 +769,8 @@ class VrrRepeatPolicy
             return next_;
         // Watchdog remains no more than 16 ms after the last repeat;
         // if the source is absent we must eventually send the same surface.
-        const uint64_t watchdog = submitted_at_ + UINT64_C(16000);
+        const uint64_t watchdog =
+            submitted_at_ + std::max<uint64_t>(UINT64_C(16000), display_floor_us_);
         return std::min(std::max(next_, expected + grace), watchdog);
     }
     void repeated(uint64_t submitted)
@@ -796,7 +823,8 @@ class VrrRepeatPolicy
     {
         // Use the same adaptive repeat policy for every negotiated rate.
         // Sparse capture lowers scanout cadence; fresh motion restores it.
-        const uint64_t single = near_floor_ ? kNearFloorSingleScanoutUs : kSingleScanoutLimitUs;
+        const uint64_t single =
+            repeat_near_floor() ? kNearFloorSingleScanoutUs : kSingleScanoutLimitUs;
         copies_ = unsigned((period_ + single - 1) / single);
         low_ = copies_ > 1;
         // Minimum 60 Hz repetition leaves zero slack at exact 30 FPS: a

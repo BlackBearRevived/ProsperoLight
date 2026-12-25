@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC možná nedostalo celý text.",
   "Automatic bitrate": "Automatický datový tok",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Sníží datový tok, když se ztrácejí snímky nebo dekódování nestíhá, a pak ho pomalu zvyšuje, nikdy ne nad vámi nastavený. Vyžaduje Vibepollo v počítači.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Stream nad 500 Mbps zůstane po snížení na 500 nebo méně až do dalšího streamu."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Stream nad 500 Mbps zůstane po snížení na 500 nebo méně až do dalšího streamu.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Počítač posílá každý snímek jako jeden řez, který se dekóduje pomalu. Zkuste nižší datový tok nebo jiný kodér v počítači, například NVENC."
 }

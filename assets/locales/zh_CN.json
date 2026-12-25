@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight：电脑可能没有收到完整的文本。",
   "Automatic bitrate": "自动码率",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "丢帧或解码跟不上时降低码率，之后再慢慢提高，但不会超过您设置的值。电脑上需要 Vibepollo。",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "超过 500 Mbps 的串流一旦降低，在下次串流之前会保持在 500 或更低。"
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "超过 500 Mbps 的串流一旦降低，在下次串流之前会保持在 500 或更低。",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "电脑将每一帧作为单个切片发送，解码较慢。\n请尝试降低码率，或在电脑上改用其他编码器，\n例如 NVENC。"
 }

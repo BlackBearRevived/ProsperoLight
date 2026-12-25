@@ -196,6 +196,17 @@ inline BitrateSuggestion suggest_bitrate(const moonlight_stream_tally_t &t,
     return out;
 }
 
+// Decoding fell behind and the PC's encoder sent every frame as one slice, which the
+// PS5 cannot decode in parallel: about six times the time per kilobyte of eight slices
+// (docs/PERFORMANCE_ROUND_4.md). Needs less of a stream than a suggestion, because such
+// a stream is often given up early.
+inline bool slowed_by_single_slice(const moonlight_stream_tally_t &t)
+{
+    constexpr unsigned kMinimumSeconds = 10;
+    return t.slices == 1 && t.seconds >= kMinimumSeconds &&
+           uint64_t(t.slow_decode_seconds) * 10u >= t.seconds;
+}
+
 // A suggestion and the saved PC it is about, for the launcher to ask about once.
 struct BitrateOffer
 {
@@ -205,5 +216,10 @@ struct BitrateOffer
     // The game, when its own bitrate was streamed: the suggestion is then for it alone.
     int app_id = 0;
     std::string app_name;
+    bool single_slice = false; // slowed_by_single_slice: explained, also without a suggestion
+    bool pending() const
+    {
+        return suggestion.suggested_mbps || single_slice;
+    }
 };
 } // namespace moonlight

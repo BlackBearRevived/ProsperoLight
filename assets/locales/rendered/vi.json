@@ -638,6 +638,7 @@
   "Automatic bitrate": "Bitrate tự động",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Giảm bitrate khi mất khung hình hoặc giải mã bị chậm, sau đó tăng dần lại, không bao giờ vượt mức bạn đã đặt. Cần Vibepollo trên PC.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Sau khi giảm, luồng trên 500 Mbps sẽ giữ ở mức 500 trở xuống cho đến luồng tiếp theo.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC gửi mỗi khung hình thành một lát duy nhất nên giải mã chậm. Hãy thử bitrate thấp hơn hoặc bộ mã hóa khác trên PC, chẳng hạn như NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

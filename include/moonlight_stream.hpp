@@ -80,6 +80,7 @@ extern "C"
         uint32_t lossy_seconds;       /* with a frame the network lost or damaged */
         uint32_t slow_decode_seconds; /* with decoding over the frame period */
         uint32_t sustained_kbps;      /* video received in the busiest ten seconds */
+        uint32_t slices;              /* most slices seen in a frame, 0 when not counted */
         uint64_t frames;
         uint64_t lost_frames;
         uint32_t bitrate_changed; /* the bitrate was changed while streaming */

@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: PC முழு உரையையும் பெறாமல் இருக்கலாம்.",
   "Automatic bitrate": "தானியங்கி பிட்ரேட்",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "பிரேம்கள் இழக்கப்பட்டால் அல்லது டிகோடிங் தாமதமானால் பிட்ரேட்டைக் குறைத்து, பின்னர் மெதுவாக உயர்த்தும்; நீங்கள் அமைத்ததை ஒருபோதும் தாண்டாது. கணினியில் Vibepollo தேவை.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "குறைக்கப்பட்ட பிறகு, 500 Mbps-க்கு மேலான ஸ்ட்ரீம் அடுத்த ஸ்ட்ரீம் வரை 500 அல்லது அதற்குக் குறைவாகவே இருக்கும்."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "குறைக்கப்பட்ட பிறகு, 500 Mbps-க்கு மேலான ஸ்ட்ரீம் அடுத்த ஸ்ட்ரீம் வரை 500 அல்லது அதற்குக் குறைவாகவே இருக்கும்.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC ஒவ்வொரு ஃபிரேமையும் ஒரே ஸ்லைஸாக அனுப்புகிறது, அதை டிகோட் செய்வது மெதுவானது. குறைந்த பிட்ரேட் அல்லது PC இல் NVENC போன்ற வேறு என்கோடரை முயற்சிக்கவும்."
 }

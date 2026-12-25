@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: Ο υπολογιστής ίσως δεν έλαβε όλο το κείμενο.",
   "Automatic bitrate": "Αυτόματος ρυθμός bit",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Μειώνει τον ρυθμό bit όταν χάνονται καρέ ή καθυστερεί η αποκωδικοποίηση και μετά τον αυξάνει αργά, ποτέ πάνω από αυτόν που ορίσατε. Απαιτεί Vibepollo στον υπολογιστή.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Μετά τη μείωση, μια ροή πάνω από 500 Mbps μένει στα 500 ή λιγότερο μέχρι την επόμενη ροή."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Μετά τη μείωση, μια ροή πάνω από 500 Mbps μένει στα 500 ή λιγότερο μέχρι την επόμενη ροή.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Ο υπολογιστής στέλνει κάθε καρέ ως ένα slice, που αποκωδικοποιείται αργά. Δοκιμάστε χαμηλότερο bitrate ή άλλον κωδικοποιητή στον υπολογιστή, όπως το NVENC."
 }

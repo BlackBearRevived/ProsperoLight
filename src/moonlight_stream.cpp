@@ -8632,6 +8632,7 @@ done:
             renderer.latency_calls ? renderer.callback_to_flip_total_us / renderer.latency_calls
                                    : 0;
         metrics->tally = renderer.tally.tally;
+        metrics->tally.slices = renderer.observed_slices_max;
 #if PROSPEROLIGHT_PYROWAVE
         if (use_pyrowave)
             metrics->tally = prosperolight::pyrowave::stream_tally();

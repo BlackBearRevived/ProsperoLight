@@ -638,6 +638,7 @@
   "Automatic bitrate": "Otomatik bit hızı",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Kareler kaybolduğunda veya kod çözme geride kaldığında bit hızını düşürür, sonra yavaşça artırır; ayarladığınız değerin üstüne asla çıkmaz. PC'de Vibepollo gerekir.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Düşürüldükten sonra 500 Mbps üzerindeki bir yayın, sonraki yayına kadar 500 veya altında kalır.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Bilgisayar her kareyi tek dilim olarak gönderiyor ve bunun kodunu çözmek yavaş. Daha düşük bir bit hızı veya bilgisayarda NVENC gibi başka bir kodlayıcı deneyin.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

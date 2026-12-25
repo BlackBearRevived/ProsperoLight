@@ -638,6 +638,7 @@
   "Automatic bitrate": "Automatisk bithastighet",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Sänker bithastigheten när bildrutor går förlorade eller avkodningen halkar efter och höjer den sedan långsamt, aldrig över den du valt. Kräver Vibepollo på datorn.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Efter en sänkning stannar en ström över 500 Mbps på 500 eller lägre till nästa ström.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Datorn skickar varje bildruta som en enda slice, som är långsam att avkoda. Prova en lägre bithastighet eller en annan kodare på datorn, till exempel NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

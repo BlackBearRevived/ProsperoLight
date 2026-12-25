@@ -103,7 +103,8 @@ class View
     {
         pending_idle_ = minutes;
     }
-    // The bitrate the last stream suggests: asked about once, when nothing else is open.
+    // The bitrate the last stream suggests, and whether single-slice frames slowed it:
+    // shown once, when nothing else is open.
     void suggest_bitrate(const moonlight::BitrateOffer &offer)
     {
         bitrate_offer_ = offer;

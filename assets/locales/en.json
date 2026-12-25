@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: The PC may not have received the whole text.",
   "Automatic bitrate": "Automatic bitrate",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC."
 }

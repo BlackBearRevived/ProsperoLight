@@ -389,9 +389,9 @@ int main(int argc, char **argv)
     for (;;)
     {
         launcher::Selection selection;
-        const launcher::Result result = launcher::Run(
-            &selection, stream_error, idle_minutes,
-            bitrate_offer.suggestion.suggested_mbps ? &bitrate_offer : nullptr, first_start);
+        const launcher::Result result =
+            launcher::Run(&selection, stream_error, idle_minutes,
+                          bitrate_offer.pending() ? &bitrate_offer : nullptr, first_start);
         first_start = false;
         stream_error[0] = '\0';
         idle_minutes = 0;
@@ -525,6 +525,7 @@ int main(int argc, char **argv)
         idle_minutes = metrics.idle_minutes;
         bitrate_offer = {selection.host, selection.host_port,
                          moonlight::suggest_bitrate(metrics.tally, options)};
+        bitrate_offer.single_slice = moonlight::slowed_by_single_slice(metrics.tally);
         if (options.game.own & MOONLIGHT_GAME_OWN_BITRATE)
         {
             bitrate_offer.app_id = selection.app_id;
@@ -533,14 +534,14 @@ int main(int argc, char **argv)
         prosperolight_debug_line(
             "bitrate",
             "reason=%s codec=%u setting=%u suggested=%u Mbps | seconds=%u lossy=%u slow_decode=%u "
-            "frames=%llu lost=%llu sustained=%u kbps",
+            "frames=%llu lost=%llu sustained=%u kbps slices=%u single_slice=%d",
             moonlight::bitrate_reason_name(bitrate_offer.suggestion.reason),
             bitrate_offer.suggestion.codec, bitrate_offer.suggestion.current_mbps,
             bitrate_offer.suggestion.suggested_mbps, metrics.tally.seconds,
             metrics.tally.lossy_seconds, metrics.tally.slow_decode_seconds,
             static_cast<unsigned long long>(metrics.tally.frames),
             static_cast<unsigned long long>(metrics.tally.lost_frames),
-            metrics.tally.sustained_kbps);
+            metrics.tally.sustained_kbps, metrics.tally.slices, bitrate_offer.single_slice ? 1 : 0);
         const bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
                                   selection.hdr_enabled != 0 ||
                                   prosperolight::game_settings::stream_pacing(options) == 2u;

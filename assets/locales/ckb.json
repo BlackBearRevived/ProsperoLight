@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: لەوانەیە کۆمپیوتەر هەموو دەقەکەی پێنەگەیشتبێت.",
   "Automatic bitrate": "بیتڕەیتی خۆکار",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "بیتڕەیت کەم دەکاتەوە کاتێک فرەیم ون دەبن یان دیکۆدکردن دوا دەکەوێت، پاشان بە هێواشی زیادی دەکات، بەڵام هەرگیز لەوەی داتناوە زیاتر نابێت. پێویستی بە Vibepollo هەیە لەسەر کۆمپیوتەرەکە.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "دوای کەمکردنەوە، پەخشی سەروو 500 Mbps تا پەخشی داهاتوو لە 500 یان کەمتر دەمێنێتەوە."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "دوای کەمکردنەوە، پەخشی سەروو 500 Mbps تا پەخشی داهاتوو لە 500 یان کەمتر دەمێنێتەوە.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "کۆمپیوتەرەکە هەر فرەیمێک وەک یەک پارچە دەنێرێت،\nکە کردنەوەی خاوە.\nبیترەیتێکی کەمتر یان ئینکۆدەرێکی تر\nلە کۆمپیوتەرەکە تاقی بکەرەوە، وەک NVENC."
 }

@@ -47,6 +47,7 @@ When a stream ends, ProsperoLight looks at what it measured, one second at a tim
 | Anything else, or a bitrate [changed during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream) | No suggestion |
 
 - The first five seconds are left out, and at least 60 more are needed.
+- If decoding was slow and the PC sent [one slice per frame](#one-slice-per-frame), the message says so. That needs only 10 seconds and also appears without a suggestion.
 - [Automatic bitrate](USER_GUIDE.md#automatic-bitrate) looks for the same two kinds of trouble during the stream. If it changed the bitrate, there is no suggestion.
 - About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.
 - A stream that used less than 30% of its setting gets no lower suggestion: its bitrate was not the problem.
@@ -54,6 +55,15 @@ When a stream ends, ProsperoLight looks at what it measured, one second at a tim
 - A higher one is a quarter more, never above 80 Mbps for HEVC over 90 FPS, 110 Mbps for other HEVC, 80 Mbps for H.264 or 500 Mbps for PyroWave. H.264 at 4K above 60 FPS never gets one.
 
 These thresholds are cautious first choices based on the limits on this page, not the result of a separate study. A stream started from a home screen shortcut that closes ProsperoLight afterwards shows no suggestion. With **Diagnostic logs** on, the session log has a `bitrate` line with the measurements and the reason, also when nothing is suggested; please include it if a suggestion looks wrong.
+
+## One slice per frame
+
+ProsperoLight asks the PC to split each H.264 or HEVC frame into eight slices, which the PS5 decodes in parallel. Some encoders ignore this and send one slice, such as Sunshine's Vulkan encoder on Linux ([#49](https://github.com/BlackBearRevived/ProsperoLight/issues/49)). A frame then takes about 6 ms plus 256 µs per KB to decode, so 4K60 keeps up only to roughly 20 Mbps of actual video.
+
+The **Stream** row of the statistics shows the slices received and requested, for example `slices 1/8`. If it shows one:
+
+- Lower the bitrate, or use a lower frame rate.
+- Use another encoder on the PC. With an NVIDIA card on Linux, look for `Encoder [nvenc] failed` or a CUDA error in Sunshine's log: Sunshine falls back to Vulkan when NVENC does not start.
 
 ## PyroWave network guidance
 

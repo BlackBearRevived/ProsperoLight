@@ -638,6 +638,7 @@
   "Automatic bitrate": "Automatische Bitrate",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Senkt die Bitrate, wenn Bilder verloren gehen oder das Dekodieren nicht nachkommt, und erhöht sie dann langsam wieder, nie über die eingestellte. Benötigt Vibepollo auf dem PC.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Ein Stream über 500 Mbps bleibt nach dem Senken bis zum nächsten Stream bei höchstens 500.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Der PC sendet jedes Bild als einen einzigen Slice, der sich nur langsam decodieren lässt. Versuche eine niedrigere Bitrate oder einen anderen Encoder auf dem PC, zum Beispiel NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

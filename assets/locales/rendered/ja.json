@@ -638,6 +638,7 @@
   "Automatic bitrate": "自動ビットレート",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "フレームの損失やデコードの遅れがあるとビットレートを下げ、その後ゆっくり上げます。設定した値を超えることはありません。PCにVibepolloが必要です。",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "500 Mbpsを超えるストリームは、一度下げると次のストリームまで500以下のままです。",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PCが各フレームを1つのスライスで送信しているため、\nデコードに時間がかかります。\nビットレートを下げるか、PCでNVENCなど\n別のエンコーダーを試してください。",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

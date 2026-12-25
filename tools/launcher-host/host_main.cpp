@@ -1843,7 +1843,12 @@ int main(int argc, char **argv)
                         {{60, 0},
                          {1, 0, Direction::none, nullptr, 0, nullptr,
                           [reason](launcher::Model &model, launcher::View &view)
-                          { view.suggest_bitrate(suggestion_for(model, reason)); }},
+                          {
+                              // The decoder's dialog with its longest text.
+                              auto offered = suggestion_for(model, reason);
+                              offered.single_slice = reason == moonlight::BitrateReason::Decoder;
+                              view.suggest_bitrate(offered);
+                          }},
                          {60, 0, Direction::none, moonlight::bitrate_reason_name(reason)},
                          {20, back}},
                         "");
@@ -2118,6 +2123,25 @@ int main(int argc, char **argv)
                       }}},
                     "");
         };
+        // One slice per frame is explained even when no bitrate is suggested, once.
+        session("single-slice",
+                {{60, 0},
+                 {1, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &view)
+                  {
+                      auto offered = suggestion_for(model, moonlight::BitrateReason::TooShort);
+                      offered.suggestion.suggested_mbps = 0;
+                      offered.single_slice = true;
+                      view.suggest_bitrate(offered);
+                  }},
+                 {60, 0, Direction::none, "warning", 0, nullptr,
+                  [](launcher::Model &, launcher::View &view)
+                  { expect(!view.dialog_title().empty(), "single-slice frames are explained"); }},
+                 {30, confirm},
+                 {60, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &, launcher::View &view)
+                  { expect(view.dialog_title().empty(), "the explanation is shown once"); }}},
+                "");
         offer(moonlight::BitrateReason::Decoder, {10, 0});
         expect(prosperolight::host_preferences(&host).bitrate_mbps == before,
                "Not now changes nothing");

@@ -172,7 +172,7 @@ struct Automatic
     std::array<Second, kWindow> window{};
     std::size_t count = 0;
     unsigned settle = 0, clean = 0, wait = kCleanSeconds;
-    unsigned before = 0;  // the bitrate that worked, while a higher one is being tested
+    unsigned before = 0; // the bitrate that worked, while a higher one is being tested
     bool testing = false;
 
     // The bitrate setting that sends this much video: the host keeps about a fifth for
@@ -218,9 +218,8 @@ inline Status status()
 // "60 of 80 Mbps | lowered: frames lost"; empty while it is not at work.
 inline void format_status(char *line, std::size_t capacity, const Status &status)
 {
-    static constexpr const char *kReasons[] = {"", " | lowered: frames lost",
-                                               " | lowered: slow decoding",
-                                               " | raised: clean stream"};
+    static constexpr const char *kReasons[] = {
+        "", " | lowered: frames lost", " | lowered: slow decoding", " | raised: clean stream"};
     if (status.current)
         std::snprintf(line, capacity, "%u of %u Mbps%s", status.current, status.chosen,
                       kReasons[static_cast<unsigned>(status.reason)]);

@@ -638,6 +638,7 @@
   "Automatic bitrate": "Aŭtomata bitrapido",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Malaltigas la bitrapidon kiam kadroj perdiĝas aŭ malkodado malfruas, poste altigas ĝin malrapide, neniam super la agordita. Bezonas Vibepollo en la komputilo.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Post malaltigo, elsendo super 500 Mbps restas ĉe 500 aŭ malpli ĝis la sekva elsendo.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "La komputilo sendas ĉiun bildon kiel unu tranĉon, kiu malkodiĝas malrapide. Provu malpli altan bitrapidon aŭ alian kodilon en la komputilo, ekzemple NVENC.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

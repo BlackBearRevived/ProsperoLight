@@ -638,6 +638,7 @@
   "Automatic bitrate": "자동 비트레이트",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "프레임이 손실되거나 디코딩이 늦어지면 비트레이트를 낮춘 다음 천천히 높입니다. 설정한 값을 넘지 않습니다. PC에 Vibepollo가 필요합니다.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "500 Mbps를 넘는 스트림은 한 번 낮아지면 다음 스트림까지 500 이하로 유지됩니다.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC가 각 프레임을 슬라이스 하나로 보내 디코딩이 느립니다. 비트레이트를 낮추거나 PC에서 NVENC 같은 다른 인코더를 사용해 보세요.",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

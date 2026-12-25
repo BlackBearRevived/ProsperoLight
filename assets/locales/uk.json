@@ -637,5 +637,6 @@
   "ProsperoLight: The PC may not have received the whole text.": "ProsperoLight: ПК міг отримати не весь текст.",
   "Automatic bitrate": "Автоматичний бітрейт",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Знижує бітрейт, коли втрачаються кадри або відстає декодування, потім повільно підвищує його, але не вище заданого. Потрібен Vibepollo на ПК.",
-  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Після зниження потік понад 500 Mbps залишається на рівні 500 або нижче до наступного потоку."
+  "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Після зниження потік понад 500 Mbps залишається на рівні 500 або нижче до наступного потоку.",
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "ПК надсилає кожен кадр одним слайсом, який декодується повільно. Спробуйте нижчий бітрейт або інший кодувальник на ПК, наприклад NVENC."
 }

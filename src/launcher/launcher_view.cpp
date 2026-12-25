@@ -1073,6 +1073,7 @@ void View::build()
     unpair_dialog_.style.width = 720.0f;
     switch_dialog_.style.width = 800.0f;
     bitrate_dialog_.style.width = 800.0f;
+    bitrate_dialog_.style.body_lines = 8; // the bitrates and why decoding was slow
     check_dialog_.style.width = 800.0f;
     sleep_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
@@ -2187,7 +2188,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
     ConnectionCheck checked;
-    if (quiet() && bitrate_offer_.suggestion.suggested_mbps)
+    if (quiet() && bitrate_offer_.pending())
         open_bitrate_offer(feedback);
     else if (quiet() && model_.TakeConnectionCheck(&checked))
         open_connection_check(checked, feedback);
@@ -2563,8 +2564,23 @@ void View::open_bitrate_offer(ui::Feedback &feedback)
 {
     const moonlight::BitrateSuggestion &suggestion = bitrate_offer_.suggestion;
     const moonlight_config_host_t *host = model_.FindHost(bitrate_offer_.host, bitrate_offer_.port);
-    if (!host || model_.session_only())
+    const char *single_slice =
+        bitrate_offer_.single_slice
+            ? i18n::tr("The PC sends each frame as one slice, which is slow to decode. Try a "
+                       "lower bitrate or another encoder on the PC, such as NVENC.")
+            : nullptr;
+    if (!host || model_.session_only() || !suggestion.suggested_mbps)
     {
+        // Nothing to save: only say why the stream was slow.
+        if (single_slice)
+        {
+            ui::DialogContent content;
+            content.icon = ui::StatusKind::warning;
+            content.title = i18n::tr("The PS5's decoder limited this stream.");
+            content.body = single_slice;
+            content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+            check_dialog_.open(std::move(content), feedback);
+        }
         bitrate_offer_ = {};
         return;
     }
@@ -2584,6 +2600,8 @@ void View::open_bitrate_offer(ui::Feedback &feedback)
                                                      : std::string(host->address)) +
                    " \xC2\xB7 " + short_codec_name(suggestion.codec) + "\n" + current + "\n" +
                    suggested;
+    if (single_slice)
+        content.body += std::string("\n") + single_slice;
     content.buttons = {{i18n::tr("Not now")},
                        {bitrate_offer_.app_name.empty() ? i18n::tr("Use for this PC")
                                                         : i18n::tr("Use for this game"),

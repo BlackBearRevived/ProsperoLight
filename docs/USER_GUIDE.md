@@ -160,6 +160,21 @@ Turn on **Settings → PC settings → Wake PC at start** for a PC you want woke
 - It happens once each time the app starts. Coming back to the launcher after a stream never wakes the PC, so you can put it to sleep from the stream. If the PS5 rests with ProsperoLight open, resuming it may not count as a start.
 - A forwarder waits up to 90 seconds after the packet for the PC to answer, instead of giving up after about 15.
 
+### Put a PC to sleep
+
+On the **PCs** page, an online, paired PC that runs Vibepollo 2.18.9 or newer has a **Sleep** action after **Check connection**. Sunshine, Apollo and older Vibepollo versions have no request for it, so the action is not shown. During a stream, a [server command](#pc-commands-apollo-and-vibepollo) can still do it.
+
+Allow it on the PC first; it is off for every device:
+
+1. Open Vibepollo's web page and go to **Devices**.
+2. Edit this PS5 and turn on **Allow this device to put the PC to sleep**. This is separate from the streaming permissions.
+
+**Sleep** asks before it does anything. The page then shows **Going to sleep** until the PC stops answering, and after that the PC is offline and can be woken with **Wake PC**. If the PC still answers after 30 seconds, a message says that it did not go to sleep; ProsperoLight does not ask it again by itself.
+
+A PC that is in use refuses to sleep. A game you left with **Disconnect** counts too. If a game is running, the question names it and offers **Quit game and sleep**; unsaved progress is lost. Another device's stream or a remote session is never ended: the message says that the PC is in use.
+
+See [Troubleshooting](TROUBLESHOOTING.md#the-pc-does-not-go-to-sleep-or-wakes-up-again).
+
 ### Multiple controllers
 
 Up to four PS5 controllers can join the same streaming session. Turn on another controller and select a separate PS5 user when prompted, before or during the stream. The first controller controls the on-screen keyboard and mouse-mode toggle; **Touchpad + L1** and **Touchpad + R1** work on every controller. The host and individual games determine whether PlayStation-specific feedback is available.

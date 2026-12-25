@@ -34,7 +34,8 @@ struct HostStatus
     bool known = false; // false until the PC has answered or failed once
     bool online = false;
     bool paired = false;
-    bool one_time_pin = false; // the PC can create a PIN to be typed here
+    bool one_time_pin = false;  // the PC can create a PIN to be typed here
+    bool sleep_request = false; // its host can be asked to put the PC to sleep
     unsigned app_count = 0;
     int current_app_id = 0;
     char running[64] = {}; // name of the app Sunshine is running, when it is in the list
@@ -93,6 +94,14 @@ struct ConnectionCheck
 
 // The wake request is queued/running, then the launcher watches for recovery.
 enum class WakeState : std::uint8_t
+{
+    none,
+    sending,
+    checking,
+};
+
+// The sleep request is queued/running, then the launcher watches the PC go offline.
+enum class SleepState : std::uint8_t
 {
     none,
     sending,
@@ -206,6 +215,13 @@ class Model
     // True only for a selected saved PC known offline with a valid stored MAC
     // and no wake request already in flight or queued.
     bool can_wake_selected() const;
+    SleepState sleep_state() const
+    {
+        return sleep_state_;
+    }
+    // The selected PC is online and paired, its host has the sleep request, and
+    // nothing else is being asked of it.
+    bool can_sleep_selected() const;
     // Changes whenever the PC list, a PC's state or the app list changed.
     unsigned revision() const
     {
@@ -298,6 +314,9 @@ class Model
     // Queues one non-blocking wake request for the selected offline PC. Does
     // nothing when can_wake_selected() is false or a wake is already active.
     void WakeSelectedHost();
+    // Asks the selected PC once to go to sleep. confirmed_app_id is the running app the
+    // player chose to quit for it, or 0.
+    void SleepSelectedHost(int confirmed_app_id);
     // Wakes the selected PC once if it turns out to be offline, when its
     // settings ask for it. Called at the app's start only; selecting another
     // PC, or an answer from this one, calls it off.
@@ -391,6 +410,7 @@ class Model
         artwork,
         update, // is there a newer version: once, when idle
         check,  // the connection check of the selected PC
+        sleep,  // the selected PC, once
     };
     using Picture = std::shared_ptr<const std::vector<unsigned char>>;
     struct Job
@@ -417,6 +437,7 @@ class Model
         Picture picture;
         moonlight_wol_send_result wake{};
         moonlight_connection_check_t check{};
+        host_sleep_result_t sleep = HOST_SLEEP_FAILED;
     };
     struct StatusEntry
     {
@@ -433,6 +454,7 @@ class Model
     bool ApplySelected(const Job &job, const JobResult &result);
     bool ApplyWake(const Job &job, const JobResult &result);
     void ClearWakeState();
+    void ApplySleep(const Job &job, host_sleep_result_t result);
     void AdvanceStartWake(bool online);
     void PollPairing();
     void QueueSelectedRefresh(bool announce = false);
@@ -472,6 +494,8 @@ class Model
     std::uint64_t now_ms_ = 0;
     WakeState wake_state_ = WakeState::none;
     std::uint64_t wake_check_deadline_ms_ = 0;
+    SleepState sleep_state_ = SleepState::none;
+    std::uint64_t sleep_check_deadline_ms_ = 0;
     enum class StartWake : std::uint8_t
     {
         off,

@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "此位元率超出電腦的限制",
   "The PC limits the bitrate to %u Mbps": "電腦將位元率限制為 %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "串流期間電腦無法超過 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "降到 500 Mbps 或以下後，下次串流前無法再超過 500。再按一次即可降低。"
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "降到 500 Mbps 或以下後，下次串流前無法再超過 500。再按一次即可降低。",
+  "Sleep": "睡眠",
+  "Put %s to sleep?": "要讓 %s 進入睡眠嗎？",
+  "%s is running. Quitting it loses unsaved progress.": "%s 正在執行。結束會遺失未儲存的進度。",
+  "Quit game and sleep": "結束遊戲並睡眠",
+  "You can wake it from this page.": "您可以在此頁面喚醒它。",
+  "Going to sleep": "正在進入睡眠",
+  "The PC is going to sleep.": "電腦正在進入睡眠。",
+  "The PC did not go to sleep": "電腦沒有進入睡眠",
+  "It still answers after 30 seconds.": "30 秒後它仍有回應。",
+  "This PS5 may not put the PC to sleep": "此 PS5 無權讓電腦進入睡眠",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "在 Vibepollo 的網頁中開啟 Devices，編輯此 PS5，然後開啟 \"Allow this device to put the PC to sleep\"。",
+  "This PC cannot sleep": "這台電腦無法睡眠",
+  "The PC is in use": "電腦正在使用中",
+  "End every app and stream on it, also from other devices, then try again.": "請結束電腦上的所有應用程式和串流（包括其他裝置的），然後重試。"
 }

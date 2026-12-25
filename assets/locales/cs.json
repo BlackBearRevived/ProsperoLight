@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Tento datový tok se nevejde do limitů PC",
   "The PC limits the bitrate to %u Mbps": "PC omezuje datový tok na %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC nemůže během streamu překročit 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Na 500 Mbps nebo méně se PC do dalšího streamu nevrátí nad 500. Dalším stiskem snížíte."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Na 500 Mbps nebo méně se PC do dalšího streamu nevrátí nad 500. Dalším stiskem snížíte.",
+  "Sleep": "Uspat",
+  "Put %s to sleep?": "Uspat %s?",
+  "%s is running. Quitting it loses unsaved progress.": "Běží %s. Ukončením přijdete o neuložený postup.",
+  "Quit game and sleep": "Ukončit hru a uspat",
+  "You can wake it from this page.": "Z této stránky ho můžete probudit.",
+  "Going to sleep": "Usíná",
+  "The PC is going to sleep.": "Počítač usíná.",
+  "The PC did not go to sleep": "Počítač neusnul",
+  "It still answers after 30 seconds.": "Po 30 sekundách stále odpovídá.",
+  "This PS5 may not put the PC to sleep": "Tato PS5 nesmí počítač uspat",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Na webové stránce Vibepollo otevřete Devices, upravte tuto PS5 a zapněte \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Tento počítač nelze uspat",
+  "The PC is in use": "Počítač se používá",
+  "End every app and stream on it, also from other devices, then try again.": "Ukončete na něm všechny aplikace a streamy, i z jiných zařízení, a zkuste to znovu."
 }

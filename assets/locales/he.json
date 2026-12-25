@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "קצב הסיביות הזה חורג ממגבלות המחשב",
   "The PC limits the bitrate to %u Mbps": "המחשב מגביל את קצב הסיביות ל-%u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "המחשב לא יכול לעבור 500 Mbps במהלך סטרים",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד.",
+  "Sleep": "שינה",
+  "Put %s to sleep?": "להעביר את %s למצב שינה?",
+  "%s is running. Quitting it loses unsaved progress.": "%s פועל. יציאה ממנו תאבד התקדמות שלא נשמרה.",
+  "Quit game and sleep": "יציאה מהמשחק ושינה",
+  "You can wake it from this page.": "אפשר להעיר אותו מהעמוד הזה.",
+  "Going to sleep": "עובר למצב שינה",
+  "The PC is going to sleep.": "המחשב עובר למצב שינה.",
+  "The PC did not go to sleep": "המחשב לא עבר למצב שינה",
+  "It still answers after 30 seconds.": "הוא עדיין עונה אחרי 30 שניות.",
+  "This PS5 may not put the PC to sleep": "ה-PS5 הזה לא רשאי להעביר את המחשב למצב שינה",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "בדף האינטרנט של Vibepollo פתחו את Devices, ערכו את ה-PS5 הזה והפעילו את \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "המחשב הזה לא יכול לעבור למצב שינה",
+  "The PC is in use": "המחשב נמצא בשימוש",
+  "End every app and stream on it, also from other devices, then try again.": "סגרו בו את כל היישומים והשידורים, גם ממכשירים אחרים, ונסו שוב."
 }

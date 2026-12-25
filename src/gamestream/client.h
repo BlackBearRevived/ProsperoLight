@@ -15,6 +15,7 @@
 #include "host_launch_options.h"
 #include "host_trust.h"
 #include "mini_xml.h"
+#include "power_actions.h"
 #include "server_commands.h"
 
 #ifdef __cplusplus
@@ -37,6 +38,11 @@ extern "C"
 // load_server_info() reads them. This one is derived: the PC runs Apollo, whose
 // web interface can create a one-time PIN.
 #define GS_HOST_ONE_TIME_PIN (1u << 5)
+// From the paired reply of a host with power actions (Vibepollo): it has the sleep
+// request, the PC can sleep, and this console may ask for it.
+#define GS_HOST_SLEEP_KNOWN (1u << 6)
+#define GS_HOST_SLEEP_SUPPORTED (1u << 7)
+#define GS_HOST_SLEEP_ALLOWED (1u << 8)
 
     typedef struct
     {
@@ -92,6 +98,9 @@ extern "C"
                      bool sops, bool local_audio, int gamepad_mask,
                      const gs_host_options_t *options);
     int gs_quit_app(gs_server_t *server);
+    /* Asks the PC to sleep, at most once. A running app is quit first only when it is
+     * confirmed_running_id; the PC then gets some seconds to close it. */
+    host_sleep_result_t gs_put_to_sleep(gs_server_t *server, int confirmed_running_id);
     /* Whether the PC can change the bitrate of a running stream (Vibepollo). GS_OK: it
      * can; GS_HTTP_NOT_FOUND: it cannot; GS_NOT_AUTHORIZED: not for this client. */
     int gs_runtime_bitrate_offered(gs_server_t *server);

@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "இந்த பிட்ரேட் PC-யின் வரம்புகளுக்குள் இல்லை",
   "The PC limits the bitrate to %u Mbps": "PC பிட்ரேட்டை %u Mbps ஆக வரம்பிடுகிறது",
   "The PC cannot go above 500 Mbps during a stream": "ஸ்ட்ரீமின் போது PC 500 Mbps-ஐத் தாண்ட முடியாது",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps அல்லது குறைவாக இருந்தால், அடுத்த ஸ்ட்ரீம் வரை PC 500-ஐத் தாண்ட முடியாது. குறைக்க மீண்டும் அழுத்தவும்."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps அல்லது குறைவாக இருந்தால், அடுத்த ஸ்ட்ரீம் வரை PC 500-ஐத் தாண்ட முடியாது. குறைக்க மீண்டும் அழுத்தவும்.",
+  "Sleep": "உறக்கம்",
+  "Put %s to sleep?": "%s உறங்க வைக்கவா?",
+  "%s is running. Quitting it loses unsaved progress.": "%s இயங்குகிறது. மூடினால் சேமிக்காத முன்னேற்றம் இழக்கப்படும்.",
+  "Quit game and sleep": "விளையாட்டை மூடி உறங்க வை",
+  "You can wake it from this page.": "இந்தப் பக்கத்திலிருந்து அதை எழுப்பலாம்.",
+  "Going to sleep": "உறங்கச் செல்கிறது",
+  "The PC is going to sleep.": "கணினி உறங்கச் செல்கிறது.",
+  "The PC did not go to sleep": "கணினி உறங்கவில்லை",
+  "It still answers after 30 seconds.": "அது 30 விநாடிகளுக்குப் பிறகும் பதிலளிக்கிறது.",
+  "This PS5 may not put the PC to sleep": "இந்த PS5 கணினியை உறங்க வைக்க அனுமதி இல்லை",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "கணினியில் Vibepollo இணையப் பக்கத்தில் Devices திறந்து, இந்த PS5-ஐத் திருத்தி \"Allow this device to put the PC to sleep\" என்பதை இயக்கவும்.",
+  "This PC cannot sleep": "இந்தக் கணினி உறங்க முடியாது",
+  "The PC is in use": "கணினி பயன்பாட்டில் உள்ளது",
+  "End every app and stream on it, also from other devices, then try again.": "அதில் உள்ள அனைத்து செயலிகளையும் ஸ்ட்ரீம்களையும், பிற சாதனங்களுடையதையும் நிறுத்தி மீண்டும் முயலவும்."
 }

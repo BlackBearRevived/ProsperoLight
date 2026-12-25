@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "host_sleep.h"
 #include "moonlight_wol.hpp"
 
 #include <cstdint>
@@ -46,6 +47,12 @@ struct Pc
     std::string identity;    // what it calls itself; "id-<name>" when empty
     std::string certificate; // what it proves itself with
     bool one_time_pin = false; // an Apollo PC
+    // A Vibepollo PC: what it says about sleep, and what it does with a request.
+    bool sleep_known = false;
+    bool sleep_supported = true;
+    bool sleep_allowed = true;
+    host_sleep_result_t sleep_answer = HOST_SLEEP_ACCEPTED;
+    bool stays_awake = false; // accepts the request and goes on answering
     // What the last pairing request sent; empty when the PIN is typed on the PC.
     std::string sent_one_time_pin;
     std::string sent_passphrase;
@@ -65,6 +72,7 @@ void reset_wake();
 void set_wake_failure(bool fails);
 int wake_sends();
 int wake_last_mac_valid();
+int sleep_requests(); // since reset_wake()
 int refresh_calls();
 int library_calls();
 void set_library_failure(bool fails);

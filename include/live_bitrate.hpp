@@ -25,10 +25,10 @@ constexpr uint64_t kSettleUs = 600000;
 
 enum class Support : uint8_t
 {
-    Asking,      // the PC has not said yet
+    Asking, // the PC has not said yet
     Offered,
-    NotOffered,  // Sunshine, Apollo or an older Vibepollo
-    Refused,     // this console may not view streams
+    NotOffered, // Sunshine, Apollo or an older Vibepollo
+    Refused,    // this console may not view streams
     NoAnswer,
 };
 
@@ -54,8 +54,8 @@ enum class Notice : uint8_t
 struct Control
 {
     Support support = Support::Asking;
-    unsigned shown = 0;    // Mbps in the row
-    unsigned applied = 0;  // Mbps the PC uses
+    unsigned shown = 0;   // Mbps in the row
+    unsigned applied = 0; // Mbps the PC uses
     unsigned maximum = kMaxMbps;
     unsigned pc_limit = 0; // the most the PC applied when asked for more; 0: unknown
     unsigned sent = 0;     // Mbps in the request being answered; 0: none
@@ -97,9 +97,9 @@ struct Control
             }
             const unsigned limit = highest();
             if (shown >= limit)
-                return pc_limit && limit == pc_limit                     ? Notice::PcLimit
+                return pc_limit && limit == pc_limit               ? Notice::PcLimit
                        : shown > limit || limit == kRuntimeMaxMbps ? Notice::RuntimeLimit
-                                                                         : Notice::None;
+                                                                   : Notice::None;
             shown = std::min(shown / kStepMbps * kStepMbps + kStepMbps, limit);
         }
         else

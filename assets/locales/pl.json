@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Ten bitrate nie mieści się w limitach PC",
   "The PC limits the bitrate to %u Mbps": "PC ogranicza bitrate do %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC nie może przekroczyć 500 Mbps podczas strumienia",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Przy 500 Mbps lub mniej PC nie wróci powyżej 500 do następnego strumienia. Naciśnij ponownie, aby obniżyć."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Przy 500 Mbps lub mniej PC nie wróci powyżej 500 do następnego strumienia. Naciśnij ponownie, aby obniżyć.",
+  "Sleep": "Uśpij",
+  "Put %s to sleep?": "Uśpić %s?",
+  "%s is running. Quitting it loses unsaved progress.": "%s jest uruchomione. Zamknięcie spowoduje utratę niezapisanych postępów.",
+  "Quit game and sleep": "Zakończ grę i uśpij",
+  "You can wake it from this page.": "Możesz go obudzić z tej strony.",
+  "Going to sleep": "Usypianie",
+  "The PC is going to sleep.": "Komputer przechodzi w stan uśpienia.",
+  "The PC did not go to sleep": "Komputer nie przeszedł w stan uśpienia",
+  "It still answers after 30 seconds.": "Po 30 sekundach nadal odpowiada.",
+  "This PS5 may not put the PC to sleep": "To PS5 nie może uśpić komputera",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Na stronie Vibepollo otwórz Devices, edytuj to PS5 i włącz \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Tego komputera nie można uśpić",
+  "The PC is in use": "Komputer jest używany",
+  "End every app and stream on it, also from other devices, then try again.": "Zakończ na nim wszystkie aplikacje i transmisje, także z innych urządzeń, i spróbuj ponownie."
 }

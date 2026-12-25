@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Ši bitų sparta netelpa į kompiuterio ribas",
   "The PC limits the bitrate to %u Mbps": "Kompiuteris riboja bitų spartą iki %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "Srauto metu kompiuteris negali viršyti 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Esant 500 Mbps ar mažiau, kompiuteris iki kito srauto nebegali viršyti 500. Paspauskite dar kartą, kad sumažintumėte."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Esant 500 Mbps ar mažiau, kompiuteris iki kito srauto nebegali viršyti 500. Paspauskite dar kartą, kad sumažintumėte.",
+  "Sleep": "Užmigdyti",
+  "Put %s to sleep?": "Užmigdyti %s?",
+  "%s is running. Quitting it loses unsaved progress.": "%s veikia. Išėjus neišsaugota pažanga bus prarasta.",
+  "Quit game and sleep": "Išeiti iš žaidimo ir užmigdyti",
+  "You can wake it from this page.": "Jį galite pažadinti iš šio puslapio.",
+  "Going to sleep": "Užmiega",
+  "The PC is going to sleep.": "Kompiuteris užmiega.",
+  "The PC did not go to sleep": "Kompiuteris neužmigo",
+  "It still answers after 30 seconds.": "Po 30 sekundžių jis vis dar atsako.",
+  "This PS5 may not put the PC to sleep": "Šiam PS5 neleidžiama užmigdyti kompiuterio",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Vibepollo tinklalapyje atidarykite Devices, redaguokite šį PS5 ir įjunkite \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Šis kompiuteris negali užmigti",
+  "The PC is in use": "Kompiuteris naudojamas",
+  "End every app and stream on it, also from other devices, then try again.": "Užbaikite visas jo programas ir srautus, taip pat iš kitų įrenginių, ir bandykite dar kartą."
 }

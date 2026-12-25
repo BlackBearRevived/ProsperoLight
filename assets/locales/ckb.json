@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "ئەم بیتڕەیتە لەگەڵ سنوورەکانی کۆمپیوتەر ناگونجێت",
   "The PC limits the bitrate to %u Mbps": "کۆمپیوتەر بیتڕەیت سنووردار دەکات بۆ %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "کۆمپیوتەر ناتوانێت لە کاتی ستریمدا لە 500 Mbps زیاتر بێت",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "لە 500 Mbps یان کەمتر، کۆمپیوتەر تا ستریمی داهاتوو ناگەڕێتەوە سەرووی 500. دووبارە دابگرە بۆ کەمکردنەوە."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "لە 500 Mbps یان کەمتر، کۆمپیوتەر تا ستریمی داهاتوو ناگەڕێتەوە سەرووی 500. دووبارە دابگرە بۆ کەمکردنەوە.",
+  "Sleep": "خەواندن",
+  "Put %s to sleep?": "%s بخەوێنرێت؟",
+  "%s is running. Quitting it loses unsaved progress.": "%s کاردەکات. داخستنی پێشکەوتنی پاشەکەوتنەکراو لەناو دەبات.",
+  "Quit game and sleep": "داخستنی یاری و خەواندن",
+  "You can wake it from this page.": "دەتوانیت لەم پەڕەیەوە بە ئاگای بهێنیتەوە.",
+  "Going to sleep": "دەخەوێت",
+  "The PC is going to sleep.": "کۆمپیوتەرەکە دەخەوێت.",
+  "The PC did not go to sleep": "کۆمپیوتەرەکە نەخەوت",
+  "It still answers after 30 seconds.": "دوای 30 چرکە هێشتا وەڵام دەداتەوە.",
+  "This PS5 may not put the PC to sleep": "ئەم PS5ە ڕێگەی پێنەدراوە کۆمپیوتەرەکە بخەوێنێت",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "لە پەڕەی وێبی Vibepollo، Devices بکەرەوە، ئەم PS5ە دەستکاری بکە و ئەمە چالاک بکە: \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "ئەم کۆمپیوتەرە ناتوانێت بخەوێت",
+  "The PC is in use": "کۆمپیوتەرەکە بەکاردێت",
+  "End every app and stream on it, also from other devices, then try again.": "هەموو بەرنامە و پەخشەکانی دابخە، هی ئامێرەکانی تریش، پاشان دووبارە هەوڵبدەرەوە."
 }

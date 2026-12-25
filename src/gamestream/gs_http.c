@@ -422,8 +422,10 @@ int http_probe(const char *host, unsigned short port)
     return result;
 }
 
-int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
-             const char *path, http_response_t *response)
+/* any_status: null for a GET, which fails unless the answer is 200. */
+static int http_exchange(const char *method, const char *host, unsigned short port, int use_tls,
+                         const char *peer_pem, const char *path, int *any_status,
+                         http_response_t *response)
 {
     http_connection_t connection;
     char request[HTTP_REQUEST_CAPACITY];
@@ -435,8 +437,10 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
 
     response->body = NULL;
     response->length = 0;
-    LOGI("GET %s://%s%s%s:%u path_bytes=%zu", use_tls ? "https" : "http", ipv6_open(host), host,
-         ipv6_close(host), port, strlen(path));
+    if (any_status)
+        *any_status = -1;
+    LOGI("%s %s://%s%s%s:%u path_bytes=%zu", method, use_tls ? "https" : "http", ipv6_open(host),
+         host, ipv6_close(host), port, strlen(path));
     result = connection_open(&connection, host, port, use_tls, peer_pem);
     if (result != GS_OK)
     {
@@ -445,18 +449,22 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
         return result;
     }
     result = snprintf(request, sizeof(request),
-                      "GET %s HTTP/1.1\r\n"
+                      "%s %s HTTP/1.1\r\n"
                       "Host: %s%s%s:%u\r\n"
                       "User-Agent: Moonlight-PS5/0.1\r\n"
                       "Accept: */*\r\n"
+                      "%s"
                       "Connection: close\r\n\r\n",
-                      path, ipv6_open(host), host, ipv6_close(host), port);
+                      method, path, ipv6_open(host), host, ipv6_close(host), port,
+                      any_status ? "Content-Length: 0\r\n" : "");
     if (result <= 0 || result >= (int)sizeof(request))
     {
         gs_error = "NVHTTP request URL is too long";
         result = GS_INVALID;
         goto done;
     }
+    if (any_status)
+        *any_status = 0;
     if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0)
     {
         gs_error = "Could not send NVHTTP request";
@@ -592,7 +600,9 @@ int http_get(const char *host, unsigned short port, int use_tls, const char *pee
         }
     }
     response->body[response->length] = '\0';
-    if (status != 200)
+    if (any_status)
+        *any_status = status;
+    else if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
         result = status == 404                      ? GS_HTTP_NOT_FOUND
@@ -613,4 +623,16 @@ done:
         http_response_free(response);
     connection_close(&connection);
     return result;
+}
+
+int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+             const char *path, http_response_t *response)
+{
+    return http_exchange("GET", host, port, use_tls, peer_pem, path, NULL, response);
+}
+
+int http_post_empty(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                    const char *path, int *status, http_response_t *response)
+{
+    return http_exchange("POST", host, port, use_tls, peer_pem, path, status, response);
 }

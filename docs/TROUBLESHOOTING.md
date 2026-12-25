@@ -121,6 +121,15 @@ The script writes only to `.deps/native/` and never installs packages globally.
 - The launcher includes the failed TCP stage and numeric error in its refresh
   message. Preserve that text when reporting a failure.
 
+## The PC does not go to sleep, or wakes up again
+
+- **There is no Sleep action:** it needs a paired, online PC with Vibepollo 2.18.9 or newer.
+- **"This PS5 may not put the PC to sleep":** on Vibepollo's web page, open **Devices**, edit this PS5 and turn on **Allow this device to put the PC to sleep**.
+- **"This PC cannot sleep":** Vibepollo found no sleep state it can use. It supports Windows PCs with S1-S3 or Modern Standby.
+- **"The PC is in use":** end every app and stream on the PC, also a paused game, another device's stream and Vibepollo's remote sessions.
+- **"The PC did not go to sleep":** the PC took the request but still answered 30 seconds later. Vibepollo's log says whether Windows refused.
+- **It wakes up again by itself:** ProsperoLight keeps checking whether the PC answers, and some network adapters wake for ordinary traffic. In Windows, open the adapter's **Power Management** tab and turn on **Only allow a magic packet to wake the computer**.
+
 ## Wake PC is missing or the PC does not wake
 
 - **Wake PC is missing:** The selected saved PC is not known offline, does not have a valid learned MAC, or is online. Pair with Sunshine and refresh while the PC is awake so its HTTPS `/serverinfo` response can include a valid `<mac>`; unpaired HTTP returns a zero placeholder. A configuration migrated from version 8 starts without MACs; a deliberate port change also clears the saved MAC until refresh learns it again. Missing or malformed MAC data does not erase an already valid value.

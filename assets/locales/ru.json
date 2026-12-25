@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Этот битрейт не укладывается в ограничения ПК",
   "The PC limits the bitrate to %u Mbps": "ПК ограничивает битрейт до %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "ПК не может превысить 500 Mbps во время трансляции",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "При 500 Mbps и ниже ПК не сможет вернуться выше 500 до следующей трансляции. Нажмите ещё раз, чтобы снизить."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "При 500 Mbps и ниже ПК не сможет вернуться выше 500 до следующей трансляции. Нажмите ещё раз, чтобы снизить.",
+  "Sleep": "Усыпить",
+  "Put %s to sleep?": "Перевести %s в спящий режим?",
+  "%s is running. Quitting it loses unsaved progress.": "Запущено: %s. При выходе несохранённый прогресс будет потерян.",
+  "Quit game and sleep": "Выйти из игры и усыпить",
+  "You can wake it from this page.": "Его можно разбудить на этой странице.",
+  "Going to sleep": "Переходит в спящий режим",
+  "The PC is going to sleep.": "ПК переходит в спящий режим.",
+  "The PC did not go to sleep": "ПК не перешёл в спящий режим",
+  "It still answers after 30 seconds.": "Он всё ещё отвечает через 30 секунд.",
+  "This PS5 may not put the PC to sleep": "Этой PS5 не разрешено переводить ПК в спящий режим",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "На веб-странице Vibepollo откройте Devices, измените эту PS5 и включите \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Этот ПК не поддерживает спящий режим",
+  "The PC is in use": "ПК используется",
+  "End every app and stream on it, also from other devices, then try again.": "Завершите на нём все приложения и трансляции, в том числе с других устройств, и повторите попытку."
 }

@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "यह बिटरेट PC की सीमाओं में नहीं आता",
   "The PC limits the bitrate to %u Mbps": "PC बिटरेट को %u Mbps तक सीमित करता है",
   "The PC cannot go above 500 Mbps during a stream": "स्ट्रीम के दौरान PC 500 Mbps से ऊपर नहीं जा सकता",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps या कम पर, PC अगली स्ट्रीम तक 500 से ऊपर वापस नहीं जा सकता। घटाने के लिए फिर से दबाएँ।"
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps या कम पर, PC अगली स्ट्रीम तक 500 से ऊपर वापस नहीं जा सकता। घटाने के लिए फिर से दबाएँ।",
+  "Sleep": "स्लीप",
+  "Put %s to sleep?": "क्या %s को स्लीप में डालें?",
+  "%s is running. Quitting it loses unsaved progress.": "%s चल रहा है। इसे बंद करने पर बिना सेव की गई प्रगति खो जाएगी।",
+  "Quit game and sleep": "गेम बंद करें और स्लीप में डालें",
+  "You can wake it from this page.": "आप इसे इस पेज से जगा सकते हैं।",
+  "Going to sleep": "स्लीप में जा रहा है",
+  "The PC is going to sleep.": "कंप्यूटर स्लीप में जा रहा है।",
+  "The PC did not go to sleep": "कंप्यूटर स्लीप में नहीं गया",
+  "It still answers after 30 seconds.": "यह 30 सेकंड बाद भी जवाब दे रहा है।",
+  "This PS5 may not put the PC to sleep": "इस PS5 को कंप्यूटर को स्लीप में डालने की अनुमति नहीं है",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "अपने कंप्यूटर पर Vibepollo का वेब पेज खोलें, Devices में इस PS5 को संपादित करें और \"Allow this device to put the PC to sleep\" चालू करें।",
+  "This PC cannot sleep": "यह कंप्यूटर स्लीप में नहीं जा सकता",
+  "The PC is in use": "कंप्यूटर उपयोग में है",
+  "End every app and stream on it, also from other devices, then try again.": "इस पर सभी ऐप और स्ट्रीम बंद करें, दूसरे डिवाइस के भी, फिर दोबारा कोशिश करें।"
 }

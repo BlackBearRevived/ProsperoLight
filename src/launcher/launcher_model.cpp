@@ -392,6 +392,7 @@ void Model::ResetSelected()
     health_due_ms_ = 0;
     library_due_ms_ = 0;
     ClearWakeState();
+    sleep_state_ = SleepState::none;
     start_wake_ = StartWake::off;
     selected_app_ = 0;
     asked_app_ = 0;
@@ -641,7 +642,7 @@ void Model::StopApp()
 {
     if (session_only_)
         return;
-    if (!selected_host() || pairing())
+    if (!selected_host() || pairing() || sleep_state_ != SleepState::none)
         return;
     if (!backend_.current_app_id)
     {
@@ -831,6 +832,28 @@ void Model::WakeSelectedHost()
     ++revision_;
 }
 
+bool Model::can_sleep_selected() const
+{
+    return !session_only_ && !pairing() && selected_host() && sleep_state_ == SleepState::none &&
+           backend_valid_ && backend_.online && backend_.paired &&
+           (backend_.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN) != 0;
+}
+
+void Model::SleepSelectedHost(int confirmed_app_id)
+{
+    if (!can_sleep_selected())
+        return;
+    Job job;
+    job.kind = JobKind::sleep;
+    Copy(job.host, sizeof(job.host), selected_host()->address);
+    job.port = moonlight_config_host_port(selected_host());
+    job.app_id = confirmed_app_id;
+    requests_.push_back(job);
+    sleep_state_ = SleepState::sending;
+    start_wake_ = StartWake::off;
+    ++revision_;
+}
+
 void Model::ArmStartWake()
 {
     const moonlight_config_host_t *host = selected_host();
@@ -870,6 +893,9 @@ bool Model::RequestStream()
         Notify(NoticeKind::error, i18n::tr(title), i18n::tr(body));
         return false;
     };
+    if (sleep_state_ != SleepState::none)
+        return reject("HOST_GOING_TO_SLEEP", "The stream was not started",
+                      "The PC is going to sleep.");
     if (pairing() || selected_app_ >= backend_.app_count)
         return reject("STREAM_SELECTION_UNAVAILABLE", "The stream was not started",
                       "Choose an available app.");
@@ -967,7 +993,7 @@ void Model::Run(const Job &job, JobResult *result)
 {
     const auto started = std::chrono::steady_clock::now();
     // Named by number: 1 discover, 2 refresh, 3 health, 4 wake, 5 sweep, 6 unpair, 7 stop,
-    // 8 artwork, 9 update, 10 check.
+    // 8 artwork, 9 update, 10 check, 11 sleep.
     struct Report
     {
         const Job &job;
@@ -1022,6 +1048,12 @@ void Model::Run(const Job &job, JobResult *result)
         result->result = moonlight_backend_stop_app(job.host, job.port, &result->snapshot);
         std::printf("[PL] launcher: stop answered %d (online=%u running=%d)\n", result->result,
                     result->snapshot.online, result->snapshot.current_app_id);
+        break;
+    case JobKind::sleep:
+        std::printf("[PL] launcher: asking %s:%u to sleep\n", job.host, job.port);
+        result->sleep = moonlight_backend_sleep(job.host, job.port, job.app_id);
+        result->result = result->sleep;
+        std::printf("[PL] launcher: sleep answered %d\n", result->result);
         break;
     case JobKind::artwork:
     {
@@ -1281,6 +1313,48 @@ bool Model::ApplyWake(const Job &job, const JobResult &result)
     return true;
 }
 
+void Model::ApplySleep(const Job &job, host_sleep_result_t result)
+{
+    if (!IsSelected(job.host, job.port) || sleep_state_ != SleepState::sending)
+        return;
+    ++revision_;
+    health_due_ms_ = now_ms_ + 1000;
+    if (result == HOST_SLEEP_ACCEPTED || result == HOST_SLEEP_UNANSWERED)
+    {
+        // The PC only took the request: whether it sleeps shows when it stops answering.
+        sleep_state_ = SleepState::checking;
+        sleep_check_deadline_ms_ = now_ms_ + 30000;
+        return;
+    }
+    sleep_state_ = SleepState::none;
+    QueueSelectedRefresh();
+    switch (result)
+    {
+    case HOST_SLEEP_NOT_ALLOWED:
+        Notify(NoticeKind::warning, i18n::tr("This PS5 may not put the PC to sleep"),
+               i18n::tr("In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow "
+                        "this device to put the PC to sleep\"."),
+               12.0f);
+        break;
+    case HOST_SLEEP_NOT_SUPPORTED:
+        Notify(NoticeKind::warning, i18n::tr("This PC cannot sleep"));
+        break;
+    case HOST_SLEEP_BUSY:
+        Notify(NoticeKind::warning, i18n::tr("The PC is in use"),
+               i18n::tr("End every app and stream on it, also from other devices, then try again."),
+               8.0f);
+        break;
+    case HOST_SLEEP_QUIT_FAILED:
+        Notify(NoticeKind::error, i18n::tr("The PC did not go to sleep"),
+               i18n::tr("The app did not stop"));
+        break;
+    default:
+        Notify(NoticeKind::error, i18n::tr("The PC did not go to sleep"),
+               i18n::tr("Sunshine did not answer"));
+        break;
+    }
+}
+
 void Model::ClearWakeState()
 {
     wake_state_ = WakeState::none;
@@ -1349,6 +1423,8 @@ bool Model::Remember(const char *host, std::uint16_t port,
     if (online)
     {
         status.paired = state.paired != 0;
+        status.sleep_request =
+            state.paired && (state.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN) != 0;
         status.one_time_pin = (state.host_capabilities & MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN) != 0;
         if (state.library_loaded || !state.paired)
             status.app_count = state.app_count;
@@ -1363,7 +1439,8 @@ bool Model::Remember(const char *host, std::uint16_t port,
     }
     return before.known != status.known || before.online != status.online ||
            before.paired != status.paired || before.one_time_pin != status.one_time_pin ||
-           before.app_count != status.app_count || before.current_app_id != status.current_app_id ||
+           before.sleep_request != status.sleep_request || before.app_count != status.app_count ||
+           before.current_app_id != status.current_app_id ||
            std::strcmp(before.running, status.running) != 0;
 }
 
@@ -1511,6 +1588,19 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
         else
             health_due_ms_ = now_ms_ + 1000;
     }
+    const bool was_going_to_sleep = sleep_state_ == SleepState::checking;
+    if (was_going_to_sleep)
+    {
+        health_due_ms_ = now_ms_ + 1000;
+        if (success && now_ms_ >= sleep_check_deadline_ms_)
+        {
+            sleep_state_ = SleepState::none;
+            Notify(NoticeKind::warning, i18n::tr("The PC did not go to sleep"),
+                   i18n::tr("It still answers after 30 seconds."));
+        }
+        else if (!success && !health_.Reconnecting())
+            sleep_state_ = SleepState::none; // offline, as asked
+    }
     if (success)
     {
         moonlight_backend_snapshot_t next = result.snapshot;
@@ -1565,7 +1655,8 @@ bool Model::ApplySelected(const Job &job, const JobResult &result)
         changed = Remember(job.host, job.port, backend_, backend_.online != 0) || changed;
     AdvanceStartWake(success);
     return changed || !was_valid || was_reconnecting != health_.Reconnecting() ||
-           was_wake_checking != (wake_state_ == WakeState::checking);
+           was_wake_checking != (wake_state_ == WakeState::checking) ||
+           was_going_to_sleep != (sleep_state_ == SleepState::checking);
 }
 
 void Model::PublishCatalog(const char *host, std::uint16_t port,
@@ -1624,6 +1715,9 @@ void Model::Apply(const Job &job, JobResult &result)
     case JobKind::wake:
         if (ApplyWake(job, result))
             ++revision_;
+        return;
+    case JobKind::sleep:
+        ApplySleep(job, result.sleep);
         return;
     default:
         break;

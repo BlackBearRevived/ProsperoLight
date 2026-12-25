@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Αυτός ο ρυθμός bit δεν χωρά στα όρια του υπολογιστή",
   "The PC limits the bitrate to %u Mbps": "Ο υπολογιστής περιορίζει τον ρυθμό bit στα %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "Ο υπολογιστής δεν μπορεί να ξεπεράσει τα 500 Mbps κατά το stream",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Στα 500 Mbps ή λιγότερο, ο υπολογιστής δεν επιστρέφει πάνω από τα 500 μέχρι το επόμενο stream. Πατήστε ξανά για μείωση."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Στα 500 Mbps ή λιγότερο, ο υπολογιστής δεν επιστρέφει πάνω από τα 500 μέχρι το επόμενο stream. Πατήστε ξανά για μείωση.",
+  "Sleep": "Αναστολή",
+  "Put %s to sleep?": "Αναστολή του %s;",
+  "%s is running. Quitting it loses unsaved progress.": "Εκτελείται: %s. Με το κλείσιμο χάνεται η μη αποθηκευμένη πρόοδος.",
+  "Quit game and sleep": "Έξοδος από το παιχνίδι και αναστολή",
+  "You can wake it from this page.": "Μπορείτε να τον ξυπνήσετε από αυτή τη σελίδα.",
+  "Going to sleep": "Μετάβαση σε αναστολή",
+  "The PC is going to sleep.": "Ο υπολογιστής μπαίνει σε αναστολή.",
+  "The PC did not go to sleep": "Ο υπολογιστής δεν μπήκε σε αναστολή",
+  "It still answers after 30 seconds.": "Απαντά ακόμα μετά από 30 δευτερόλεπτα.",
+  "This PS5 may not put the PC to sleep": "Αυτό το PS5 δεν επιτρέπεται να βάλει τον υπολογιστή σε αναστολή",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Στην ιστοσελίδα του Vibepollo ανοίξτε το Devices, επεξεργαστείτε αυτό το PS5 και ενεργοποιήστε το \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Αυτός ο υπολογιστής δεν υποστηρίζει αναστολή",
+  "The PC is in use": "Ο υπολογιστής χρησιμοποιείται",
+  "End every app and stream on it, also from other devices, then try again.": "Τερματίστε κάθε εφαρμογή και ροή σε αυτόν, και από άλλες συσκευές, και δοκιμάστε ξανά."
 }

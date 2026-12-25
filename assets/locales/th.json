@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "บิตเรตนี้เกินขีดจำกัดของพีซี",
   "The PC limits the bitrate to %u Mbps": "พีซีจำกัดบิตเรตไว้ที่ %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "พีซีไม่สามารถเกิน 500 Mbps ระหว่างสตรีม",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ที่ 500 Mbps หรือต่ำกว่า พีซีจะกลับไปเกิน 500 ไม่ได้จนกว่าจะถึงสตรีมถัดไป กดอีกครั้งเพื่อลด"
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ที่ 500 Mbps หรือต่ำกว่า พีซีจะกลับไปเกิน 500 ไม่ได้จนกว่าจะถึงสตรีมถัดไป กดอีกครั้งเพื่อลด",
+  "Sleep": "สลีป",
+  "Put %s to sleep?": "ให้ %s เข้าสู่โหมดสลีปหรือไม่",
+  "%s is running. Quitting it loses unsaved progress.": "%s กำลังทำงาน หากออก ความคืบหน้าที่ยังไม่บันทึกจะหายไป",
+  "Quit game and sleep": "ออกจากเกมและสลีป",
+  "You can wake it from this page.": "คุณปลุกเครื่องได้จากหน้านี้",
+  "Going to sleep": "กำลังเข้าสู่โหมดสลีป",
+  "The PC is going to sleep.": "คอมพิวเตอร์กำลังเข้าสู่โหมดสลีป",
+  "The PC did not go to sleep": "คอมพิวเตอร์ไม่ได้เข้าสู่โหมดสลีป",
+  "It still answers after 30 seconds.": "ยังตอบสนองอยู่หลังผ่านไป 30 วินาที",
+  "This PS5 may not put the PC to sleep": "เครื่อง PS5 นี้ไม่ได้รับอนุญาตให้สั่งคอมพิวเตอร์สลีป",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "ในหน้าเว็บของ Vibepollo ให้เปิด Devices แก้ไข PS5 เครื่องนี้ แล้วเปิด \"Allow this device to put the PC to sleep\"",
+  "This PC cannot sleep": "คอมพิวเตอร์นี้เข้าสู่โหมดสลีปไม่ได้",
+  "The PC is in use": "คอมพิวเตอร์กำลังถูกใช้งาน",
+  "End every app and stream on it, also from other devices, then try again.": "ปิดแอปและสตรีมทั้งหมดบนเครื่อง รวมถึงจากอุปกรณ์อื่น แล้วลองอีกครั้ง"
 }

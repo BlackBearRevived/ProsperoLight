@@ -1461,6 +1461,173 @@ int main(int argc, char **argv)
         expect(fake::wake_sends() == 1, "the failure scenario emits exactly one packet");
         fake::set_wake_failure(false);
 
+        // ---- "Sleep" on the PCs page (issue #230) ----
+        const auto sleep_world = [&](auto change)
+        {
+            save_wake_host(true);
+            prepare_wake_world(true, true);
+            fake::world()[0].apps = {{7, "Hades II"}};
+            fake::world()[0].sleep_known = true;
+            change(fake::world()[0]);
+        };
+        // From the PC in the list to its last action, then Cross.
+        const auto open_sleep = [&](std::vector<Step> rest)
+        {
+            std::vector<Step> script{{20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                                     {60, 0, Direction::none, nullptr, 0, nullptr, nullptr}};
+            for (int i = 0; i < 6; ++i)
+                script.push_back({8, 0, Direction::right, nullptr, 0, nullptr, nullptr});
+            script.push_back({12, confirm, Direction::none, nullptr, 0, nullptr, nullptr});
+            script.insert(script.end(), rest.begin(), rest.end());
+            return script;
+        };
+        const auto asks = [](const char *title)
+        {
+            return [title](launcher::Model &, launcher::View &view)
+            { expect(view.dialog_title() == title, title); };
+        };
+
+        // The question starts on Cancel; one confirmation is one request; the PC is shown
+        // going to sleep, never reconnecting, and then offline with Wake PC.
+        sleep_world([](fake::Pc &) {});
+        session("sleep",
+                open_sleep({
+                    {30, confirm, Direction::none, "question", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &view)
+                     {
+                         expect(view.dialog_title().empty() && fake::sleep_requests() == 0 &&
+                                    model.sleep_state() == launcher::SleepState::none,
+                                "the sleep question starts on Cancel");
+                     }},
+                    {20, confirm, Direction::none, nullptr, 0, nullptr,
+                     asks("Put Gaming-PC to sleep?")},
+                    {12, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {20, confirm, Direction::none, "going", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &view)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::checking,
+                                "an accepted request is watched");
+                         expect(!model.can_sleep_selected() && view.dialog_title().empty(),
+                                "a PC going to sleep is not asked again");
+                         expect(!model.RequestStream(), "no stream starts on a PC going to sleep");
+                     }},
+                    {75, 0, Direction::none, "still-going", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.reconnecting() &&
+                                    model.sleep_state() == launcher::SleepState::checking,
+                                "a missed answer still shows Going to sleep");
+                     }},
+                    {180, 0, Direction::none, "asleep", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    !model.host_status(0).online && model.can_wake_selected(),
+                                "a sleeping PC is offline and can be woken");
+                     }},
+                }),
+                "");
+        expect(fake::sleep_requests() == 1, "one confirmation sends one sleep request");
+
+        // A running game is named, and quit only when the player chooses it.
+        sleep_world([](fake::Pc &pc) { pc.current_app = 7; });
+        session("sleep-game",
+                open_sleep({
+                    {30, 0, Direction::right, "question", 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {40, 0, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(fake::world()[0].current_app == 0 && !fake::world()[0].online &&
+                                    model.sleep_state() == launcher::SleepState::checking,
+                                "Quit game and sleep quits the game the player was asked about");
+                     }},
+                }),
+                "");
+
+        // Another game started while the question was on screen: nothing is quit.
+        sleep_world([](fake::Pc &pc) { pc.current_app = 7; });
+        session("sleep-other-game",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {1, confirm, Direction::none, nullptr, 0,
+                     [] { fake::world()[0].current_app = 9; }, nullptr},
+                    {40, 0, Direction::none, "in-use", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(fake::world()[0].current_app == 9 && fake::world()[0].online &&
+                                    model.sleep_state() == launcher::SleepState::none,
+                                "a game the player was not asked about is not quit");
+                     }},
+                }),
+                "");
+
+        // Accepted, but awake 30 seconds later.
+        sleep_world([](fake::Pc &pc) { pc.stays_awake = true; });
+        session("sleep-stays-awake",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {1650, 0, Direction::none, nullptr, 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::checking,
+                                "the PC has thirty seconds to go to sleep");
+                     }},
+                    {240, 0, Direction::none, "still-awake", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    model.backend().online && model.can_sleep_selected(),
+                                "a PC that stays awake can be asked again");
+                     }},
+                }),
+                "");
+        expect(fake::sleep_requests() == 1, "the launcher never repeats a sleep request");
+
+        // Refused when asked, not allowed, not able to, and a host without the request.
+        sleep_world([](fake::Pc &pc) { pc.sleep_answer = HOST_SLEEP_NOT_ALLOWED; });
+        session("sleep-refused",
+                open_sleep({
+                    {30, 0, Direction::right, nullptr, 0, nullptr, nullptr},
+                    {12, confirm, Direction::none, nullptr, 0, nullptr, nullptr},
+                    {40, 0, Direction::none, "notice", 0, nullptr,
+                     [](launcher::Model &model, launcher::View &)
+                     {
+                         expect(model.sleep_state() == launcher::SleepState::none &&
+                                    model.host_status(0).online,
+                                "a refused request leaves the PC as it was");
+                     }},
+                }),
+                "");
+        sleep_world([](fake::Pc &pc) { pc.sleep_allowed = false; });
+        session("sleep-not-allowed",
+                open_sleep({{30, 0, Direction::none, "explained", 0, nullptr,
+                             asks(i18n::tr("This PS5 may not put the PC to sleep"))}}),
+                "");
+        sleep_world([](fake::Pc &pc) { pc.sleep_supported = false; });
+        session("sleep-not-supported",
+                open_sleep({{30, 0, Direction::none, nullptr, 0, nullptr,
+                             asks(i18n::tr("This PC cannot sleep"))}}),
+                "");
+        fake::reset_wake();
+        sleep_world([](fake::Pc &pc) { pc.sleep_known = false; });
+        session("sleep-sunshine",
+                {{20, back, Direction::none, nullptr, 0, nullptr, nullptr},
+                 {60, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      expect(model.backend().online && !model.can_sleep_selected() &&
+                                 !model.host_status(0).sleep_request,
+                             "Sunshine and Apollo get no Sleep action");
+                      model.SleepSelectedHost(0);
+                      expect(model.sleep_state() == launcher::SleepState::none,
+                             "a host without the request is never asked");
+                  }}},
+                "");
+        expect(fake::sleep_requests() == 0, "refusals known beforehand send nothing");
+
         fake::erase_saved_file();
         fake::world() = initial_world;
     }

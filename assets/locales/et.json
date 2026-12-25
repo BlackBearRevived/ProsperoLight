@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "See bitikiirus ei mahu arvuti piiridesse",
   "The PC limits the bitrate to %u Mbps": "Arvuti piirab bitikiiruse väärtusele %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "Arvuti ei saa voo ajal ületada 500 Mbps",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps või vähema juures ei saa arvuti enne järgmist voogu üle 500 tagasi minna. Vähendamiseks vajuta uuesti."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "500 Mbps või vähema juures ei saa arvuti enne järgmist voogu üle 500 tagasi minna. Vähendamiseks vajuta uuesti.",
+  "Sleep": "Unerežiim",
+  "Put %s to sleep?": "Kas panna %s unerežiimi?",
+  "%s is running. Quitting it loses unsaved progress.": "%s töötab. Sulgemisel läheb salvestamata edenemine kaotsi.",
+  "Quit game and sleep": "Lõpeta mäng ja pane unerežiimi",
+  "You can wake it from this page.": "Saad selle sellelt lehelt äratada.",
+  "Going to sleep": "Läheb unerežiimi",
+  "The PC is going to sleep.": "Arvuti läheb unerežiimi.",
+  "The PC did not go to sleep": "Arvuti ei läinud unerežiimi",
+  "It still answers after 30 seconds.": "See vastab 30 sekundi pärast endiselt.",
+  "This PS5 may not put the PC to sleep": "See PS5 ei tohi arvutit unerežiimi panna",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Ava Vibepollo veebilehel Devices, muuda seda PS5 ja lülita sisse \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "See arvuti ei saa unerežiimi minna",
+  "The PC is in use": "Arvuti on kasutusel",
+  "End every app and stream on it, also from other devices, then try again.": "Lõpeta selles kõik rakendused ja vood, ka teiste seadmete omad, ja proovi uuesti."
 }

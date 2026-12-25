@@ -602,5 +602,19 @@
   "This bitrate does not fit the PC's limits": "Denne bitraten passer ikke innenfor PC-ens grenser",
   "The PC limits the bitrate to %u Mbps": "PC-en begrenser bitraten til %u Mbps",
   "The PC cannot go above 500 Mbps during a stream": "PC-en kan ikke gå over 500 Mbps under en strøm",
-  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Ved 500 Mbps eller mindre kan ikke PC-en gå over 500 igjen før neste strøm. Trykk igjen for å senke."
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "Ved 500 Mbps eller mindre kan ikke PC-en gå over 500 igjen før neste strøm. Trykk igjen for å senke.",
+  "Sleep": "Hvilemodus",
+  "Put %s to sleep?": "Sette %s i hvilemodus?",
+  "%s is running. Quitting it loses unsaved progress.": "%s kjører. Hvis du avslutter, går ulagret fremgang tapt.",
+  "Quit game and sleep": "Avslutt spillet og sett i hvilemodus",
+  "You can wake it from this page.": "Du kan vekke den fra denne siden.",
+  "Going to sleep": "Går i hvilemodus",
+  "The PC is going to sleep.": "PC-en går i hvilemodus.",
+  "The PC did not go to sleep": "PC-en gikk ikke i hvilemodus",
+  "It still answers after 30 seconds.": "Den svarer fortsatt etter 30 sekunder.",
+  "This PS5 may not put the PC to sleep": "Denne PS5-en har ikke lov til å sette PC-en i hvilemodus",
+  "In Vibepollo's web page, open Devices, edit this PS5 and turn on \"Allow this device to put the PC to sleep\".": "Åpne Devices på nettsiden til Vibepollo, rediger denne PS5-en og slå på \"Allow this device to put the PC to sleep\".",
+  "This PC cannot sleep": "Denne PC-en kan ikke gå i hvilemodus",
+  "The PC is in use": "PC-en er i bruk",
+  "End every app and stream on it, also from other devices, then try again.": "Avslutt alle apper og strømmer på den, også fra andre enheter, og prøv igjen."
 }

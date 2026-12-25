@@ -37,17 +37,18 @@ For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120*
 
 ## Bitrate suggestions
 
-When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**.
+When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**. After a stream that used a game's own bitrate, the suggestion is for that game and the button is **Use for this game**.
 
 | What the stream showed | What you see |
 | --- | --- |
 | Frames lost in at least 10% of the seconds, or at least 1% of all frames lost over three or more seconds | **The network limited this stream.** A lower bitrate |
 | Decoding slower than the frame rate allows in at least 10% of the seconds, without that much loss | **The PS5's decoder limited this stream.** A lower bitrate |
 | Trouble in at most 2% of the seconds, and the busiest ten seconds used at least 90% of the setting | A higher bitrate, up to the limit below |
-| Anything else | No suggestion |
+| Anything else, or a bitrate [changed during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream) | No suggestion |
 
 - The first five seconds are left out, and at least 60 more are needed.
 - If decoding was slow and the PC sent [one slice per frame](#one-slice-per-frame), the message says so. That needs only 10 seconds and also appears without a suggestion.
+- [Automatic bitrate](USER_GUIDE.md#automatic-bitrate) looks for the same two kinds of trouble during the stream. If it changed the bitrate, there is no suggestion.
 - About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.
 - A stream that used less than 30% of its setting gets no lower suggestion: its bitrate was not the problem.
 - A lower suggestion is three quarters of the setting, or of what the stream used if that is less.

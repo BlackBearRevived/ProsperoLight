@@ -1,3 +1,4 @@
+#include "auto_bitrate.hpp"
 #include "app_storage.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
@@ -1000,6 +1001,7 @@ void *worker(void *)
                                {s.bytes.load(), s.incoming.load(),
                                 s.missing.load() + s.partial.load() + s.rejected.load(), 0},
                                hud.decode_average_us, 1000000u / s.fps);
+                moonlight::auto_bitrate::feed.publish(s.tally);
                 hud.bitrate_kbps = bandwidth.average_kbps;
                 hud.peak_bitrate_kbps = bandwidth.peak_kbps;
                 packet_rate.update(now, s.rtp_packets.load(std::memory_order_relaxed));

@@ -10,7 +10,7 @@ ProsperoLight streams applications and the desktop from a compatible Sunshine ho
 - A PC with [Sunshine](https://github.com/LizardByte/Sunshine) or a compatible GameStream host. **PyroWave** requires a host version that explicitly supports that codec; ordinary Sunshine works with H.264/HEVC.
 - A working local network. Ethernet is strongly recommended; Wi-Fi quality varies.
 - For Wake-on-LAN, a PC whose firmware/BIOS/UEFI, NIC driver and operating system support Wake on Magic Packet, on the same IPv4 broadcast domain as the PS5.
-- A DualSense controller for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
+- A DualSense controller or a USB keyboard for the launcher. Additional controllers and supported USB keyboard/mouse devices can be used during streaming.
 
 ### Confirming the PC certificate (after 1.000.200)
 
@@ -83,6 +83,7 @@ Press **Triangle** on the **Games** page to open the menu of the selected app:
 | --- | --- |
 | **Add to favourites** / **Remove from favourites** | A favourite has a star and comes before the other apps in every order |
 | **Hide this app** / **Unhide this app** | Leaves the app out of the page. The running app is always listed |
+| **Game settings** | Stream settings of the selected app only; see [Settings for each game](#settings-for-each-game) |
 | **Search** | Opens the on-screen keyboard, then lists only the apps whose name contains the text |
 | **Sort in the PC's order** | The order Sunshine lists them in (the default) |
 | **Sort by name** | Alphabetical, ignoring case and accents |
@@ -159,6 +160,21 @@ Turn on **Settings → PC settings → Wake PC at start** for a PC you want woke
 - It happens once each time the app starts. Coming back to the launcher after a stream never wakes the PC, so you can put it to sleep from the stream. If the PS5 rests with ProsperoLight open, resuming it may not count as a start.
 - A forwarder waits up to 90 seconds after the packet for the PC to answer, instead of giving up after about 15.
 
+### Put a PC to sleep
+
+On the **PCs** page, an online, paired PC that runs Vibepollo 2.18.9 or newer has a **Sleep** action after **Check connection**. Sunshine, Apollo and older Vibepollo versions have no request for it, so the action is not shown. During a stream, a [server command](#pc-commands-apollo-and-vibepollo) can still do it.
+
+Allow it on the PC first; it is off for every device:
+
+1. Open Vibepollo's web page and go to **Devices**.
+2. Edit this PS5 and turn on **Allow this device to put the PC to sleep**. This is separate from the streaming permissions.
+
+**Sleep** asks before it does anything. The page then shows **Going to sleep** until the PC stops answering, and after that the PC is offline and can be woken with **Wake PC**. If the PC still answers after 30 seconds, a message says that it did not go to sleep; ProsperoLight does not ask it again by itself.
+
+A PC that is in use refuses to sleep. A game you left with **Disconnect** counts too. If a game is running, the question names it and offers **Quit game and sleep**; unsaved progress is lost. Another device's stream or a remote session is never ended: the message says that the PC is in use.
+
+See [Troubleshooting](TROUBLESHOOTING.md#the-pc-does-not-go-to-sleep-or-wakes-up-again).
+
 ### Multiple controllers
 
 Up to four PS5 controllers can join the same streaming session. Turn on another controller and select a separate PS5 user when prompted, before or during the stream. The first controller controls the on-screen keyboard and mouse-mode toggle; **Touchpad + L1** and **Touchpad + R1** work on every controller. The host and individual games determine whether PlayStation-specific feedback is available.
@@ -183,7 +199,7 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | Hold Circle for 2 seconds on the PCs page | Close ProsperoLight; release to cancel |
 | Square | Stop the running host application |
 | Triangle on the PCs page | Rediscover Sunshine hosts |
-| Triangle on the Games page | Favourite or hide the selected app, search, sort the page, show hidden apps |
+| Triangle on the Games page | Favourite or hide the selected app, open its settings, search, sort the page, show hidden apps |
 | L1 / R1 | Switch launcher pages |
 | Options | Open the Settings grid |
 
@@ -198,15 +214,86 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | **Touchpad + Triangle** | Toggle on-screen keyboard (first controller) |
 | **Touchpad + L3** | Send Back to host |
 | **Touchpad + R3** | Send Guide to host |
-| USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host |
+| USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host, except the [keyboard shortcuts](#usb-keyboard) |
 
-In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), PC commands (when turned on for the PC), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
+In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), [Send text](#send-text-to-the-pc), Settings (Options), PC commands (when turned on for the PC), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
 
 The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main block, the navigation cluster, arrows and the numeric keypad. It comes in two layouts, **US** and Brazilian **ABNT2** (with Ç and the ´ ~ ^ ` ¨ dead keys); pick the one the PC uses in the stream menu's Settings (the default follows the launcher language). Keys are sent by physical position, so the PC's Windows keyboard layout decides the character, as with a USB keyboard. D-pad navigates (hold to repeat), Cross types, Square deletes, L1 types a space, Triangle latches Shift, Options sends Enter, and Circle closes it. Ctrl, Alt, AltGr and Win latch for the next key, so Ctrl then C sends Ctrl+C; pressing a latched modifier again sends it on its own (Win opens Start). Caps Lock toggles on the PC.
 
 The stream panel is shown in English, or in Portuguese when the launcher language is Portuguese. **Shortcuts** sends Windows shortcuts to the PC (Task Manager, Alt+Tab, Alt+F4, Alt+Enter, Start, Win+D, Win+E, Game Bar, recording and screenshot). **+ New shortcut** opens the keyboard: Cross marks up to four keys, Square clears them, Options saves. Your shortcuts are kept in `prosperolight-shortcuts.txt` next to the settings; Square deletes the selected one.
 
-**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. Resolution, frame rate, bitrate and codec stay in the launcher's Settings.
+**Settings** in the menu change the performance statistics, their style (compact, detailed or graphs) and the size of compact and detailed views (small, medium or large), statistics at start, mouse mode, mouse speed (25-300%), [gyro aiming](#gyro-aiming) and the keyboard layout without leaving the game. With Vibepollo on the PC, they also [change the bitrate](#change-the-bitrate-during-a-stream). Resolution, frame rate and codec stay in the launcher's Settings and in the [settings of each game](#settings-for-each-game).
+
+### Change the bitrate during a stream
+
+Open the stream menu (Touchpad + Options), choose **Settings** and go to **Bitrate**. Left and Right change it in steps of 10 Mbps, and the running stream follows shortly after your last press, without reconnecting. The row then shows the value the PC applied, which can be lower than the one you asked for.
+
+- The change lasts for this stream. **Save bitrate for this PC** keeps the applied value for this PC and codec, like **Bitrate** in [Settings for each PC](#settings-for-each-pc). For a game with a bitrate [of its own](#settings-for-each-game) the row is **Save bitrate for this game** and changes that one.
+- The PC must run **Vibepollo** with support for changing a running stream (2.18.9 has it). With Sunshine or Apollo the row is dimmed and says so.
+- If the row says **Not allowed by the PC**, allow **View stream** for this PS5 in Vibepollo's web page.
+- The range is 10-300 Mbps for H.264 and HEVC. PyroWave goes up to 500 Mbps: Vibepollo applies no more than that to a running stream, or less if the PC has a lower limit. A PyroWave stream that started above 500 Mbps can be lowered, after a second press, but not raised above 500 again until the next stream.
+- Most graphics cards change the bitrate without interruption. If the encoder cannot, Vibepollo restarts it, which may cause a short hitch.
+
+#### Automatic bitrate
+
+Turn on **Automatic bitrate** in **Settings → PC settings**, or in the stream menu's **Settings**, where it also takes effect at once. It is **off by default**, set for each PC, and needs Vibepollo like the **Bitrate** row.
+
+- **It lowers the bitrate** when frames are lost in two of the last five seconds, or decoding is too slow in three of them. Usually it goes to three quarters of the current value, and to as little as half when many frames are lost, but not below 5 Mbps.
+- **It raises the bitrate slowly**, by at most a tenth of your bitrate at a time, after at least 20 clean seconds in which the stream used the bitrate it had. If the trouble comes back, it returns to the value that worked and waits twice as long before the next try, up to about five minutes.
+- **Your bitrate is the upper limit** and stays in the **Bitrate** row; the **Automatic bitrate** row shows what the PC uses now. **Save bitrate for this PC** keeps your value, not the lowered one. Turning automatic bitrate off returns to your bitrate.
+- With **Detailed** statistics, **Auto bitrate** shows the current value and why it last changed.
+- A PyroWave stream above 500 Mbps that is lowered stays at 500 Mbps or less until the next stream.
+- Loss that has nothing to do with the amount of data, such as a weak Wi-Fi signal, can still lower the bitrate without helping. Turn it off there.
+
+### USB keyboard
+
+A USB keyboard connected to the PS5 controls ProsperoLight together with the controller. Button hints show keys after a key press and controller buttons after a button press. PS5 menus and the home screen are not affected.
+
+| Key | In the launcher and the stream menu |
+| --- | --- |
+| Arrows | Move (hold to repeat) |
+| Enter | Cross: open or confirm |
+| Esc | Circle: go back; hold it on the PCs page to close ProsperoLight |
+| Tab / Shift+Tab | R1 / L1: next or previous page |
+| Page Down / Page Up | R2 / L2 (launcher only) |
+| F1 | Options: Settings |
+| F2 | Triangle: the page's menu |
+| Delete | Square: stop the running app |
+
+In a text field (an address, port, console name, one-time PIN, passphrase or search) type on the keyboard: Backspace deletes, Enter confirms and Esc cancels. Keys type as on a US keyboard, and each field accepts the same characters as its on-screen keyboard, which keeps working with the controller.
+
+| Key | During a stream |
+| --- | --- |
+| **Ctrl+Alt+Shift+O** | Open/close the stream menu |
+| **Ctrl+Alt+Shift+S** | Cycle the statistics view |
+| **Ctrl+Alt+Shift+Q** | End the stream; also cancels while connecting |
+
+Every other key goes to the PC. The PC sees Ctrl, Alt and Shift of a shortcut but not its letter. While the stream menu is open no key reaches the PC, and opening or closing it releases the keys that are held. With a keyboard connected, a stream also starts without a controller.
+
+### Send text to the PC
+
+**Send text** in the stream menu sends a whole text at once, such as a password, a link or a chat message. You see it before the PC gets it, and accents and symbols arrive as written whatever keyboard layout the PC uses. Write up to 500 characters with the on-screen keyboard or a USB keyboard (US layout), then choose:
+
+| Action | What it does | Works with |
+| --- | --- | --- |
+| **Type it on the PC** | Types the text where the PC's cursor is and closes the menu | Hosts that support Moonlight text input, such as Sunshine, Apollo and Vibepollo |
+| **Copy to the PC's clipboard** | Puts the text on the clipboard, to paste with Ctrl+V. Asks for a second Cross | Apollo and Vibepollo on Windows |
+| **Hide text** | Shows a dot for each character | |
+
+| Controller | USB keyboard | On this page |
+| --- | --- | --- |
+| Cross | Enter | Use the selected key or action |
+| Square (hold to repeat) | Backspace or Delete | Delete the character before the cursor |
+| Triangle / L1 | Shift / Space | Shift for the next character / a space |
+| R1 | Tab | Change the last character to its next accented form: e, é, è, ê… Also ? to ¿, ! to ¡ and $ to € |
+| Options | F1 | Type it on the PC |
+| Circle | Esc | Back to the menu |
+
+The keyboard's arrows, Home, End and Del move the cursor and delete on the page; its Enter goes to **Type it on the PC**. Keys that write nothing, such as Ctrl, are dimmed. With the **ABNT2** layout the dead keys join the next letter. After typing on a USB keyboard, Enter types the text on the PC, and the Right arrow goes to the other actions. A text is one line; press Enter on the PC with the normal on-screen keyboard. The keyboards have Latin letters only.
+
+To copy to the clipboard, the PC must allow it: in Apollo's or Vibepollo's web page, open the client (this PS5) and allow **Clipboard Set**, then start the stream again. The action is not shown when the PC does not have it: Sunshine, and Apollo on Linux.
+
+**Privacy:** the text is sent only when you choose one of the two actions. The PC's clipboard is never read. The text is never saved or logged, even with **Diagnostic logs** on (its length can be). It is erased from the PS5 after it is sent, when you leave the page and when the stream ends. A text on the clipboard can be read by other programs on the PC, and Windows may keep it in its clipboard history, so type passwords instead.
 
 ### Gyro aiming
 
@@ -223,8 +310,21 @@ It is **off by default**. Open the stream menu (Touchpad + Options) and choose *
 - **While L2 is held** suits games that aim with L2, which still reaches the game. To recentre the controller, release L2, move it back and press L2 again.
 - **Gyro sensitivity** is separate from **Mouse speed**. 100% is 20 mouse counts for each degree; how far the camera turns also depends on the game's own mouse sensitivity.
 - If the pointer drifts, put the controller on a table for two seconds: ProsperoLight measures the gyro at rest and corrects it.
+- A game can have its own mode; see [Settings for each game](#settings-for-each-game).
 - Gyro aiming stops while the stream menu, the on-screen keyboard or the PS5's own menus are open.
 - **Use either this or Steam Input's gyro to mouse, not both.** ProsperoLight still sends the controller's motion to a PC that asks for it, so with both on the mouse moves twice.
+
+### Reconnect after a network drop
+
+When the network fails during a stream, ProsperoLight shows its connecting screen with **Reconnecting to the PC** and tries for up to 60 seconds to resume the same game with the same settings. While it waits for the PC, the bar shows the time that is left. **Hold Circle** for a moment, or press **Touchpad + L1**, to stop and return to the launcher. A quick tap of Circle does nothing, because you may still be pressing it for the game.
+
+- It only resumes. If the game is no longer running on the PC, or the PC runs another app, it stops and says so; it never starts, closes or switches a game.
+- The game keeps running on the PC while the network is down. Pause it first if you can: ProsperoLight cannot do that for you.
+- Mouse mode, the statistics view and a muted microphone stay as they were.
+- After three drops in five minutes it returns to the launcher. Look at the network, or lower the bitrate.
+- It does not reconnect when you disconnect, quit the game or reach the idle time, when the PC ends the stream, within 30 seconds of a [PC command](#pc-commands-apollo-and-vibepollo) such as sleep, or when a first connection never shows a picture.
+
+It is **on by default** and set for each PC: **Settings → PC settings → Reconnect automatically**.
 
 ### Disconnect when idle
 
@@ -287,7 +387,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
 | **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
-| **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC can have its own value; see [Settings for each PC](#settings-for-each-pc) |
+| **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR immediate flips** | On by default, PyroWave with Paced+VRR only. Shows a frame at once while the TV is idle instead of waiting for a vblank, which keeps capped frame rates such as 60 FPS evenly spaced. Turn it off for the previous behaviour |
@@ -310,7 +410,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
-You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
+You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Reconnect automatically** resumes the game after a network drop; see [Reconnect after a network drop](#reconnect-after-a-network-drop). **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
 
 **Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
 
@@ -337,6 +437,22 @@ With **Diagnostic logs** enabled, look for `[network] pre-handshake` in `logs/de
 The native stream report in `logs/performance-last.json` includes `network_mode_requested`, `network_route_probe` and `video_packet_size_proposed_bytes` when a proposal was made. The fields `network_mode_effective`, `network_address_family` and `video_packet_size_bytes` appear only after a successful handshake.
 
 Settings may only apply when launching or resuming a host app; if an existing session retains an old encoder/display configuration, stop that host app and start a fresh session. More precise behavior is documented in [Configuration](CONFIGURATION.md).
+
+### Settings for each game
+
+On the **Games** page, press **Triangle** on an app and choose **Game settings**. Every row starts at **Use default**, which shows the value it stands for and follows later changes to it. Choosing another value affects only that app on that PC, from its next stream.
+
+| Setting | Use default means |
+| --- | --- |
+| **Stream resolution**, **Frame rate**, **Video codec**, **HDR**, **Chroma sampling** | The value in Stream quality |
+| **Bitrate** | The PC's bitrate for the codec, or else the one in Stream quality |
+| **Frame pacing** | The value in Display & VRR |
+| **Start in mouse mode** | Off: the controller plays the game. **On** starts with the controller moving the pointer; Touchpad + Square switches back |
+| **Gyro aiming** | The mode last chosen in the stream menu |
+
+The panel on the right shows what the stream will use. HDR and H.264 cannot be combined here either: turning on HDR selects HEVC, and choosing H.264 turns HDR off. Once a game has its own **Gyro aiming**, changing the mode in the stream menu is saved for that game and leaves the other games alone. A game's own bitrate is one value, whichever codec it uses.
+
+Apps with their own settings carry a mark with two sliders on their cover. **Reset game settings** puts every row back to **Use default**; its question starts on **Cancel**. [Forwarders](FORWARDER.md) use the game's settings too. As with favourites, an app is known by its name, and removing the PC deletes the settings of its games.
 
 ## Diagnostics and saved data
 

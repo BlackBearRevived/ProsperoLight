@@ -70,6 +70,12 @@ struct StreamTally
             std::max(tally.sustained_kbps, static_cast<uint32_t>(sum / kSustainedSeconds));
     }
 
+    // The video received in the last counted second.
+    uint64_t last_kbps() const
+    {
+        return windows ? rates[(windows - 1u) % kSustainedSeconds] : 0;
+    }
+
   private:
     static uint64_t grown(uint64_t now, uint64_t before)
     {
@@ -87,11 +93,13 @@ enum class BitrateReason : uint8_t
     Network,      // suggest less
     Decoder,      // suggest less
     Headroom,     // suggest more
+    Changed,      // no suggestion: the bitrate was changed while streaming
 };
 inline const char *bitrate_reason_name(BitrateReason reason)
 {
-    static constexpr const char *kNames[] = {"too-short", "too-idle", "unclear", "below-setting",
-                                             "at-limit",  "network",  "decoder", "headroom"};
+    static constexpr const char *kNames[] = {"too-short",     "too-idle", "unclear",
+                                             "below-setting", "at-limit", "network",
+                                             "decoder",       "headroom", "changed"};
     return kNames[static_cast<unsigned>(reason)];
 }
 
@@ -132,6 +140,12 @@ inline BitrateSuggestion suggest_bitrate(const moonlight_stream_tally_t &t,
     BitrateSuggestion out;
     out.codec = streamed_codec(options.video_codec, options.hdr_enabled != 0);
     const unsigned current = out.current_mbps = options.bitrate_kbps / 1000u;
+    if (t.bitrate_changed)
+    {
+        // The counts mix several bitrates, and the player has already picked one.
+        out.reason = BitrateReason::Changed;
+        return out;
+    }
     if (t.seconds < kMinimumSeconds || !current)
         return out;
     // The host keeps about a fifth of the setting for packet overhead and error
@@ -199,6 +213,9 @@ struct BitrateOffer
     std::string host;
     uint16_t port = 0;
     BitrateSuggestion suggestion;
+    // The game, when its own bitrate was streamed: the suggestion is then for it alone.
+    int app_id = 0;
+    std::string app_name;
     bool single_slice = false; // slowed_by_single_slice: explained, also without a suggestion
     bool pending() const
     {

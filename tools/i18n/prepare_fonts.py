@@ -28,6 +28,8 @@ for name in names:
  f.save(out/(name+'.ttf'));raw[name]=(out/(name+'.ttf')).read_bytes();faces[name]=f;cmaps[name]=f.getBestCmap()
 font_objects={n:hb.Font(hb.Face(raw[n])) for n in names}
 shaped={};records=[];used={n:set() for n in names};characters=set(range(32,127));next_cp=0xF0000
+# The accented letters and signs that the Send text page can write.
+characters|={ord(c) for c in (root/'include/send_text.hpp').read_text(encoding='utf-8') if ord(c)>126}
 # Preserve private-use mappings across catalog additions. Existing glyph rows are
 # seeded first so new translations receive fresh code points after all retained
 # shaped sequences instead of shifting unrelated rendered catalogs.
@@ -64,6 +66,10 @@ def shape_piece(text):
  if name=='NotoSansArabic':text=arabic_reshaper.reshape(text)
  if name in ('NotoSansArabic','NotoSansHebrew'):text=get_display(text)
  buf=hb.Buffer();buf.add_str(text);buf.guess_segment_properties();buf.direction='ltr'
+ # The guess follows the first letter: text such as "PC ..." would be shaped as Latin,
+ # which breaks its Tamil or Devanagari syllables.
+ script={'NotoSansDevanagari':'Deva','NotoSansTamil':'Taml','NotoSansThai':'Thai'}.get(name)
+ if script:buf.script=script
  hb.shape(font_objects[name],buf,{'kern':True})
  output=[]
  for info,pos in zip(buf.glyph_infos,buf.glyph_positions):

@@ -103,7 +103,8 @@ class View
     {
         pending_idle_ = minutes;
     }
-    // The bitrate the last stream suggests: asked about once, when nothing else is open.
+    // The bitrate the last stream suggests, and whether single-slice frames slowed it:
+    // shown once, when nothing else is open.
     void suggest_bitrate(const moonlight::BitrateOffer &offer)
     {
         bitrate_offer_ = offer;
@@ -129,9 +130,11 @@ class View
     ConnectBar connecting_bar() const;
     // Draws the connecting screen without the fill of its bar: the picture
     // the stream is given, which draws the fill itself from then on.
-    void set_plate(bool plate)
+    // reconnecting: the one it shows after a network drop, which says how to stop.
+    void set_plate(bool plate, bool reconnecting = false)
     {
         plate_ = plate;
+        plate_reconnecting_ = plate && reconnecting;
     }
 
     // True once, when the stream should start.
@@ -151,6 +154,8 @@ class View
     void end_forwarded();
     // The connecting screen says why this takes longer: the PC was sent a wake packet.
     void show_forwarded_waking();
+    // A field is open for typing: a keyboard's keys are then text.
+    bool text_open() const;
     bool forwarding() const
     {
         return forwarding_;
@@ -174,6 +179,7 @@ class View
     {
         return bitrate_dialog_.is_open() ? bitrate_dialog_.content().title
                : check_dialog_.is_open() ? check_dialog_.content().title
+               : sleep_dialog_.is_open() ? sleep_dialog_.content().title
                                          : std::string();
     }
     int screen() const
@@ -212,6 +218,7 @@ class View
     void sync_settings_from_config();
     void open_topic(int tile, bool direct = false);
     void confirm_reset(hui::ui::Feedback &feedback);
+    void ask_sleep(hui::ui::Feedback &feedback);
     void sync_profile(bool snap);
     void apply_setting(int id);
     void apply_ambient(bool snap);
@@ -235,6 +242,15 @@ class View
     bool no_matches() const;
     void open_app_menu(hui::ui::Feedback &feedback);
     void run_app_menu(int tag, hui::ui::Feedback &feedback);
+    // The selected game's own settings (Triangle, Game settings).
+    void build_game_form();
+    void open_game_page(hui::ui::Feedback &feedback);
+    void close_game_page();
+    void sync_game_page();
+    void sync_selected_stream();
+    void apply_game_setting(int id);
+    void reset_game_settings();
+    void update_game_page(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void launch(hui::ui::Feedback &feedback);
     void begin_stream(hui::ui::Feedback &feedback);
     bool launch_target_matches() const;
@@ -252,6 +268,12 @@ class View
     void draw_settings(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_grid(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_topic_title(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
+    void draw_page_title(hui::ui::Canvas &canvas, hui::ui::Painter &paint, const char *parent,
+                         const char *title, const std::string &scope, hui::gfx::Color scope_color,
+                         int glyph) const;
+    void draw_form_rows(hui::ui::Canvas &canvas, hui::ui::Painter &paint, const hui::ui::Form &form,
+                        int first, int end, bool explain_pairs, bool plain_actions) const;
+    void draw_game_page(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_rows(hui::ui::Canvas &canvas, hui::ui::Painter &paint) const;
     void draw_settings_help(hui::ui::Canvas &canvas, hui::ui::Painter &paint,
                             const hui::gfx::Rect &inside) const;
@@ -294,6 +316,7 @@ class View
     hui::ui::DetailList host_details_;
     hui::ui::PushButton open_games_;
     hui::ui::ButtonGroup host_actions_;
+    static constexpr int kSleepAction = 4; // after the actions every PC has
     hui::ui::HoldButton remove_;
     hui::ui::EmptyState empty_;
     hui::ui::Spinner searching_;
@@ -311,6 +334,15 @@ class View
     int app_menu_id_ = 0;
     hui::ui::InputPrompt search_prompt_;
     std::vector<int> favourites_; // the listed apps drawn with a star, by id
+    std::vector<int> tuned_;      // those with settings of their own, by id
+    // What the selected app streams with: its own values over the PC's and the global ones.
+    moonlight_stream_options_t selected_stream_{};
+    // Game settings, over the Games page
+    bool game_page_ = false;
+    std::string game_page_name_;
+    hui::ui::Form game_form_;
+    bool game_custom_fps_ = false;
+    unsigned game_default_mbps_ = 0; // what "Use default" is for the bitrate row
     std::vector<Artwork> artwork_;
     std::vector<std::uint32_t> released_;
     std::string art_host_;
@@ -351,6 +383,11 @@ class View
     hui::ui::Dialog switch_dialog_;
     hui::ui::Dialog bitrate_dialog_;
     hui::ui::Dialog check_dialog_;
+    hui::ui::Dialog sleep_dialog_;
+    // The PC and running app the sleep question is about.
+    std::string sleep_host_;
+    std::uint16_t sleep_port_ = 0;
+    int sleep_app_ = 0;
     moonlight::BitrateOffer bitrate_offer_;
     std::string launch_host_;
     uint16_t launch_port_ = 0;
@@ -383,6 +420,7 @@ class View
     // Seconds since Start: the launcher fades to black, then hands over.
     float launch_age_ = 0.0f;
     bool plate_ = false;
+    bool plate_reconnecting_ = false;
     bool forwarding_ = false;
     bool start_stream_ = false;
     hui::ui::ToastStack toasts_;

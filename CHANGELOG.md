@@ -2,11 +2,27 @@
 
 ## Unreleased
 
-### Streaming
-
 - **VRR at 60 Hz for TVs without 4K120.** New switch **Settings → Display & VRR → VRR at 60 Hz** (off by default, Paced+VRR only) keeps streams up to 60 FPS at 60 Hz. Turn it on when a 4K stream switches the TV to 1440p at 120 Hz. In 1.000.380 ProsperoLight tried to detect such TVs by itself, but the PS5 reports 4K to the app even while it sends 1440p, so the check never worked. On a 4K120 TV leave the switch off: nothing changes there.
-
 - **Lower, steadier latency with VRR at 60 Hz.** A PC sends 60 FPS slightly faster than the TV's 59.94 Hz, so frames queued up until one was dropped, and latency rose and fell by tens of milliseconds. ProsperoLight now skips a frame as soon as it would wait most of a refresh, about one every 14 seconds, and no longer repeats a picture when the next one is only slightly late.
+- **A reason for slow streams from some encoders (#49).** Some encoders, such as Sunshine's Vulkan encoder on Linux, send each frame as one slice, which the PS5 decodes much more slowly. When that made a stream fall behind, the launcher now says so after the stream and suggests a lower bitrate or another encoder, such as NVENC. The diagnostic log's `bitrate` line includes the slice count.
+- **Put the PC to sleep (#230).** On the **PCs** page, a paired PC that runs Vibepollo 2.18.9 or newer has a **Sleep** action. It asks first, and then shows **Going to sleep** until the PC is offline and **Wake PC** is offered. If a game is running, the question names it and offers **Quit game and sleep**. The PC's owner must allow it for this PS5 first. Sunshine and Apollo have no such request, so their PCs do not show the action. See [USER_GUIDE.md](docs/USER_GUIDE.md#put-a-pc-to-sleep).
+- **Change the bitrate during a stream (#227).** In the stream menu's **Settings**, **Bitrate** changes the running stream with Left and Right, without reconnecting, and shows the value the PC applied. It lasts for that stream; **Save bitrate for this PC** keeps it for this PC and codec. The PC must run Vibepollo: with Sunshine or Apollo the row is dimmed and says so. The PC applies at most 500 Mbps to a running stream, so a PyroWave stream that started higher asks before it is lowered. A stream whose bitrate was changed gets no [bitrate suggestion](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions) afterwards. See [USER_GUIDE.md](docs/USER_GUIDE.md#change-the-bitrate-during-a-stream).
+- **Automatic bitrate (#227).** Lowers the running stream's bitrate when frames are lost or decoding falls behind, and raises it slowly once the stream is clean, never above the bitrate you set. It is off by default, set for each PC in **PC settings** or in the stream menu, and needs Vibepollo on the PC. See [USER_GUIDE.md](docs/USER_GUIDE.md#automatic-bitrate).
+- **Hindi and Tamil text that starts with a Latin word** such as "PC" is now drawn correctly; its syllables overlapped before. Longer messages in the stream menu are no longer cut off.
+- **Settings for each game (#229).** On the **Games** page, press **Triangle** on an app and choose **Game settings** to give it its own resolution, frame rate, codec, HDR, chroma sampling, bitrate and frame pacing, to start it in mouse mode, or to set its gyro aiming. Everything starts at **Use default**, which follows the normal settings. Apps with their own settings have a mark on their cover, forwarders use them too, and **Reset game settings** clears them. A bitrate suggested after a stream with the game's own bitrate is saved for that game. See [USER_GUIDE.md](docs/USER_GUIDE.md#settings-for-each-game).
+- **Reconnect automatically after a network drop (#228).** When the network fails during a stream, ProsperoLight now shows a reconnecting screen and tries for up to 60 seconds to resume the same game with the same settings, instead of returning to the launcher with an error. Hold **Circle** to stop waiting. It only resumes: it never starts, closes or switches a game, and it stops after three drops in five minutes. It is on by default for each PC; turn it off with **Settings → PC settings → Reconnect automatically**.
+- **Control ProsperoLight with a USB keyboard (#225).** A keyboard connected to the PS5 now works in the launcher, together with the controller: the arrows move, **Enter** opens, **Esc** goes back (hold it on the PCs page to close the app), **Tab** and **Shift+Tab** switch pages, **F2** opens a page's menu, **F1** the Settings and **Delete** stops the running app. Text fields can be typed into directly, with a US layout. During a stream, **Ctrl+Alt+Shift+O** opens the stream menu, which the same keys control, **Ctrl+Alt+Shift+S** changes the statistics view and **Ctrl+Alt+Shift+Q** ends the stream or cancels connecting; every other key still goes to the PC. Button hints show keys after a key press and controller buttons after a button press. A stream can also start with a keyboard and no controller. See [USER_GUIDE.md](docs/USER_GUIDE.md#usb-keyboard).
+- **Send text to the PC (#231).** **Send text** in the stream menu sends a whole text at once, such as a password, a link or a chat message. Write it with the on-screen keyboard or a USB keyboard, check it, then choose **Type it on the PC**, which gives the same characters whatever the PC's keyboard layout, or **Copy to the PC's clipboard** (Apollo and Vibepollo on Windows, when the PC allows **Clipboard Set** for this PS5). **R1** changes the last letter to its accented forms, and **Hide text** shows dots for passwords. The text is sent only when you choose, is never saved or logged, and is erased after sending, on leaving the page and at the end of the stream. See [USER_GUIDE.md](docs/USER_GUIDE.md#send-text-to-the-pc).
+
+## 1.000.400
+
+### Upgrading from 1.000.380
+
+Your saved PCs, pairings, settings and shortcuts carry over. New options start off: disconnect when idle, HDR tone mapping, gyro aiming and Wake PC at start, and every PC keeps using the global bitrate. On the **Games** page, **Triangle** now opens a menu for the selected app instead of refreshing the list, which still refreshes by itself every minute. The settings for each PC are saved in a new format: if you go back to 1.000.380, it uses its defaults for each PC's settings.
+
+**Known issue:** on a TV with 4K at 60 Hz but not at 120 Hz, **Paced+VRR** can still switch a 4K stream up to 60 FPS to 1440p at 120 Hz. The check added in 1.000.380 does not detect these TVs. Use **Paced** to stay at 4K.
+
+### Streaming
 
 - **Slow-starting PCs no longer fail to connect (#194).** ProsperoLight now waits up to 2 minutes for the PC to start a game and up to 30 seconds for it to resume one, instead of 7 seconds. A PC that creates a virtual display first, such as Vibepollo with a per-client display, often needs longer than 7 seconds: the game started on the PC but the PS5 showed an error. Touchpad + L1 still cancels while it waits.
 
@@ -45,6 +61,10 @@
 - **A bitrate for each PC and codec, suggested from real streams (#183).** **PC settings → Bitrate** sets the bitrate for that PC and the selected codec; H.264, HEVC and PyroWave each keep their own. It starts on **Use global setting**, so nothing changes after updating. When a stream of at least a minute ends, the launcher can suggest another value and says why: the network limited it, the PS5's decoder limited it, or it ran well right up to the setting. **Use for this PC** saves it for that PC and the codec that was streamed; **Not now** changes nothing. Short, idle and unclear streams give no suggestion. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#bitrate-suggestions).
 
 - **Check connection (#183).** **PCs → Check connection** reports whether the PC's HTTP and HTTPS ports answer, whether the pairing is still accepted, and the response time over ten short requests. It starts and closes nothing on the PC, and does not measure speed.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.400-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.380
 

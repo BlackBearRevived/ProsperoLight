@@ -191,6 +191,7 @@ static MockPad pads[10];
 static std::vector<PadSample> pending_samples[10];
 void test_primary_batch();
 void test_primary_gyro();
+void test_stream_keyboard();
 static int32_t users[4];
 static int scan_result;
 static uint64_t clock_us;
@@ -654,6 +655,7 @@ int main()
     begin({1});
     poll();
     test_primary_gyro();
+    test_stream_keyboard();
     finish();
     test_trigger_rejection_diagnostics();
     test_composite_trigger_effects();

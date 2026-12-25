@@ -79,6 +79,20 @@ enum FormId
     kHostBitrate,
     kHostIdle,
     kHostIdleAction,
+    kHostReconnect,
+    kHostAutoBitrate,
+    // The rows of one game's settings, in a form of their own.
+    kGameResolution,
+    kGameFrameRate,
+    kGameCustomFps,
+    kGameCodec,
+    kGameHdr,
+    kGameChroma,
+    kGameBitrate,
+    kGamePacing,
+    kGameMouseMode,
+    kGameGyro,
+    kGameReset,
 };
 
 // A page is a range of rows in the same form. The language picker uses its

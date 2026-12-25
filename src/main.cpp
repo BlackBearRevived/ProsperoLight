@@ -8,6 +8,7 @@
 #include "lan_http_report.hpp"
 #include "crash_report.hpp"
 #include "forwarded_launch.hpp"
+#include "game_settings.hpp"
 #if PROSPEROLIGHT_TEST_LAB
 #include "test_lab_profile.hpp"
 #include "test_lab_lifecycle.hpp"
@@ -20,7 +21,7 @@
 #include "moonlight_stream.hpp"
 #include "native_agc_present.hpp"
 #include "native_modules.hpp"
-#include "presentation_preferences.hpp"
+#include "stream_reconnect.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -388,9 +389,9 @@ int main(int argc, char **argv)
     for (;;)
     {
         launcher::Selection selection;
-        const launcher::Result result = launcher::Run(
-            &selection, stream_error, idle_minutes,
-            bitrate_offer.suggestion.suggested_mbps ? &bitrate_offer : nullptr, first_start);
+        const launcher::Result result =
+            launcher::Run(&selection, stream_error, idle_minutes,
+                          bitrate_offer.pending() ? &bitrate_offer : nullptr, first_start);
         first_start = false;
         stream_error[0] = '\0';
         idle_minutes = 0;
@@ -458,6 +459,7 @@ int main(int argc, char **argv)
         options.decoder_pipeline = selection.decoder_pipeline;
         options.decoder_cores = selection.decoder_cores;
         options.session_overrides = selection.session_overrides;
+        options.game = selection.game;
         moonlight_connecting_picture_t picture{};
         if (selection.connecting_rgba.size() ==
             static_cast<std::size_t>(connecting::kWidth) * connecting::kHeight * 4u)
@@ -476,25 +478,73 @@ int main(int argc, char **argv)
         std::snprintf(line, sizeof(line), "[PL] main: stream %u starts (%u FPS, hdr=%u)", streams,
                       selection.stream_fps, selection.hdr_enabled);
         Log(line);
-        const int stream_result = moonlight_stream_run(&options, &metrics);
+        int stream_result = moonlight_stream_run(&options, &metrics);
+        // A network drop: resume the same game, without the launcher in between.
+        moonlight::reconnect::Tracker reconnect;
+        char lost_error[sizeof(metrics.error)]{};
+        moonlight_stream_tally_t tally = metrics.tally;
+#if PROSPEROLIGHT_TEST_LAB
+        const bool may_reconnect = !prosperolight::test_lab::active();
+#else
+        constexpr bool may_reconnect = true;
+#endif
+        while (may_reconnect && reconnect.next(static_cast<moonlight::reconnect::End>(metrics.end),
+                                               metrics.reconnect != 0, MonotonicMicroseconds()))
+        {
+            if (metrics.end == static_cast<unsigned>(moonlight::reconnect::End::Lost))
+            {
+                std::memcpy(lost_error, metrics.error, sizeof(lost_error));
+                options.app_id = metrics.app_id;
+            }
+            else
+                sceKernelUsleep(1000000); // the PC answered, but was not ready
+            // The same picture, now saying what is happening and how to stop it.
+            if (!selection.reconnect_rows.empty())
+            {
+                std::memcpy(selection.connecting_rgba.data() + selection.reconnect_offset,
+                            selection.reconnect_rows.data(), selection.reconnect_rows.size());
+                selection.reconnect_rows = {};
+            }
+            options.confirmed_running_app_id = 0;
+            options.resume_until_us = reconnect.deadline_us();
+            sceKernelUsleep(PROSPEROLIGHT_HFR_SETTLE_MS * 1000u);
+            std::snprintf(line, sizeof(line), "[PL] main: stream %u dropped; resuming app %d",
+                          streams, options.app_id);
+            Log(line);
+            stream_result = moonlight_stream_run(&options, &metrics);
+            const std::uint32_t changed = tally.bitrate_changed | metrics.tally.bitrate_changed;
+            if (metrics.tally.seconds > tally.seconds)
+                tally = metrics.tally;
+            tally.bitrate_changed = changed; // in any part: a resumed stream keeps the new one
+        }
+        metrics.tally = tally; // the longest part says most about the bitrate
+        // Why it ended is the drop, not the last thing that went wrong while resuming.
+        if (metrics.end == static_cast<unsigned>(moonlight::reconnect::End::ResumeFailed))
+            std::memcpy(metrics.error, lost_error, sizeof(lost_error));
         std::snprintf(stream_error, sizeof(stream_error), "%s", metrics.error);
         idle_minutes = metrics.idle_minutes;
         bitrate_offer = {selection.host, selection.host_port,
                          moonlight::suggest_bitrate(metrics.tally, options)};
+        bitrate_offer.single_slice = moonlight::slowed_by_single_slice(metrics.tally);
+        if (options.game.own & MOONLIGHT_GAME_OWN_BITRATE)
+        {
+            bitrate_offer.app_id = selection.app_id;
+            bitrate_offer.app_name = selection.app_name;
+        }
         prosperolight_debug_line(
             "bitrate",
             "reason=%s codec=%u setting=%u suggested=%u Mbps | seconds=%u lossy=%u slow_decode=%u "
-            "frames=%llu lost=%llu sustained=%u kbps",
+            "frames=%llu lost=%llu sustained=%u kbps slices=%u single_slice=%d",
             moonlight::bitrate_reason_name(bitrate_offer.suggestion.reason),
             bitrate_offer.suggestion.codec, bitrate_offer.suggestion.current_mbps,
             bitrate_offer.suggestion.suggested_mbps, metrics.tally.seconds,
             metrics.tally.lossy_seconds, metrics.tally.slow_decode_seconds,
             static_cast<unsigned long long>(metrics.tally.frames),
             static_cast<unsigned long long>(metrics.tally.lost_frames),
-            metrics.tally.sustained_kbps);
+            metrics.tally.sustained_kbps, metrics.tally.slices, bitrate_offer.single_slice ? 1 : 0);
         const bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
                                   selection.hdr_enabled != 0 ||
-                                  moonlight::presentation_mode() == 2u;
+                                  prosperolight::game_settings::stream_pacing(options) == 2u;
         awaiting_display_handoff = mode_changed;
         const unsigned settle_ms = mode_changed ? PROSPEROLIGHT_HFR_SETTLE_MS : 100;
         std::snprintf(line, sizeof(line),

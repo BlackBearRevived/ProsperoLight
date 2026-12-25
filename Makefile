@@ -216,20 +216,22 @@ test-unit: $(HOST_UNIT_TEST) $(HOST_RUNTIME_TEST) $(HOST_ELEVATION_TEST)
 	@$(HOST_ELEVATION_TEST)
 
 $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
+		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
 		include/moonlight_pipeline.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
-		include/moonlight_physical_input.hpp \
+		include/moonlight_physical_input.hpp include/keyboard_control.hpp \
 		include/moonlight_stream_input.hpp include/moonlight_touchpad_mouse.hpp include/moonlight_gyro_mouse.hpp \
 		src/moonlight_config.cpp \
 		include/mdns_packet.h include/moonlight_discovery.hpp src/moonlight_discovery.cpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
 		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
-		include/stream_panel_font.hpp include/host_commands.hpp \
+		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp include/auto_bitrate.hpp \
+		include/send_text.hpp include/text_sender.hpp \
 		src/native_agc_present.hpp \
 		include/video_calibration.hpp include/hdr_tone_mapping.hpp \
 		include/speaker_preferences.hpp include/ps5_speaker.hpp \
@@ -276,7 +278,7 @@ test-host-trust:
 	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
 		-ffunction-sections -Wl,--gc-sections -Isrc/gamestream -Ithird_party/moonlight-common-c/src \
 		-Ithird_party/mbedtls/include tests/host_trust_client.c src/gamestream/client.c src/gamestream/mini_xml.c \
-		src/gamestream/server_commands.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
+		src/gamestream/server_commands.c src/gamestream/runtime_bitrate.c src/gamestream/power_actions.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
 		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
 	@python3 tests/paired_host_tls.py build/tests/host_trust_client
 
@@ -339,7 +341,7 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
-		tests/test_controllers.cpp tests/test_primary_controller.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		tests/test_controllers.cpp tests/test_primary_controller.cpp src/moonlight_config.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
 		-o build/tests/controllers
 	@build/tests/controllers
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \

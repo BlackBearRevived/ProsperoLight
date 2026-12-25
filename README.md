@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.380 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.380) for Settings in nine topics, separate PCs and settings for each PS5 user, running the PC's commands from the stream menu, microphone passthrough, matching the PC's display to the PS5, statistics graphs and VRR at 60 Hz.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.400 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.400) for search, favourites and sorting on the Games page, gyro aiming, HDR tone mapping to your TV, a bitrate for each PC with suggestions, PCs over IPv6 and `.local` names, one-time PIN pairing with Apollo, waking the PC at start and disconnecting when idle.
 
 ## Project foundation
 
@@ -41,6 +41,7 @@ Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. Se
 - **Audio:** selectable stereo or 5.1-channel Opus playback.
 - **A console-first launcher:** automatic LAN discovery, multiple saved PCs, application artwork, persistent settings, and a UI available in 31 languages.
 - **Wake an offline PC:** after pairing with Sunshine and refreshing once while the PC is awake, its MAC is remembered; an offline PC with that MAC offers an explicit IPv4 **Wake PC** action. Packet emission and the PC coming online are reported separately.
+- **Put a PC to sleep:** from the PCs page, on PCs with Vibepollo that allow it for this console.
 - **Updates and diagnostics:** in-app update support for compatible folder installations, performance overlay, and optional timing/log capture.
 
 ## Get started
@@ -62,7 +63,9 @@ Press **Touchpad + L1** to end the stream and return to the launcher. Pairings a
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![R1](docs/images/buttons/r1.svg) | Toggle performance overlay |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Square](docs/images/buttons/square.svg) | Toggle controller/mouse mode |
 | ![Touchpad](docs/images/buttons/touchpad.svg) + ![Triangle](docs/images/buttons/triangle.svg) | Open/close the on-screen keyboard |
-| ![Touchpad](docs/images/buttons/touchpad.svg) + Options | Open/close the stream menu: keyboard, mouse, shortcuts, statistics, settings, disconnect, quit game |
+| ![Touchpad](docs/images/buttons/touchpad.svg) + Options | Open/close the stream menu: keyboard, mouse, shortcuts, statistics, send text, settings, disconnect, quit game |
+
+A USB keyboard connected to the PS5 controls the launcher too; during a stream, **Ctrl+Alt+Shift+O** opens the stream menu and **Ctrl+Alt+Shift+Q** ends the stream.
 
 Touchpad means pressing the touchpad **until it clicks**. See the [complete controls reference](docs/USER_GUIDE.md#controls), including the host Back/Guide shortcuts and multi-controller behavior.
 

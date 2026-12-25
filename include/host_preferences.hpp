@@ -37,6 +37,8 @@ struct HostPreferences
     // quits the game. quit_host has no say in an idle stop.
     unsigned idle_timeout = 0;
     bool idle_quit = false;
+    // Resumes the same game when the network drops the stream (stream_reconnect.hpp).
+    bool reconnect = true;
     // Lowers and raises the bitrate of a running stream (auto_bitrate.hpp).
     bool auto_bitrate = false;
 };
@@ -76,6 +78,12 @@ inline std::string host_games_path(const moonlight_config_host_t &host, bool ide
 {
     return host_setting_path(host, identity, "-games.txt");
 }
+// The stream settings of this PC's games (game_settings.hpp).
+inline std::string host_game_settings_path(const moonlight_config_host_t &host,
+                                           bool identity = true)
+{
+    return host_setting_path(host, identity, "-game-settings.txt");
+}
 inline bool read_host_preferences(const std::string &path, HostPreferences &p)
 {
     FILE *f = std::fopen(path.c_str(), "rb");
@@ -101,10 +109,23 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
         if (bitrates[i] > kHostBitrateMax)
             return false;
     }
-    p = {b[4] != 0,  b[5],      b[6],       b[7],
-         b[8] != 0,  b[9] != 0, b[10] != 0, static_cast<NetworkMode>(b[11]),
-         b[12] != 0, b[13],     b[14] != 0, b[15],
-         b[16] != 0, bitrates,  b[23],      b[24] != 0,
+    p = {b[4] != 0,
+         b[5],
+         b[6],
+         b[7],
+         b[8] != 0,
+         b[9] != 0,
+         b[10] != 0,
+         static_cast<NetworkMode>(b[11]),
+         b[12] != 0,
+         b[13],
+         b[14] != 0,
+         b[15],
+         b[16] != 0,
+         bitrates,
+         b[23],
+         b[24] != 0,
+         b[3] < 8 || b[25] != 0, // on for files from before the setting
          b[26] != 0};
     return true;
 }
@@ -159,7 +180,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
                                static_cast<unsigned char>(p.bitrate_mbps[2] >> 8),
                                static_cast<unsigned char>(p.idle_timeout),
                                static_cast<unsigned char>(p.idle_quit),
-                               1, // version 8: "Reconnect automatically" (#228), on by default
+                               static_cast<unsigned char>(p.reconnect),
                                static_cast<unsigned char>(p.auto_bitrate)};
     bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     int closed = std::fclose(f);
@@ -181,5 +202,7 @@ inline void host_preferences_remove(const moonlight_config_host_t &host)
     std::remove(host_commands_path(host, false).c_str());
     std::remove(host_games_path(host).c_str());
     std::remove(host_games_path(host, false).c_str());
+    std::remove(host_game_settings_path(host).c_str());
+    std::remove(host_game_settings_path(host, false).c_str());
 }
 } // namespace prosperolight

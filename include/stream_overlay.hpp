@@ -827,10 +827,43 @@ inline void refresh_hud_surface(uint8_t *surface, const native_agc_metrics_t *me
 
 using stream_panel::Button;
 
+// The panel being drawn names a keyboard's keys instead of the controller's buttons.
+// Owned solely by the active presentation worker.
+inline bool panel_key_names = false;
+
+/* The key that does what a button does in the panel (keyboard_control.hpp), or null
+ * for the arrows. */
+inline const char *button_key(Button button)
+{
+    switch (button)
+    {
+    case Button::cross:
+        return "Enter";
+    case Button::circle:
+        return "Esc";
+    case Button::square:
+        return "Del";
+    case Button::triangle:
+        return "F2";
+    case Button::l1:
+        return "Shift+Tab";
+    case Button::r1:
+        return "Tab";
+    case Button::options:
+        return "F1";
+    case Button::menu_keys:
+        return "Ctrl+Alt+Shift+O";
+    default:
+        return nullptr;
+    }
+}
+
 /* Width of a button drawn `size` tall: a disc, or a wider cap for the shoulder
  * buttons and the touchpad. */
 inline float button_width(Button button, float size)
 {
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+        return std::max(size, overlay_measure(key, size * 0.38f) + size * 0.5f);
     switch (button)
     {
     case Button::none:
@@ -853,6 +886,15 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
     const auto Y = [&](float v) { return top + v * k; };
     if (button == Button::none)
         return 0.0f;
+    if (const char *key = panel_key_names ? button_key(button) : nullptr)
+    {
+        const float glyph = size * 0.38f, height = size * 0.8f;
+        c.round_rect(x, cy - height * 0.5f, width, height, 6.0f * k, palette::plate);
+        c.round_rect_outline(x, cy - height * 0.5f, width, height, 6.0f * k, 1.5f * k,
+                             palette::plate_edge);
+        c.text_centered(key, x, width, cy - glyph * 0.5f, glyph, palette::plate_ink);
+        return width;
+    }
     if (width > size)
     {
         c.round_rect(X(2.75f), Y(6.75f), 50.5f * k, 26.5f * k, 9.0f * k, palette::plate);
@@ -907,6 +949,7 @@ inline float draw_button(Canvas &c, Button button, float x, float cy, float size
         c.polygon(right, 3, palette::plate_ink);
         break;
     }
+    case Button::menu_keys: // only as a key
     case Button::none:
         break;
     }
@@ -927,6 +970,7 @@ enum class Icon : uint8_t
     power,
     chevron,
     terminal,
+    text,
 };
 
 inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32_t rgb)
@@ -998,6 +1042,12 @@ inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32
         c.line(X(6.0f), Y(8.5f), X(10.0f), Y(12.0f), stroke, rgb);
         c.line(X(10.0f), Y(12.0f), X(6.0f), Y(15.5f), stroke, rgb);
         c.line(X(12.0f), Y(16.0f), X(18.0f), Y(16.0f), stroke, rgb);
+        break;
+    case Icon::text:
+        // A letter T and the cursor after it.
+        c.line(X(3.0f), Y(5.5f), X(14.0f), Y(5.5f), stroke, rgb);
+        c.line(X(8.5f), Y(5.5f), X(8.5f), Y(19.0f), stroke, rgb);
+        c.line(X(19.0f), Y(3.5f), X(19.0f), Y(20.5f), stroke, rgb);
         break;
     }
 }
@@ -1077,6 +1127,11 @@ inline bool parse_hints(stream_text::Id id, Hints &hints)
         if (!colon || colon > source_end || !action || action > translated_end ||
             !hint_buttons(source, (size_t)(colon - source), item))
             return false;
+        if (panel_key_names && item.count == 2)
+        {
+            item.buttons[0] = Button::menu_keys;
+            item.count = 1;
+        }
         action += 2;
         snprintf(item.label, sizeof(item.label), "%.*s", (int)(translated_end - action), action);
         ++hints.count;
@@ -1148,7 +1203,7 @@ inline SurfaceLayout panel_surface;
 
 inline constexpr Icon kMenuIcons[stream_panel::MenuItemCount] = {
     Icon::keyboard, Icon::mouse,  Icon::bolt,  Icon::chart,    Icon::gear,
-    Icon::play,     Icon::logout, Icon::power, Icon::terminal,
+    Icon::play,     Icon::logout, Icon::power, Icon::terminal, Icon::text,
 };
 
 /* The dock's content box, inside the TV-safe margins when they are on. */
@@ -1246,9 +1301,10 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         }
     y += (card_height + gap) * 2.0f;
 
-    // Settings, PC commands when on, and Back to game, as full-width rows.
+    // Send text, Settings, PC commands when on, and Back to game, as full-width rows.
     const float row_height = 64.0f;
-    for (uint32_t item : {(uint32_t)MenuSettings, (uint32_t)MenuCommands, (uint32_t)MenuResume})
+    for (uint32_t item : {(uint32_t)MenuSendText, (uint32_t)MenuSettings, (uint32_t)MenuCommands,
+                          (uint32_t)MenuResume})
     {
         if (item == MenuCommands && !menu_has_commands(s))
             continue;
@@ -1259,7 +1315,7 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         draw_icon(c, kMenuIcons[item], box.left + 18.0f, y + (row_height - 26.0f) * 0.5f, 26.0f,
                   palette::text);
         float right = box.right - 16.0f;
-        if (item == MenuSettings || item == MenuCommands)
+        if (item != MenuResume)
         {
             draw_icon(c, Icon::chevron, right - 22.0f, y + (row_height - 22.0f) * 0.5f, 22.0f,
                       palette::dim);
@@ -1402,14 +1458,13 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
     using Bitrate = moonlight::live_bitrate::Support;
     const Bitrate support = (Bitrate)s.bitrate_support;
     const bool bitrate_offered = support == Bitrate::Offered;
-    const stream_text::Id bitrate_note = support == Bitrate::Asking ? stream_text::BitrateAsking
-                                         : support == Bitrate::NotOffered
-                                             ? stream_text::BitrateNeedsVibepollo
-                                         : support == Bitrate::Refused ? stream_text::BitrateNotAllowed
-                                         : support == Bitrate::NoAnswer
-                                             ? stream_text::BitrateNoAnswer
-                                         : s.bitrate_sending ? stream_text::BitrateSending
-                                                             : stream_text::Count;
+    const stream_text::Id bitrate_note =
+        support == Bitrate::Asking       ? stream_text::BitrateAsking
+        : support == Bitrate::NotOffered ? stream_text::BitrateNeedsVibepollo
+        : support == Bitrate::Refused    ? stream_text::BitrateNotAllowed
+        : support == Bitrate::NoAnswer   ? stream_text::BitrateNoAnswer
+        : s.bitrate_sending              ? stream_text::BitrateSending
+                                         : stream_text::Count;
     char bitrate[256];
     snprintf(bitrate, sizeof(bitrate), "%u Mbps%s%s", (unsigned)s.bitrate,
              bitrate_note != stream_text::Count ? "  \xC2\xB7  " : "", text(bitrate_note));
@@ -1421,19 +1476,32 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         snprintf(automatic, sizeof(automatic), "%s",
                  text(s.bitrate_auto ? stream_text::On : stream_text::Off));
     const stream_text::Id names[SettingItemCount] = {
-        stream_text::SettingStatistics,     stream_text::SettingStatisticsStyle,
-        stream_text::SettingStatisticsSize, stream_text::SettingStatisticsAtStart,
-        stream_text::SettingMouseMode,      stream_text::SettingMouseSpeed,
-        stream_text::SettingRightStick,     stream_text::SettingGyroAiming,
-        stream_text::SettingGyroSensitivity, stream_text::SettingGyroInvert,
+        stream_text::SettingStatistics,
+        stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize,
+        stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,
+        stream_text::SettingMouseSpeed,
+        stream_text::SettingRightStick,
+        stream_text::SettingGyroAiming,
+        stream_text::SettingGyroSensitivity,
+        stream_text::SettingGyroInvert,
         stream_text::SettingKeyboardLayout,
-        stream_text::SettingMicrophone,     stream_text::SettingMicrophoneVolume,
-        stream_text::SettingBitrate,        stream_text::SettingBitrateSave,
+        stream_text::SettingMicrophone,
+        stream_text::SettingMicrophoneVolume,
+        stream_text::SettingBitrate,
+        s.bitrate_of_game ? stream_text::SettingBitrateSaveGame : stream_text::SettingBitrateSave,
         stream_text::SettingBitrateAuto,
     };
     // A switch for each on/off setting; the others step through values.
-    const int switches[SettingItemCount] = {
-        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1, -1, -1, -1, -1};
+    const int switches[SettingItemCount] = {s.statistics, -1,
+                                            -1,           s.statistics_at_start,
+                                            s.mouse,      -1,
+                                            -1,           -1,
+                                            -1,           s.gyro_invert,
+                                            -1,           -1,
+                                            -1,           -1,
+                                            -1,           -1};
     const char *values[SettingItemCount] = {
         nullptr,
         s.statistics_style == StatisticsGraphs
@@ -1489,19 +1557,18 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
             // < value >, the D-pad's left and right: at the row's end, or under a name that
             // leaves no room for it.
             const float value_width = overlay_measure(values[i], 13.0f) + 32.0f;
-            const bool beside =
-                overlay_measure(name, 14.0f) + value_width + 48.0f <= box.width();
+            const bool beside = overlay_measure(name, 14.0f) + value_width + 48.0f <= box.width();
             c.text(name, box.left + 16.0f,
-                   beside ? y + (row_height - 14.0f) * 0.5f : y + row_height * 0.14f, beside ? 14.0f : 12.0f,
-                   name_color, box.width() - 32.0f);
+                   beside ? y + (row_height - 14.0f) * 0.5f : y + row_height * 0.14f,
+                   beside ? 14.0f : 12.0f, name_color, box.width() - 32.0f);
             const float value_top =
                 beside ? y + (row_height - 13.0f) * 0.5f : y + row_height * 0.56f;
             const float middle = value_top + (beside ? 6.5f : 5.5f);
             const float x = beside ? box.right - 16.0f - value_width : box.left + 16.0f;
             c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, value_color);
             c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, value_color);
-            const float drawn = c.text(values[i], x + 16.0f, value_top, beside ? 13.0f : 11.0f, value_color,
-                                       box.width() - 64.0f);
+            const float drawn = c.text(values[i], x + 16.0f, value_top, beside ? 13.0f : 11.0f,
+                                       value_color, box.width() - 64.0f);
             const float after = x + 16.0f + drawn + 10.0f;
             c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, value_color);
             c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, value_color);
@@ -1531,11 +1598,10 @@ inline void command_note(const prosperolight::host_commands::Command &command, u
                          char *note, size_t size)
 {
     using namespace prosperolight::host_commands;
-    const char *after = command.options.after == AfterDisconnect
-                            ? stream_panel::text(stream_text::MenuDisconnect)
-                        : command.options.after == AfterClose
-                            ? stream_panel::text(stream_text::AfterClose)
-                            : nullptr;
+    const char *after =
+        command.options.after == AfterDisconnect ? stream_panel::text(stream_text::MenuDisconnect)
+        : command.options.after == AfterClose    ? stream_panel::text(stream_text::AfterClose)
+                                                 : nullptr;
     snprintf(note, size, "%s%s%s%s%s%s%s",
              stream_panel::text(needs_confirmation(confirm, command.options)
                                     ? stream_text::CommandAsks
@@ -1555,20 +1621,19 @@ inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
     const DockBox box = dock_box(tv_safe);
     const uint32_t rows = s.command_rows;
     char title[256];
-    snprintf(title, sizeof(title), text(stream_text::CommandsTitle),
-             rows ? s.selected + 1u : 0u, rows);
+    snprintf(title, sizeof(title), text(stream_text::CommandsTitle), rows ? s.selected + 1u : 0u,
+             rows);
     const float y = dock_header(c, box, title, s.status);
     const float bottom = dock_hints(c, box, stream_text::CommandsHint) - 18.0f;
     if (!rows)
     {
         const auto availability = (Availability)s.commands;
-        const stream_text::Id why = availability == Availability::NotAllowed
-                                        ? stream_text::CommandsNotAllowed
-                                    : availability == Availability::NoneSetUp
-                                        ? stream_text::CommandsNoneSetUp
-                                    : availability == Availability::Available
-                                        ? stream_text::CommandsAllHidden
-                                        : stream_text::CommandsNotOffered;
+        const stream_text::Id why =
+            availability == Availability::NotAllowed  ? stream_text::CommandsNotAllowed
+            : availability == Availability::NoneSetUp ? stream_text::CommandsNoneSetUp
+            : availability == Availability::Available
+                ? s.key_names ? stream_text::CommandsAllHiddenKey : stream_text::CommandsAllHidden
+                : stream_text::CommandsNotOffered;
         char lines[6][256];
         const int count = overlay_wrap(text(why), box.width(), 15.0f, lines, 6);
         for (int i = 0; i < count; ++i)
@@ -1582,8 +1647,8 @@ inline void panel_draw_commands(Canvas &c, const stream_panel::Snapshot &s,
     for (uint32_t i = 0; i < kListVisible && s.first_visible + i < rows; ++i)
     {
         const uint32_t row = s.first_visible + i;
-        const int index = prosperolight::host_commands::visible_command(commands, row,
-                                                                        s.show_hidden != 0);
+        const int index =
+            prosperolight::host_commands::visible_command(commands, row, s.show_hidden != 0);
         if (index < 0)
             break;
         const prosperolight::host_commands::Command &command = commands.items[index];
@@ -1608,8 +1673,8 @@ inline void panel_draw_command_options(Canvas &c, const stream_panel::Snapshot &
     using namespace stream_panel;
     using namespace prosperolight::host_commands;
     const DockBox box = dock_box(tv_safe);
-    const Command *command = s.command_open < commands.count ? &commands.items[s.command_open]
-                                                             : nullptr;
+    const Command *command =
+        s.command_open < commands.count ? &commands.items[s.command_open] : nullptr;
     const float top = dock_header(c, box, command ? command->name : "", s.status);
     const float bottom = dock_hints(c, box, stream_text::SettingsHint) - 18.0f;
     if (!command)
@@ -1619,8 +1684,7 @@ inline void panel_draw_command_options(Canvas &c, const stream_panel::Snapshot &
         stream_text::OptionAfter};
     const int switches[CommandOptionCount] = {command->options.shortcut, command->options.confirm,
                                               command->options.hide, -1};
-    const stream_text::Id afters[AfterCount] = {stream_text::AfterStay,
-                                                stream_text::MenuDisconnect,
+    const stream_text::Id afters[AfterCount] = {stream_text::AfterStay, stream_text::MenuDisconnect,
                                                 stream_text::AfterClose};
     char footer[4][256];
     const int footer_lines =
@@ -1671,15 +1735,120 @@ inline float panel_fit_glyph(const char *text, float width, float largest)
     return 10.0f;
 }
 
+/* The written text, or a dot for each character when it is hidden, on as many lines as
+ * fit; the lines around the caret when there are more. */
+inline void panel_draw_text(Canvas &c, const stream_panel::Snapshot &s,
+                            const prosperolight::send_text::Text &text, float x, float y,
+                            float width, float height)
+{
+    using namespace prosperolight::send_text;
+    const float glyph = 17.0f, line_height = 25.0f, left = x + 14.0f, room = width - 28.0f;
+    const float dot = glyph * 0.6f, top = y + 8.0f;
+    const uint32_t shown = std::max(1u, (uint32_t)((height - 10.0f) / line_height));
+    const auto advance = [&](size_t at)
+    {
+        if (s.text_hidden)
+            return dot;
+        char character[5] = {};
+        std::memcpy(character, text.bytes + at, character_size(text.bytes[at]));
+        return overlay_measure(character, glyph);
+    };
+    c.round_rect(x, y, width, height, 10.0f, palette::card);
+    c.round_rect_outline(x, y, width, height, 10.0f, 1.0f, palette::key_close);
+
+    // Where each line starts, and the caret's place.
+    uint16_t starts[64] = {};
+    uint32_t lines = 1, caret_line = 0;
+    float at_x = 0.0f, caret_x = 0.0f;
+    for (size_t at = 0; at < text.length; at += character_size(text.bytes[at]))
+    {
+        const float wide = advance(at);
+        if (at_x + wide > room && lines < std::size(starts))
+        {
+            starts[lines++] = (uint16_t)at;
+            at_x = 0.0f;
+        }
+        if (at == text.caret)
+        {
+            caret_line = lines - 1u;
+            caret_x = at_x;
+        }
+        at_x += wide;
+    }
+    if (text.caret == text.length)
+    {
+        caret_line = lines - 1u;
+        caret_x = at_x;
+    }
+    const uint32_t first = caret_line >= shown ? caret_line - shown + 1u : 0u;
+    for (uint32_t i = 0; i < shown && first + i < lines; ++i)
+    {
+        const uint32_t line = first + i;
+        const size_t start = starts[line],
+                     stop = line + 1u < lines ? starts[line + 1u] : text.length;
+        const float line_top = top + (float)i * line_height;
+        if (s.text_hidden)
+        {
+            float dot_x = left + dot * 0.5f;
+            for (size_t at = start; at < stop; at += character_size(text.bytes[at]), dot_x += dot)
+                c.circle(dot_x, line_top + line_height * 0.45f, 3.5f, palette::text);
+            continue;
+        }
+        char part[kMaxBytes + 1];
+        std::memcpy(part, text.bytes + start, stop - start);
+        part[stop - start] = '\0';
+        c.text(part, left, line_top, glyph, palette::text, room + glyph);
+        wipe(part, stop - start);
+    }
+    if (text.empty())
+        c.text(stream_panel::text(stream_text::SendTextEmpty), left + 8.0f, top, glyph,
+               palette::dim, room - 8.0f);
+    c.fill_rect(left + caret_x, top + (float)(caret_line - first) * line_height - 1.0f, 2.0f, 22.0f,
+                palette::accent);
+}
+
+/* The Send text page's actions, where the keyboard has its function row. */
+inline void panel_draw_text_actions(Canvas &c, const stream_panel::Snapshot &s, float x, float y,
+                                    float width, float height)
+{
+    using namespace prosperolight::send_text;
+    uint8_t actions[ActionCount];
+    const uint32_t count = stream_panel::text_actions(s, actions);
+    const float gap = 10.0f, each = (width + gap) / (float)count - gap;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const float left = x + (float)i * (each + gap);
+        const bool selected = s.selected == stream_panel::text_selection((Action)actions[i]);
+        const bool marked = actions[i] == ActionHide && s.text_hidden;
+        const uint32_t fill = selected ? palette::key_selected
+                              : marked ? palette::key_marked
+                                       : palette::key_close;
+        const char *label =
+            stream_panel::text(actions[i] == ActionType   ? stream_text::SendTextType
+                               : actions[i] == ActionCopy ? stream_text::SendTextCopy
+                                                          : stream_text::SendTextHide);
+        const float room = each - (actions[i] == ActionHide ? 100.0f : 24.0f);
+        const float glyph = panel_fit_glyph(label, room, 16.0f);
+        c.round_rect(left, y, each, height, 8.0f, fill);
+        c.text_centered(label, left + 12.0f, room, y + (height - glyph) * 0.5f, glyph,
+                        selected ? palette::text_selected : palette::text);
+        if (actions[i] == ActionHide)
+            panel_switch(c, left + each - 64.0f, y + (height - 28.0f) * 0.5f, s.text_hidden != 0);
+    }
+}
+
 /* Aurora's keyboard: across the bottom of the screen, its title and any held
- * modifier above the keys and the button bar below them. */
+ * modifier above the keys and the button bar below them. Send text puts its text
+ * between the title and the keys. */
 inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool tv_safe)
 {
     using namespace stream_panel;
     const float pad = tv_safe ? (float)kSafeInsetX + 16.0f : 24.0f, top = 16.0f;
     const float bottom = (float)KEYBOARD_HEIGHT - (tv_safe ? (float)kSafeInsetY + 10.0f : 14.0f);
     const float span = (float)KEYBOARD_WIDTH - pad * 2.0f;
-    const bool editor = s.kind == Kind::editor;
+    const bool editor = s.kind == Kind::editor, writing = s.kind == Kind::send_text;
+    const bool caps = writing ? s.text_caps != 0 : s.caps != 0;
+    prosperolight::send_text::Text written;
     const moonlight_keyboard_layout &keys = layout(s);
     char title[256];
     char hint[256];
@@ -1691,6 +1860,13 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         prosperolight::shortcuts::chord_text(keys, s.chord, s.chord_count, chord, sizeof(chord));
         snprintf(title, sizeof(title), text(stream_text::EditorTitle),
                  s.chord_count ? chord : text(stream_text::EditorEmpty));
+    }
+    else if (writing)
+    {
+        read_text(written);
+        snprintf(title, sizeof(title), "%s  %u/%u", text(stream_text::SendTextTitle),
+                 (unsigned)written.characters(),
+                 (unsigned)prosperolight::send_text::kMaxCharacters);
     }
     else
     {
@@ -1713,16 +1889,27 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         c.text(status, pad + title_width + 24.0f, top + 3.0f, 12.0f, palette::warn,
                span - title_width - 24.0f);
 
-    const stream_text::Id hint_id = editor ? stream_text::EditorHint : stream_text::KeyboardHint;
+    const stream_text::Id hint_id = editor    ? stream_text::EditorHint
+                                    : writing ? stream_text::SendTextHint
+                                              : stream_text::KeyboardHint;
     const float hint_top = bottom - hint_bar(nullptr, hint_id, pad, 0.0f, span, 26.0f, 11.0f);
     hint_bar(&c, hint_id, pad, hint_top, span, 26.0f, 11.0f);
 
     // A short function row, then five rows, as the layout's units say.
-    const float board_top = top + title_glyph * 1.6f + 8.0f, board_bottom = hint_top - 12.0f;
+    const float text_top = top + title_glyph * 1.6f + 6.0f, text_height = 60.0f;
+    const float board_top = writing ? text_top + text_height + 10.0f : text_top + 2.0f;
+    const float board_bottom = hint_top - 12.0f;
     const float unit = (board_bottom - board_top) / 338.0f, gap = 6.0f;
+    if (writing)
+    {
+        panel_draw_text(c, s, written, pad, text_top, span, text_height);
+        panel_draw_text_actions(c, s, pad, board_top, span, 44.0f * unit);
+    }
     for (uint32_t index = 0; index < keys.key_count; ++index)
     {
         const moonlight_keyboard_key &key = keys.keys[index];
+        if (writing && key.row == 0)
+            continue;
         const float x = pad + (float)key.x * span / (float)moonlight_keyboard_units;
         const float right =
             pad + (float)(key.x + key.width) * span / (float)moonlight_keyboard_units;
@@ -1732,7 +1919,8 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         const float height = (key.row == 0 ? 44.0f : 52.0f) * unit;
         const uint8_t latch = moonlight_keyboard_latch(key.action);
         bool marked = (latch && (s.latches & latch)) ||
-                      (key.action == moonlight_keyboard_action::caps && s.caps);
+                      (key.action == moonlight_keyboard_action::caps && caps) ||
+                      (writing && key.action == moonlight_keyboard_action::shift && s.shifted);
         if (editor)
         {
             marked = false;
@@ -1745,7 +1933,11 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
                               : key.action == moonlight_keyboard_action::close ? palette::key_close
                                                                                : palette::key;
         c.round_rect(x, y, width, height, 8.0f, fill);
-        const uint32_t ink = selected ? palette::text_selected : palette::text;
+        // Keys that write nothing, such as Ctrl, are dimmed while a text is written.
+        const bool idle = writing && !text_key_works(key);
+        const uint32_t ink = idle       ? palette::scroll_thumb
+                             : selected ? palette::text_selected
+                                        : palette::text;
         if (key.action == moonlight_keyboard_action::key && key.virtual_key >= 0x25 &&
             key.virtual_key <= 0x28)
         {
@@ -1777,9 +1969,8 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         }
         const char *label =
             key.action == moonlight_keyboard_action::close ? text(stream_text::KeyClose)
-            : key.virtual_key == 0x20
-                ? text(stream_text::KeySpace)
-                : moonlight_keyboard_label(keys, index, s.shifted != 0, s.caps != 0);
+            : key.virtual_key == 0x20                      ? text(stream_text::KeySpace)
+                                      : moonlight_keyboard_label(keys, index, s.shifted != 0, caps);
         const float glyph = panel_fit_glyph(label, width - 12.0f,
                                             overlay_text_columns(label) <= 2u ? 20.0f : 14.0f);
         c.text_centered(label, x, width, y + (height - glyph) * 0.5f, glyph, ink);
@@ -1807,6 +1998,7 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
                                   const prosperolight::shortcuts::CustomList &custom, int hdr,
                                   bool tv_safe = false)
 {
+    panel_key_names = s.key_names != 0;
     if (s.countdown)
     {
         panel_surface = {NOTICE_WIDTH, NOTICE_HEIGHT, Anchor::top, kPanelAlpha};
@@ -1815,8 +2007,9 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
         panel_draw_countdown(canvas, s);
         return;
     }
-    const bool keyboard =
-        s.kind == stream_panel::Kind::keyboard || s.kind == stream_panel::Kind::editor;
+    const bool keyboard = s.kind == stream_panel::Kind::keyboard ||
+                          s.kind == stream_panel::Kind::editor ||
+                          s.kind == stream_panel::Kind::send_text;
     panel_surface =
         keyboard ? SurfaceLayout{KEYBOARD_WIDTH, KEYBOARD_HEIGHT, Anchor::bottom, kPanelAlpha}
                  : SurfaceLayout{DOCK_WIDTH, DOCK_HEIGHT, Anchor::right, kPanelAlpha};
@@ -1833,6 +2026,7 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
         break;
     case stream_panel::Kind::keyboard:
     case stream_panel::Kind::editor:
+    case stream_panel::Kind::send_text:
         panel_draw_keyboard(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::shortcuts:

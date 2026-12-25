@@ -459,6 +459,30 @@ int moonlight_backend_stop_app(const char *host, uint16_t http_port,
                              "Pair this client before stopping an app");
 }
 
+host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
+                                            int confirmed_app_id)
+{
+    client_identity_t identity;
+    gs_server_t server;
+    host_sleep_result_t result = HOST_SLEEP_FAILED;
+
+    if (!host || !host[0])
+        return result;
+    memset(&identity, 0, sizeof(identity));
+    memset(&server, 0, sizeof(server));
+    if (session_identity_init(&identity, MOONLIGHT_IDENTITY_DIRECTORY) == GS_OK)
+    {
+        http_init(&identity, 0);
+        http_set_timeout_ms(3000);
+        const int found = gs_init(&server, &identity, host, http_port);
+        if (found == GS_OK && server.paired)
+            result = gs_put_to_sleep(&server, confirmed_app_id);
+        http_set_timeout_ms(0);
+    }
+    identity_free(&identity);
+    return result;
+}
+
 void moonlight_backend_clear_app_artwork(void)
 {
     unsigned index;

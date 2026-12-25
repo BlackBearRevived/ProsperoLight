@@ -97,8 +97,9 @@ enum class BitrateReason : uint8_t
 };
 inline const char *bitrate_reason_name(BitrateReason reason)
 {
-    static constexpr const char *kNames[] = {"too-short", "too-idle", "unclear", "below-setting",
-                                             "at-limit",  "network",  "decoder", "headroom", "changed"};
+    static constexpr const char *kNames[] = {"too-short",     "too-idle", "unclear",
+                                             "below-setting", "at-limit", "network",
+                                             "decoder",       "headroom", "changed"};
     return kNames[static_cast<unsigned>(reason)];
 }
 
@@ -201,5 +202,8 @@ struct BitrateOffer
     std::string host;
     uint16_t port = 0;
     BitrateSuggestion suggestion;
+    // The game, when its own bitrate was streamed: the suggestion is then for it alone.
+    int app_id = 0;
+    std::string app_name;
 };
 } // namespace moonlight

@@ -22,9 +22,20 @@ While a stream is active, the same 4 ms input loop polls `libScePad`,
 `libSceKeyboard`, and `libSceMouse`. Physical keyboard USB-HID usages are
 translated to the Windows virtual-key values used by Moonlight Qt, while
 physical mouse deltas, five buttons, and both wheel axes use Moonlight's native
-input packets. Key repeat remains host-driven. Teardown raises every tracked
+input packets. Three shortcuts and, while the stream menu is open, every key stay on
+the console (`include/keyboard_control.hpp`). The launcher reads the same keyboards
+through `include/ps5_keyboard.hpp` and closes them before a stream opens them.
+Key repeat remains host-driven. Teardown raises every tracked
 key and mouse button before the connection closes so returning to the launcher
 cannot leave input stuck on the host.
+
+The stream menu's Send text page keeps its text in `include/send_text.hpp`, apart
+from the panel's snapshot, and wipes every copy when the text is sent, the page
+closes or the stream ends. `include/text_sender.hpp` sends it on a thread of its own,
+so neither the input loop nor the presenter waits: typing goes through
+`LiSendUtf8TextEvent` in parts of whole characters, and the clipboard through
+`POST /actions/clipboard` on the PC's paired HTTPS port. The sender is stopped before
+the connection closes. Logs carry the text's length and the result, never the text.
 
 The AGC presenter selects its VideoOut target at the stream boundary. At
 60 FPS, a 1080p stream uses two 1920x1080 buffers, while 1440p and 2160p use two
@@ -92,6 +103,16 @@ the process and by a forwarded start: if the selected PC's `wake_at_start`
 preference is on, the first confirmed offline status queues one wake job. An
 answer from the PC or another selection disarms it.
 
+Sleep is the reverse, for hosts with Vibepollo's power actions. The paired
+`/serverinfo` reply says whether the host has the request, can sleep and allows
+this console (`GS_HOST_SLEEP_*`). `Model::SleepSelectedHost()` queues one
+`sleep` job with the running app the player agreed to quit, or 0.
+`gs_put_to_sleep()` quits that app only, asks for a token right before its use
+and sends the POST once; it is never repeated, also when the answer is lost.
+After that the model checks every second and keeps showing **Going to sleep**
+until three checks have failed (offline) or the PC still answers after 30
+seconds.
+
 The launcher and the stream never own the display together. `main.cpp` runs
 the launcher until the player starts a stream; the launcher then stops its
 worker thread, closes its audio port and controller, deletes its graphics
@@ -103,6 +124,14 @@ can extend the delay for televisions that require it; HDMI mode switching
 may still take additional time. AGC is initialised once per process, by the
 OpenGL runtime when the launcher draws its first frame; the stream's presenter
 uses that initialisation.
+
+A network drop is the exception to "the launcher is built again". The stream
+reports why it ended (`include/stream_reconnect.hpp`), and for a lost connection
+`main.cpp` runs it again with the same options and `resume_until_us` set, up to
+60 seconds after the drop. That run waits for the PC to answer and then resumes
+only if the same app is still running; it never launches or quits one. Its
+connecting screen is the launcher's picture with the few rows that differ
+replaced, captured before the first stream started.
 
 The build creates minimal linker-only import stubs from
 `vendor/ps5/sdk/stubs/*_link_stub.c` for PS5 system modules that are not in the

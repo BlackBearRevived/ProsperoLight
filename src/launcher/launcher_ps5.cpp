@@ -23,8 +23,10 @@
 #include "update_check.h"
 #include "launcher/launcher_model.hpp"
 #include "launcher/forwarded_start.hpp"
+#include "launcher/launcher_keyboard.hpp"
 #include "launcher/launcher_view.hpp"
 #include "native_agc_present.hpp"
+#include "ps5_keyboard.hpp"
 #include "launcher/launcher_artwork.hpp"
 
 #include "audio/cues.hpp"
@@ -50,6 +52,7 @@
 #include <vector>
 
 extern "C" int sceUserServiceGetLoginUserIdList(std::int32_t user_ids[4]);
+extern "C" int sceUserServiceGetInitialUser(int *user);
 
 #ifndef PROSPEROLIGHT_STREAM_SELF_TEST_FPS
 #define PROSPEROLIGHT_STREAM_SELF_TEST_FPS 0
@@ -187,6 +190,7 @@ bool FillSelection(const Model &model, Selection *selection)
     selection->decoder_pipeline = effective.decoder_pipeline;
     selection->decoder_cores = effective.decoder_cores;
     selection->session_overrides = effective.session_overrides;
+    selection->game = effective.game;
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active() &&
         !prosperolight::test_lab::write_profile_status(
@@ -207,14 +211,58 @@ int SignedInUsers()
     return count > 0 ? count : 1;
 }
 
+// One picture of the connecting screen, top row first, without the fill of its bar.
+bool ReadConnecting(gfx::Renderer &renderer, View &view, Frame &frame, GLuint framebuffer,
+                    bool reconnecting, std::vector<std::uint8_t> *rgba)
+{
+    constexpr int kWidth = connecting::kWidth;
+    constexpr int kHeight = connecting::kHeight;
+    view.set_plate(true, reconnecting);
+    frame.reset();
+    frame.glass_texture = renderer.glass_texture();
+    view.draw(frame);
+    view.set_plate(false);
+    renderer.begin();
+    renderer.backdrop(frame.backdrop);
+    renderer.draw(frame.scene);
+    renderer.glass();
+    renderer.draw(frame.overlay);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    renderer.present(framebuffer, kWidth, kHeight);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth) * kHeight * 4u);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    if (glGetError() != GL_NO_ERROR)
+        return false;
+    // A picture with nothing in it was not read back.
+    bool lit = false;
+    for (std::size_t at = 0; !lit && at < pixels.size(); at += 4u * 997u)
+        lit = pixels[at] != 0 || pixels[at + 1] != 0 || pixels[at + 2] != 0;
+    if (!lit)
+        return false;
+    // OpenGL's first row is the bottom one.
+    const std::size_t row = static_cast<std::size_t>(kWidth) * 4u;
+    rgba->resize(pixels.size());
+    for (int y = 0; y < kHeight; ++y)
+        std::memcpy(rgba->data() + static_cast<std::size_t>(y) * row,
+                    pixels.data() + static_cast<std::size_t>(kHeight - 1 - y) * row, row);
+    return true;
+}
+
 // A picture of the connecting screen for the stream to keep showing while it
 // connects. The bar's fill is left out: the stream draws it, further each frame.
-void CaptureConnecting(gfx::Renderer &renderer, View &view, Frame &frame, Selection *selection)
+// For a PC with "Reconnect automatically", also the rows that differ after a drop.
+void CaptureConnecting(gfx::Renderer &renderer, View &view, Frame &frame, Selection *selection,
+                       bool reconnect)
 {
     constexpr int kWidth = connecting::kWidth;
     constexpr int kHeight = connecting::kHeight;
     const std::int64_t started = sys::monotonic_us();
     selection->connecting_rgba.clear();
+    selection->reconnect_rows.clear();
 
     GLuint framebuffer = 0;
     GLuint texture = 0;
@@ -230,55 +278,36 @@ void CaptureConnecting(gfx::Renderer &renderer, View &view, Frame &frame, Select
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     if (ok)
+        ok = ReadConnecting(renderer, view, frame, framebuffer, false, &selection->connecting_rgba);
+    if (ok)
     {
-        view.set_plate(true);
-        frame.reset();
-        frame.glass_texture = renderer.glass_texture();
-        view.draw(frame);
-        view.set_plate(false);
-        renderer.begin();
-        renderer.backdrop(frame.backdrop);
-        renderer.draw(frame.scene);
-        renderer.glass();
-        renderer.draw(frame.overlay);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        renderer.present(framebuffer, kWidth, kHeight);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth) * kHeight * 4u);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        ok = glGetError() == GL_NO_ERROR;
-        // A picture with nothing in it was not read back.
-        bool lit = false;
-        for (std::size_t at = 0; ok && !lit && at < pixels.size(); at += 4u * 997u)
-            lit = pixels[at] != 0 || pixels[at + 1] != 0 || pixels[at + 2] != 0;
-        ok = ok && lit;
-        if (ok)
+        const View::ConnectBar bar = view.connecting_bar();
+        selection->connecting_bar[0] = bar.rect.x * 2.0f;
+        selection->connecting_bar[1] = bar.rect.y * 2.0f;
+        selection->connecting_bar[2] = bar.rect.w * 2.0f;
+        selection->connecting_bar[3] = bar.rect.h * 2.0f;
+        selection->connecting_fill[0] = static_cast<std::uint8_t>(bar.fill.r * 255.0f + 0.5f);
+        selection->connecting_fill[1] = static_cast<std::uint8_t>(bar.fill.g * 255.0f + 0.5f);
+        selection->connecting_fill[2] = static_cast<std::uint8_t>(bar.fill.b * 255.0f + 0.5f);
+        selection->connecting_progress = bar.progress;
+        std::vector<std::uint8_t> after_drop;
+        if (reconnect && ReadConnecting(renderer, view, frame, framebuffer, true, &after_drop))
         {
-            // OpenGL's first row is the bottom one.
-            const std::size_t row = static_cast<std::size_t>(kWidth) * 4u;
-            selection->connecting_rgba.resize(pixels.size());
-            for (int y = 0; y < kHeight; ++y)
-                std::memcpy(selection->connecting_rgba.data() + static_cast<std::size_t>(y) * row,
-                            pixels.data() + static_cast<std::size_t>(kHeight - 1 - y) * row, row);
-            const View::ConnectBar bar = view.connecting_bar();
-            selection->connecting_bar[0] = bar.rect.x * 2.0f;
-            selection->connecting_bar[1] = bar.rect.y * 2.0f;
-            selection->connecting_bar[2] = bar.rect.w * 2.0f;
-            selection->connecting_bar[3] = bar.rect.h * 2.0f;
-            selection->connecting_fill[0] = static_cast<std::uint8_t>(bar.fill.r * 255.0f + 0.5f);
-            selection->connecting_fill[1] = static_cast<std::uint8_t>(bar.fill.g * 255.0f + 0.5f);
-            selection->connecting_fill[2] = static_cast<std::uint8_t>(bar.fill.b * 255.0f + 0.5f);
-            selection->connecting_progress = bar.progress;
+            const connecting::Range rows =
+                connecting::changed_rows(selection->connecting_rgba, after_drop);
+            const auto first = after_drop.begin() + static_cast<std::ptrdiff_t>(rows.offset);
+            selection->reconnect_offset = rows.offset;
+            selection->reconnect_rows.assign(first,
+                                             first + static_cast<std::ptrdiff_t>(rows.bytes));
         }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &framebuffer);
     glDeleteTextures(1, &texture);
-    PL_LOG("[PL] launcher: connecting picture %s in %lld ms", ok ? "taken" : "not available",
-           static_cast<long long>((sys::monotonic_us() - started) / 1000));
+    PL_LOG("[PL] launcher: connecting picture %s in %lld ms, %zu bytes for reconnecting",
+           ok ? "taken" : "not available",
+           static_cast<long long>((sys::monotonic_us() - started) / 1000),
+           selection->reconnect_rows.size());
 }
 
 // Updates (the boilerplate's update-check kit). Once per launch the worker asks the
@@ -565,6 +594,21 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
             ps5::Pad pad;
             pad.open();
             InputTracker tracker;
+            // After the pad, which starts the user service. Works without a controller.
+            prosperolight::keyboard::Reader keyboard;
+            prosperolight::keyboard::Tracker keys;
+            {
+                int user = -1;
+                const int found = sceUserServiceGetInitialUser(&user);
+                if (found == 0)
+                    (void)keyboard.open(user);
+                PL_LOG("[PL] launcher: keyboards user=%08x module=%08x init=%08x open=%08x "
+                       "handles=%u pad=%d",
+                       static_cast<unsigned>(user), static_cast<unsigned>(keyboard.module_result),
+                       static_cast<unsigned>(keyboard.init_result),
+                       static_cast<unsigned>(keyboard.open_result), keyboard.opened,
+                       pad.is_open() ? 1 : 0);
+            }
             audio::Mixer mixer;
             ps5::AudioOut audio_out;
             audio_out.start(mixer);
@@ -674,6 +718,11 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
                 const std::size_t count = pad.read(samples);
                 InputFrame input = tracker.update(std::span<const PadSample>(samples, count),
                                                   static_cast<std::uint64_t>(now));
+                keys.begin(view.text_open());
+                keyboard.read(
+                    [&](unsigned slot, const prosperolight::keyboard::Sample &sample)
+                    { keys.sample(slot, sample.state(), sample.connected != 0, sample.usable()); });
+                MergeKeyboard(input, keys.end(static_cast<std::uint64_t>(now)));
                 // The launcher's screens are out of sight: nothing is pressed on them.
                 if (view.forwarding())
                 {
@@ -876,7 +925,9 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
                     selection->exit_after_stream =
                         view.forwarded_launch() && forwarded.exit_after_stream();
                     selection->confirmed_running_app_id = view.confirmed_running_app_id();
-                    CaptureConnecting(renderer, view, frame, selection);
+                    CaptureConnecting(
+                        renderer, view, frame, selection,
+                        prosperolight::host_preferences(model.selected_host(), false).reconnect);
                     outcome = Result::start_stream;
                     break;
                 }
@@ -891,6 +942,11 @@ Result Run(Selection *selection, const char *stream_error, unsigned idle_minutes
             model.Shutdown();
             audio_out.stop();
             pad.close();
+            keyboard.close();
+            PL_LOG("[PL] launcher: keyboards polls=%u read_errors=%u seen=%d close=%08x",
+                   keyboard.polls, keyboard.read_errors,
+                   prosperolight::keyboard::seen.load() ? 1 : 0,
+                   static_cast<unsigned>(keyboard.close_result));
             glDeleteTextures(1, &app_icon);
             if (!posters.empty())
                 glDeleteTextures(static_cast<GLsizei>(posters.size()), posters.data());

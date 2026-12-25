@@ -121,6 +121,15 @@ The script writes only to `.deps/native/` and never installs packages globally.
 - The launcher includes the failed TCP stage and numeric error in its refresh
   message. Preserve that text when reporting a failure.
 
+## The PC does not go to sleep, or wakes up again
+
+- **There is no Sleep action:** it needs a paired, online PC with Vibepollo 2.18.9 or newer.
+- **"This PS5 may not put the PC to sleep":** on Vibepollo's web page, open **Devices**, edit this PS5 and turn on **Allow this device to put the PC to sleep**.
+- **"This PC cannot sleep":** Vibepollo found no sleep state it can use. It supports Windows PCs with S1-S3 or Modern Standby.
+- **"The PC is in use":** end every app and stream on the PC, also a paused game, another device's stream and Vibepollo's remote sessions.
+- **"The PC did not go to sleep":** the PC took the request but still answered 30 seconds later. Vibepollo's log says whether Windows refused.
+- **It wakes up again by itself:** ProsperoLight keeps checking whether the PC answers, and some network adapters wake for ordinary traffic. In Windows, open the adapter's **Power Management** tab and turn on **Only allow a magic packet to wake the computer**.
+
 ## Wake PC is missing or the PC does not wake
 
 - **Wake PC is missing:** The selected saved PC is not known offline, does not have a valid learned MAC, or is online. Pair with Sunshine and refresh while the PC is awake so its HTTPS `/serverinfo` response can include a valid `<mac>`; unpaired HTTP returns a zero placeholder. A configuration migrated from version 8 starts without MACs; a deliberate port change also clears the saved MAC until refresh learns it again. Missing or malformed MAC data does not erase an already valid value.
@@ -185,6 +194,25 @@ last stable value. Recreate the Sunshine session after changing the setting.
 With Vibepollo on the PC you can instead
 [change the bitrate during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream)
 and see the result at once.
+
+## The stream reconnects often, or does not come back
+
+ProsperoLight resumes a stream that the network dropped for up to 60 seconds,
+at most three times in five minutes.
+
+- **It reconnects often:** the network between the PS5 and the PC is losing the
+  stream. Use a cable for both if you can, and lower the bitrate.
+- **The game is no longer running on the PC:** the game or Sunshine closed, or
+  the PC restarted. Start the game again from the launcher.
+- **It gives up after 60 seconds:** the PC did not answer in that time. Check
+  that it is awake and on the network, then start the stream again; the game
+  resumes if it is still running.
+- **A game that closes on the PC first shows the reconnecting screen:** some
+  hosts end the stream in the same way as a lost network. ProsperoLight asks the
+  PC and returns to the launcher as soon as it learns that the game is closed.
+
+To return to the launcher at once instead, turn off **Settings → PC settings →
+Reconnect automatically**.
 
 ## Pairing says that Sunshine has an active session
 

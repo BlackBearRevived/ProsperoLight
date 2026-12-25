@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define RSA_SIGNATURE_LENGTH 256u
 
@@ -211,6 +212,11 @@ static int load_server_info(gs_server_t *server, bool https)
             server->permission = commands.permission;
             server->server_command_count = commands.count;
         }
+        gs_sleep_offer_t sleep;
+        gs_parse_sleep_offer(response.body, response.length, &sleep);
+        server->host_capabilities |= (sleep.known ? GS_HOST_SLEEP_KNOWN : 0u) |
+                                     (sleep.supported ? GS_HOST_SLEEP_SUPPORTED : 0u) |
+                                     (sleep.allowed ? GS_HOST_SLEEP_ALLOWED : 0u);
     }
     server->paired = !strcmp(paired, "1");
     server->current_game = atoi(current_game);
@@ -888,6 +894,30 @@ done:
     return result;
 }
 
+int gs_set_clipboard(const gs_server_t *server, const char *text, size_t length)
+{
+    int status = 0;
+    const int result =
+        http_post(server->address, server->https_port, server->server_certificate_pem,
+                  "/actions/clipboard?type=text", text, length, &status);
+
+    if (result != GS_OK)
+        return result == GS_NOT_AUTHORIZED || result == GS_WRONG_STATE ? GS_IO_ERROR : result;
+    switch (status)
+    {
+    case 200:
+        return GS_OK;
+    case 401:
+        return GS_NOT_AUTHORIZED;
+    case 403:
+        return GS_WRONG_STATE;
+    case 404:
+        return GS_HTTP_NOT_FOUND;
+    default:
+        return GS_FAILED;
+    }
+}
+
 int gs_quit_app(gs_server_t *server)
 {
     char uuid[37];
@@ -911,6 +941,61 @@ int gs_quit_app(gs_server_t *server)
     free(field);
     http_response_free(&response);
     return result;
+}
+
+host_sleep_result_t gs_put_to_sleep(gs_server_t *server, int confirmed_running_id)
+{
+    // After an app is quit, the PC stays busy until its stream has ended too.
+    enum
+    {
+        ASK_AGAIN = 8,
+        PAUSE_US = 750000
+    };
+    int asks_left = 0;
+    gs_sleep_offer_t offer;
+    http_response_t response = {0};
+    char path[sizeof("/power-actions/v1/sleep?token=") + GS_SLEEP_TOKEN_CAPACITY];
+    int status;
+    int result;
+
+    if (server->current_game)
+    {
+        if (server->current_game != confirmed_running_id)
+            return HOST_SLEEP_BUSY;
+        if (gs_quit_app(server) != GS_OK)
+            return HOST_SLEEP_QUIT_FAILED;
+        asks_left = ASK_AGAIN;
+    }
+    // A token lasts 30 seconds and works once: it is asked for right before its use.
+    for (;;)
+    {
+        result = api_get(server, 1, &response, "/power-actions/v1");
+        if (result != GS_OK)
+            return result == GS_NOT_AUTHORIZED   ? HOST_SLEEP_NOT_ALLOWED
+                   : result == GS_HTTP_NOT_FOUND ? HOST_SLEEP_NOT_SUPPORTED
+                                                 : HOST_SLEEP_FAILED;
+        gs_parse_sleep_offer(response.body, response.length, &offer);
+        http_response_free(&response);
+        if (!offer.known || !offer.supported)
+            return HOST_SLEEP_NOT_SUPPORTED;
+        if (!offer.allowed)
+            return HOST_SLEEP_NOT_ALLOWED;
+        if (offer.token[0])
+            break;
+        if (asks_left-- <= 0)
+            return HOST_SLEEP_BUSY;
+        usleep(PAUSE_US);
+    }
+    // Never repeated: the PC may already be going to sleep.
+    snprintf(path, sizeof(path), "/power-actions/v1/sleep?token=%s", offer.token);
+    result = http_post_empty(server->address, server->https_port, 1, server->server_certificate_pem,
+                             path, &status, &response);
+    http_response_free(&response);
+    mbedtls_platform_zeroize(path, sizeof(path));
+    mbedtls_platform_zeroize(&offer, sizeof(offer));
+    if (result == GS_OK)
+        return gs_sleep_answer(status);
+    return status == 0 ? HOST_SLEEP_UNANSWERED : HOST_SLEEP_FAILED;
 }
 
 int gs_runtime_bitrate_offered(gs_server_t *server)

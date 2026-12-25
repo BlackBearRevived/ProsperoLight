@@ -229,6 +229,141 @@ def one_time_pins(binary, root, certificate, key):
                 thread.join()
 
 
+class ClipboardHandler(Handler):
+    """POST /actions/clipboard as Apollo answers it: a status, often without a length."""
+
+    def do_POST(self):
+        self.server.posts.append((self.path, dict(self.headers),
+                                  self.rfile.read(int(self.headers["Content-Length"]))))
+        if self.server.answer is None:
+            return self.close_connection  # hangs up without an answer
+        self.send_response(self.server.answer)
+        self.end_headers()
+
+
+def clipboard(binary, root, certificate, context):
+    """The text arrives whole, each refusal is told apart, and nothing logs the text."""
+    text = "Pässwörd €😀 & 100%\\ " * 90
+    source = root / "text"
+    source.write_bytes(text.encode())
+    with http.server.HTTPServer(("127.0.0.1", 0), ClipboardHandler) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.posts = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run([binary, root, str(server.server_port), "save", certificate],
+                           check=True, timeout=10)
+            # GS_OK, GS_NOT_AUTHORIZED, GS_WRONG_STATE, GS_HTTP_NOT_FOUND, GS_FAILED, GS_IO_ERROR
+            for answer, expected in ((200, 0), (401, -11), (403, -4), (404, -12), (500, -1),
+                                     (400, -1), (None, -5)):
+                server.answer = answer
+                ran = subprocess.run([binary, root, str(server.server_port), "clipboard", source],
+                                     check=True, timeout=10, capture_output=True, text=True)
+                output = ran.stdout + ran.stderr
+                assert f"result={expected}\n" in output, (answer, output)
+                assert "swörd" not in output, "the text was logged"
+                path, headers, body = server.posts.pop()
+                assert path == "/actions/clipboard?type=text" and not server.posts
+                assert body == text.encode()
+                assert headers["Content-Type"].startswith("text/plain")
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+class SleepHandler(ApolloHandler):
+    """Vibepollo's power actions, as in its src/power_action.cpp."""
+
+    def flags(self):
+        host = self.server.host
+        return (f"<PowerActionVersion>1</PowerActionVersion>"
+                f"<SleepSupported>{host['supported']}</SleepSupported>"
+                f"<SleepAllowed>{host['allowed']}</SleepAllowed>")
+
+    def do_GET(self):
+        host = self.server.host
+        path = urlsplit(self.path).path
+        secure = self.server is host["secure"]
+        if path == "/serverinfo":
+            state = "BUSY" if host["app"] else "FREE"
+            return self.reply(f"<currentgame>{host['app']}</currentgame>"
+                              f"<PairStatus>{int(secure)}</PairStatus>"
+                              "<appversion>7.1.431.-1</appversion>"
+                              f"<state>SUNSHINE_SERVER_{state}</state>"
+                              f"<HttpsPort>{host['https_port']}</HttpsPort>"
+                              + (self.flags() if secure and host["version"] else ""))
+        host["log"].append(path)
+        if path == "/cancel":
+            host["app"] = 0
+            return self.reply("<cancel>1</cancel>")
+        if path != "/power-actions/v1" or not host["version"]:
+            return self.reply(status=404, http_status=404)
+        host["busy"] = max(host["busy"] - 1, -1)  # a stream that is still closing
+        available = host["supported"] and host["allowed"] and not host["app"] and host["busy"] < 0
+        host["token"] = f"token-{len(host['log'])}" if available else ""
+        self.reply(f"{self.flags()}<SleepAvailable>{int(available)}</SleepAvailable>"
+                   f"<SleepToken>{host['token']}</SleepToken>")
+
+    def do_POST(self):
+        host = self.server.host
+        host["log"].append("POST")
+        assert self.path == "/power-actions/v1/sleep?token=" + host["token"] and host["token"]
+        assert self.headers["Content-Length"] == "0" and self.headers["Origin"] is None
+        if host["answer"] is None:  # asleep before the answer was out
+            return self.connection.shutdown(socket.SHUT_RDWR)
+        self.reply(status=host["answer"], http_status=host["answer"])
+
+
+def sleep_requests(binary, root, certificate, key):
+    """One confirmation sends at most one request, and quits only the app agreed on."""
+    ask, post = "/power-actions/v1", "POST"
+    accepted, unanswered, not_allowed, not_supported, busy = range(5)
+    with http.server.HTTPServer(("127.0.0.1", 0), SleepHandler) as plain, \
+            http.server.HTTPServer(("127.0.0.1", 0), SleepHandler) as secure:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        context.load_verify_locations(cafile=root / "cert.pem")
+        context.verify_mode = ssl.CERT_REQUIRED
+        secure.socket = context.wrap_socket(secure.socket, server_side=True)
+        threads = [threading.Thread(target=each.serve_forever, daemon=True)
+                   for each in (plain, secure)]
+        for thread in threads:
+            thread.start()
+
+        def check(offered, result, log, confirmed=0, **changes):
+            host = {"secure": secure, "https_port": secure.server_port, "version": 1,
+                    "supported": 1, "allowed": 1, "app": 0, "busy": 0, "answer": 202,
+                    "token": "", "log": [], **changes}
+            plain.host = secure.host = host
+            run = subprocess.run([binary, root, str(plain.server_port), "sleep", str(confirmed)],
+                                 check=True, timeout=20, capture_output=True, text=True)
+            assert run.stdout.splitlines()[-1] == f"offered={offered} result={result}", run.stdout
+            assert host["log"] == log, host["log"]
+            assert "token-" not in run.stdout + run.stderr, "a token was logged"
+
+        try:
+            subprocess.run([binary, root, str(plain.server_port), "save", certificate],
+                           check=True, timeout=10)
+            check(7, accepted, [ask, post])
+            check(7, unanswered, [ask, post], answer=None)
+            check(7, not_allowed, [ask, post], answer=403)
+            check(7, busy, [ask, post], answer=409)
+            check(7, not_supported, [ask, post], answer=501)
+            check(3, not_allowed, [ask], allowed=0)
+            check(5, not_supported, [ask], supported=0)
+            check(0, not_supported, [ask], version=0)  # Sunshine
+            check(7, busy, [ask], busy=1)
+            check(7, busy, [], app=7)  # started after the question
+            check(7, busy, [], app=7, confirmed=8)
+            check(7, accepted, ["/cancel", ask, ask, post], app=7, confirmed=7, busy=1)
+        finally:
+            for each in (plain, secure):
+                each.shutdown()
+            for thread in threads:
+                thread.join()
+
+
 def main(binary, root):
     with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.requests = 0
@@ -338,6 +473,7 @@ def main(binary, root):
                 finally:
                     other.shutdown()
                     thread.join()
+            clipboard(binary, root, certs[0], ctx)
             with http.server.HTTPServer(("127.0.0.1", 0), BitrateHandler) as pc:
                 pc.socket = ctx.wrap_socket(pc.socket, server_side=True)
                 thread = threading.Thread(target=pc.serve_forever, daemon=True)
@@ -354,6 +490,7 @@ def main(binary, root):
                     pc.shutdown()
                     thread.join()
             one_time_pins(binary, root, certs[0], root / "first.key")
+            sleep_requests(binary, root, certs[0], root / "first.key")
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())
         finally:

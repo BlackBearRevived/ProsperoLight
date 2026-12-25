@@ -21,7 +21,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.400 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.400) for search, favourites and sorting on the Games page, gyro aiming, HDR tone mapping to your TV, a bitrate for each PC with suggestions, PCs over IPv6 and `.local` names, one-time PIN pairing with Apollo, waking the PC at start and disconnecting when idle.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.420 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.420) for USB keyboard control, settings for each game, reconnecting after a network drop, changing the bitrate during a stream or automatically, sending text to the PC, putting the PC to sleep and VRR at 60 Hz.
 
 ## Project foundation
 

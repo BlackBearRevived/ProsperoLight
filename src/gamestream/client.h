@@ -98,6 +98,11 @@ extern "C"
                      bool sops, bool local_audio, int gamepad_mask,
                      const gs_host_options_t *options);
     int gs_quit_app(gs_server_t *server);
+    /* Puts UTF-8 text on the PC's clipboard (Apollo and Vibepollo on Windows, during this
+     * client's stream). GS_NOT_AUTHORIZED: the PC does not allow it. GS_WRONG_STATE: the PC
+     * sees no stream of this client. GS_FAILED: it could not. GS_HTTP_NOT_FOUND: it has no
+     * clipboard request. Anything else: no answer. The text is never logged. */
+    int gs_set_clipboard(const gs_server_t *server, const char *text, size_t length);
     /* Asks the PC to sleep, at most once. A running app is quit first only when it is
      * confirmed_running_id; the PC then gets some seconds to close it. */
     host_sleep_result_t gs_put_to_sleep(gs_server_t *server, int confirmed_running_id);

@@ -216,7 +216,7 @@ The **touchpad button** is a click: press the touchpad down while using the seco
 | **Touchpad + R3** | Send Guide to host |
 | USB keyboard/mouse | Forward supported keys, clicks and scrolling to the host, except the [keyboard shortcuts](#usb-keyboard) |
 
-In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), Settings (Options), PC commands (when turned on for the PC), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
+In mouse mode, the left stick moves the pointer and the right stick scrolls (up/down, and left/right sideways; push further to scroll faster; a push close to straight up, down or sideways stays on that axis). The stream menu's Settings choose what the right stick does: **Smooth scroll** (the default, in fifths of a wheel notch), **Scroll by notch** (whole notches, for programs that ignore smaller steps) or **Pointer** (either stick moves the pointer, as in Moonlight). Cross/Circle/Square map to left/right/middle click, L1/R1 to side buttons, and the D-pad scrolls one notch per press. The touchpad also works like a PC touchpad: slide one finger to move the pointer (faster slides go further), tap for a left click, tap with two fingers for a right click, and slide two fingers to scroll. To drag, tap and then touch again at once, slide, and lift to drop; two quick taps are a double click. Pressing the touchpad down, as in the Touchpad shortcuts, never clicks or moves the pointer. The mouse speed setting applies to the touchpad too. The **stream menu** (Touchpad + Options) offers Keyboard (Triangle), Mouse mode (Square), Shortcuts (L1), Statistics (R1), [Send text](#send-text-to-the-pc), Settings (Options), PC commands (when turned on for the PC), Back to game (Circle), Disconnect (the game keeps running on the PC) and Quit game (press Cross twice; the game is closed on the PC).
 
 The **on-screen keyboard** is a full-size keyboard: Esc and F1-F12, the main block, the navigation cluster, arrows and the numeric keypad. It comes in two layouts, **US** and Brazilian **ABNT2** (with Ç and the ´ ~ ^ ` ¨ dead keys); pick the one the PC uses in the stream menu's Settings (the default follows the launcher language). Keys are sent by physical position, so the PC's Windows keyboard layout decides the character, as with a USB keyboard. D-pad navigates (hold to repeat), Cross types, Square deletes, L1 types a space, Triangle latches Shift, Options sends Enter, and Circle closes it. Ctrl, Alt, AltGr and Win latch for the next key, so Ctrl then C sends Ctrl+C; pressing a latched modifier again sends it on its own (Win opens Start). Caps Lock toggles on the PC.
 
@@ -258,6 +258,31 @@ In a text field (an address, port, console name, one-time PIN, passphrase or sea
 | **Ctrl+Alt+Shift+Q** | End the stream; also cancels while connecting |
 
 Every other key goes to the PC. The PC sees Ctrl, Alt and Shift of a shortcut but not its letter. While the stream menu is open no key reaches the PC, and opening or closing it releases the keys that are held. With a keyboard connected, a stream also starts without a controller.
+
+### Send text to the PC
+
+**Send text** in the stream menu sends a whole text at once, such as a password, a link or a chat message. You see it before the PC gets it, and accents and symbols arrive as written whatever keyboard layout the PC uses. Write up to 500 characters with the on-screen keyboard or a USB keyboard (US layout), then choose:
+
+| Action | What it does | Works with |
+| --- | --- | --- |
+| **Type it on the PC** | Types the text where the PC's cursor is and closes the menu | Hosts that support Moonlight text input, such as Sunshine, Apollo and Vibepollo |
+| **Copy to the PC's clipboard** | Puts the text on the clipboard, to paste with Ctrl+V. Asks for a second Cross | Apollo and Vibepollo on Windows |
+| **Hide text** | Shows a dot for each character | |
+
+| Controller | USB keyboard | On this page |
+| --- | --- | --- |
+| Cross | Enter | Use the selected key or action |
+| Square (hold to repeat) | Backspace or Delete | Delete the character before the cursor |
+| Triangle / L1 | Shift / Space | Shift for the next character / a space |
+| R1 | Tab | Change the last character to its next accented form: e, é, è, ê… Also ? to ¿, ! to ¡ and $ to € |
+| Options | F1 | Type it on the PC |
+| Circle | Esc | Back to the menu |
+
+The keyboard's arrows, Home, End and Del move the cursor and delete on the page; its Enter goes to **Type it on the PC**. Keys that write nothing, such as Ctrl, are dimmed. With the **ABNT2** layout the dead keys join the next letter. After typing on a USB keyboard, Enter types the text on the PC, and the Right arrow goes to the other actions. A text is one line; press Enter on the PC with the normal on-screen keyboard. The keyboards have Latin letters only.
+
+To copy to the clipboard, the PC must allow it: in Apollo's or Vibepollo's web page, open the client (this PS5) and allow **Clipboard Set**, then start the stream again. The action is not shown when the PC does not have it: Sunshine, and Apollo on Linux.
+
+**Privacy:** the text is sent only when you choose one of the two actions. The PC's clipboard is never read. The text is never saved or logged, even with **Diagnostic logs** on (its length can be). It is erased from the PS5 after it is sent, when you leave the page and when the stream ends. A text on the clipboard can be read by other programs on the PC, and Windows may keep it in its clipboard history, so type passwords instead.
 
 ### Gyro aiming
 

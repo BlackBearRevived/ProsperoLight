@@ -7,6 +7,7 @@
 #define PROSPEROLIGHT_PERFORMANCE_DETAIL 1
 #include "../src/moonlight_stream.cpp"
 #include <cassert>
+#include <thread>
 #include <vector>
 
 // The fixture stays in controller mode. Any keyboard or mouse output is a failure,
@@ -30,6 +31,22 @@ struct SentKey
 };
 static std::vector<SentKey> sent_keys;
 static std::vector<ps5_keyboard_state_t> typed;
+static std::string sent_text, clipboard_text;
+static int clipboard_answer;
+// The HTTP client takes one request at a time, whichever thread it comes from.
+static std::atomic<int> http_requests_open{0};
+struct HttpRequest
+{
+    HttpRequest()
+    {
+        assert(http_requests_open++ == 0);
+        usleep(2000);
+    }
+    ~HttpRequest()
+    {
+        --http_requests_open;
+    }
+};
 extern "C"
 {
     int32_t sceKernelSendNotificationRequest(uint32_t, void *, size_t, int32_t)
@@ -114,6 +131,23 @@ extern "C"
     {
         return -1;
     }
+    int LiSendUtf8TextEvent(const char *text, unsigned length)
+    {
+        assert(keyboard_test);
+        sent_text.append(text, length);
+        return 0;
+    }
+    int gs_set_clipboard(const gs_server_t *, const char *text, size_t length)
+    {
+        const HttpRequest request;
+        gs_error = "clipboard";
+        clipboard_text.assign(text, length);
+        return clipboard_answer;
+    }
+    int sceKernelUsleep(uint32_t)
+    {
+        return 0;
+    }
     // The fixture never opens the PC commands page.
     int LiSendExecServerCmd(uint8_t)
     {
@@ -126,11 +160,13 @@ extern "C"
     // The PC of the bitrate test: it answers what the test sets.
     int gs_runtime_bitrate_offered(gs_server_t *)
     {
+        const HttpRequest request;
         gs_error = "bitrate request";
         return bitrate_offer_result;
     }
     int gs_set_runtime_bitrate(gs_server_t *server, unsigned kbps, unsigned *applied_kbps)
     {
+        const HttpRequest request;
         assert(!strcmp(server->address, "pc"));
         gs_error = "bitrate request";
         ++bitrate_requests;
@@ -238,10 +274,23 @@ static void test_live_bitrate()
     panel_settings_change(&state, 0);
     assert(!bitrate.save);
 
+    // A text copied to the PC's clipboard meanwhile waits for its turn.
+    const int requests = bitrate_requests;
+    for (int turn = 0; turn < 10; ++turn)
+    {
+        bitrate_worker_send(false, 50000);
+        assert(panel_text_copy(&server, "text", 4) == clipboard_answer);
+    }
+    for (int turn = 0; turn < 5000 && bitrate_requests == requests; ++turn)
+        usleep(1000);
+    assert(bitrate_requests > requests);
+    clipboard_text.clear();
+
     // Ending the stream interrupts, waits, and leaves the stream's own error alone.
     bitrate_worker_interrupt();
     assert(http_interrupts == 1);
     bitrate_worker_join();
+    bitrate_requests = requests; // none is on its way any more
     assert(http_interrupts == 0 && !bitrate_worker.started && !gs_error);
     bitrate_worker_interrupt();
     bitrate_worker_join();
@@ -522,6 +571,116 @@ void test_stream_keyboard()
     poll({keys_down(0, {}), keys_down(0, {kKeyA}), ps5_keyboard_state_t{}});
     take();
     assert(nothing_down(all));
+
+    // Send text: what is written stays on the PS5 until it is sent, and the PC gets the
+    // characters, never the keys.
+    using namespace prosperolight::send_text;
+    const auto &page = panel_model.s;
+    const auto finish = [&]
+    {
+        while (text_sender.busy())
+        {
+            panel_text_poll(&controller);
+            std::this_thread::yield();
+        }
+    };
+    const auto open = [&]
+    {
+        panel_show(&controller, stream_panel::Kind::menu);
+        panel_menu_activate(&controller, stream_panel::MenuSendText);
+        assert(page.kind == stream_panel::Kind::send_text && panel_model.text.empty());
+    };
+    static gs_server_t server;
+    panel_model.server = &server;
+    panel_model.s.clipboard = (uint8_t)Clipboard::Available;
+    const uint32_t shift = prosperolight::physical_input::kLeftShift;
+    open();
+    poll({keys_down(shift, {kKeyA}), keys_down(0, {}), keys_down(0, {44}), keys_down(0, {}),
+          keys_down(0, {kKeyS}), keys_down(0, {}), keys_down(0, {kKeyS}), keys_down(0, {})});
+    assert(strcmp(panel_model.text.bytes, "A ss") == 0);
+    poll({keys_down(0, {42})}); // Backspace, held
+    assert(strcmp(panel_model.text.bytes, "A s") == 0);
+    poll({});
+    input.text_repeat_at = 0;
+    poll({});
+    assert(strcmp(panel_model.text.bytes, "A ") == 0);
+    poll({keys_down(0, {})});
+    input.text_repeat_at = 0;
+    poll({});
+    assert(strcmp(panel_model.text.bytes, "A ") == 0);
+    poll({keys_down(0, {kKeyA}), keys_down(0, {}), keys_down(0, {kTab}), keys_down(0, {})});
+    assert(strcmp(panel_model.text.bytes, "A á") == 0); // Tab is the accent button
+    assert(take().empty() && sent_text.empty());
+    // Enter then types it, and nothing of it stays.
+    poll({keys_down(0, {kEnter}), keys_down(0, {})});
+    assert(!panel_open_now() && panel_model.text.empty());
+    finish();
+    assert(sent_text == "A á" && !got(take(), 0x41));
+    sent_text.clear();
+
+    // The clipboard asks first, and keeps the text until the PC has it.
+    open();
+    const auto copy = [&]
+    {
+        panel_model.s.selected = stream_panel::text_selection(ActionCopy);
+        poll({keys_down(0, {kEnter}), keys_down(0, {})});
+    };
+    copy();
+    assert(!text_sender.busy()); // nothing written yet
+    poll({keys_down(0, {kKeyS}), keys_down(0, {})});
+    copy();
+    assert(panel_model.copy_armed && !text_sender.busy() && clipboard_text.empty());
+    poll({keys_down(0, {kRight}), keys_down(0, {})});
+    assert(!panel_model.copy_armed);
+    copy();
+    clipboard_answer = GS_WRONG_STATE;
+    gs_error = "stream";
+    copy();
+    assert(panel_model.copying);
+    poll({keys_down(0, {kKeyA}), keys_down(0, {})}); // not while it is on its way
+    finish();
+    assert(clipboard_text == "s" && strcmp(panel_model.text.bytes, "s") == 0 && page.status[0]);
+    assert(strcmp(gs_error, "stream") == 0); // a copy is not why a stream ends
+    clipboard_answer = GS_OK;
+    copy();
+    copy();
+    finish();
+    assert(panel_open_now() && panel_model.text.empty() && page.status[0]);
+    // Not allowed: it says so and sends nothing.
+    clipboard_text.clear();
+    panel_model.s.clipboard = (uint8_t)Clipboard::NotAllowed;
+    poll({keys_down(0, {kKeyS}), keys_down(0, {})});
+    copy();
+    copy();
+    assert(!text_sender.busy() && page.status[0]);
+
+    // The on-screen keys, with the controller: Shift counts for one character.
+    const auto press = [&](uint32_t button)
+    {
+        ps5_controller_panel_input(&controller, button, 0);
+        ps5_controller_panel_input(&controller, 0, button);
+    };
+    panel_model.s.selected = (uint32_t)moonlight_keyboard_find(panel_layout(), 0x51);
+    press(PS5_PAD_BUTTON_TRIANGLE);
+    press(PS5_PAD_BUTTON_CROSS);
+    press(PS5_PAD_BUTTON_CROSS);
+    assert(strcmp(panel_model.text.bytes, "sQq") == 0);
+    press(PS5_PAD_BUTTON_SQUARE);
+    panel_model.s.selected = (uint32_t)moonlight_keyboard_find(panel_layout(), 0xa2);
+    press(PS5_PAD_BUTTON_CROSS); // Ctrl writes nothing
+    press(PS5_PAD_BUTTON_L1);
+    assert(strcmp(panel_model.text.bytes, "sQ ") == 0);
+    // Leaving the page, and the end of the stream, forget the text.
+    press(PS5_PAD_BUTTON_CIRCLE);
+    assert(page.kind == stream_panel::Kind::menu && panel_model.text.empty());
+    open();
+    poll({keys_down(0, {kKeyS}), keys_down(0, {})});
+    panel_text_stop();
+    Text published;
+    stream_panel::read_text(published);
+    assert(panel_model.text.empty() && published.empty());
+    panel_close(&controller);
+    assert(sent_text.empty() && clipboard_text.empty() && !got(take(), 0x53) && nothing_down(all));
 
     // Keys in the menu count as input for "Disconnect when idle".
     auto &monitor = prosperolight::idle::monitor;

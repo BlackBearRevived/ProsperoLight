@@ -29,6 +29,14 @@ Key repeat remains host-driven. Teardown raises every tracked
 key and mouse button before the connection closes so returning to the launcher
 cannot leave input stuck on the host.
 
+The stream menu's Send text page keeps its text in `include/send_text.hpp`, apart
+from the panel's snapshot, and wipes every copy when the text is sent, the page
+closes or the stream ends. `include/text_sender.hpp` sends it on a thread of its own,
+so neither the input loop nor the presenter waits: typing goes through
+`LiSendUtf8TextEvent` in parts of whole characters, and the clipboard through
+`POST /actions/clipboard` on the PC's paired HTTPS port. The sender is stopped before
+the connection closes. Logs carry the text's length and the result, never the text.
+
 The AGC presenter selects its VideoOut target at the stream boundary. At
 60 FPS, a 1080p stream uses two 1920x1080 buffers, while 1440p and 2160p use two
 3840x2160 buffers; 2160p is presented 1:1 and 1440p is filtered by AGC. At 90

@@ -242,236 +242,238 @@ using namespace fake;
 extern "C"
 {
 
-int ps5_get_random(void *output, std::size_t length)
-{
-    // Reproducible names, different each time a fresh preference is generated.
-    static unsigned char byte = 0x42;
-    std::memset(output, byte++, length);
-    return 0;
-}
-
-int moonlight_backend_refresh(const char *host, uint16_t http_port,
-                              moonlight_backend_snapshot_t *snapshot)
-{
-    ++refresh_call_count;
-    usleep(2000);
-    std::lock_guard<std::mutex> lock(guard);
-    return describe(host, http_port, snapshot);
-}
-
-int moonlight_backend_health(const char *host, uint16_t http_port,
-                             moonlight_backend_snapshot_t *snapshot)
-{
-    ++refresh_call_count;
-    std::lock_guard<std::mutex> lock(guard);
-    return describe(host, http_port, snapshot, false);
-}
-
-int moonlight_backend_check(const char *host, uint16_t http_port,
-                            moonlight_connection_check_t *check)
-{
-    std::lock_guard<std::mutex> lock(guard);
-    *check = {};
-    check->http_port = http_port ? http_port : 47989;
-    check->https_port = static_cast<uint16_t>(check->http_port - 5);
-    const fake::Pc *pc = find(host, http_port);
-    if (!pc || !pc->online)
-        return -1;
-    check->http_answers = check->https_answers = 1;
-    check->pairing = pc->paired             ? MOONLIGHT_CHECK_PAIRING_VALID
-                     : pc->pairing_rejected ? MOONLIGHT_CHECK_PAIRING_INVALID
-                                            : MOONLIGHT_CHECK_PAIRING_NONE;
-    check->requests = check->answers = 10;
-    check->average_us = 3100;
-    check->minimum_us = 2000;
-    check->maximum_us = 6400;
-    return 0;
-}
-
-moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
-                                                              uint16_t known_port, const char *host,
-                                                              uint16_t http_port, uint16_t)
-{
-    std::lock_guard<std::mutex> lock(guard);
-    const auto pin = saved_pins.find(std::string(known_host) + ":" + std::to_string(known_port));
-    Pc *pc = find(host, http_port);
-    if (pin == saved_pins.end())
-        return MOONLIGHT_BACKEND_IDENTITY_UNPAIRED;
-    if (!pc || !pc->online || pc->certificate != pin->second)
-        return MOONLIGHT_BACKEND_IDENTITY_REFUSED;
-    saved_pins[std::string(host) + ":" + std::to_string(http_port)] = pc->certificate;
-    pc->paired = true;
-    return MOONLIGHT_BACKEND_IDENTITY_VERIFIED;
-}
-
-int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
-                                 const char *one_time_pin, const char *passphrase)
-{
-    if (!console_name_valid(console_name))
-        return -1;
-    std::lock_guard<std::mutex> lock(guard);
-    pair_host = host;
-    pair_console_name = console_name;
-    pair_port = http_port;
-    if (Pc *pc = find(host, http_port))
+    int ps5_get_random(void *output, std::size_t length)
     {
-        pc->sent_one_time_pin = one_time_pin ? one_time_pin : "";
-        pc->sent_passphrase = passphrase ? passphrase : "";
+        // Reproducible names, different each time a fresh preference is generated.
+        static unsigned char byte = 0x42;
+        std::memset(output, byte++, length);
+        return 0;
     }
-    pair_state.store(one_time_pin ? MOONLIGHT_BACKEND_PAIR_PREPARING
-                                  : MOONLIGHT_BACKEND_PAIR_WAITING);
-    return 0;
-}
 
-moonlight_backend_pair_state_t moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot,
-                                                           char pin[5])
-{
-    std::lock_guard<std::mutex> lock(guard);
-    const int state = pair_state.load();
-    if (pin)
-        std::snprintf(pin, 5, "%s", state >= MOONLIGHT_BACKEND_PAIR_WAITING ? "4827" : "");
-    if (snapshot &&
-        (state == MOONLIGHT_BACKEND_PAIR_SUCCEEDED || state == MOONLIGHT_BACKEND_PAIR_FAILED))
-        *snapshot = pair_snapshot;
-    return static_cast<moonlight_backend_pair_state_t>(state);
-}
+    int moonlight_backend_refresh(const char *host, uint16_t http_port,
+                                  moonlight_backend_snapshot_t *snapshot)
+    {
+        ++refresh_call_count;
+        usleep(2000);
+        std::lock_guard<std::mutex> lock(guard);
+        return describe(host, http_port, snapshot);
+    }
 
-int moonlight_backend_forget_pin(const char *host, uint16_t port)
-{
-    std::lock_guard<std::mutex> lock(guard);
-    saved_pins.erase(std::string(host) + ":" + std::to_string(port));
-    if (Pc *pc = find(host, port))
-        pc->paired = false;
-    return 0;
-}
-int moonlight_backend_unpair(const char *host, uint16_t http_port,
-                             moonlight_backend_snapshot_t *snapshot)
-{
-    usleep(2000);
-    std::lock_guard<std::mutex> lock(guard);
-    if (Pc *pc = find(host, http_port))
-        pc->paired = false;
-    return describe(host, http_port, snapshot);
-}
+    int moonlight_backend_health(const char *host, uint16_t http_port,
+                                 moonlight_backend_snapshot_t *snapshot)
+    {
+        ++refresh_call_count;
+        std::lock_guard<std::mutex> lock(guard);
+        return describe(host, http_port, snapshot, false);
+    }
 
-int moonlight_backend_stop_app(const char *host, uint16_t http_port,
-                               moonlight_backend_snapshot_t *snapshot)
-{
-    usleep(2000);
-    std::lock_guard<std::mutex> lock(guard);
-    if (Pc *pc = find(host, http_port); pc && !pc->keeps_app)
+    int moonlight_backend_check(const char *host, uint16_t http_port,
+                                moonlight_connection_check_t *check)
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        *check = {};
+        check->http_port = http_port ? http_port : 47989;
+        check->https_port = static_cast<uint16_t>(check->http_port - 5);
+        const fake::Pc *pc = find(host, http_port);
+        if (!pc || !pc->online)
+            return -1;
+        check->http_answers = check->https_answers = 1;
+        check->pairing = pc->paired             ? MOONLIGHT_CHECK_PAIRING_VALID
+                         : pc->pairing_rejected ? MOONLIGHT_CHECK_PAIRING_INVALID
+                                                : MOONLIGHT_CHECK_PAIRING_NONE;
+        check->requests = check->answers = 10;
+        check->average_us = 3100;
+        check->minimum_us = 2000;
+        check->maximum_us = 6400;
+        return 0;
+    }
+
+    moonlight_backend_identity_t moonlight_backend_check_identity(const char *known_host,
+                                                                  uint16_t known_port,
+                                                                  const char *host,
+                                                                  uint16_t http_port, uint16_t)
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        const auto pin =
+            saved_pins.find(std::string(known_host) + ":" + std::to_string(known_port));
+        Pc *pc = find(host, http_port);
+        if (pin == saved_pins.end())
+            return MOONLIGHT_BACKEND_IDENTITY_UNPAIRED;
+        if (!pc || !pc->online || pc->certificate != pin->second)
+            return MOONLIGHT_BACKEND_IDENTITY_REFUSED;
+        saved_pins[std::string(host) + ":" + std::to_string(http_port)] = pc->certificate;
+        pc->paired = true;
+        return MOONLIGHT_BACKEND_IDENTITY_VERIFIED;
+    }
+
+    int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                     const char *one_time_pin, const char *passphrase)
+    {
+        if (!console_name_valid(console_name))
+            return -1;
+        std::lock_guard<std::mutex> lock(guard);
+        pair_host = host;
+        pair_console_name = console_name;
+        pair_port = http_port;
+        if (Pc *pc = find(host, http_port))
+        {
+            pc->sent_one_time_pin = one_time_pin ? one_time_pin : "";
+            pc->sent_passphrase = passphrase ? passphrase : "";
+        }
+        pair_state.store(one_time_pin ? MOONLIGHT_BACKEND_PAIR_PREPARING
+                                      : MOONLIGHT_BACKEND_PAIR_WAITING);
+        return 0;
+    }
+
+    moonlight_backend_pair_state_t
+    moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5])
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        const int state = pair_state.load();
+        if (pin)
+            std::snprintf(pin, 5, "%s", state >= MOONLIGHT_BACKEND_PAIR_WAITING ? "4827" : "");
+        if (snapshot &&
+            (state == MOONLIGHT_BACKEND_PAIR_SUCCEEDED || state == MOONLIGHT_BACKEND_PAIR_FAILED))
+            *snapshot = pair_snapshot;
+        return static_cast<moonlight_backend_pair_state_t>(state);
+    }
+
+    int moonlight_backend_forget_pin(const char *host, uint16_t port)
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        saved_pins.erase(std::string(host) + ":" + std::to_string(port));
+        if (Pc *pc = find(host, port))
+            pc->paired = false;
+        return 0;
+    }
+    int moonlight_backend_unpair(const char *host, uint16_t http_port,
+                                 moonlight_backend_snapshot_t *snapshot)
+    {
+        usleep(2000);
+        std::lock_guard<std::mutex> lock(guard);
+        if (Pc *pc = find(host, http_port))
+            pc->paired = false;
+        return describe(host, http_port, snapshot);
+    }
+
+    int moonlight_backend_stop_app(const char *host, uint16_t http_port,
+                                   moonlight_backend_snapshot_t *snapshot)
+    {
+        usleep(2000);
+        std::lock_guard<std::mutex> lock(guard);
+        if (Pc *pc = find(host, http_port); pc && !pc->keeps_app)
+            pc->current_app = 0;
+        return describe(host, http_port, snapshot);
+    }
+
+    host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
+                                                int confirmed_app_id)
+    {
+        usleep(2000);
+        std::lock_guard<std::mutex> lock(guard);
+        ++sleep_request_count;
+        Pc *pc = find(host, http_port);
+        if (!pc || !pc->online)
+            return HOST_SLEEP_FAILED;
+        if (pc->current_app && pc->current_app != confirmed_app_id)
+            return HOST_SLEEP_BUSY;
         pc->current_app = 0;
-    return describe(host, http_port, snapshot);
-}
-
-host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
-                                            int confirmed_app_id)
-{
-    usleep(2000);
-    std::lock_guard<std::mutex> lock(guard);
-    ++sleep_request_count;
-    Pc *pc = find(host, http_port);
-    if (!pc || !pc->online)
-        return HOST_SLEEP_FAILED;
-    if (pc->current_app && pc->current_app != confirmed_app_id)
-        return HOST_SLEEP_BUSY;
-    pc->current_app = 0;
-    if (pc->sleep_answer <= HOST_SLEEP_UNANSWERED && !pc->stays_awake)
-        pc->online = false;
-    return pc->sleep_answer;
-}
-
-int moonlight_backend_fetch_app_artwork(const char *, uint16_t, uint16_t, int app_id)
-{
-    usleep(1000);
-    artwork_ready = app_id;
-    return 0;
-}
-
-const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size)
-{
-    // The picture itself is drawn by the host program: one byte stands for it.
-    static unsigned char marker[1];
-    marker[0] = static_cast<unsigned char>(app_id);
-    const bool ready = artwork_ready == app_id;
-    if (size)
-        *size = ready ? 1 : 0;
-    return ready ? marker : nullptr;
-}
-
-void moonlight_backend_clear_app_artwork(void)
-{
-    artwork_ready = 0;
-}
-
-uint32_t moonlight_discover_hosts(moonlight_discovered_host_t *hosts, uint32_t capacity)
-{
-    usleep(4000);
-    std::lock_guard<std::mutex> lock(guard);
-    uint32_t count = 0;
-    for (const Pc &pc : pcs)
-    {
-        if (!pc.online || !pc.discoverable || count == capacity)
-            continue;
-        std::snprintf(hosts[count].address, sizeof(hosts[count].address), "%s",
-                      pc.address.c_str());
-        std::snprintf(hosts[count].name, sizeof(hosts[count].name), "%s", pc.name.c_str());
-        hosts[count].http_port = pc.port;
-        ++count;
+        if (pc->sleep_answer <= HOST_SLEEP_UNANSWERED && !pc->stays_awake)
+            pc->online = false;
+        return pc->sleep_answer;
     }
-    return count;
-}
 
-// ---- the saved file, kept in memory ----
-
-int sceKernelOpen(const char *path, int flags, uint16_t)
-{
-    const bool temporary = std::strstr(path, ".tmp") != nullptr;
-    if (flags != 0)
+    int moonlight_backend_fetch_app_artwork(const char *, uint16_t, uint16_t, int app_id)
     {
-        temporary_file.clear();
-        temporary_open = true;
-        return temporary ? 4 : 5;
+        usleep(1000);
+        artwork_ready = app_id;
+        return 0;
     }
-    if (saved_file.empty())
-        return -1;
-    read_offset = 0;
-    return 3;
-}
 
-int64_t sceKernelRead(int, void *data, size_t size)
-{
-    const size_t left = saved_file.size() - read_offset;
-    const size_t count = size < left ? size : left;
-    std::memcpy(data, saved_file.data() + read_offset, count);
-    read_offset += count;
-    return static_cast<int64_t>(count);
-}
+    const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size)
+    {
+        // The picture itself is drawn by the host program: one byte stands for it.
+        static unsigned char marker[1];
+        marker[0] = static_cast<unsigned char>(app_id);
+        const bool ready = artwork_ready == app_id;
+        if (size)
+            *size = ready ? 1 : 0;
+        return ready ? marker : nullptr;
+    }
 
-int64_t sceKernelWrite(int, const void *data, size_t size)
-{
-    const unsigned char *bytes = static_cast<const unsigned char *>(data);
-    temporary_file.insert(temporary_file.end(), bytes, bytes + size);
-    return static_cast<int64_t>(size);
-}
+    void moonlight_backend_clear_app_artwork(void)
+    {
+        artwork_ready = 0;
+    }
 
-int sceKernelClose(int)
-{
-    return 0;
-}
+    uint32_t moonlight_discover_hosts(moonlight_discovered_host_t *hosts, uint32_t capacity)
+    {
+        usleep(4000);
+        std::lock_guard<std::mutex> lock(guard);
+        uint32_t count = 0;
+        for (const Pc &pc : pcs)
+        {
+            if (!pc.online || !pc.discoverable || count == capacity)
+                continue;
+            std::snprintf(hosts[count].address, sizeof(hosts[count].address), "%s",
+                          pc.address.c_str());
+            std::snprintf(hosts[count].name, sizeof(hosts[count].name), "%s", pc.name.c_str());
+            hosts[count].http_port = pc.port;
+            ++count;
+        }
+        return count;
+    }
 
-int sceKernelRename(const char *, const char *)
-{
-    if (!temporary_open)
-        return -1;
-    saved_file = temporary_file;
-    temporary_open = false;
-    return 0;
-}
+    // ---- the saved file, kept in memory ----
 
-int sceKernelUnlink(const char *)
-{
-    return 0;
-}
+    int sceKernelOpen(const char *path, int flags, uint16_t)
+    {
+        const bool temporary = std::strstr(path, ".tmp") != nullptr;
+        if (flags != 0)
+        {
+            temporary_file.clear();
+            temporary_open = true;
+            return temporary ? 4 : 5;
+        }
+        if (saved_file.empty())
+            return -1;
+        read_offset = 0;
+        return 3;
+    }
+
+    int64_t sceKernelRead(int, void *data, size_t size)
+    {
+        const size_t left = saved_file.size() - read_offset;
+        const size_t count = size < left ? size : left;
+        std::memcpy(data, saved_file.data() + read_offset, count);
+        read_offset += count;
+        return static_cast<int64_t>(count);
+    }
+
+    int64_t sceKernelWrite(int, const void *data, size_t size)
+    {
+        const unsigned char *bytes = static_cast<const unsigned char *>(data);
+        temporary_file.insert(temporary_file.end(), bytes, bytes + size);
+        return static_cast<int64_t>(size);
+    }
+
+    int sceKernelClose(int)
+    {
+        return 0;
+    }
+
+    int sceKernelRename(const char *, const char *)
+    {
+        if (!temporary_open)
+            return -1;
+        saved_file = temporary_file;
+        temporary_open = false;
+        return 0;
+    }
+
+    int sceKernelUnlink(const char *)
+    {
+        return 0;
+    }
 
 } // extern "C"

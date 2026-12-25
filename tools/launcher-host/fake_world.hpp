@@ -44,8 +44,8 @@ struct Pc
     bool mac_valid = false;
     std::vector<App> apps;
     std::string paired_console_name;
-    std::string identity;    // what it calls itself; "id-<name>" when empty
-    std::string certificate; // what it proves itself with
+    std::string identity;      // what it calls itself; "id-<name>" when empty
+    std::string certificate;   // what it proves itself with
     bool one_time_pin = false; // an Apollo PC
     // A Vibepollo PC: what it says about sleep, and what it does with a request.
     bool sleep_known = false;

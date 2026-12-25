@@ -961,6 +961,7 @@ enum class Icon : uint8_t
     power,
     chevron,
     terminal,
+    text,
 };
 
 inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32_t rgb)
@@ -1032,6 +1033,12 @@ inline void draw_icon(Canvas &c, Icon icon, float x, float y, float size, uint32
         c.line(X(6.0f), Y(8.5f), X(10.0f), Y(12.0f), stroke, rgb);
         c.line(X(10.0f), Y(12.0f), X(6.0f), Y(15.5f), stroke, rgb);
         c.line(X(12.0f), Y(16.0f), X(18.0f), Y(16.0f), stroke, rgb);
+        break;
+    case Icon::text:
+        // A letter T and the cursor after it.
+        c.line(X(3.0f), Y(5.5f), X(14.0f), Y(5.5f), stroke, rgb);
+        c.line(X(8.5f), Y(5.5f), X(8.5f), Y(19.0f), stroke, rgb);
+        c.line(X(19.0f), Y(3.5f), X(19.0f), Y(20.5f), stroke, rgb);
         break;
     }
 }
@@ -1187,7 +1194,7 @@ inline SurfaceLayout panel_surface;
 
 inline constexpr Icon kMenuIcons[stream_panel::MenuItemCount] = {
     Icon::keyboard, Icon::mouse,  Icon::bolt,  Icon::chart,    Icon::gear,
-    Icon::play,     Icon::logout, Icon::power, Icon::terminal,
+    Icon::play,     Icon::logout, Icon::power, Icon::terminal, Icon::text,
 };
 
 /* The dock's content box, inside the TV-safe margins when they are on. */
@@ -1285,9 +1292,10 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         }
     y += (card_height + gap) * 2.0f;
 
-    // Settings, PC commands when on, and Back to game, as full-width rows.
+    // Send text, Settings, PC commands when on, and Back to game, as full-width rows.
     const float row_height = 64.0f;
-    for (uint32_t item : {(uint32_t)MenuSettings, (uint32_t)MenuCommands, (uint32_t)MenuResume})
+    for (uint32_t item : {(uint32_t)MenuSendText, (uint32_t)MenuSettings, (uint32_t)MenuCommands,
+                          (uint32_t)MenuResume})
     {
         if (item == MenuCommands && !menu_has_commands(s))
             continue;
@@ -1298,7 +1306,7 @@ inline void panel_draw_menu(Canvas &c, const stream_panel::Snapshot &s, bool tv_
         draw_icon(c, kMenuIcons[item], box.left + 18.0f, y + (row_height - 26.0f) * 0.5f, 26.0f,
                   palette::text);
         float right = box.right - 16.0f;
-        if (item == MenuSettings || item == MenuCommands)
+        if (item != MenuResume)
         {
             draw_icon(c, Icon::chevron, right - 22.0f, y + (row_height - 22.0f) * 0.5f, 22.0f,
                       palette::dim);
@@ -1698,15 +1706,120 @@ inline float panel_fit_glyph(const char *text, float width, float largest)
     return 10.0f;
 }
 
+/* The written text, or a dot for each character when it is hidden, on as many lines as
+ * fit; the lines around the caret when there are more. */
+inline void panel_draw_text(Canvas &c, const stream_panel::Snapshot &s,
+                            const prosperolight::send_text::Text &text, float x, float y,
+                            float width, float height)
+{
+    using namespace prosperolight::send_text;
+    const float glyph = 17.0f, line_height = 25.0f, left = x + 14.0f, room = width - 28.0f;
+    const float dot = glyph * 0.6f, top = y + 8.0f;
+    const uint32_t shown = std::max(1u, (uint32_t)((height - 10.0f) / line_height));
+    const auto advance = [&](size_t at)
+    {
+        if (s.text_hidden)
+            return dot;
+        char character[5] = {};
+        std::memcpy(character, text.bytes + at, character_size(text.bytes[at]));
+        return overlay_measure(character, glyph);
+    };
+    c.round_rect(x, y, width, height, 10.0f, palette::card);
+    c.round_rect_outline(x, y, width, height, 10.0f, 1.0f, palette::key_close);
+
+    // Where each line starts, and the caret's place.
+    uint16_t starts[64] = {};
+    uint32_t lines = 1, caret_line = 0;
+    float at_x = 0.0f, caret_x = 0.0f;
+    for (size_t at = 0; at < text.length; at += character_size(text.bytes[at]))
+    {
+        const float wide = advance(at);
+        if (at_x + wide > room && lines < std::size(starts))
+        {
+            starts[lines++] = (uint16_t)at;
+            at_x = 0.0f;
+        }
+        if (at == text.caret)
+        {
+            caret_line = lines - 1u;
+            caret_x = at_x;
+        }
+        at_x += wide;
+    }
+    if (text.caret == text.length)
+    {
+        caret_line = lines - 1u;
+        caret_x = at_x;
+    }
+    const uint32_t first = caret_line >= shown ? caret_line - shown + 1u : 0u;
+    for (uint32_t i = 0; i < shown && first + i < lines; ++i)
+    {
+        const uint32_t line = first + i;
+        const size_t start = starts[line],
+                     stop = line + 1u < lines ? starts[line + 1u] : text.length;
+        const float line_top = top + (float)i * line_height;
+        if (s.text_hidden)
+        {
+            float dot_x = left + dot * 0.5f;
+            for (size_t at = start; at < stop; at += character_size(text.bytes[at]), dot_x += dot)
+                c.circle(dot_x, line_top + line_height * 0.45f, 3.5f, palette::text);
+            continue;
+        }
+        char part[kMaxBytes + 1];
+        std::memcpy(part, text.bytes + start, stop - start);
+        part[stop - start] = '\0';
+        c.text(part, left, line_top, glyph, palette::text, room + glyph);
+        wipe(part, stop - start);
+    }
+    if (text.empty())
+        c.text(stream_panel::text(stream_text::SendTextEmpty), left + 8.0f, top, glyph,
+               palette::dim, room - 8.0f);
+    c.fill_rect(left + caret_x, top + (float)(caret_line - first) * line_height - 1.0f, 2.0f, 22.0f,
+                palette::accent);
+}
+
+/* The Send text page's actions, where the keyboard has its function row. */
+inline void panel_draw_text_actions(Canvas &c, const stream_panel::Snapshot &s, float x, float y,
+                                    float width, float height)
+{
+    using namespace prosperolight::send_text;
+    uint8_t actions[ActionCount];
+    const uint32_t count = stream_panel::text_actions(s, actions);
+    const float gap = 10.0f, each = (width + gap) / (float)count - gap;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const float left = x + (float)i * (each + gap);
+        const bool selected = s.selected == stream_panel::text_selection((Action)actions[i]);
+        const bool marked = actions[i] == ActionHide && s.text_hidden;
+        const uint32_t fill = selected ? palette::key_selected
+                              : marked ? palette::key_marked
+                                       : palette::key_close;
+        const char *label =
+            stream_panel::text(actions[i] == ActionType   ? stream_text::SendTextType
+                               : actions[i] == ActionCopy ? stream_text::SendTextCopy
+                                                          : stream_text::SendTextHide);
+        const float room = each - (actions[i] == ActionHide ? 100.0f : 24.0f);
+        const float glyph = panel_fit_glyph(label, room, 16.0f);
+        c.round_rect(left, y, each, height, 8.0f, fill);
+        c.text_centered(label, left + 12.0f, room, y + (height - glyph) * 0.5f, glyph,
+                        selected ? palette::text_selected : palette::text);
+        if (actions[i] == ActionHide)
+            panel_switch(c, left + each - 64.0f, y + (height - 28.0f) * 0.5f, s.text_hidden != 0);
+    }
+}
+
 /* Aurora's keyboard: across the bottom of the screen, its title and any held
- * modifier above the keys and the button bar below them. */
+ * modifier above the keys and the button bar below them. Send text puts its text
+ * between the title and the keys. */
 inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool tv_safe)
 {
     using namespace stream_panel;
     const float pad = tv_safe ? (float)kSafeInsetX + 16.0f : 24.0f, top = 16.0f;
     const float bottom = (float)KEYBOARD_HEIGHT - (tv_safe ? (float)kSafeInsetY + 10.0f : 14.0f);
     const float span = (float)KEYBOARD_WIDTH - pad * 2.0f;
-    const bool editor = s.kind == Kind::editor;
+    const bool editor = s.kind == Kind::editor, writing = s.kind == Kind::send_text;
+    const bool caps = writing ? s.text_caps != 0 : s.caps != 0;
+    prosperolight::send_text::Text written;
     const moonlight_keyboard_layout &keys = layout(s);
     char title[256];
     char hint[256];
@@ -1718,6 +1831,13 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         prosperolight::shortcuts::chord_text(keys, s.chord, s.chord_count, chord, sizeof(chord));
         snprintf(title, sizeof(title), text(stream_text::EditorTitle),
                  s.chord_count ? chord : text(stream_text::EditorEmpty));
+    }
+    else if (writing)
+    {
+        read_text(written);
+        snprintf(title, sizeof(title), "%s  %u/%u", text(stream_text::SendTextTitle),
+                 (unsigned)written.characters(),
+                 (unsigned)prosperolight::send_text::kMaxCharacters);
     }
     else
     {
@@ -1740,16 +1860,27 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         c.text(status, pad + title_width + 24.0f, top + 3.0f, 12.0f, palette::warn,
                span - title_width - 24.0f);
 
-    const stream_text::Id hint_id = editor ? stream_text::EditorHint : stream_text::KeyboardHint;
+    const stream_text::Id hint_id = editor    ? stream_text::EditorHint
+                                    : writing ? stream_text::SendTextHint
+                                              : stream_text::KeyboardHint;
     const float hint_top = bottom - hint_bar(nullptr, hint_id, pad, 0.0f, span, 26.0f, 11.0f);
     hint_bar(&c, hint_id, pad, hint_top, span, 26.0f, 11.0f);
 
     // A short function row, then five rows, as the layout's units say.
-    const float board_top = top + title_glyph * 1.6f + 8.0f, board_bottom = hint_top - 12.0f;
+    const float text_top = top + title_glyph * 1.6f + 6.0f, text_height = 60.0f;
+    const float board_top = writing ? text_top + text_height + 10.0f : text_top + 2.0f;
+    const float board_bottom = hint_top - 12.0f;
     const float unit = (board_bottom - board_top) / 338.0f, gap = 6.0f;
+    if (writing)
+    {
+        panel_draw_text(c, s, written, pad, text_top, span, text_height);
+        panel_draw_text_actions(c, s, pad, board_top, span, 44.0f * unit);
+    }
     for (uint32_t index = 0; index < keys.key_count; ++index)
     {
         const moonlight_keyboard_key &key = keys.keys[index];
+        if (writing && key.row == 0)
+            continue;
         const float x = pad + (float)key.x * span / (float)moonlight_keyboard_units;
         const float right =
             pad + (float)(key.x + key.width) * span / (float)moonlight_keyboard_units;
@@ -1759,7 +1890,8 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         const float height = (key.row == 0 ? 44.0f : 52.0f) * unit;
         const uint8_t latch = moonlight_keyboard_latch(key.action);
         bool marked = (latch && (s.latches & latch)) ||
-                      (key.action == moonlight_keyboard_action::caps && s.caps);
+                      (key.action == moonlight_keyboard_action::caps && caps) ||
+                      (writing && key.action == moonlight_keyboard_action::shift && s.shifted);
         if (editor)
         {
             marked = false;
@@ -1772,7 +1904,11 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
                               : key.action == moonlight_keyboard_action::close ? palette::key_close
                                                                                : palette::key;
         c.round_rect(x, y, width, height, 8.0f, fill);
-        const uint32_t ink = selected ? palette::text_selected : palette::text;
+        // Keys that write nothing, such as Ctrl, are dimmed while a text is written.
+        const bool idle = writing && !text_key_works(key);
+        const uint32_t ink = idle       ? palette::scroll_thumb
+                             : selected ? palette::text_selected
+                                        : palette::text;
         if (key.action == moonlight_keyboard_action::key && key.virtual_key >= 0x25 &&
             key.virtual_key <= 0x28)
         {
@@ -1804,9 +1940,8 @@ inline void panel_draw_keyboard(Canvas &c, const stream_panel::Snapshot &s, bool
         }
         const char *label =
             key.action == moonlight_keyboard_action::close ? text(stream_text::KeyClose)
-            : key.virtual_key == 0x20
-                ? text(stream_text::KeySpace)
-                : moonlight_keyboard_label(keys, index, s.shifted != 0, s.caps != 0);
+            : key.virtual_key == 0x20                      ? text(stream_text::KeySpace)
+                                      : moonlight_keyboard_label(keys, index, s.shifted != 0, caps);
         const float glyph = panel_fit_glyph(label, width - 12.0f,
                                             overlay_text_columns(label) <= 2u ? 20.0f : 14.0f);
         c.text_centered(label, x, width, y + (height - glyph) * 0.5f, glyph, ink);
@@ -1843,8 +1978,9 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
         panel_draw_countdown(canvas, s);
         return;
     }
-    const bool keyboard =
-        s.kind == stream_panel::Kind::keyboard || s.kind == stream_panel::Kind::editor;
+    const bool keyboard = s.kind == stream_panel::Kind::keyboard ||
+                          s.kind == stream_panel::Kind::editor ||
+                          s.kind == stream_panel::Kind::send_text;
     panel_surface =
         keyboard ? SurfaceLayout{KEYBOARD_WIDTH, KEYBOARD_HEIGHT, Anchor::bottom, kPanelAlpha}
                  : SurfaceLayout{DOCK_WIDTH, DOCK_HEIGHT, Anchor::right, kPanelAlpha};
@@ -1861,6 +1997,7 @@ inline void refresh_panel_surface(uint8_t *surface, const stream_panel::Snapshot
         break;
     case stream_panel::Kind::keyboard:
     case stream_panel::Kind::editor:
+    case stream_panel::Kind::send_text:
         panel_draw_keyboard(canvas, s, tv_safe);
         break;
     case stream_panel::Kind::shortcuts:

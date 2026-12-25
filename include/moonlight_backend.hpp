@@ -149,9 +149,8 @@ extern "C"
                                      uint16_t http_port, uint16_t https_port);
     /* one_time_pin and passphrase are null when the PIN is typed on the PC. With them,
        the state stays at PREPARING until the PC has answered: there is no PIN to show. */
-    int moonlight_backend_pair_start(const char *host, uint16_t http_port,
-                                     const char *console_name, const char *one_time_pin,
-                                     const char *passphrase);
+    int moonlight_backend_pair_start(const char *host, uint16_t http_port, const char *console_name,
+                                     const char *one_time_pin, const char *passphrase);
     moonlight_backend_pair_state_t
     moonlight_backend_pair_poll(moonlight_backend_snapshot_t *snapshot, char pin[5]);
     int moonlight_backend_forget_pin(const char *host, uint16_t http_port);

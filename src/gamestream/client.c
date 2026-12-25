@@ -894,6 +894,30 @@ done:
     return result;
 }
 
+int gs_set_clipboard(const gs_server_t *server, const char *text, size_t length)
+{
+    int status = 0;
+    const int result =
+        http_post(server->address, server->https_port, server->server_certificate_pem,
+                  "/actions/clipboard?type=text", text, length, &status);
+
+    if (result != GS_OK)
+        return result == GS_NOT_AUTHORIZED || result == GS_WRONG_STATE ? GS_IO_ERROR : result;
+    switch (status)
+    {
+    case 200:
+        return GS_OK;
+    case 401:
+        return GS_NOT_AUTHORIZED;
+    case 403:
+        return GS_WRONG_STATE;
+    case 404:
+        return GS_HTTP_NOT_FOUND;
+    default:
+        return GS_FAILED;
+    }
+}
+
 int gs_quit_app(gs_server_t *server)
 {
     char uuid[37];

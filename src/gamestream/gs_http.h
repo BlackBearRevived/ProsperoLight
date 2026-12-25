@@ -30,6 +30,10 @@ extern "C"
     void http_clear_interrupt(void);
     int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
                  const char *path, http_response_t *response);
+    /* Sends `body` over TLS. GS_OK when the PC answered, whatever its `status`; the reply's
+     * own body is not read, and neither body is logged. */
+    int http_post(const char *host, unsigned short port, const char *peer_pem, const char *path,
+                  const char *body, size_t body_length, int *status);
     /* A POST with an empty body, sent once. GS_OK for any complete answer: *status is its
      * HTTP status. Otherwise *status is 0 when the PC may have received the request, and
      * -1 when nothing was sent. */

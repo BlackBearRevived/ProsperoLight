@@ -422,9 +422,11 @@ int http_probe(const char *host, unsigned short port)
     return result;
 }
 
-/* any_status: null for a GET, which fails unless the answer is 200. */
-static int http_exchange(const char *method, const char *host, unsigned short port, int use_tls,
-                         const char *peer_pem, const char *path, int *any_status,
+/* One request. Without a `body` a GET, which fails unless the answer is 200; with one, which
+ * may be empty, a POST: `post_status` is as for http_post_empty(). Without a `response` the
+ * exchange ends at the answer's status, and what follows is not read. */
+static int http_exchange(const char *host, unsigned short port, int use_tls, const char *peer_pem,
+                         const char *path, const char *body, size_t body_length, int *post_status,
                          http_response_t *response)
 {
     http_connection_t connection;
@@ -435,12 +437,16 @@ static int http_exchange(const char *method, const char *host, unsigned short po
     int status = 0;
     int result;
 
-    response->body = NULL;
-    response->length = 0;
-    if (any_status)
-        *any_status = -1;
-    LOGI("%s %s://%s%s%s:%u path_bytes=%zu", method, use_tls ? "https" : "http", ipv6_open(host),
-         host, ipv6_close(host), port, strlen(path));
+    if (response)
+    {
+        response->body = NULL;
+        response->length = 0;
+    }
+    if (post_status)
+        *post_status = -1;
+    LOGI("%s %s://%s%s%s:%u path_bytes=%zu body_bytes=%zu", body ? "POST" : "GET",
+         use_tls ? "https" : "http", ipv6_open(host), host, ipv6_close(host), port, strlen(path),
+         body_length);
     result = connection_open(&connection, host, port, use_tls, peer_pem);
     if (result != GS_OK)
     {
@@ -453,19 +459,29 @@ static int http_exchange(const char *method, const char *host, unsigned short po
                       "Host: %s%s%s:%u\r\n"
                       "User-Agent: Moonlight-PS5/0.1\r\n"
                       "Accept: */*\r\n"
-                      "%s"
-                      "Connection: close\r\n\r\n",
-                      method, path, ipv6_open(host), host, ipv6_close(host), port,
-                      any_status ? "Content-Length: 0\r\n" : "");
+                      "Connection: close\r\n",
+                      body ? "POST" : "GET", path, ipv6_open(host), host, ipv6_close(host), port);
+    if (result > 0 && result < (int)sizeof(request))
+    {
+        const size_t used = (size_t)result;
+        const int ending =
+            body ? snprintf(request + used, sizeof(request) - used, "%sContent-Length: %zu\r\n\r\n",
+                            body_length ? "Content-Type: text/plain; charset=utf-8\r\n" : "",
+                            body_length)
+                 : snprintf(request + used, sizeof(request) - used, "\r\n");
+        result = ending > 0 ? result + ending : ending;
+    }
     if (result <= 0 || result >= (int)sizeof(request))
     {
         gs_error = "NVHTTP request URL is too long";
         result = GS_INVALID;
         goto done;
     }
-    if (any_status)
-        *any_status = 0;
-    if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0)
+    if (post_status)
+        *post_status = 0;
+    if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0 ||
+        (body_length &&
+         connection_write_all(&connection, (const unsigned char *)body, body_length) != 0))
     {
         gs_error = "Could not send NVHTTP request";
         result = GS_IO_ERROR;
@@ -504,6 +520,13 @@ static int http_exchange(const char *method, const char *host, unsigned short po
             content_length = strtol(line + 15, NULL, 10);
         else if (!strncasecmp(line, "Transfer-Encoding:", 18) && strstr(line, "chunked"))
             chunked = 1;
+    }
+    if (!response)
+    {
+        LOGI("HTTP %d", status);
+        *post_status = status;
+        result = GS_OK;
+        goto done;
     }
 
     if (chunked)
@@ -600,8 +623,8 @@ static int http_exchange(const char *method, const char *host, unsigned short po
         }
     }
     response->body[response->length] = '\0';
-    if (any_status)
-        *any_status = status;
+    if (post_status)
+        *post_status = status;
     else if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
@@ -619,7 +642,7 @@ done:
         gs_error = "Connection cancelled";
         result = GS_IO_ERROR;
     }
-    if (result != GS_OK)
+    if (result != GS_OK && response)
         http_response_free(response);
     connection_close(&connection);
     return result;
@@ -628,11 +651,17 @@ done:
 int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
              const char *path, http_response_t *response)
 {
-    return http_exchange("GET", host, port, use_tls, peer_pem, path, NULL, response);
+    return http_exchange(host, port, use_tls, peer_pem, path, NULL, 0, NULL, response);
+}
+
+int http_post(const char *host, unsigned short port, const char *peer_pem, const char *path,
+              const char *body, size_t body_length, int *status)
+{
+    return http_exchange(host, port, 1, peer_pem, path, body, body_length, status, NULL);
 }
 
 int http_post_empty(const char *host, unsigned short port, int use_tls, const char *peer_pem,
                     const char *path, int *status, http_response_t *response)
 {
-    return http_exchange("POST", host, port, use_tls, peer_pem, path, status, response);
+    return http_exchange(host, port, use_tls, peer_pem, path, "", 0, status, response);
 }

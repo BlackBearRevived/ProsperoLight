@@ -132,6 +132,29 @@ int main(int argc, char **argv)
         // The saved PC keeps its certificate until the launcher drops the old address.
         assert(host_pin_load(known, pem) == GS_OK && strcmp(pem, before) == 0);
     }
+    else if (strcmp(argv[3], "bitrate") == 0)
+    {
+        // "offered" or "missing", then the kbps to ask for and the kbps to expect.
+        char kind[16];
+        unsigned kbps, expected, applied = 1;
+        gs_server_t server = {0};
+        assert(sscanf(argv[4], "%15s %u %u", kind, &kbps, &expected) == 3);
+        server.identity = &identity;
+        server.https_port = port;
+        strcpy(server.address, "127.0.0.1");
+        strcpy(server.server_certificate_pem, pem);
+        http_init(&identity, 0);
+        http_set_timeout_ms(2000);
+        const bool offered = strcmp(kind, "offered") == 0;
+        assert(gs_runtime_bitrate_offered(&server) == (offered ? GS_OK : GS_HTTP_NOT_FOUND));
+        assert(gs_set_runtime_bitrate(&server, kbps, &applied) ==
+               (offered ? GS_OK : GS_HTTP_NOT_FOUND));
+        assert(applied == expected);
+        // An interrupted request ends as an error, without an answer.
+        http_interrupt();
+        assert(gs_set_runtime_bitrate(&server, kbps, &applied) == GS_IO_ERROR && applied == 0);
+        http_clear_interrupt();
+    }
     else if (strcmp(argv[3], "ipv6") == 0)
     {
         http_response_t response = {0};

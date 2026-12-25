@@ -589,5 +589,18 @@
   "Reset game settings": "Скинути налаштування гри",
   "Every setting of this game goes back to Use default.": "Усі налаштування цієї гри повернуться до типових.",
   "%s will use the default settings again.": "%s знову використовуватиме типові налаштування.",
-  "Use for this game": "Для цієї гри"
+  "Use for this game": "Для цієї гри",
+  "Save bitrate for this PC": "Зберегти бітрейт для цього ПК",
+  "Save bitrate for this game": "Зберегти бітрейт для цієї гри",
+  "Needs Vibepollo on the PC": "Потрібен Vibepollo на ПК",
+  "Asking the PC": "Запит до ПК",
+  "Sending to the PC": "Надсилання на ПК",
+  "The PC did not answer": "ПК не відповів",
+  "Not allowed by the PC": "Не дозволено на ПК",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Цей ПК не дозволяє цій консолі змінювати бітрейт. Дозвольте їй View stream на вебсторінці ПК.",
+  "The PC found no active stream for this console": "ПК не знайшов активної трансляції для цієї консолі",
+  "This bitrate does not fit the PC's limits": "Цей бітрейт не вкладається в обмеження ПК",
+  "The PC limits the bitrate to %u Mbps": "ПК обмежує бітрейт до %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "ПК не може перевищити 500 Mbps під час трансляції",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "За 500 Mbps і нижче ПК не зможе повернутися вище 500 до наступної трансляції. Натисніть ще раз, щоб знизити."
 }

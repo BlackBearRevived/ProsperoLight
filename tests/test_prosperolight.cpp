@@ -2230,6 +2230,34 @@ TEST(StreamPanel, PanelsDrawInTheirOwnSurface)
     EXPECT_EQ(card.y, 104u);
 }
 
+TEST(StreamPanel, BitrateRowsAreDimWhereThePcTakesNone)
+{
+    using moonlight::live_bitrate::Support;
+    std::vector<uint8_t> offered(OVERLAY_SURFACE_BYTES, 0), other(OVERLAY_SURFACE_BYTES, 0);
+    prosperolight::shortcuts::CustomList custom{};
+    stream_panel::Snapshot s{};
+    s.kind = stream_panel::Kind::settings;
+    s.bitrate = 80;
+    s.bitrate_can_save = 1;
+    s.bitrate_support = (uint8_t)Support::Offered;
+    const auto bright = [](const std::vector<uint8_t> &surface)
+    {
+        // The last rows of the list, above the note at its foot.
+        const auto row = surface.begin() + DOCK_WIDTH * (DOCK_HEIGHT * 7u / 10u);
+        return std::count_if(row, surface.begin() + DOCK_WIDTH * (DOCK_HEIGHT * 85u / 100u),
+                             [](uint8_t y) { return y > 180u; });
+    };
+    stream_overlay::refresh_panel_surface(offered.data(), s, custom, 0, false);
+    for (const Support support :
+         {Support::Asking, Support::NotOffered, Support::Refused, Support::NoAnswer})
+    {
+        s.bitrate_support = (uint8_t)support;
+        stream_overlay::refresh_panel_surface(other.data(), s, custom, 0, false);
+        EXPECT_NE(offered, other);
+        EXPECT_LT(bright(other), bright(offered));
+    }
+}
+
 TEST(StreamPanel, IdleCountdownTakesTheSurfaceFromAnOpenPanel)
 {
     std::vector<uint8_t> surface(OVERLAY_SURFACE_BYTES, 0);
@@ -5312,6 +5340,178 @@ TEST(BitrateSuggestion, ShortIdleAndUnclearStreamsSuggestNothing)
     const auto below = moonlight::suggest_bitrate(CleanTally(40), options);
     EXPECT_EQ(below.reason, moonlight::BitrateReason::BelowSetting);
     EXPECT_EQ(below.suggested_mbps, 0u);
+}
+
+TEST(BitrateSuggestion, AChangedBitrateSuggestsNothing)
+{
+    auto tally = CleanTally(100);
+    tally.lossy_seconds = 90;
+    tally.bitrate_changed = 1;
+    const auto suggestion = moonlight::suggest_bitrate(
+        tally,
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, 60, 100));
+    EXPECT_EQ(suggestion.reason, moonlight::BitrateReason::Changed);
+    EXPECT_STREQ(moonlight::bitrate_reason_name(suggestion.reason), "changed");
+    EXPECT_EQ(suggestion.suggested_mbps, 0u);
+}
+
+moonlight::live_bitrate::Control LiveBitrate(unsigned mbps,
+                                             unsigned codec = MOONLIGHT_VIDEO_CODEC_HEVC)
+{
+    moonlight::live_bitrate::Control control;
+    control.start(mbps * 1000u, codec);
+    control.support = moonlight::live_bitrate::Support::Offered;
+    return control;
+}
+
+TEST(LiveBitrate, SendsOneValueOnceItSettles)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(20);
+    EXPECT_EQ(control.take(0), 0u);
+    for (uint64_t now = 0; now < 6; ++now)
+        EXPECT_EQ(control.adjust(1, now * 70000u), Notice::None);
+    EXPECT_EQ(control.shown, 80u);
+    EXPECT_EQ(control.applied, 20u);
+    EXPECT_EQ(control.take(350000u + kSettleUs - 1u), 0u);
+    EXPECT_EQ(control.take(350000u + kSettleUs), 80u);
+    // One request at a time.
+    EXPECT_EQ(control.take(10 * kSettleUs), 0u);
+    control.finish(Reply::Applied, 80000);
+    EXPECT_EQ(control.applied, 80u);
+    EXPECT_TRUE(control.changed);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.take(20 * kSettleUs), 0u);
+    // Back to the value in use: nothing to send.
+    control.adjust(1, 0);
+    control.adjust(-1, 0);
+    EXPECT_FALSE(control.busy());
+}
+
+TEST(LiveBitrate, APressDuringARequestIsSentAfterIt)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(50);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 60u);
+    control.adjust(1, kSettleUs);
+    control.finish(Reply::Applied, 60000);
+    EXPECT_EQ(control.shown, 70u);
+    EXPECT_EQ(control.take(2 * kSettleUs), 70u);
+    control.finish(Reply::Applied, 70000);
+    EXPECT_EQ(control.applied, 70u);
+}
+
+TEST(LiveBitrate, ShowsWhatThePcAppliedAndStaysUnderItsLimit)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(40);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 50u);
+    control.finish(Reply::Applied, 45500);
+    EXPECT_EQ(control.shown, 45u);
+    EXPECT_EQ(control.pc_limit, 45u);
+    EXPECT_EQ(control.adjust(1, 0), Notice::PcLimit);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.adjust(-1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 40u);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.shown, 45u);
+}
+
+TEST(LiveBitrate, StaysWithinTheCodecsRange)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(290);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.shown, 300u);
+    EXPECT_EQ(control.adjust(1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 300u);
+    control = LiveBitrate(20);
+    control.adjust(-1, 0);
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.shown, 10u);
+    control = LiveBitrate(490, MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+    control.adjust(1, 0);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.shown, 500u);
+}
+
+TEST(LiveBitrate, LeavingTheRangeOver500MbpsNeedsASecondPress)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(800, MOONLIGHT_VIDEO_CODEC_PYROWAVE);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.adjust(-1, 0), Notice::ConfirmLower);
+    // Holding the D-pad does not confirm.
+    EXPECT_EQ(control.adjust(-1, 0, true), Notice::ConfirmLower);
+    EXPECT_EQ(control.shown, 800u);
+    EXPECT_FALSE(control.busy());
+    EXPECT_EQ(control.adjust(-1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 500u);
+    // Not sent yet: one press up takes it back.
+    EXPECT_EQ(control.adjust(1, 0), Notice::None);
+    EXPECT_EQ(control.shown, 800u);
+    EXPECT_FALSE(control.busy());
+    control.adjust(-1, 0);
+    control.adjust(-1, 0);
+    EXPECT_EQ(control.take(kSettleUs), 500u);
+    control.finish(Reply::Applied, 500000);
+    EXPECT_EQ(control.adjust(1, 0), Notice::RuntimeLimit);
+    EXPECT_EQ(control.shown, 500u);
+}
+
+TEST(LiveBitrate, ARefusalKeepsTheOldBitrate)
+{
+    using namespace moonlight::live_bitrate;
+    for (const Reply reply : {Reply::Refused, Reply::NoStream, Reply::DoesNotFit, Reply::NoAnswer})
+    {
+        Control control = LiveBitrate(50);
+        control.adjust(1, 0);
+        control.request_save(0);
+        EXPECT_EQ(control.take(0), 60u);
+        control.finish(reply, 0);
+        EXPECT_EQ(control.shown, 50u);
+        EXPECT_EQ(control.applied, 50u);
+        EXPECT_EQ(control.take(kSettleUs), 0u);
+        EXPECT_EQ(control.take_save(), 0u);
+        EXPECT_EQ(control.support, reply == Reply::Refused ? Support::Refused : Support::Offered);
+        // Only a lost answer leaves it open whether the PC changed anything.
+        EXPECT_EQ(control.changed, reply == Reply::NoAnswer);
+    }
+}
+
+TEST(LiveBitrate, NothingChangesOnAPcWithoutSupport)
+{
+    using namespace moonlight::live_bitrate;
+    for (const Support support :
+         {Support::Asking, Support::NotOffered, Support::Refused, Support::NoAnswer})
+    {
+        Control control = LiveBitrate(50);
+        control.support = support;
+        EXPECT_EQ(control.adjust(1, 0), Notice::NotReady);
+        EXPECT_EQ(control.shown, 50u);
+        control.request_save(0);
+        EXPECT_EQ(control.take_save(), 0u);
+        EXPECT_EQ(control.take(kSettleUs), 0u);
+    }
+}
+
+TEST(LiveBitrate, SavesOnlyWhatThePcApplied)
+{
+    using namespace moonlight::live_bitrate;
+    Control control = LiveBitrate(50);
+    control.request_save(0);
+    EXPECT_EQ(control.take_save(), 50u);
+    EXPECT_EQ(control.take_save(), 0u);
+    // Asking to save sends a pending value at once, and saves the PC's answer.
+    control.adjust(1, 1000);
+    control.request_save(2000);
+    EXPECT_EQ(control.take_save(), 0u);
+    EXPECT_EQ(control.take(2000), 60u);
+    EXPECT_EQ(control.take_save(), 0u);
+    control.finish(Reply::Applied, 55000);
+    EXPECT_EQ(control.take_save(), 55u);
 }
 
 TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)

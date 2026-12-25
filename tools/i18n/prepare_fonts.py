@@ -64,6 +64,10 @@ def shape_piece(text):
  if name=='NotoSansArabic':text=arabic_reshaper.reshape(text)
  if name in ('NotoSansArabic','NotoSansHebrew'):text=get_display(text)
  buf=hb.Buffer();buf.add_str(text);buf.guess_segment_properties();buf.direction='ltr'
+ # The guess follows the first letter: text such as "PC ..." would be shaped as Latin,
+ # which breaks its Tamil or Devanagari syllables.
+ script={'NotoSansDevanagari':'Deva','NotoSansTamil':'Taml','NotoSansThai':'Thai'}.get(name)
+ if script:buf.script=script
  hb.shape(font_objects[name],buf,{'kern':True})
  output=[]
  for info,pos in zip(buf.glyph_infos,buf.glyph_positions):

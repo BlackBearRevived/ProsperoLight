@@ -13,6 +13,7 @@
  */
 #pragma once
 #include "host_commands.hpp"
+#include "live_bitrate.hpp"
 #include "moonlight_gyro_mouse.hpp"
 #include "stream_shortcuts.hpp"
 #include <algorithm>
@@ -134,6 +135,8 @@ enum SettingItem : uint8_t
     SettingKeyboardLayout,
     SettingMicrophone,
     SettingMicrophoneVolume,
+    SettingBitrate,
+    SettingBitrateSave,
     SettingItemCount,
 };
 
@@ -197,6 +200,12 @@ struct Snapshot
     uint8_t gyro_sensitivity, gyro_invert;
     uint8_t microphone; // MicrophoneMode
     uint8_t mic_volume; // percent, 0..200
+    // The running stream's bitrate: whether the PC takes a new one
+    // (live_bitrate::Support), and whether one is on its way there.
+    uint16_t bitrate; // Mbps
+    uint8_t bitrate_support, bitrate_sending;
+    uint8_t bitrate_can_save; // not in a session with its own settings
+    uint8_t bitrate_of_game;  // the game has its own bitrate: saved for it, not the PC
     // Shortcuts list: built-ins, then the player's own, then "New shortcut".
     uint8_t custom_count;
     uint32_t first_visible;
@@ -212,7 +221,7 @@ struct Snapshot
     // quits the game.
     uint8_t countdown, countdown_quits;
     uint8_t key_names; // hints name a keyboard's keys: the last input came from one
-    char status[256];  // UTF-8; translated text can take 3-4 bytes a character
+    char status[512];  // UTF-8; translated text can take 3-4 bytes a character
 };
 
 /* Shortcuts list: the PC commands marked for it, then the built-ins, the player's

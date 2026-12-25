@@ -589,5 +589,18 @@
   "Reset game settings": "گەڕاندنەوەی ڕێکخستنی یاری",
   "Every setting of this game goes back to Use default.": "هەموو ڕێکخستنەکانی ئەم یارییە دەگەڕێنەوە بۆ بنەڕەت.",
   "%s will use the default settings again.": "%s دووبارە ڕێکخستنە بنەڕەتییەکان بەکاردەهێنێت.",
-  "Use for this game": "بۆ ئەم یارییە"
+  "Use for this game": "بۆ ئەم یارییە",
+  "Save bitrate for this PC": "بیتڕەیت بۆ ئەم کۆمپیوتەرە پاشەکەوت بکە",
+  "Save bitrate for this game": "بیتڕەیت بۆ ئەم یارییە پاشەکەوت بکە",
+  "Needs Vibepollo on the PC": "پێویستی بە Vibepollo هەیە لە کۆمپیوتەر",
+  "Asking the PC": "پرسیار لە کۆمپیوتەر دەکرێت",
+  "Sending to the PC": "دەنێردرێت بۆ کۆمپیوتەر",
+  "The PC did not answer": "کۆمپیوتەر وەڵامی نەدایەوە",
+  "Not allowed by the PC": "کۆمپیوتەر ڕێگە نادات",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "ئەم کۆمپیوتەرە ڕێگە نادات ئەم کۆنسۆڵە بیتڕەیت بگۆڕێت. View stream بۆی چالاک بکە لە پەڕەی وێبی کۆمپیوتەر.",
+  "The PC found no active stream for this console": "کۆمپیوتەر هیچ ستریمێکی چالاکی بۆ ئەم کۆنسۆڵە نەدۆزییەوە",
+  "This bitrate does not fit the PC's limits": "ئەم بیتڕەیتە لەگەڵ سنوورەکانی کۆمپیوتەر ناگونجێت",
+  "The PC limits the bitrate to %u Mbps": "کۆمپیوتەر بیتڕەیت سنووردار دەکات بۆ %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "کۆمپیوتەر ناتوانێت لە کاتی ستریمدا لە 500 Mbps زیاتر بێت",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "لە 500 Mbps یان کەمتر، کۆمپیوتەر تا ستریمی داهاتوو ناگەڕێتەوە سەرووی 500. دووبارە دابگرە بۆ کەمکردنەوە."
 }

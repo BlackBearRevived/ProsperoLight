@@ -512,8 +512,10 @@ int main(int argc, char **argv)
                           streams, options.app_id);
             Log(line);
             stream_result = moonlight_stream_run(&options, &metrics);
+            const std::uint32_t changed = tally.bitrate_changed | metrics.tally.bitrate_changed;
             if (metrics.tally.seconds > tally.seconds)
                 tally = metrics.tally;
+            tally.bitrate_changed = changed; // in any part: a resumed stream keeps the new one
         }
         metrics.tally = tally; // the longest part says most about the bitrate
         // Why it ended is the drop, not the last thing that went wrong while resuming.

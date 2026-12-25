@@ -589,5 +589,18 @@
   "Reset game settings": "Ripristina impostazioni gioco",
   "Every setting of this game goes back to Use default.": "Tutte le impostazioni di questo gioco tornano a Predefinito.",
   "%s will use the default settings again.": "%s userà di nuovo le impostazioni predefinite.",
-  "Use for this game": "Usa per questo gioco"
+  "Use for this game": "Usa per questo gioco",
+  "Save bitrate for this PC": "Salva bitrate per questo PC",
+  "Save bitrate for this game": "Salva bitrate per questo gioco",
+  "Needs Vibepollo on the PC": "Richiede Vibepollo sul PC",
+  "Asking the PC": "Richiesta al PC",
+  "Sending to the PC": "Invio al PC",
+  "The PC did not answer": "Il PC non ha risposto",
+  "Not allowed by the PC": "Non consentito dal PC",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "Questo PC non consente a questa console di cambiare il bitrate. Abilita View stream per lei nella pagina web del PC.",
+  "The PC found no active stream for this console": "Il PC non ha trovato uno stream attivo per questa console",
+  "This bitrate does not fit the PC's limits": "Questo bitrate non rientra nei limiti del PC",
+  "The PC limits the bitrate to %u Mbps": "Il PC limita il bitrate a %u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "Il PC non può superare 500 Mbps durante uno stream",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "A 500 Mbps o meno, il PC non può tornare sopra 500 fino al prossimo stream. Premi di nuovo per abbassarlo."
 }

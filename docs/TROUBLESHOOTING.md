@@ -182,6 +182,9 @@ frame rate, codec, network jitter, and decoder/presentation pressure all vary
 by configuration. Start with a moderate bitrate, test motion and input latency,
 then increase it incrementally until frame pacing worsens and step back to the
 last stable value. Recreate the Sunshine session after changing the setting.
+With Vibepollo on the PC you can instead
+[change the bitrate during the stream](USER_GUIDE.md#change-the-bitrate-during-a-stream)
+and see the result at once.
 
 ## The stream reconnects often, or does not come back
 

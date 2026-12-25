@@ -234,8 +234,7 @@ inline void resolve(const Settings &own, const std::array<unsigned, 3> &host_bit
     if ((own.codec || own.chroma) && options.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE)
         options.chroma_sampling = MOONLIGHT_CHROMA_420;
 
-    const unsigned codec =
-        moonlight::streamed_codec(options.video_codec, options.hdr_enabled != 0);
+    const unsigned codec = moonlight::streamed_codec(options.video_codec, options.hdr_enabled != 0);
     if (own.bitrate_mbps)
         options.bitrate_kbps = *own.bitrate_mbps * 1000u;
     else if (codec < host_bitrates.size() && host_bitrates[codec])
@@ -268,8 +267,7 @@ inline Correction correct(const Settings &before, Settings &own,
                           std::optional<unsigned> Settings::*changed,
                           const moonlight_stream_options_t &global)
 {
-    if (own.hdr.value_or(0) &&
-        own.codec.value_or(global.video_codec) == MOONLIGHT_VIDEO_CODEC_H264)
+    if (own.hdr.value_or(0) && own.codec.value_or(global.video_codec) == MOONLIGHT_VIDEO_CODEC_H264)
     {
         if (changed == &Settings::hdr)
             own.codec = MOONLIGHT_VIDEO_CODEC_HEVC;

@@ -589,5 +589,18 @@
   "Reset game settings": "איפוס הגדרות משחק",
   "Every setting of this game goes back to Use default.": "כל ההגדרות של משחק זה חוזרות לברירת המחדל.",
   "%s will use the default settings again.": "%s ישתמש שוב בהגדרות ברירת המחדל.",
-  "Use for this game": "למשחק זה"
+  "Use for this game": "למשחק זה",
+  "Save bitrate for this PC": "שמירת קצב הסיביות למחשב הזה",
+  "Save bitrate for this game": "שמירת קצב הסיביות למשחק הזה",
+  "Needs Vibepollo on the PC": "דורש Vibepollo במחשב",
+  "Asking the PC": "שואל את המחשב",
+  "Sending to the PC": "שולח למחשב",
+  "The PC did not answer": "המחשב לא ענה",
+  "Not allowed by the PC": "המחשב לא מאפשר",
+  "This PC does not let this console change the bitrate. Allow View stream for it in the PC's web page.": "המחשב הזה לא מאפשר לקונסולה לשנות את קצב הסיביות. אפשרו עבורה View stream בדף האינטרנט של המחשב.",
+  "The PC found no active stream for this console": "המחשב לא מצא סטרים פעיל לקונסולה הזאת",
+  "This bitrate does not fit the PC's limits": "קצב הסיביות הזה חורג ממגבלות המחשב",
+  "The PC limits the bitrate to %u Mbps": "המחשב מגביל את קצב הסיביות ל-%u Mbps",
+  "The PC cannot go above 500 Mbps during a stream": "המחשב לא יכול לעבור 500 Mbps במהלך סטרים",
+  "At 500 Mbps or less, the PC cannot go back above 500 until the next stream. Press again to lower it.": "ב-500 Mbps או פחות, המחשב לא יכול לחזור מעל 500 עד הסטרים הבא. לחצו שוב כדי להוריד."
 }

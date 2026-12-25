@@ -82,6 +82,7 @@ extern "C"
         uint32_t sustained_kbps;      /* video received in the busiest ten seconds */
         uint64_t frames;
         uint64_t lost_frames;
+        uint32_t bitrate_changed; /* the bitrate was changed while streaming */
     } moonlight_stream_tally_t;
 
     typedef struct moonlight_stream_metrics

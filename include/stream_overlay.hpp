@@ -1223,8 +1223,8 @@ inline float dock_header(Canvas &c, const DockBox &box, const char *title, const
     float y = box.top + 24.0f * 1.5f;
     if (status && status[0])
     {
-        char lines[2][256];
-        const int count = overlay_wrap(status, box.width(), 12.0f, lines, 2);
+        char lines[3][256];
+        const int count = overlay_wrap(status, box.width(), 12.0f, lines, 3);
         for (int i = 0; i < count; ++i)
             c.text(lines[i], box.left, y + (float)i * 18.0f, 12.0f, palette::warn, box.width());
         y += (float)count * 18.0f;
@@ -1438,18 +1438,39 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         stream_text::Off, stream_text::On, stream_text::MicrophoneMuted};
     char mic_volume[24];
     snprintf(mic_volume, sizeof(mic_volume), "%u%%", (unsigned)s.mic_volume);
+    using Bitrate = moonlight::live_bitrate::Support;
+    const Bitrate support = (Bitrate)s.bitrate_support;
+    const bool bitrate_offered = support == Bitrate::Offered;
+    const stream_text::Id bitrate_note =
+        support == Bitrate::Asking       ? stream_text::BitrateAsking
+        : support == Bitrate::NotOffered ? stream_text::BitrateNeedsVibepollo
+        : support == Bitrate::Refused    ? stream_text::BitrateNotAllowed
+        : support == Bitrate::NoAnswer   ? stream_text::BitrateNoAnswer
+        : s.bitrate_sending              ? stream_text::BitrateSending
+                                         : stream_text::Count;
+    char bitrate[256];
+    snprintf(bitrate, sizeof(bitrate), "%u Mbps%s%s", (unsigned)s.bitrate,
+             bitrate_note != stream_text::Count ? "  \xC2\xB7  " : "", text(bitrate_note));
     const stream_text::Id names[SettingItemCount] = {
-        stream_text::SettingStatistics,       stream_text::SettingStatisticsStyle,
-        stream_text::SettingStatisticsSize,   stream_text::SettingStatisticsAtStart,
-        stream_text::SettingMouseMode,        stream_text::SettingMouseSpeed,
-        stream_text::SettingRightStick,       stream_text::SettingGyroAiming,
-        stream_text::SettingGyroSensitivity,  stream_text::SettingGyroInvert,
-        stream_text::SettingKeyboardLayout,   stream_text::SettingMicrophone,
+        stream_text::SettingStatistics,
+        stream_text::SettingStatisticsStyle,
+        stream_text::SettingStatisticsSize,
+        stream_text::SettingStatisticsAtStart,
+        stream_text::SettingMouseMode,
+        stream_text::SettingMouseSpeed,
+        stream_text::SettingRightStick,
+        stream_text::SettingGyroAiming,
+        stream_text::SettingGyroSensitivity,
+        stream_text::SettingGyroInvert,
+        stream_text::SettingKeyboardLayout,
+        stream_text::SettingMicrophone,
         stream_text::SettingMicrophoneVolume,
+        stream_text::SettingBitrate,
+        s.bitrate_of_game ? stream_text::SettingBitrateSaveGame : stream_text::SettingBitrateSave,
     };
     // A switch for each on/off setting; the others step through values.
     const int switches[SettingItemCount] = {
-        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert,
+        s.statistics, -1, -1, s.statistics_at_start, s.mouse, -1, -1, -1, -1, s.gyro_invert, -1, -1,
         -1,           -1, -1};
     const char *values[SettingItemCount] = {
         nullptr,
@@ -1468,6 +1489,8 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         layout(s).name,
         text(microphones[s.microphone < MicrophoneModeCount ? s.microphone : 0]),
         mic_volume,
+        bitrate,
+        nullptr, // an action: no switch and no value
     };
 
     char footer[3][256];
@@ -1484,7 +1507,15 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         focus_box(c, box.left, y, box.width(), row_height, 12.0f, selected,
                   selected ? palette::card_focus : palette::card);
         const char *name = text(names[i]);
-        if (switches[i] >= 0)
+        const bool enabled = i == SettingBitrate       ? bitrate_offered
+                             : i == SettingBitrateSave ? bitrate_offered && s.bitrate_can_save
+                                                       : true;
+        const uint32_t name_color = enabled ? palette::text : palette::dim;
+        const uint32_t value_color = enabled ? palette::accent : palette::dim;
+        if (switches[i] < 0 && !values[i])
+            c.text(name, box.left + 16.0f, y + (row_height - 14.0f) * 0.5f, 14.0f, name_color,
+                   box.width() - 32.0f);
+        else if (switches[i] >= 0)
         {
             c.text(name, box.left + 16.0f, y + (row_height - 14.0f) * 0.5f, 14.0f, palette::text,
                    box.width() - 96.0f);
@@ -1492,18 +1523,18 @@ inline void panel_draw_settings(Canvas &c, const stream_panel::Snapshot &s, bool
         }
         else
         {
-            c.text(name, box.left + 16.0f, y + row_height * 0.16f, 14.0f, palette::text,
+            c.text(name, box.left + 16.0f, y + row_height * 0.16f, 14.0f, name_color,
                    box.width() - 32.0f);
             // < value >, the D-pad's left and right.
             const float value_top = y + row_height * 0.56f, middle = value_top + 6.5f;
             const float x = box.left + 16.0f;
-            c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, palette::accent);
-            c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, palette::accent);
-            const float drawn = c.text(values[i], x + 16.0f, value_top, 13.0f, palette::accent,
-                                       box.width() - 64.0f);
+            c.line(x + 6.0f, middle - 5.0f, x + 1.0f, middle, 2.0f, value_color);
+            c.line(x + 1.0f, middle, x + 6.0f, middle + 5.0f, 2.0f, value_color);
+            const float drawn =
+                c.text(values[i], x + 16.0f, value_top, 13.0f, value_color, box.width() - 64.0f);
             const float after = x + 16.0f + drawn + 10.0f;
-            c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, palette::accent);
-            c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, palette::accent);
+            c.line(after, middle - 5.0f, after + 5.0f, middle, 2.0f, value_color);
+            c.line(after + 5.0f, middle, after, middle + 5.0f, 2.0f, value_color);
         }
         y += row_height + gap;
     }

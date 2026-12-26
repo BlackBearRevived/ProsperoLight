@@ -347,6 +347,14 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform
 	@build/tests/waveform
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude \
+		tests/test_audio_buffer.cpp $(HOST_TEST_LDFLAGS) -o build/tests/audio_buffer
+	@build/tests/audio_buffer
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=thread -pthread -Wno-unused-function \
+		-Wno-missing-field-initializers -Iinclude -Isrc -Iplatform/ps5 -Ithird_party/opus/include \
+		-Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
+		tests/test_audio_playout.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) -o build/tests/audio_playout
+	@build/tests/audio_playout
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_speaker.cpp src/ps5_speaker.cpp $(HOST_TEST_LDFLAGS) -o build/tests/speaker
 	@build/tests/speaker

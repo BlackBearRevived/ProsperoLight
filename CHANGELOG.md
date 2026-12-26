@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Steadier sound on Wi-Fi (#68).** A short network stall no longer makes the sound drop out again and again. ProsperoLight used to throw away 150 ms of sound at a time when delayed packets arrived together, and one stall could leave the sound late for the rest of the stream. It now keeps a small buffer that grows only while dropouts repeat, up to 150 ms, and shrinks again when the network calms down. A stall longer than the buffer is still heard as one short gap.
+
 ## 1.000.420
 
 ### Upgrading from 1.000.400

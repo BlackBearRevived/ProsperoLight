@@ -6,8 +6,9 @@
 #include "moonlight_stream.hpp"
 namespace prosperolight::pyrowave
 {
+// `hdr` tells an HDR10 stream from a 10-bit SDR one: both use the same video formats.
 void prepare_callbacks(void (*on_error)(int), bool vsync, bool tv_safe, unsigned pacing,
-                       unsigned vrr_profile);
+                       unsigned vrr_profile, bool hdr);
 // The size of the picture sent to the TV for the next stream (default 4K).
 void set_output_size(unsigned width, unsigned height);
 void set_hdr_mode(bool enabled, const SS_HDR_METADATA *metadata);

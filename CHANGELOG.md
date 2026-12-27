@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **10-bit SDR (#242).** **HDR** is now **Off**, **10-bit SDR** or **On**, for every game and for each game. 10-bit SDR streams HEVC Main10 or 10-bit PyroWave in SDR colours, with less banding than 8-bit video, and leaves the TV in SDR. Games set to 10-bit SDR in Vibeshine, which ended with an HDR error, need this choice. The PC's display must be in SDR. See [USER_GUIDE.md](docs/USER_GUIDE.md#10-bit-sdr).
+
 ## 1.000.420
 
 ### Upgrading from 1.000.400

@@ -57,7 +57,7 @@ extern "C"
         uint32_t video_codec;
         uint32_t stream_resolution;
         uint32_t stream_fps;
-        uint32_t hdr_enabled;
+        uint32_t hdr_enabled; /* MOONLIGHT_HDR_* */
         uint32_t chroma_sampling;
         uint32_t output_resolution; /* MOONLIGHT_OUTPUT_RESOLUTION_* */
         uint32_t audio_configuration;

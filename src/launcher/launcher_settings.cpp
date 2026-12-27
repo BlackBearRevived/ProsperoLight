@@ -326,7 +326,8 @@ void View::build_game_form()
     choice(kGameCodec, i18n::tr("Video codec"),
            i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN."));
     choice(kGameHdr, "HDR",
-           i18n::tr("HDR10 through HEVC Main10 or 10-bit PyroWave, when advertised by the PC."));
+           i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
+                    "Both need HEVC or PyroWave."));
     choice(kGameChroma, i18n::tr("Chroma sampling"),
            i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0."));
     // One step below the lowest bitrate is the default.
@@ -426,8 +427,12 @@ void View::sync_game_page()
     const std::vector<std::string> codecs{"H.264", "HEVC", "PyroWave"};
     choose(kGameCodec, codecs[std::min(without(&GameSettings::codec).video_codec, 2u)], codecs,
            picked(own.codec));
-    choose(kGameHdr, on_off[without(&GameSettings::hdr).hdr_enabled ? 1 : 0], on_off,
-           picked(own.hdr));
+    const std::vector<std::string> hdr_modes{i18n::tr("Off"), i18n::tr("10-bit SDR"),
+                                             i18n::tr("On")};
+    choose(kGameHdr,
+           hdr_modes[static_cast<std::size_t>(
+               hdr_choice_index(without(&GameSettings::hdr).hdr_enabled))],
+           hdr_modes, own.hdr ? hdr_choice_index(*own.hdr) + 1 : 0);
 
     const moonlight_stream_options_t final_options = model_.StreamOptionsWith(own);
     const std::vector<std::string> samplings{"4:2:0", "4:4:4"};
@@ -498,6 +503,8 @@ void View::apply_game_setting(int id)
         break;
     case kGameHdr:
         pick(changed = &GameSettings::hdr);
+        if (own.hdr)
+            own.hdr = kHdrChoices[std::min(*own.hdr, 2u)];
         break;
     case kGameChroma:
         pick(&GameSettings::chroma);
@@ -532,9 +539,9 @@ void View::apply_game_setting(int id)
     if (own == before || model_.SetGameSettings(own))
     {
         if (correction == Correction::hdr_off)
-            toasts_.push(ui::StatusKind::info, "H.264", i18n::tr("HDR off"));
+            toast_hdr_off(model_.StreamOptionsWith(before).hdr_enabled);
         else if (correction == Correction::hevc)
-            toasts_.push(ui::StatusKind::info, "HDR", i18n::tr("HEVC selected for HDR"));
+            toast_hevc_selected(own.hdr.value_or(MOONLIGHT_HDR_ON));
     }
     sync_game_page();
     sync_selected_stream();
@@ -706,7 +713,10 @@ std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bo
     switch (tile)
     {
     case SettingsMenu::stream:
-        return codec + sep + slider(kBitrate) + sep + (form.toggle_value(kHdr) ? "HDR" : "SDR");
+        return codec + sep + slider(kBitrate) + sep +
+               (form.choice_index(kHdr) == 0   ? "SDR"
+                : form.choice_index(kHdr) == 1 ? i18n::tr("10-bit SDR")
+                                               : "HDR");
     case SettingsMenu::display:
     {
         const char *outputs[] = {i18n::tr("Match stream"), "1080p", "1440p", i18n::tr("4K")};

@@ -44,11 +44,11 @@ struct Range
 };
 
 // A surface is 4:2:0 video: eight-bit samples, or sixteen-bit words holding
-// ten bits for an HDR stream.
-constexpr std::size_t surface_bytes(bool hdr)
+// ten bits for an HDR or a 10-bit SDR stream.
+constexpr std::size_t surface_bytes(bool ten_bit)
 {
     const std::size_t samples = static_cast<std::size_t>(kWidth) * kSurfaceHeight;
-    return hdr ? samples * 3u : samples * 3u / 2u;
+    return ten_bit ? samples * 3u : samples * 3u / 2u;
 }
 
 // The whole rows, first to last, in which two pictures (kWidth RGBA pixels a row, of
@@ -59,14 +59,11 @@ class Plate
 {
   public:
     // rgba is kWidth x kHeight sRGB pixels, top row first. Without a picture
-    // the plate is black and has no bar.
-    void build(const std::uint8_t *rgba, const Bar &bar, bool hdr);
+    // the plate is black and has no bar. HDR always has ten bits; SDR has them
+    // with ten_bit.
+    void build(const std::uint8_t *rgba, const Bar &bar, bool hdr, bool ten_bit = false);
     void clear();
 
-    bool hdr() const
-    {
-        return hdr_;
-    }
     bool has_bar() const
     {
         return bar_.width > 0.0f && bar_.height > 0.0f;
@@ -87,7 +84,7 @@ class Plate
     std::vector<std::uint8_t> base8_;
     std::vector<std::uint16_t> base16_;
     Bar bar_;
-    bool hdr_ = false;
+    bool ten_bit_ = false;
     float fill_[3] = {};
 };
 

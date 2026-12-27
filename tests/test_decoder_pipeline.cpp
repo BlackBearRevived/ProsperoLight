@@ -411,7 +411,7 @@ int native_agc_present_nv12(const void *source, size_t, uint32_t, uint32_t, uint
     return 0;
 }
 int native_agc_present_main10(const void *, size_t, uint32_t, uint32_t, uint32_t, uint32_t,
-                              uint32_t, const native_agc_metrics_t *)
+                              uint32_t, const native_agc_metrics_t *, VideoSignal)
 {
     return -96;
 }

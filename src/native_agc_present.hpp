@@ -102,6 +102,23 @@ typedef struct native_agc_metrics
     uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
 } native_agc_metrics_t;
 
+// How the video is coded and what the television gets. The first two keep the values of
+// the plain HDR flag.
+enum VideoSignal : int
+{
+    kVideoSdr = 0,   // eight-bit Rec.709 video, SDR output
+    kVideoHdr10 = 1, // ten-bit BT.2020 PQ video, HDR10 output
+    kVideoSdr10 = 2, // ten-bit Rec.709 video, SDR output
+};
+constexpr bool video_ten_bit(int signal)
+{
+    return signal != kVideoSdr;
+}
+constexpr bool video_hdr(int signal)
+{
+    return signal == kVideoHdr10;
+}
+
 int native_agc_present_nv12(const void *source, size_t source_bytes, uint32_t pitch,
                             uint32_t surface_height, uint32_t visible_width,
                             uint32_t visible_height, uint32_t requested_fps,
@@ -109,14 +126,14 @@ int native_agc_present_nv12(const void *source, size_t source_bytes, uint32_t pi
 int native_agc_present_main10(const void *source, size_t source_bytes, uint32_t pitch,
                               uint32_t surface_height, uint32_t visible_width,
                               uint32_t visible_height, uint32_t requested_fps,
-                              const native_agc_metrics_t *metrics);
+                              const native_agc_metrics_t *metrics, VideoSignal signal);
 // A black frame that opens the output in the stream's mode.
-int native_agc_present_blank(void *surface, size_t surface_bytes, int hdr,
+int native_agc_present_blank(void *surface, size_t surface_bytes, int signal,
                              uint32_t output_source_width, uint32_t output_source_height,
                              uint32_t requested_fps);
 // The connecting screen: a 1920 x 1088 picture, drawn edge to edge whatever
 // the picture-size setting is. It returns once the television shows it.
-int native_agc_present_still(const void *surface, size_t surface_bytes, int hdr,
+int native_agc_present_still(const void *surface, size_t surface_bytes, int signal,
                              uint32_t output_source_width, uint32_t output_source_height,
                              uint32_t requested_fps);
 // Makes bytes the CPU wrote into a picture visible to the GPU.

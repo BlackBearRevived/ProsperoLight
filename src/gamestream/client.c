@@ -833,7 +833,9 @@ int gs_start_app(gs_server_t *server, STREAM_CONFIGURATION *configuration, int a
     mode = gs_host_mode_for_launch(
         options, server->host_capabilities, server->is_nvidia_software, configuration->width,
         configuration->height, configuration->fps,
-        (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT) != 0);
+        // Ten-bit SDR asks for the same formats in Rec.709, and must not turn HDR on.
+        (configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT) != 0 &&
+            configuration->colorSpace == COLORSPACE_REC_2020);
     server->requested_mode = mode;
     hdr_capabilities = mode.hdr
                            ? "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0"

@@ -36,7 +36,17 @@ int main(int argc, char **argv) {
         assert(p.decoder_level_for_fps && p.decoder_four_pictures);
         return 0;
     }
-    assert(p.statistics_graphs && p.graph_seconds == 5);
+    if (mode == "suggestions-off") {
+        assert(p.bitrate_suggestions && p.graph_seconds == 10);
+        p.bitrate_suggestions = false;
+        assert(prosperolight::client_preferences_save(p));
+        return 0;
+    }
+    if (mode == "suggestions-stay-off") {
+        assert(!p.bitrate_suggestions && p.statistics_graphs && p.graph_seconds == 10);
+        return 0;
+    }
+    assert(p.statistics_graphs && p.graph_seconds == 5 && p.bitrate_suggestions);
     if (mode == "default") {
         assert(!p.custom_fps && p.optimize && p.mute_host && !p.show_statistics_at_start);
         p = {true, false, false, true};
@@ -104,3 +114,7 @@ int main(int argc, char **argv) {
                 run("graphs")
                 run("short")
                 run("long")
+            # Settings from before the bitrate suggestions switch keep them on.
+            path.write_bytes(legacy + b"\x01\x0a")
+            run("suggestions-off")
+            run("suggestions-stay-off")

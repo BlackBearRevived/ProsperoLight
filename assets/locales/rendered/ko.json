@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "스트림이 원활했습니다. 비트레이트를 높이면 더 좋아 보일 수 있습니다.",
   "Current: %u Mbps": "현재: %u Mbps",
   "Suggested: %u Mbps": "제안: %u Mbps",
+  "Bitrate suggestions": "비트레이트 제안",
+  "Suggests another bitrate after a stream.": "스트림 후 다른 비트레이트를 제안합니다.",
   "Not now": "나중에",
   "Use for this PC": "이 PC에 사용",
   "Check connection": "연결 확인",

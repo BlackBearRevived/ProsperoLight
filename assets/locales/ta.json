@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "ஸ்ட்ரீம் நன்றாக இருந்தது. அதிக பிட்ரேட் மேலும் நன்றாகத் தெரியலாம்.",
   "Current: %u Mbps": "இப்போது: %u Mbps",
   "Suggested: %u Mbps": "பரிந்துரை: %u Mbps",
+  "Bitrate suggestions": "பிட்ரேட் பரிந்துரைகள்",
+  "Suggests another bitrate after a stream.": "ஸ்ட்ரீமுக்குப் பிறகு வேறு பிட்ரேட்டைப் பரிந்துரைக்கும்.",
   "Not now": "இப்போது இல்லை",
   "Use for this PC": "இந்த PC-க்கு",
   "Check connection": "இணைப்பைச் சோதி",

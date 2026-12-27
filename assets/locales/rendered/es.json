@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "La transmisión fue bien. Una tasa de bits mayor puede verse mejor.",
   "Current: %u Mbps": "Actual: %u Mbps",
   "Suggested: %u Mbps": "Sugerida: %u Mbps",
+  "Bitrate suggestions": "Sugerencias de bitrate",
+  "Suggests another bitrate after a stream.": "Sugiere otro bitrate después de una transmisión.",
   "Not now": "Ahora no",
   "Use for this PC": "Usar en este PC",
   "Check connection": "Comprobar conexión",

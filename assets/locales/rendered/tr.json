@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "Yayın iyi geçti. Daha yüksek bit hızı daha iyi görünebilir.",
   "Current: %u Mbps": "Şu an: %u Mbps",
   "Suggested: %u Mbps": "Öneri: %u Mbps",
+  "Bitrate suggestions": "Bit hızı önerileri",
+  "Suggests another bitrate after a stream.": "Yayından sonra başka bir bit hızı önerir.",
   "Not now": "Şimdi değil",
   "Use for this PC": "Bu PC için kullan",
   "Check connection": "Bağlantıyı denetle",

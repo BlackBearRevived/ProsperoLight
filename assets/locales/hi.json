@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "स्ट्रीम ठीक चली। अधिक बिटरेट बेहतर दिख सकता है।",
   "Current: %u Mbps": "अभी: %u Mbps",
   "Suggested: %u Mbps": "सुझाव: %u Mbps",
+  "Bitrate suggestions": "बिटरेट सुझाव",
+  "Suggests another bitrate after a stream.": "स्ट्रीम के बाद दूसरा बिटरेट सुझाता है।",
   "Not now": "अभी नहीं",
   "Use for this PC": "इस PC के लिए",
   "Check connection": "कनेक्शन जाँचें",

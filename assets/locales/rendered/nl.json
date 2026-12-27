@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "De stream liep goed. Een hogere bitrate ziet er misschien beter uit.",
   "Current: %u Mbps": "Huidig: %u Mbps",
   "Suggested: %u Mbps": "Voorstel: %u Mbps",
+  "Bitrate suggestions": "Bitratesuggesties",
+  "Suggests another bitrate after a stream.": "Stelt na een stream een andere bitrate voor.",
   "Not now": "Niet nu",
   "Use for this PC": "Voor deze pc gebruiken",
   "Check connection": "Verbinding testen",

@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "A stream jól futott. Nagyobb bitráta szebb lehet.",
   "Current: %u Mbps": "Jelenlegi: %u Mbps",
   "Suggested: %u Mbps": "Javasolt: %u Mbps",
+  "Bitrate suggestions": "Bitráta-javaslatok",
+  "Suggests another bitrate after a stream.": "Stream után másik bitrátát javasol.",
   "Not now": "Most nem",
   "Use for this PC": "Ehhez a PC-hez",
   "Check connection": "Kapcsolat ellenőrzése",

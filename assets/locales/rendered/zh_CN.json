@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "本次串流运行良好。更高的码率可能画质更好。",
   "Current: %u Mbps": "当前：%u Mbps",
   "Suggested: %u Mbps": "建议：%u Mbps",
+  "Bitrate suggestions": "码率建议",
+  "Suggests another bitrate after a stream.": "串流结束后建议其他码率。",
   "Not now": "暂不",
   "Use for this PC": "用于此电脑",
   "Check connection": "检查连接",

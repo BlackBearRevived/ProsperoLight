@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Turn off bitrate suggestions.** New switch **Settings → Stream quality → Bitrate suggestions** (on by default). Turn it off and the launcher no longer suggests another bitrate after a stream. It still explains a stream that was slow because the PC sent one slice per frame.
+
 ## 1.000.420
 
 ### Upgrading from 1.000.400

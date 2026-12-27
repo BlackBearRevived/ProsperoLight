@@ -22,6 +22,8 @@ struct ClientPreferences
     bool decoder_four_pictures = false;
     bool statistics_graphs = true;
     unsigned char graph_seconds = 5;
+    // Ask about another bitrate after a stream that gave a reason to change it.
+    bool bitrate_suggestions = true;
 };
 inline ClientPreferences &client_preferences()
 {
@@ -44,6 +46,8 @@ inline ClientPreferences &client_preferences()
                 const int seconds = std::fgetc(f);
                 if (seconds == 2 || seconds == 10)
                     p.graph_seconds = static_cast<unsigned char>(seconds);
+                // On unless turned off, like the graphs.
+                p.bitrate_suggestions = std::fgetc(f) != 0;
             }
             std::fclose(f);
         }
@@ -68,7 +72,8 @@ inline bool client_preferences_save(ClientPreferences p)
                                static_cast<unsigned char>(p.decoder_level_for_fps),
                                static_cast<unsigned char>(p.decoder_four_pictures),
                                static_cast<unsigned char>(p.statistics_graphs),
-                               p.graph_seconds};
+                               p.graph_seconds,
+                               static_cast<unsigned char>(p.bitrate_suggestions)};
     const bool ok = std::fwrite(b, 1, sizeof(b), f) == sizeof(b);
     const int closed = std::fclose(f);
     if (!ok || closed || std::rename(tmp.c_str(), path.c_str()))

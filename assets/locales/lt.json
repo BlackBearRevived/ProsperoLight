@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "Srautas veikė gerai. Didesnė sparta gali atrodyti geriau.",
   "Current: %u Mbps": "Dabar: %u Mbps",
   "Suggested: %u Mbps": "Siūloma: %u Mbps",
+  "Bitrate suggestions": "Bitų spartos siūlymai",
+  "Suggests another bitrate after a stream.": "Po srauto pasiūlo kitą bitų spartą.",
   "Not now": "Ne dabar",
   "Use for this PC": "Šiam kompiuteriui",
   "Check connection": "Tikrinti ryšį",

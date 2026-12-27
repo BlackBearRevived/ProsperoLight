@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "Stream běžel dobře. Vyšší datový tok může vypadat lépe.",
   "Current: %u Mbps": "Nyní: %u Mbps",
   "Suggested: %u Mbps": "Návrh: %u Mbps",
+  "Bitrate suggestions": "Návrhy datového toku",
+  "Suggests another bitrate after a stream.": "Po streamu navrhne jiný datový tok.",
   "Not now": "Teď ne",
   "Use for this PC": "Použít pro toto PC",
   "Check connection": "Ověřit připojení",

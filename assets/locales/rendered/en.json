@@ -542,6 +542,8 @@
   "This stream ran well. A higher bitrate may look better.": "This stream ran well. A higher bitrate may look better.",
   "Current: %u Mbps": "Current: %u Mbps",
   "Suggested: %u Mbps": "Suggested: %u Mbps",
+  "Bitrate suggestions": "Bitrate suggestions",
+  "Suggests another bitrate after a stream.": "Suggests another bitrate after a stream.",
   "Not now": "Not now",
   "Use for this PC": "Use for this PC",
   "Check connection": "Check connection",

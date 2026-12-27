@@ -667,6 +667,8 @@ void View::build()
                  "PC.");
     form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
         i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
+    form_.add_toggle(kBitrateSuggestions, i18n::tr("Bitrate suggestions"), true).description =
+        i18n::tr("Suggests another bitrate after a stream.");
     menu_.finish(SettingsMenu::stream, i18n::tr("Stream quality"), form_);
 
     form_
@@ -1527,6 +1529,7 @@ void View::sync_settings_from_config()
     form_.set_toggle(kStatisticsGraphs, prosperolight::client_preferences().statistics_graphs);
     form_.set_toggle(kStatisticsAtStart,
                      prosperolight::client_preferences().show_statistics_at_start);
+    form_.set_toggle(kBitrateSuggestions, prosperolight::client_preferences().bitrate_suggestions);
     form_.set_toggle(kLogging, prosperolight_logs_enabled() != 0);
     form_.set_toggle(kUiSound, prosperolight::ui_sound_enabled());
     form_.set_slider(kSpeakerVolume, static_cast<float>(prosperolight::speaker_volume()));
@@ -1788,6 +1791,16 @@ void View::apply_setting(int id)
         preferences.graph_seconds = window == 0 ? 2 : window == 2 ? 10 : 5;
         preferences.statistics_graphs = form_.toggle_value(kStatisticsGraphs);
         preferences.show_statistics_at_start = form_.toggle_value(kStatisticsAtStart);
+        if (!prosperolight::client_preferences_save(preferences))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
+    case kBitrateSuggestions:
+    {
+        auto preferences = prosperolight::client_preferences();
+        preferences.bitrate_suggestions = form_.toggle_value(kBitrateSuggestions);
         if (!prosperolight::client_preferences_save(preferences))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
@@ -2575,9 +2588,10 @@ void View::open_bitrate_offer(ui::Feedback &feedback)
             ? i18n::tr("The PC sends each frame as one slice, which is slow to decode. Try a "
                        "lower bitrate or another encoder on the PC, such as NVENC.")
             : nullptr;
-    if (!host || model_.session_only() || !suggestion.suggested_mbps)
+    if (!host || model_.session_only() || !suggestion.suggested_mbps ||
+        !prosperolight::client_preferences().bitrate_suggestions)
     {
-        // Nothing to save: only say why the stream was slow.
+        // Nothing to ask: only say why the stream was slow.
         if (single_slice)
         {
             ui::DialogContent content;

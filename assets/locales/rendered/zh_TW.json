@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "這次串流運作良好。更高的位元率可能畫質更好。",
   "Current: %u Mbps": "目前：%u Mbps",
   "Suggested: %u Mbps": "建議：%u Mbps",
+  "Bitrate suggestions": "位元率建議",
+  "Suggests another bitrate after a stream.": "串流結束後建議其他位元率。",
   "Not now": "暫時不要",
   "Use for this PC": "用於此電腦",
   "Check connection": "檢查連線",

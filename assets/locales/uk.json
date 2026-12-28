@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "Трансляція пройшла добре. Вищий бітрейт може виглядати краще.",
   "Current: %u Mbps": "Зараз: %u Mbps",
   "Suggested: %u Mbps": "Пропозиція: %u Mbps",
+  "Bitrate suggestions": "Пропозиції бітрейту",
+  "Suggests another bitrate after a stream.": "Пропонує інший бітрейт після трансляції.",
   "Not now": "Не зараз",
   "Use for this PC": "Для цього ПК",
   "Check connection": "Перевірити зв'язок",

@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "Strømmen gikk bra. Høyere bithastighet kan se bedre ut.",
   "Current: %u Mbps": "Nå: %u Mbps",
   "Suggested: %u Mbps": "Foreslått: %u Mbps",
+  "Bitrate suggestions": "Bitrateforslag",
+  "Suggests another bitrate after a stream.": "Foreslår en annen bitrate etter en strøm.",
   "Not now": "Ikke nå",
   "Use for this PC": "Bruk for denne PC-en",
   "Check connection": "Sjekk tilkobling",

@@ -22,6 +22,7 @@ enum FormId
     kCodec,
     kHdr,
     kBitrate,
+    kBitrateSuggestions,
     kAudio,
     kArea,
     kVsync,

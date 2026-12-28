@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "配信は良好でした。ビットレートを上げると画質が良くなる場合があります。",
   "Current: %u Mbps": "現在: %u Mbps",
   "Suggested: %u Mbps": "提案: %u Mbps",
+  "Bitrate suggestions": "ビットレートの提案",
+  "Suggests another bitrate after a stream.": "配信後に別のビットレートを提案します。",
   "Not now": "今はしない",
   "Use for this PC": "このPCで使用",
   "Check connection": "接続を確認",

@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "پەخشەکە باش بوو. بیتڕەیتی بەرزتر لەوانەیە باشتر بێت.",
   "Current: %u Mbps": "ئێستا: %u Mbps",
   "Suggested: %u Mbps": "پێشنیار: %u Mbps",
+  "Bitrate suggestions": "پێشنیاری بیتڕەیت",
+  "Suggests another bitrate after a stream.": "دوای پەخش بیتڕەیتێکی تر پێشنیار دەکات.",
   "Not now": "ئێستا نا",
   "Use for this PC": "بۆ ئەم کۆمپیوتەرە",
   "Check connection": "پشکنینی پەیوەندی",

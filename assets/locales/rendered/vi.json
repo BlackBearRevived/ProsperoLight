@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "Luồng chạy tốt. Tốc độ bit cao hơn có thể đẹp hơn.",
   "Current: %u Mbps": "Hiện tại: %u Mbps",
   "Suggested: %u Mbps": "Đề xuất: %u Mbps",
+  "Bitrate suggestions": "Đề xuất bitrate",
+  "Suggests another bitrate after a stream.": "Đề xuất bitrate khác sau khi luồng kết thúc.",
   "Not now": "Không phải bây giờ",
   "Use for this PC": "Dùng cho PC này",
   "Check connection": "Kiểm tra kết nối",

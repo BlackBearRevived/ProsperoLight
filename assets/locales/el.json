@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "Η ροή πήγε καλά. Μεγαλύτερος ρυθμός bit ίσως δείχνει καλύτερα.",
   "Current: %u Mbps": "Τώρα: %u Mbps",
   "Suggested: %u Mbps": "Πρόταση: %u Mbps",
+  "Bitrate suggestions": "Προτάσεις ρυθμού bit",
+  "Suggests another bitrate after a stream.": "Προτείνει άλλον ρυθμό bit μετά από μια ροή.",
   "Not now": "Όχι τώρα",
   "Use for this PC": "Για αυτό το PC",
   "Check connection": "Έλεγχος σύνδεσης",

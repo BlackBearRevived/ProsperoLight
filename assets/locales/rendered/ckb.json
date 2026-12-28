@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "󰀷󰀻󰀼󰁃󰀀󰁊󰀼 󰁄󰁆󰀩󰀨󰁙 󰀢󰀀󰀢󰀺󰀤󰁧󰀣󰀢󰀪 󰁄󰀯󰁟󰀭󰀭󰀢󰁊󰀼 󰁌󰁆󰁁󰀢󰁶󰀰󰁵󰀽󰁙 󰀷󰀣󰀃󰁙 󰂁󰁂󰀨󰁙 󰀢󰁳󰀢󰏁󰁯󰀢󰂜󰀼",
   "Current: %u Mbps": " 󰀡󰀨󰁆󰁍󰁃󰀀󰂽󰀀%u Mbps",
   "Suggested: %u Mbps": " 󰀡󰀭󰀨󰀽󰁎󰀩󰁃󰀀󰂜󰀼%u Mbps",
+  "Bitrate suggestions": "󰁵󰁁󰀢󰁶󰀰󰁵󰀽󰁙 󰀀󰀭󰀨󰀽󰁎󰀩󰁃󰀀󰂜󰀼",
+  "Suggests another bitrate after a stream.": "󰀷󰀻󰀼󰀨󰀄󰀢󰀁 󰀭󰀨󰀽󰁎󰀩󰁃󰀀󰂜󰀼 󰁄󰀯 󰁌󰀄󰁃󰀀󰁵󰁁󰀢󰁶󰀰󰁵󰀽󰁙 󰏁󰁯󰀢󰂜󰀼 󰀀󰁧󰀣󰀁",
   "Not now": "󰀨󰀧 󰀨󰁆󰁍󰁃󰀀󰂽󰀀",
   "Use for this PC": "󰀢󰀰󰀢󰀻󰀼󰀃󰀽󰀾󰀱󰀮󰀄 󰁉󰀢󰂽󰀀 󰀮󰁙",
   "Check connection": "󰀀󰀦󰀧󰀢󰀃󰁁󰀢󰂜󰀼 󰁌󰁎󰀽󰁎󰁏󰁇󰁈",

@@ -544,6 +544,8 @@
   "This stream ran well. A higher bitrate may look better.": "สตรีมราบรื่นดี บิตเรตสูงขึ้นอาจให้ภาพดีขึ้น",
   "Current: %u Mbps": "ปัจจุบัน: %u Mbps",
   "Suggested: %u Mbps": "แนะนำ: %u Mbps",
+  "Bitrate suggestions": "คำแนะนำบิตเรต",
+  "Suggests another bitrate after a stream.": "แนะนำบิตเรตอื่นหลังจบสตรีม",
   "Not now": "ไม่ใช่ตอนนี้",
   "Use for this PC": "ใช้กับพีซีนี้",
   "Check connection": "ตรวจการเชื่อมต่อ",

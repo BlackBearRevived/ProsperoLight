@@ -1738,7 +1738,7 @@ int main(int argc, char **argv)
                     script.insert(script.end(), {enter, picture("row-reset"), leave});
                 script.push_back(leave);
             };
-            visit(7); // Stream, with custom FPS
+            visit(8); // Stream, with custom FPS
             script.push_back(right);
             visit(10); // Display, with VRR
             script.push_back(right);
@@ -2142,6 +2142,35 @@ int main(int argc, char **argv)
                   [](launcher::Model &, launcher::View &view)
                   { expect(view.dialog_title().empty(), "the explanation is shown once"); }}},
                 "");
+        // Settings -> Stream quality -> Bitrate suggestions off: no question, and the slow
+        // stream is still explained.
+        std::vector<Step> toggle = {settings, enter};
+        toggle.insert(toggle.end(), 6, down); // the last row
+        toggle.insert(toggle.end(), {picture("switch"), enter});
+        session("bitrate-suggestions-off", toggle, "");
+        expect(!prosperolight::client_preferences().bitrate_suggestions,
+               "Stream quality turns bitrate suggestions off");
+        for (const bool slow : {false, true})
+            session("bitrate-suggestions-off",
+                    {{60, 0},
+                     {1, 0, Direction::none, nullptr, 0, nullptr,
+                      [slow](launcher::Model &model, launcher::View &view)
+                      {
+                          auto offered = suggestion_for(model, moonlight::BitrateReason::Decoder);
+                          offered.single_slice = slow;
+                          view.suggest_bitrate(offered);
+                      }},
+                     {60, 0, Direction::none, slow ? "warning" : "nothing", 0, nullptr,
+                      [slow](launcher::Model &, launcher::View &view)
+                      {
+                          expect(view.dialog_title().empty() != slow,
+                                 "with suggestions off only a slow stream is explained");
+                      }},
+                     {30, confirm}},
+                    "");
+        session("bitrate-suggestions-on", toggle, "");
+        expect(prosperolight::client_preferences().bitrate_suggestions,
+               "Stream quality turns bitrate suggestions on again");
         offer(moonlight::BitrateReason::Decoder, {10, 0});
         expect(prosperolight::host_preferences(&host).bitrate_mbps == before,
                "Not now changes nothing");

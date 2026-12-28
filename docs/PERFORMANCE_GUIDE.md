@@ -39,6 +39,8 @@ For native **H.264 4K60**, the UI warns around 80 Mbps. Native **H.264 4K90/120*
 
 When a stream ends, ProsperoLight looks at what it measured, one second at a time, and may suggest another bitrate for that PC and codec. Nothing changes until you choose **Use for this PC**. After a stream that used a game's own bitrate, the suggestion is for that game and the button is **Use for this game**.
 
+To stop these questions, turn off **Settings → Stream quality → Bitrate suggestions**. It is on by default and applies to every PC and game. The message about [one slice per frame](#one-slice-per-frame) still appears, without a suggestion.
+
 | What the stream showed | What you see |
 | --- | --- |
 | Frames lost in at least 10% of the seconds, or at least 1% of all frames lost over three or more seconds | **The network limited this stream.** A lower bitrate |

@@ -229,8 +229,11 @@ const char *short_codec_name(unsigned codec)
 template <typename Settings> const char *codec_name(const Settings &config)
 {
     if (config.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
-        return config.hdr_enabled ? "PyroWave HDR" : "PyroWave SDR";
-    return config.hdr_enabled                                 ? "HEVC Main10 HDR"
+        return config.hdr_enabled == MOONLIGHT_HDR_ON      ? "PyroWave HDR"
+               : config.hdr_enabled == MOONLIGHT_HDR_SDR10 ? "PyroWave 10-bit SDR"
+                                                           : "PyroWave SDR";
+    return config.hdr_enabled == MOONLIGHT_HDR_ON             ? "HEVC Main10 HDR"
+           : config.hdr_enabled == MOONLIGHT_HDR_SDR10        ? "HEVC Main10 SDR"
            : config.video_codec == MOONLIGHT_VIDEO_CODEC_HEVC ? "HEVC"
                                                               : "H.264";
 }
@@ -662,9 +665,10 @@ void View::build()
                                             kBitrateMax, kBitrateStep);
     bitrate.unit = " Mbps";
     bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
-    form_.add_toggle(kHdr, "HDR", false).description =
-        i18n::tr("HDR10 through HEVC Main10 or 10-bit PyroWave, when advertised by the "
-                 "PC.");
+    form_.add_choice(kHdr, "HDR", {i18n::tr("Off"), i18n::tr("10-bit SDR"), i18n::tr("On")}, 0)
+        .description =
+        i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
+                 "Both need HEVC or PyroWave.");
     form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
         i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
     form_.add_toggle(kBitrateSuggestions, i18n::tr("Bitrate suggestions"), true).description =
@@ -1485,7 +1489,7 @@ void View::sync_settings_from_config()
             : i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN.");
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
-    form_.set_toggle(kHdr, config.hdr_enabled != 0);
+    form_.set_choice(kHdr, hdr_choice_index(config.hdr_enabled));
     const unsigned codec = model_.stream_codec();
     const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
     const float bitrate_max =
@@ -1731,8 +1735,8 @@ void View::apply_setting(int id)
         config.video_codec = static_cast<std::uint32_t>(form_.choice_index(kCodec));
         if (config.video_codec == MOONLIGHT_VIDEO_CODEC_H264 && config.hdr_enabled)
         {
-            config.hdr_enabled = 0;
-            toasts_.push(ui::StatusKind::info, "H.264", i18n::tr("HDR off"));
+            toast_hdr_off(config.hdr_enabled);
+            config.hdr_enabled = MOONLIGHT_HDR_OFF;
         }
         break;
     case kChroma:
@@ -1740,11 +1744,11 @@ void View::apply_setting(int id)
             form_.choice_index(kChroma) == 1 ? MOONLIGHT_CHROMA_444 : MOONLIGHT_CHROMA_420;
         break;
     case kHdr:
-        config.hdr_enabled = form_.toggle_value(kHdr) ? 1u : 0u;
+        config.hdr_enabled = kHdrChoices[std::clamp(form_.choice_index(kHdr), 0, 2)];
         if (config.hdr_enabled && config.video_codec == MOONLIGHT_VIDEO_CODEC_H264)
         {
             config.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
-            toasts_.push(ui::StatusKind::info, "HDR", i18n::tr("HEVC selected for HDR"));
+            toast_hevc_selected(config.hdr_enabled);
         }
         break;
     case kBitrate:
@@ -1927,6 +1931,23 @@ void View::apply_setting(int id)
     sync_profile(false);
 }
 
+// H.264 was chosen, which has neither; `mode` is what the stream had.
+void View::toast_hdr_off(unsigned mode)
+{
+    toasts_.push(ui::StatusKind::info, "H.264",
+                 mode == MOONLIGHT_HDR_SDR10
+                     ? std::string(i18n::tr("10-bit SDR")) + ": " + i18n::tr("Off")
+                     : std::string(i18n::tr("HDR off")));
+}
+
+void View::toast_hevc_selected(unsigned mode)
+{
+    if (mode == MOONLIGHT_HDR_SDR10)
+        toasts_.push(ui::StatusKind::info, i18n::tr("10-bit SDR"), "HEVC");
+    else
+        toasts_.push(ui::StatusKind::info, "HDR", i18n::tr("HEVC selected for HDR"));
+}
+
 void View::sync_profile(bool snap)
 {
     const moonlight_config_t &config = model_.config();
@@ -1970,8 +1991,10 @@ void View::sync_profile(bool snap)
                                                  : "1080p";
     tv_output_ = std::string(signal) + (fast ? " · 119.88 Hz" : " · 59.94 Hz");
     items.push_back({i18n::tr("TV output"), tv_output_});
-    items.push_back({i18n::tr("Codec"), pyro                 ? codec_name(config)
-                                        : config.hdr_enabled ? "HEVC Main10, HDR10"
+    items.push_back({i18n::tr("Codec"), pyro ? codec_name(config)
+                                        : config.hdr_enabled == MOONLIGHT_HDR_ON
+                                            ? "HEVC Main10, HDR10"
+                                        : config.hdr_enabled ? "HEVC Main10, SDR"
                                         : hevc               ? "HEVC Main"
                                                              : "H.264 High"});
     items.push_back({i18n::tr("Sound"), config.audio_configuration == MOONLIGHT_AUDIO_71_SURROUND
@@ -1985,14 +2008,16 @@ void View::sync_profile(bool snap)
     const bool no_hdr = online && !pyro && config.hdr_enabled && !backend.main10_supported;
     const bool no_hevc = online && hevc && !backend.hevc_supported;
     const auto selected_profile = moonlight::resolve_stream_profile(
-        config.video_codec, config.chroma_sampling, config.hdr_enabled != 0);
+        config.video_codec, config.chroma_sampling, config.hdr_enabled);
     const bool no_pyro =
         online && pyro && !(backend.pyrowave_profiles & selected_profile.capability);
     char text[2048];
     if (no_hdr || no_hevc || no_pyro)
     {
         warning_.title = no_pyro  ? i18n::tr("PyroWave profile unavailable")
-                         : no_hdr ? i18n::tr("This PC cannot encode HDR")
+                         : no_hdr ? (config.hdr_enabled == MOONLIGHT_HDR_SDR10
+                                         ? i18n::tr("This PC cannot encode 10-bit video")
+                                         : i18n::tr("This PC cannot encode HDR"))
                                   : i18n::tr("This PC cannot encode HEVC");
         std::snprintf(text, sizeof(text),
                       i18n::tr("%s does not advertise it. The stream will not start."),
@@ -2028,10 +2053,14 @@ void View::sync_profile(bool snap)
     warning_.set_shown(warn, snap);
 
     const char *const kShort[] = {"720p", "1080p", "1440p", i18n::tr("4K")};
-    char chip[64];
+    const std::string range = config.hdr_enabled == MOONLIGHT_HDR_ON ? i18n::tr("  \xC2\xB7  HDR")
+                              : config.hdr_enabled == MOONLIGHT_HDR_SDR10
+                                  ? std::string("  \xC2\xB7  ") + i18n::tr("10-bit SDR")
+                                  : std::string();
+    char chip[96];
     std::snprintf(chip, sizeof(chip), "%s  \xC2\xB7  %u FPS%s",
                   kShort[resolution_choice_index(config.stream_resolution)], config.stream_fps,
-                  config.hdr_enabled ? i18n::tr("  \xC2\xB7  HDR") : "");
+                  range.c_str());
     profile_.label = chip;
     sync_selected_stream();
 }

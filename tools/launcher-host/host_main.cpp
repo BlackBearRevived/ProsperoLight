@@ -2712,7 +2712,7 @@ int main(int argc, char **argv)
         script.push_back(down);
         press(script, right, 1); // H.264
         script.push_back(down);
-        press(script, right, 2); // HDR on: HEVC
+        press(script, right, 3); // past 10-bit SDR, HDR on: HEVC
         script.push_back(picture("corrected"));
         press(script, down, 2);
         press(script, right, 2); // from the default 50 to 60

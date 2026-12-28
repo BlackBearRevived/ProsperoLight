@@ -22,8 +22,8 @@ static double clock_ms()
     return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
 void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
-                                      bool hdr, bool vsync, bool tv_safe, unsigned pacing,
-                                      unsigned out_width, unsigned out_height,
+                                      bool hdr, bool ten_bit, bool vsync, bool tv_safe,
+                                      unsigned pacing, unsigned out_width, unsigned out_height,
                                       bool immediate_vrr_flips)
 {
     ps5_stream_output_policy(pacing);
@@ -47,7 +47,7 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         fail("VideoOut still owned by previous session");
     if (!decoder_.initialize(c_, width, height, chroma444))
         fail("decoder initialize");
-    output_ = std::make_unique<Output>(c_, width, height, hdr ? 10 : 8, chroma444);
+    output_ = std::make_unique<Output>(c_, width, height, ten_bit ? 10 : 8, chroma444);
     uint32_t n = 0;
     VK_OK(vkGetPhysicalDeviceDisplayPropertiesKHR(c_.physical, &n, nullptr));
     if (!n)
@@ -161,13 +161,14 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     conversion.red_green[0] = hdr ? 1.4746f : 1.5748f;
     conversion.red_green[1] = hdr ? -0.164553f : -0.187324f;
     conversion.red_green[2] = hdr ? -0.571353f : -0.468124f;
-    conversion.red_green[3] = hdr ? 512.0f / 1023.0f : 128.0f / 255.0f;
+    conversion.red_green[3] = ten_bit ? 512.0f / 1023.0f : 128.0f / 255.0f;
     conversion.blue_extent[0] = hdr ? 1.8814f : 1.8556f;
     conversion.blue_extent[3] = hdr ? 1.0f : 0.0f;
-    conversion.range[0] = hdr ? 64.0f / 1023.0f : 16.0f / 255.0f;
-    conversion.range[1] = hdr ? 1023.0f / 876.0f : 255.0f / 219.0f;
-    conversion.range[2] = hdr ? 1023.0f / 896.0f : 255.0f / 224.0f;
+    conversion.range[0] = ten_bit ? 64.0f / 1023.0f : 16.0f / 255.0f;
+    conversion.range[1] = ten_bit ? 1023.0f / 876.0f : 255.0f / 219.0f;
+    conversion.range[2] = ten_bit ? 1023.0f / 896.0f : 255.0f / 224.0f;
     conversion.range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
+    conversion.tone[3] = ten_bit && !hdr ? 1.0f / 255.0f : 0.0f;
     if (!hdr)
     {
         // Picture calibration (SDR only): contrast scales luma, contrast and saturation
@@ -196,7 +197,11 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
             sc.imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
 #endif
     log_line("presentation initialized %ux%u %.3f Hz %s %s images=%u", out_width, out_height,
-             refresh_, hdr ? "HDR10" : "SDR", vsync ? "FIFO" : "IMMEDIATE", n);
+             refresh_,
+             hdr       ? "HDR10"
+             : ten_bit ? "10-bit SDR"
+                       : "SDR",
+             vsync ? "FIFO" : "IMMEDIATE", n);
 }
 bool PyroWaveVideoBackend::ingest(const uint8_t *data,
                                   const std::vector<PyroWaveFraming::Span> &spans, bool partial)

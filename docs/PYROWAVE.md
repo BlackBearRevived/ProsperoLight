@@ -20,8 +20,10 @@ preference is retained while another codec is selected.
 | H.264 High | 420 fixed | 8 | SDR | VideoDec2 |
 | HEVC Main | 420 fixed | 8 | SDR | VideoDec2 |
 | HEVC Main10 | 420 fixed | 10 | HDR10 | VideoDec2 |
+| HEVC Main10 | 420 fixed | 10 | SDR (Rec.709) | VideoDec2 |
 | PyroWave | 420 / 444 | 8 | SDR | RADV |
 | PyroWave | 420 / 444 | 10 | HDR10 | RADV |
+| PyroWave | 420 / 444 | 10 | SDR (Rec.709) | RADV |
 
 Resolution uses 1080p/1440p/2160p; FPS offers 30/60/90/120 and Custom (30–120).
 `ResolvedStreamProfile` separates Moonlight profile selection from the unchanged

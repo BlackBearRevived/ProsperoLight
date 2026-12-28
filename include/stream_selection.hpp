@@ -37,11 +37,13 @@ inline SelectionError validate_stream_selection(const moonlight_stream_options_t
                 "Choose H.264 in Settings, or change the encoder on the PC."};
     if (o.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE &&
         !(host.pyrowave_profiles &
-          resolve_stream_profile(o.video_codec, o.chroma_sampling, o.hdr_enabled != 0).capability))
+          resolve_stream_profile(o.video_codec, o.chroma_sampling, o.hdr_enabled).capability))
         return {"PYROWAVE_PROFILE_UNSUPPORTED", "This PyroWave profile is unavailable",
                 "Choose a supported chroma/HDR profile or configure Vibepollo on the PC."};
     if (o.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE && o.hdr_enabled && !host.main10_supported)
-        return {"HDR_UNSUPPORTED", "This PC cannot encode HDR",
+        return {"HDR_UNSUPPORTED",
+                o.hdr_enabled == MOONLIGHT_HDR_SDR10 ? "This PC cannot encode 10-bit video"
+                                                     : "This PC cannot encode HDR",
                 "Turn HDR off in Settings, or enable HEVC Main10 on the PC."};
     return {};
 }

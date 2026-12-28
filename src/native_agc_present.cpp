@@ -357,7 +357,8 @@ static int copy_asset(void *destination, size_t capacity, const uint8_t *start, 
 static std::atomic<uint32_t> requested_calibration = 0;
 
 // The YCbCr to RGB matrices the pixel shaders read: three vec4 columns (Y, Cb, Cr).
-// The SDR shader writes B, G, R; the P010 one R, G, B. The SDR constants end with the
+// The lanes follow the output: B, G, R for SDR and R, G, B for HDR10. Ten-bit SDR takes the
+// SDR constants through the P010 shader. The SDR constants end with the
 // source size and pitch, filled per draw; the fourth lanes of the HDR ones carry the tone
 // mapping curve (hdr_tone_mapping.hpp), also filled per draw.
 static const uint32_t kSdrPixelConstants[16] = {
@@ -407,7 +408,7 @@ static float bits_float(uint32_t bits)
     return value;
 }
 
-// Fills video_pixel_constants for `hdr` with the requested calibration.
+// Fills video_pixel_constants for the output with the requested calibration.
 static void prepare_video_constants(int hdr, const prosperolight::calibration::Transform &t)
 {
     static const int kBgr[3] = {2, 1, 0}, kRgb[3] = {0, 1, 2};
@@ -422,7 +423,7 @@ static void prepare_video_constants(int hdr, const prosperolight::calibration::T
 }
 
 // `calibration` moves the luma offset by the brightness and contrast bias.
-static int prepare_resources(uint8_t *resources, int hdr,
+static int prepare_resources(uint8_t *resources, bool ten_bit,
                              const prosperolight::calibration::Transform *calibration = nullptr)
 {
     uint32_t *header = (uint32_t *)resources;
@@ -438,7 +439,7 @@ static int prepare_resources(uint8_t *resources, int hdr,
         sample_scale[0] != 0x42801f88u)
         return -1;
 
-    if (!hdr)
+    if (!ten_bit)
     {
         limited_offset[0] = limited_offset[1] = limited_offset[2] = 0x3d808081u;
         limited_scale[0] = 0x3f950a85u;
@@ -545,13 +546,14 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
                         const void *source, size_t source_bytes, uint32_t pitch,
                         uint32_t surface_height, uint32_t visible_width, uint32_t visible_height,
                         uint32_t output_width, uint32_t output_height, int64_t render_marker,
-                        uint32_t flip_mode, bool *submitted, uint32_t *word_count, int hdr,
+                        uint32_t flip_mode, bool *submitted, uint32_t *word_count, int signal,
                         int draw_overlay, uint32_t overlay_width, uint32_t overlay_height,
                         uint32_t overlay_x, uint32_t overlay_y, uint32_t overlay_scale,
                         float overlay_alpha)
 {
     if (submitted)
         *submitted = false;
+    const bool hdr = video_hdr(signal), ten_bit = video_ten_bit(signal);
     const uint64_t prepare_started = moonlight::performance_now_us();
     static const uint16_t target_offsets[16] = {0x318, 0x31b, 0x31c, 0x31d, 0x31e, 0x31f,
                                                 0x321, 0x323, 0x324, 0x325, 0x390, 0x398,
@@ -580,7 +582,7 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
     uint32_t default_count;
     uint32_t cx_count = 16;
     uint32_t slot;
-    size_t component_bytes = hdr ? sizeof(uint16_t) : 1u;
+    size_t component_bytes = ten_bit ? sizeof(uint16_t) : 1u;
     size_t y_bytes = (size_t)pitch * surface_height * component_bytes;
     size_t uv_bytes = (size_t)pitch * ((surface_height + 1u) / 2u) * component_bytes;
     uint32_t inset_x = std::atomic_load_explicit(&tv_safe_area, std::memory_order_relaxed)
@@ -650,10 +652,10 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
 #undef ADD_REG
 
     memcpy(geometry_cb, geometry_constants, sizeof(geometry_constants));
-    if (hdr)
+    if (ten_bit)
     {
         // Read per frame: the host reports its display's peak only after connecting.
-        const auto tone = prosperolight::hdr::stream_curve();
+        const auto tone = hdr ? prosperolight::hdr::stream_curve() : prosperolight::hdr::Curve{};
         memcpy(pixel_cb, video_pixel_constants, sizeof(kHdrPixelConstants));
         ((uint32_t *)pixel_cb)[3] = float_bits(tone.knee);
         ((uint32_t *)pixel_cb)[7] = float_bits(tone.inverse);
@@ -732,7 +734,7 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
     }
     sceAgcCbSetShRegisterRangeDirect(&command, 0x8c + slot, descriptor, 8);
 
-    if (hdr)
+    if (ten_bit)
         bind_main10_source(&command, resources, source, y_bytes, visible_width, visible_height,
                            pixel_cb);
     else
@@ -762,7 +764,7 @@ static int render_frame(int video, int buffer_index, void *target, uint8_t *memo
         ((uint32_t *)hud_pixel_cb)[15] = overlay_width / 2u;
         memcpy(hud_state, state, sizeof(state));
         sceAgcDcbSetCxRegistersIndirect(&command, hud_state, 11);
-        if (hdr)
+        if (ten_bit)
         {
             agc_register_t *hud_ps_sh = *(agc_register_t **)((uint8_t *)hud_pixel_shader + 32);
             uint32_t hud_ps_sh_count = *((uint8_t *)hud_pixel_shader + 92);
@@ -834,7 +836,7 @@ typedef struct native_agc_presenter
     void *flip_queue;
     uint32_t pending_flip_mode;
     uint8_t overlay_kind;
-    uint8_t hdr;
+    uint8_t signal;
     uint8_t ready;
     uint8_t stream_receipt;
 } native_agc_presenter_t;
@@ -864,7 +866,7 @@ static native_agc_presenter_t presenter = {
     .flip_queue = nullptr,
     .pending_flip_mode = 0,
     .overlay_kind = 0,
-    .hdr = 0,
+    .signal = kVideoSdr,
     .ready = 0,
     .stream_receipt = 0,
 };
@@ -1363,7 +1365,7 @@ void native_agc_set_tv_safe_area(int enabled)
 
 static int initialize_presenter(const void *source, size_t source_bytes, uint32_t pitch,
                                 uint32_t surface_height, uint32_t visible_width,
-                                uint32_t visible_height, uint32_t requested_fps, int hdr,
+                                uint32_t visible_height, uint32_t requested_fps, int signal,
                                 const NativeAgcOutputGeometry &output)
 {
     const size_t framebuffer_pool_bytes = output.framebuffer_bytes * 2u;
@@ -1377,6 +1379,7 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
     int32_t mode_preset_result = 0;
     int32_t mode_vrr_result = 0;
     uint8_t reused = agc_initialized;
+    const bool hdr = video_hdr(signal), ten_bit = video_ten_bit(signal);
     char receipt[512];
 
     if (!source || source_bytes == 0 || direct_limit <= 0)
@@ -1432,18 +1435,18 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
         copy_asset(presenter.shader_memory + 0x1000, 0x1000, native_agc_pixel_header_start,
                    native_agc_pixel_header_end) != 0 ||
         copy_asset(presenter.shader_memory + 0x2000, 0x1000,
-                   hdr ? native_agc_pixel_hdr_code_start : native_agc_pixel_code_start,
-                   hdr ? native_agc_pixel_hdr_code_end : native_agc_pixel_code_end) != 0 ||
+                   ten_bit ? native_agc_pixel_hdr_code_start : native_agc_pixel_code_start,
+                   ten_bit ? native_agc_pixel_hdr_code_end : native_agc_pixel_code_end) != 0 ||
         copy_asset(presenter.shader_memory + 0xc000, 0x1000, native_agc_resources_start,
                    native_agc_resources_end) != 0 ||
-        (hdr && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_CODE_OFFSET, 0x1000,
-                           native_agc_pixel_code_start, native_agc_pixel_code_end) != 0) ||
-        (hdr && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_HEADER_OFFSET, 0x1000,
-                           native_agc_pixel_header_start, native_agc_pixel_header_end) != 0) ||
+        (ten_bit && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_CODE_OFFSET, 0x1000,
+                               native_agc_pixel_code_start, native_agc_pixel_code_end) != 0) ||
+        (ten_bit && copy_asset(presenter.shader_memory + HDR_HUD_SHADER_HEADER_OFFSET, 0x1000,
+                               native_agc_pixel_header_start, native_agc_pixel_header_end) != 0) ||
         copy_asset(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0x1000,
                    native_agc_resources_start, native_agc_resources_end) != 0 ||
-        prepare_resources(presenter.shader_memory + 0xc000, hdr, &calibration) != 0 ||
-        prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0) != 0)
+        prepare_resources(presenter.shader_memory + 0xc000, ten_bit, &calibration) != 0 ||
+        prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, false) != 0)
         return -3;
 
     result = sceAgcCreateShader(&presenter.vertex_shader, presenter.shader_memory,
@@ -1451,7 +1454,7 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
     if (result == 0)
         result = sceAgcCreateShader(&presenter.pixel_shader, presenter.shader_memory + 0x1000,
                                     presenter.shader_memory + 0x2000);
-    if (result == 0 && hdr)
+    if (result == 0 && ten_bit)
         result = sceAgcCreateShader(&presenter.hud_pixel_shader,
                                     presenter.shader_memory + HDR_HUD_SHADER_HEADER_OFFSET,
                                     presenter.shader_memory + HDR_HUD_SHADER_CODE_OFFSET);
@@ -1543,10 +1546,10 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
             sceVideoOutRegisterBuffers2(presenter.video, 0, 0, buffers, 2, &attribute, 0, NULL);
     }
     snprintf(receipt, sizeof(receipt),
-             "Native AGC stage 4: register=%08x hdr=%u format=%016llx source=%p "
+             "Native AGC stage 4: register=%08x hdr=%u ten_bit=%u format=%016llx source=%p "
              "target=%p "
              "same_source=%u output=%ux%u",
-             (uint32_t)result, hdr ? 1u : 0u,
+             (uint32_t)result, hdr ? 1u : 0u, ten_bit ? 1u : 0u,
              (unsigned long long)(hdr ? VIDEO_OUT_PIXEL_FORMAT_HDR : VIDEO_OUT_PIXEL_FORMAT_SDR),
              source, presenter.framebuffer, source == presenter.framebuffer, output.width,
              output.height);
@@ -1556,14 +1559,14 @@ static int initialize_presenter(const void *source, size_t source_bytes, uint32_
 
     update_presenter_output_status("registered");
 
-    presenter.hdr = (uint8_t)(hdr != 0);
+    presenter.signal = (uint8_t)signal;
     presenter.ready = 1;
     return 0;
 }
 
 static int present_frame(const void *source, size_t source_bytes, uint32_t pitch,
                          uint32_t surface_height, uint32_t visible_width, uint32_t visible_height,
-                         uint32_t requested_fps, const native_agc_metrics_t *metrics, int hdr,
+                         uint32_t requested_fps, const native_agc_metrics_t *metrics, int signal,
                          uint32_t output_source_width, uint32_t output_source_height,
                          bool defer_flip)
 {
@@ -1577,6 +1580,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     int64_t render_marker = INT64_C(0x4444) + ((int64_t)frame_number << 8);
     void *target;
     uint32_t words = 0;
+    const bool hdr = video_hdr(signal);
     int draw_keyboard = stream_panel::visible();
     int draw_hud = !draw_keyboard && native_agc_hud_enabled() && metrics;
     int draw_overlay = draw_keyboard || draw_hud;
@@ -1598,7 +1602,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     if (result != 0)
         return result;
 
-    if (presenter.ready && presenter.hdr != (uint8_t)(hdr != 0))
+    if (presenter.ready && presenter.signal != (uint8_t)signal)
         return -6;
     if (presenter.ready &&
         (presenter.output_width != output.width || presenter.output_height != output.height))
@@ -1608,7 +1612,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
     if (!presenter.ready)
     {
         result = initialize_presenter(source, source_bytes, pitch, surface_height, visible_width,
-                                      visible_height, requested_fps, hdr, output);
+                                      visible_height, requested_fps, signal, output);
         if (result != 0)
             return result;
     }
@@ -1681,7 +1685,7 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
                           presenter.vertex_shader, presenter.pixel_shader,
                           presenter.hud_pixel_shader, source, source_bytes, pitch, surface_height,
                           visible_width, visible_height, render_width, render_height, render_marker,
-                          flip_mode, &submitted, &words, hdr, draw_overlay, overlay_width,
+                          flip_mode, &submitted, &words, signal, draw_overlay, overlay_width,
                           overlay_height, overlay_x, overlay_y, overlay_scale, overlay_alpha);
     if (result != 0 && !submitted && flip_mode == VIDEO_OUT_FLIP_MODE_HSYNC)
     {
@@ -1696,8 +1700,8 @@ static int present_frame(const void *source, size_t source_bytes, uint32_t pitch
                               presenter.hud_pixel_shader, source, source_bytes, pitch,
                               surface_height, visible_width, visible_height, render_width,
                               render_height, render_marker, VIDEO_OUT_FLIP_MODE_VSYNC, &submitted,
-                              &words, hdr, draw_overlay, overlay_width, overlay_height, overlay_x,
-                              overlay_y, overlay_scale, overlay_alpha);
+                              &words, signal, draw_overlay, overlay_width, overlay_height,
+                              overlay_x, overlay_y, overlay_scale, overlay_alpha);
     }
     if (result == 0)
     {
@@ -1764,32 +1768,33 @@ int native_agc_present_nv12(const void *source, size_t source_bytes, uint32_t pi
                             const native_agc_metrics_t *metrics)
 {
     return present_frame(source, source_bytes, pitch, surface_height, visible_width, visible_height,
-                         requested_fps, metrics, 0, visible_width, visible_height,
+                         requested_fps, metrics, kVideoSdr, visible_width, visible_height,
                          PROSPEROLIGHT_PRESENT_OVERLAP != 0);
 }
 
 int native_agc_present_main10(const void *source, size_t source_bytes, uint32_t pitch,
                               uint32_t surface_height, uint32_t visible_width,
                               uint32_t visible_height, uint32_t requested_fps,
-                              const native_agc_metrics_t *metrics)
+                              const native_agc_metrics_t *metrics, VideoSignal signal)
 {
     return present_frame(source, source_bytes, pitch, surface_height, visible_width, visible_height,
-                         requested_fps, metrics, 1, visible_width, visible_height,
+                         requested_fps, metrics, signal, visible_width, visible_height,
                          PROSPEROLIGHT_PRESENT_OVERLAP != 0);
 }
 
 // One black frame. It opens the output in the stream's mode before the first
 // picture arrives: the television settles meanwhile, and the refresh rate the
 // console really got is known before the stream is negotiated.
-int native_agc_present_blank(void *surface, size_t surface_bytes, int hdr,
+int native_agc_present_blank(void *surface, size_t surface_bytes, int signal,
                              uint32_t output_source_width, uint32_t output_source_height,
                              uint32_t requested_fps)
 {
+    const bool ten_bit = video_ten_bit(signal);
     const size_t sample_count = (size_t)BLANK_PITCH * BLANK_SURFACE_HEIGHT;
-    const size_t required_bytes = hdr ? sample_count * 3u : sample_count * 3u / 2u;
+    const size_t required_bytes = ten_bit ? sample_count * 3u : sample_count * 3u / 2u;
     // Video black and neutral chroma, at ten and at eight bits.
-    const uint16_t black = hdr ? 64u : 16u;
-    const uint16_t neutral = hdr ? 512u : 128u;
+    const uint16_t black = ten_bit ? 64u : 16u;
+    const uint16_t neutral = ten_bit ? 512u : 128u;
 
     if (!surface || surface_bytes < required_bytes)
         return -1;
@@ -1800,7 +1805,7 @@ int native_agc_present_blank(void *surface, size_t surface_bytes, int hdr,
             return result;
     }
 
-    if (hdr)
+    if (ten_bit)
     {
         auto *samples = static_cast<uint16_t *>(surface);
         for (size_t index = 0; index < sample_count; ++index)
@@ -1816,22 +1821,22 @@ int native_agc_present_blank(void *surface, size_t surface_bytes, int hdr,
     flush_gpu_data(surface, required_bytes);
 
     return present_frame(surface, surface_bytes, BLANK_PITCH, BLANK_SURFACE_HEIGHT, BLANK_PITCH,
-                         BLANK_VISIBLE_HEIGHT, requested_fps, NULL, hdr, output_source_width,
+                         BLANK_VISIBLE_HEIGHT, requested_fps, NULL, signal, output_source_width,
                          output_source_height, false);
 }
 
-int native_agc_present_still(const void *surface, size_t surface_bytes, int hdr,
+int native_agc_present_still(const void *surface, size_t surface_bytes, int signal,
                              uint32_t output_source_width, uint32_t output_source_height,
                              uint32_t requested_fps)
 {
-    if (!surface || surface_bytes < connecting::surface_bytes(hdr != 0))
+    if (!surface || surface_bytes < connecting::surface_bytes(video_ten_bit(signal)))
         return -1;
     // The launcher drew this picture for the whole screen: no TV-safe margin.
     const int safe_area =
         std::atomic_exchange_explicit(&tv_safe_area, 0, std::memory_order_relaxed);
     const int result =
         present_frame(surface, surface_bytes, connecting::kWidth, connecting::kSurfaceHeight,
-                      connecting::kWidth, connecting::kHeight, requested_fps, NULL, hdr,
+                      connecting::kWidth, connecting::kHeight, requested_fps, NULL, signal,
                       output_source_width, output_source_height, false);
     std::atomic_store_explicit(&tv_safe_area, safe_area, std::memory_order_relaxed);
     return result;

@@ -220,6 +220,8 @@ class View
     void confirm_reset(hui::ui::Feedback &feedback);
     void ask_sleep(hui::ui::Feedback &feedback);
     void sync_profile(bool snap);
+    void toast_hdr_off(unsigned mode);
+    void toast_hevc_selected(unsigned mode);
     void apply_setting(int id);
     void apply_ambient(bool snap);
     void request_artwork();

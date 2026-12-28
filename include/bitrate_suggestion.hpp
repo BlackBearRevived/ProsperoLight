@@ -111,12 +111,12 @@ struct BitrateSuggestion
     unsigned suggested_mbps = 0; // 0: no suggestion
 };
 
-// The codec a stream really uses: HDR has no H.264 form and is sent as HEVC.
-inline unsigned streamed_codec(unsigned video_codec, bool hdr)
+// The codec a stream really uses: HDR and 10-bit SDR have no H.264 form and are sent as HEVC.
+inline unsigned streamed_codec(unsigned video_codec, bool ten_bit)
 {
     if (video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE)
         return MOONLIGHT_VIDEO_CODEC_PYROWAVE;
-    return hdr || video_codec == MOONLIGHT_VIDEO_CODEC_HEVC ? MOONLIGHT_VIDEO_CODEC_HEVC
+    return ten_bit || video_codec == MOONLIGHT_VIDEO_CODEC_HEVC ? MOONLIGHT_VIDEO_CODEC_HEVC
                                                             : MOONLIGHT_VIDEO_CODEC_H264;
 }
 

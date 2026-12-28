@@ -39,8 +39,8 @@ struct Settings
 {
     std::optional<unsigned> resolution; // MOONLIGHT_STREAM_RESOLUTION_*
     std::optional<unsigned> fps;
-    std::optional<unsigned> codec; // MOONLIGHT_VIDEO_CODEC_*
-    std::optional<unsigned> hdr;
+    std::optional<unsigned> codec;  // MOONLIGHT_VIDEO_CODEC_*
+    std::optional<unsigned> hdr;    // MOONLIGHT_HDR_*
     std::optional<unsigned> chroma; // MOONLIGHT_CHROMA_*
     std::optional<unsigned> bitrate_mbps;
     std::optional<unsigned> pacing;     // moonlight::presentation_mode()
@@ -65,7 +65,7 @@ inline constexpr Field kFields[] = {
     {"resolution", &Settings::resolution, 0, MOONLIGHT_STREAM_RESOLUTION_720P},
     {"fps", &Settings::fps, MOONLIGHT_STREAM_FPS_MIN, MOONLIGHT_STREAM_FPS_MAX},
     {"codec", &Settings::codec, 0, MOONLIGHT_VIDEO_CODEC_PYROWAVE},
-    {"hdr", &Settings::hdr, 0, 1},
+    {"hdr", &Settings::hdr, 0, MOONLIGHT_HDR_SDR10},
     {"chroma", &Settings::chroma, 0, MOONLIGHT_CHROMA_444},
     {"bitrate", &Settings::bitrate_mbps, kBitrateMinimum, kHostBitrateMax},
     {"pacing", &Settings::pacing, 0, 2},
@@ -209,8 +209,8 @@ constexpr unsigned bitrate_max(unsigned codec)
  * @brief Puts a game's own values over the settings for every PC.
  *
  * `options` holds the global settings and gets the final ones. The rules of Stream quality
- * hold for the result, whichever level each value came from: H.264 has no HDR, and 4:4:4
- * needs PyroWave. The game's own value wins; between two of its own, the codec.
+ * hold for the result, whichever level each value came from: H.264 has no HDR and no 10 bits, and
+ * 4:4:4 needs PyroWave. The game's own value wins; between two of its own, the codec.
  * `host_bitrates` is the PC's own bitrate per codec, 0 for none.
  */
 inline void resolve(const Settings &own, const std::array<unsigned, 3> &host_bitrates,
@@ -253,8 +253,8 @@ inline void resolve(const Settings &own, const std::array<unsigned, 3> &host_bit
 enum class Correction
 {
     none,
-    hdr_off, // the codec now chosen has no HDR
-    hevc,    // HDR was asked for with H.264
+    hdr_off, // the codec now chosen has no HDR and no 10 bits
+    hevc,    // HDR or 10-bit SDR was asked for with H.264
 };
 
 /**

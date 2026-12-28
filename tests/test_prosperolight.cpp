@@ -4730,7 +4730,6 @@ TEST(ConnectingScreen, HdrPlateUsesTenBitPqLevels)
     std::vector<std::uint16_t> surface(connecting::surface_bytes(true) / 2u);
 
     plate.build(white.data(), {}, true);
-    EXPECT_TRUE(plate.hdr());
     plate.compose(surface.data(), 0.0f, 1.0f);
     // White at 203 nits is 58% of the PQ signal: far from the top of the range.
     EXPECT_GT(surface[0], 555);
@@ -4738,6 +4737,26 @@ TEST(ConnectingScreen, HdrPlateUsesTenBitPqLevels)
     EXPECT_EQ(surface[kPlateLuma], 512);
     plate.compose(surface.data(), 0.0f, 0.0f);
     EXPECT_EQ(surface[0], 64);
+}
+
+TEST(ConnectingScreen, TenBitSdrPlateKeepsTheSdrPicture)
+{
+    const std::vector<std::uint8_t> colour = picture_of(200, 40, 90);
+    connecting::Plate plate;
+    std::vector<std::uint8_t> eight(connecting::surface_bytes(false));
+    std::vector<std::uint16_t> ten(connecting::surface_bytes(true) / 2u);
+    plate.build(colour.data(), {}, false);
+    plate.compose(eight.data(), 0.0f, 1.0f);
+    plate.build(colour.data(), {}, false, true);
+    plate.compose(ten.data(), 0.0f, 1.0f);
+    for (const std::size_t at : {std::size_t{0}, kPlateLuma, kPlateLuma + 1u})
+        EXPECT_NEAR(ten[at] / 4.0, eight[at], 0.76) << at;
+    // White is the top of the limited range, not the 58% of a PQ picture.
+    const std::vector<std::uint8_t> white = picture_of(255, 255, 255);
+    plate.build(white.data(), {}, false, true);
+    plate.compose(ten.data(), 0.0f, 1.0f);
+    EXPECT_EQ(ten[0], 940);
+    EXPECT_EQ(ten[kPlateLuma], 512);
 }
 
 TEST(WakeOnLan, ParsesLowercaseColonMac)

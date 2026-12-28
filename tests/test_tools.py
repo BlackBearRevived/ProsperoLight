@@ -181,10 +181,11 @@ class ToolTests(unittest.TestCase):
         stream = (ROOT / "src/moonlight_stream.cpp").read_text(encoding="utf-8")
         modes = stream[stream.index("static const native_video_mode_t video_modes[]") :]
         modes = modes[: modes.index("static_assert")]
-        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 4)
+        # HDR and 10-bit SDR, in four resolutions each.
+        self.assertEqual(modes.count("VIDEO_FORMAT_H265_MAIN10"), 8)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10", modes)
         # NVENC codes HEVC 720p as 736 lines and crops 16: every 720p mode accepts both.
-        self.assertEqual(modes.count("1280, 736, 1280, 720, 736, 1280, 1280, 720"), 3)
+        self.assertEqual(modes.count("1280, 736, 1280, 720, 736, 1280, 1280, 720"), 4)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10", modes)
         self.assertIn("MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10", modes)
 
@@ -535,6 +536,8 @@ class ToolTests(unittest.TestCase):
     def test_launch_advertises_moonlight_hdr_capabilities_for_main10(self):
         source = (ROOT / "src/gamestream/client.c").read_text(encoding="utf-8")
         self.assertIn("configuration->supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT", source)
+        # Ten-bit SDR has the same formats: only Rec.2020 asks the host for HDR.
+        self.assertIn("configuration->colorSpace == COLORSPACE_REC_2020", source)
         self.assertIn("&hdrMode=1&clientHdrCapVersion=0", source)
         self.assertIn("&clientHdrCapSupportedFlagsInUint32=0", source)
         self.assertIn("&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1", source)
@@ -573,7 +576,7 @@ class ToolTests(unittest.TestCase):
         # picture calibration, and the standard SDR matrix.
         self.assertIn("#define HUD_RESOURCES_OFFSET 0xf000u", source)
         self.assertIn(
-            "prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, 0)",
+            "prepare_resources(presenter.shader_memory + HUD_RESOURCES_OFFSET, false)",
             source,
         )
         self.assertIn("uint8_t *hud_resources = memory + HUD_RESOURCES_OFFSET;", source)

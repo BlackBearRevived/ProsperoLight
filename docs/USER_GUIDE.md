@@ -385,7 +385,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Console name** | The name sent when pairing with any PC. See [Naming your console](#naming-your-console). |
 | **Stream resolution / Frame rate** | Choose 720p, 1080p, 1440p or 4K and 30, 60, 90 or 120 FPS. Select Custom to reveal a 30–120 FPS slider |
 | **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
-| **HDR / Chroma sampling** | Turning on HDR with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
+| **HDR / Chroma sampling** | **Off**, **10-bit SDR** or **On** (HDR10); see [10-bit SDR](#10-bit-sdr). Choosing 10-bit SDR or On with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
@@ -407,13 +407,21 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **Graph window** | Show the last 2, 5 (default) or 10 seconds. |
 | **Diagnostic logs** | Detailed text and bounded performance traces for bug reports |
 
+### 10-bit SDR
+
+**Settings → Stream quality → HDR → 10-bit SDR** streams ten-bit video in normal SDR colours. Skies, fog and dark scenes show less banding than with 8-bit video, and the TV stays in SDR. It works with HEVC (Main10) and PyroWave, for every game or for one game in its **Stream settings**.
+
+- The PC's display must be in SDR. If it is in HDR, the PC sends HDR and the stream stops with a message: turn HDR off on that display, or set **HDR** to **On**.
+- In Vibeshine and Vibepollo, a game set to 10-bit SDR on the PC never sends HDR, so a stream with **HDR** set to **On** ends with an HDR error. Set **HDR** to **10-bit SDR** for that game.
+- The PS5 sends the picture to the TV with 8 bits per colour. PyroWave dithers the ten-bit video to those 8 bits; HEVC rounds it.
+
 ### Settings for each PC
 
 Open **Settings → PC settings** to edit the PC named on the screen. **PCs → PC settings** opens the same preferences directly at Network mode. **Circle** then takes you straight back to that PC. Resetting these preferences keeps the pairing and the settings of other PCs.
 
 You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Reconnect automatically** resumes the game after a network drop; see [Reconnect after a network drop](#reconnect-after-a-network-drop). **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
 
-**Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
+**Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR or 10-bit SDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
 
 Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
 
@@ -451,7 +459,7 @@ On the **Games** page, press **Triangle** on an app and choose **Game settings**
 | **Start in mouse mode** | Off: the controller plays the game. **On** starts with the controller moving the pointer; Touchpad + Square switches back |
 | **Gyro aiming** | The mode last chosen in the stream menu |
 
-The panel on the right shows what the stream will use. HDR and H.264 cannot be combined here either: turning on HDR selects HEVC, and choosing H.264 turns HDR off. Once a game has its own **Gyro aiming**, changing the mode in the stream menu is saved for that game and leaves the other games alone. A game's own bitrate is one value, whichever codec it uses.
+The panel on the right shows what the stream will use. HDR and H.264 cannot be combined here either: choosing 10-bit SDR or HDR selects HEVC, and choosing H.264 turns HDR off. Once a game has its own **Gyro aiming**, changing the mode in the stream menu is saved for that game and leaves the other games alone. A game's own bitrate is one value, whichever codec it uses.
 
 Apps with their own settings carry a mark with two sliders on their cover. **Reset game settings** puts every row back to **Use default**; its question starts on **Cancel**. [Forwarders](FORWARDER.md) use the game's settings too. As with favourites, an app is known by its name, and removing the PC deletes the settings of its games.
 

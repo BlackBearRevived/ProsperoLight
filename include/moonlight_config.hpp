@@ -29,6 +29,11 @@ extern "C"
 #define MOONLIGHT_VIDEO_CODEC_PYROWAVE 2U
 #define MOONLIGHT_CHROMA_420 0U
 #define MOONLIGHT_CHROMA_444 1U
+/* hdr_enabled. The numbers are saved, so 10-bit SDR takes the next free one; versions
+   without it read it as off. */
+#define MOONLIGHT_HDR_OFF 0U
+#define MOONLIGHT_HDR_ON 1U
+#define MOONLIGHT_HDR_SDR10 2U /* ten-bit Rec.709 video, the TV stays in SDR */
 #define MOONLIGHT_STREAM_RESOLUTION_1080P 0U
 #define MOONLIGHT_STREAM_RESOLUTION_1440P 1U
 #define MOONLIGHT_STREAM_RESOLUTION_2160P 2U
@@ -90,7 +95,7 @@ extern "C"
         uint32_t video_codec;
         uint32_t stream_resolution;
         uint32_t stream_fps;
-        uint32_t hdr_enabled;
+        uint32_t hdr_enabled; /* MOONLIGHT_HDR_* */
         uint32_t audio_configuration;
         uint32_t vsync_enabled;
         uint32_t decoder_pipeline;

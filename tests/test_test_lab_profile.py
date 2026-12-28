@@ -58,7 +58,19 @@ int main() {
     assert(!strcmp(moonlight::validate_stream_selection(lab,caps).code,"HEVC_UNSUPPORTED"));
     caps.hevc_supported=true;lab.hdr_enabled=1;
     assert(!strcmp(moonlight::validate_stream_selection(lab,caps).code,"HDR_UNSUPPORTED"));
+    lab.hdr_enabled=MOONLIGHT_HDR_SDR10;
+    assert(!strcmp(moonlight::validate_stream_selection(lab,caps).title,"This PC cannot encode 10-bit video"));
     caps.main10_supported=true;assert(!moonlight::validate_stream_selection(lab,caps).code);
+    lab.hdr_enabled=1;assert(!moonlight::validate_stream_selection(lab,caps).code);
+    // Ten-bit SDR negotiates the HDR10 formats, without HDR.
+    for (unsigned codec : {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_VIDEO_CODEC_PYROWAVE})
+        for (unsigned chroma : {MOONLIGHT_CHROMA_420, MOONLIGHT_CHROMA_444}) {
+            const auto sdr=moonlight::resolve_stream_profile(codec,chroma,MOONLIGHT_HDR_OFF);
+            const auto sdr10=moonlight::resolve_stream_profile(codec,chroma,MOONLIGHT_HDR_SDR10);
+            const auto hdr=moonlight::resolve_stream_profile(codec,chroma,MOONLIGHT_HDR_ON);
+            assert(sdr10.video_format==hdr.video_format && sdr10.video_format!=sdr.video_format && sdr10.capability==hdr.capability);
+            assert(sdr10.bit_depth==10 && !sdr10.hdr && hdr.bit_depth==10 && hdr.hdr && sdr.bit_depth==8);
+        }
     lab.video_codec=MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     assert(!strcmp(moonlight::validate_stream_selection(lab,caps).code,"PYROWAVE_PROFILE_UNSUPPORTED"));
     auto before=saved; prosperolight::HostPreferences host;

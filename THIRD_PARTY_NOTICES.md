@@ -49,7 +49,7 @@ source bundle with this repository and every fetched, patched source tree.
 | [pacbrew](https://github.com/ps5-payload-dev/pacbrew-repo) | v0.41.1 | SHA-256 `e811bc2e4676c5bb…` | Each port keeps its own licence (third_party/licenses/) | Prebuilt libcurl, OpenSSL, libpng, libjpeg-turbo and libwebp |
 | [googletest](https://github.com/google/googletest) | 1.18.0 | SHA-256 `6e3191c1455468b3…` | BSD-3-Clause | Host unit tests only |
 | [pyrowave](https://github.com/Themaister/pyrowave) | — | commit `a32b05e03d70` | MIT | PyroWave video codec (PYROWAVE=1) |
-| [Granite](https://github.com/Themaister/Granite) | — | commit `ba8b4726bc1a` | MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT | Vulkan helpers PyroWave builds on |
+| [Granite](https://github.com/Themaister/Granite) | — | commit `efc0d336c24d` | MIT; Volk MIT; Vulkan-Headers Apache-2.0 OR MIT | Vulkan helpers PyroWave builds on |
 | [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) | — | commit `7f492b4c6f67` | GPL-3.0-or-later | RADV build and link integration for the PS5 |
 | [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) | — | commit `25771336e69c` | MIT (the parts linked here) | Mesa 26.2.0 with a PS5 winsys: the RADV Vulkan driver (PS5_Vulkan builds this commit) |
 | [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK) | — | commit `b83202be73e9` | GPL-3.0-or-later | Payload SDK platform fork RADV links against (must be the commit PS5_Vulkan pins) |

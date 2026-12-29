@@ -365,7 +365,7 @@
       "name": "Granite",
       "kind": "git",
       "url": "https://github.com/Themaister/Granite.git",
-      "commit": "ba8b4726bc1adb01425a93f6790a02f472ab5e71",
+      "commit": "efc0d336c24ddeb344cf916e663d174a79d8e38c",
       "submodules": {
         "third_party/volk": "47cddf7ed97b94118a08aacb548a411188e016cc",
         "third_party/khronos/vulkan-headers": "6802bb4733b63ed5efd3adb308a6c885ef180ea1"

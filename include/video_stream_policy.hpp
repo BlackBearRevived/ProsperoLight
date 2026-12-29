@@ -146,23 +146,23 @@ inline Plan initial_plan(const Requirements &r, Limits limits, uint32_t input_sl
 enum class PolicyAction
 {
     None,
-    Resync,
     DepthOne,
     RestoreDepth
 };
 inline const char *name(PolicyAction a)
 {
-    constexpr const char *names[]{"none", "bounded-resync", "try-depth-one", "restore-depth"};
+    constexpr const char *names[]{"none", "try-depth-one", "restore-depth"};
     return names[static_cast<unsigned>(a)];
 }
-// One optional depth trial, one rollback, one latency resync per stream. No
-// bitrate/FPS/resolution changes, core expansion or upward depth speculation.
+// One optional depth trial and one rollback per stream. No bitrate/FPS/resolution
+// changes, core expansion or upward depth speculation. decoder_overload.hpp bounds
+// the queue.
 struct RuntimePolicy
 {
     PipelineWindow baseline{};
     uint64_t identity{}, pps_identity{}, previous_window_us{}, cooldown_until{}, trial_started{};
     uint32_t pressure_windows{}, trial_windows{}, pending_depth{}, original_depth{};
-    uint32_t trials{}, rollbacks{}, resyncs{}, rejected{}, kept{};
+    uint32_t trials{}, rollbacks{}, rejected{}, kept{};
     bool evaluating{}, depth_locked{}, throughput_exceeded{};
     bool allow_reconfiguration{}; // Experimental until a real native transition is validated.
     PolicyAction pending_action{PolicyAction::None}, last_action{PolicyAction::None};
@@ -310,16 +310,6 @@ struct RuntimePolicy
             ++trials;
             pressure_windows = 0;
             return pending_action;
-        }
-        if (depth == 1 && !resyncs && w.queue_mean_us > std::max<uint64_t>(100000, budget * 4) &&
-            (w.pending_end >= 4 || w.overflows))
-        {
-            // Drop obsolete queued pictures via the existing IDR path. This
-            // bounds latency once; it does not claim more decoder throughput.
-            ++resyncs;
-            pressure_windows = 0;
-            cooldown_until = now + cooldown_us;
-            return last_action = PolicyAction::Resync;
         }
         return PolicyAction::None;
     }

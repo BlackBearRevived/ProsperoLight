@@ -29,6 +29,7 @@
 #include "keyboard_control.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
+#include "decoder_overload.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
@@ -608,17 +609,173 @@ TEST(Pipeline, DrainStartsOnlyWhenNothingIsQueued)
     EXPECT_FALSE(should_drain(false, 3, 1, 0));
 }
 
-TEST(Pipeline, CatchUpNeedsASustainedBacklog)
+namespace
 {
-    moonlight::CatchUpGuard guard;
-    EXPECT_FALSE(guard.update(1000, 14, 0, 250000)); // Disabled.
-    EXPECT_FALSE(guard.update(1000, 6, 6, 250000));
-    EXPECT_FALSE(guard.update(200000, 7, 6, 250000));
-    EXPECT_FALSE(guard.update(210000, 2, 6, 250000)); // Recovered: start over.
-    EXPECT_FALSE(guard.update(220000, 6, 6, 250000));
-    EXPECT_TRUE(guard.update(470000, 6, 6, 250000));
-    EXPECT_FALSE(guard.update(480000, 6, 6, 250000)); // One request per episode.
-    EXPECT_FALSE(guard.update(100, 6, 6, 250000));    // Clock discontinuity.
+// A stream, moonlight-common-c's 15-frame queue and a decoder, on a virtual clock.
+struct OverloadRun
+{
+    moonlight::OverloadGuard guard;
+    unsigned fps = 60, warnings = 0;
+    uint64_t keyframe_us = 60000; // from the request to its arrival
+    uint64_t age_us = 0, now = 1000000;
+
+    // decode_us(n) is the time frame n takes; arrival_us(n) when it arrives, from 0.
+    template <typename Decode, typename Arrival>
+    void run(unsigned frames, Decode decode_us, Arrival arrival_us)
+    {
+        const uint64_t start = now;
+        uint64_t resume = 0;
+        bool waiting = false;
+        std::deque<std::pair<uint64_t, bool>> queue;
+        std::deque<unsigned> numbers;
+        unsigned next = 0;
+        const auto take = [&](uint64_t until)
+        {
+            for (; next < frames && start + arrival_us(next) <= until; ++next)
+            {
+                const uint64_t at = start + arrival_us(next);
+                if (waiting && at < resume)
+                    continue;
+                if (queue.size() == 15)
+                {
+                    queue.clear();
+                    numbers.clear();
+                    count(guard.overflowed(at));
+                    waiting = true;
+                    resume = at + keyframe_us;
+                    continue;
+                }
+                queue.emplace_back(at, waiting);
+                numbers.push_back(next);
+                waiting = false;
+            }
+        };
+        while (next < frames || !queue.empty())
+        {
+            take(now);
+            if (queue.empty())
+            {
+                if (next < frames)
+                    now = std::max(now + 1, start + arrival_us(next));
+                continue;
+            }
+            const auto [arrived, keyframe] = queue.front();
+            const unsigned number = numbers.front();
+            queue.pop_front();
+            numbers.pop_front();
+            age_us = now - arrived;
+            const auto action =
+                guard.observe(now, age_us, static_cast<int>(queue.size()), keyframe, 80000);
+            count(action);
+            if (action == moonlight::OverloadGuard::Action::Recover)
+            {
+                queue.clear();
+                numbers.clear();
+                waiting = true;
+                resume = now + keyframe_us;
+                continue;
+            }
+            now += decode_us(number);
+        }
+    }
+    template <typename Decode> void run(unsigned frames, Decode decode_us)
+    {
+        run(frames, decode_us, [this](unsigned n) { return uint64_t(n) * 1000000u / fps; });
+    }
+    unsigned recoveries() const
+    {
+        return guard.growing + guard.sustained;
+    }
+
+  private:
+    void count(moonlight::OverloadGuard::Action action)
+    {
+        warnings += action == moonlight::OverloadGuard::Action::Warn;
+    }
+};
+} // namespace
+
+TEST(DecoderOverload, ABurstOfSlowFramesIsRecoveredFrom)
+{
+    // 120 FPS with 8 ms of work in 8.3: by itself, the queue would last for seconds.
+    OverloadRun run;
+    run.fps = 120;
+    run.run(1200, [](unsigned n) { return n >= 300 && n < 314 ? 16000u : 8000u; });
+    EXPECT_EQ(run.recoveries(), 1u);
+    EXPECT_EQ(run.guard.overflows, 0u);
+    EXPECT_EQ(run.guard.recovered, 1u);
+    EXPECT_LE(run.guard.recovery_max_us, 100000u);
+    EXPECT_LT(run.age_us, 10000u);
+    EXPECT_EQ(run.warnings, 0u);
+}
+
+TEST(DecoderOverload, FramesThatArriveTogetherAreLeftAlone)
+{
+    // Wi-Fi holds frames back for 200 ms, twice a second.
+    for (const unsigned fps : {30u, 60u, 120u})
+    {
+        OverloadRun run;
+        run.fps = fps;
+        const uint64_t interval = 1000000u / fps;
+        const uint64_t held = fps == 120 ? 100000u : 200000u; // 12 frames at most
+        run.run(
+            fps * 20u, [&](unsigned) { return interval / 2u; },
+            [&](unsigned n)
+            {
+                const uint64_t at = n * interval;
+                return at % 500000u < held ? at - at % 500000u + held : at;
+            });
+        EXPECT_EQ(run.recoveries(), 0u) << fps;
+        EXPECT_EQ(run.guard.overflows, 0u) << fps;
+        EXPECT_EQ(run.warnings, 0u) << fps;
+    }
+}
+
+TEST(DecoderOverload, AStreamThatIsAlwaysTooMuchIsReportedOnce)
+{
+    OverloadRun run;
+    run.run(60 * 60, [](unsigned) { return 21000u; });
+    EXPECT_LE(run.recoveries(), moonlight::OverloadGuard::kBudget);
+    EXPECT_EQ(run.warnings, 1u);
+    EXPECT_TRUE(run.guard.overloaded);
+}
+
+TEST(DecoderOverload, HealthyTimeAllowsItAgain)
+{
+    OverloadRun run;
+    const auto burst = [](unsigned n)
+    { return n % 2400 >= 300 && n % 2400 < 316 ? 40000u : 5000u; };
+    run.run(2400 * 6, burst); // Six bursts, 40 seconds apart.
+    EXPECT_EQ(run.recoveries(), 6u);
+    EXPECT_EQ(run.warnings, 0u);
+    // An overload that ended is forgotten too.
+    run.run(60 * 20, [](unsigned) { return 21000u; });
+    EXPECT_EQ(run.warnings, 1u);
+    run.run(60 * 40, [](unsigned) { return 5000u; });
+    EXPECT_FALSE(run.guard.overloaded);
+}
+
+TEST(DecoderOverload, OffAndKeyframesNeverRecover)
+{
+    using Action = moonlight::OverloadGuard::Action;
+    moonlight::OverloadGuard guard;
+    for (uint64_t now = 1000000; now < 3000000; now += 16667)
+        EXPECT_EQ(guard.observe(now, 300000, 14, false, 0), Action::None);
+    for (uint64_t now = 3000000; now < 5000000; now += 16667)
+        EXPECT_EQ(guard.observe(now, 300000, 14, true, 80000), Action::None);
+    EXPECT_EQ(guard.observe(5000000, 300000, 14, false, 80000), Action::Recover);
+}
+
+TEST(DecoderOverload, StallTestSlowsBurstsOrEveryFrame)
+{
+    unsigned slowed = 0;
+    for (uint64_t frame = 0; frame < 2400; ++frame)
+    {
+        EXPECT_EQ(moonlight::decoder_stall_us(0, frame, 60, 4000), 0u);
+        EXPECT_EQ(moonlight::decoder_stall_us(2, frame, 60, 4000), 16832u);
+        slowed += moonlight::decoder_stall_us(1, frame, 60, 4000) != 0;
+    }
+    EXPECT_EQ(slowed, 32u);
 }
 
 TEST(Pipeline, SlotsAreOnlyReusedAfterReleaseAndNeverTheLatestOutput)
@@ -6072,6 +6229,28 @@ TEST(AutoBitrate, LowersForASlowDecoderAndRetriesAfterAFailure)
     Automatic low;
     for (int second = 0; second < 50; ++second)
         EXPECT_EQ(low.decide({10, 50, true, 100}, 3, 3), 3u);
+}
+
+TEST(AutoBitrate, LowersAtOnceWhenTheDecoderQueueWasDiscarded)
+{
+    using namespace moonlight::auto_bitrate;
+    moonlight::StreamTally tally;
+    Feed from;
+    Reader reader;
+    Second second;
+    Automatic automatic;
+    unsigned lowered_at = 0;
+    for (uint64_t now = 1; now <= 12 && !lowered_at; ++now)
+    {
+        if (now == 10)
+            from.overloads.fetch_add(1);
+        tally.update(now * 1000000u, {now * 9000000u, now * 60u, 0, 0}, 1000, 16666);
+        from.publish(tally);
+        if (reader.next(from, second) && automatic.decide(second, 80, 80) < 80)
+            lowered_at = static_cast<unsigned>(now);
+    }
+    EXPECT_EQ(lowered_at, 10u);
+    EXPECT_EQ(automatic.reason, Reason::Decoder);
 }
 
 TEST(AutoBitrate, ReadsEachSecondOnceAndShowsTheLastReason)

@@ -1342,6 +1342,47 @@ static void keyframe_retry_during_mandatory_wait()
     dispose_owner(state);
 }
 
+static void an_old_queue_is_discarded_for_a_keyframe()
+{
+    DECODE_UNIT unit{};
+    unit.fullLength = sizeof(access_unit);
+    unit.bufferList = &fragment;
+    auto *state = make_state(1, Model::SameCall, 1);
+    video_queue_overflows = 0;
+    moonlight::auto_bitrate::feed.reset();
+    pending_frames = 6;
+    assert(decode(state, &unit, 1, FRAME_TYPE_IDR) == DR_OK);
+    // Each frame has waited 120 ms, and as many wait behind it.
+    int frame = 2, status = DR_OK;
+    const uint64_t start = monotonic_us();
+    unsigned before = decodes;
+    while (status == DR_OK && monotonic_us() - start < 2000000)
+    {
+        sceKernelUsleep(500);
+        before = decodes;
+        unit.enqueueTimeUs = monotonic_us() - 120000;
+        status = decode(state, &unit, frame++, FRAME_TYPE_PFRAME);
+    }
+    assert(status == DR_NEED_IDR);
+    assert(monotonic_us() - start >= moonlight::OverloadGuard::kSustainedUs);
+    // The decoder saw nothing of it: no error and no reset, and the keyframe decodes.
+    assert(decodes == before && resets == 0 && !state->decoder_needs_reset);
+    assert(state->decode_errors == 0 && state->pipeline_faults == 0);
+    assert(state->overload.sustained == 1 && moonlight::auto_bitrate::feed.overloads == 1);
+    pending_frames = 0;
+    unit.enqueueTimeUs = monotonic_us();
+    assert(decode(state, &unit, frame + 6, FRAME_TYPE_IDR) == DR_OK);
+    assert(resets == 0 && state->overload.recovered == 1);
+    // A queue that moonlight-common-c discarded counts as well.
+    ++video_queue_overflows;
+    unit.enqueueTimeUs = monotonic_us();
+    assert(decode(state, &unit, frame + 7, FRAME_TYPE_IDR) == DR_OK);
+    assert(state->overload.overflows == 1 && moonlight::auto_bitrate::feed.overloads == 2);
+    video_queue_overflows = 0;
+    renderer_sync_destroy(state);
+    delete state;
+}
+
 int main()
 {
     stream_aware_owner();
@@ -1359,6 +1400,7 @@ int main()
     classic_depth_one();
     paced_ready_queue_retains_surface_ownership();
     errors_reset_and_bounded_backlog();
+    an_old_queue_is_discarded_for_a_keyframe();
     fallback_to_depth_one();
     presentation_hands_slots_back();
     workers_run_and_join();

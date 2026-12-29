@@ -93,10 +93,9 @@ int main()
     assert(policy.observe(10000000, better, r, 60, 1) == PolicyAction::None);
     assert(policy.observe(12000000, better, r, 60, 1) == PolicyAction::None && policy.kept == 1);
     assert(policy.observe(14000000, w, r, 60, 1) == PolicyAction::None);
-    assert(policy.observe(16000000, w, r, 60, 1) == PolicyAction::Resync);
-    for (uint64_t now = 18000000; now < 100000000; now += 2000000)
+    for (uint64_t now = 16000000; now < 100000000; now += 2000000)
         assert(policy.observe(now, w, r, 60, 1) == PolicyAction::None);
-    assert(policy.resyncs == 1 && policy.trials == 1);
+    assert(policy.trials == 1);
     policy = experimental_policy();
     policy.observe(2000000, w, r, 60, 3);
     policy.observe(4000000, w, r, 60, 3);
@@ -116,7 +115,7 @@ int main()
     no_pressure.bottleneck = classify(no_pressure, 60);
     for (uint64_t now = 2000000; now < 20000000; now += 2000000)
         assert(policy.observe(now, no_pressure, r, 60, 1) == PolicyAction::None);
-    assert(!policy.throughput_exceeded && !policy.resyncs);
+    assert(!policy.throughput_exceeded);
     policy = experimental_policy();
     auto with_loss = w;
     with_loss.losses = 1;

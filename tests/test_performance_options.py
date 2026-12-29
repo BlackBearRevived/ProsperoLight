@@ -34,6 +34,8 @@ class PerformanceOptions(unittest.TestCase):
             "DECODER_PIPELINE_DEPTH": (3, 4),
             "DECODER_CPU_PRIORITY": (720, 256),
             "INPUT_POLL_US": (1000, 0),
+            "DECODER_MAX_QUEUE_MS": (0, 20),
+            "DECODER_STALL_TEST": (2, 3),
         }
         for name, values in cases.items():
             for index, value in enumerate(values):
@@ -42,7 +44,7 @@ class PerformanceOptions(unittest.TestCase):
                         [os.environ.get("HOST_CXX", "clang++"), "-std=c++20",
                          "-fsyntax-only", "-x", "c++", f"-D{name}={value}",
                          "-Iinclude", "-"], cwd=ROOT,
-                        input='#include "moonlight_tuning.hpp"\n', text=True,
+                        input='#include "moonlight_tuning.hpp"\n#include "decoder_overload.hpp"\n', text=True,
                         capture_output=True,
                     )
                     self.assertEqual(result.returncode == 0, index == 0, result.stderr)

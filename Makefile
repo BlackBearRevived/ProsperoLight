@@ -50,10 +50,14 @@ VIDEO_SLICES_PER_FRAME ?= 8
 DECODER_PIPELINE_DEPTH ?= 3
 DECODER_CPU_PRIORITY ?= 700
 INPUT_POLL_US ?= 2000
-# Opt-in experiments: GPU render timestamps, keyframe catch-up after this many
-# queued frames, and reference-frame invalidation instead of keyframes.
+# Longest wait for the H.264/HEVC decoder before its queue is discarded for a
+# keyframe; 0 never does.
+DECODER_MAX_QUEUE_MS ?= 80
+# Developer-only: slows the decoder down, 1 in bursts, 2 all the time.
+DECODER_STALL_TEST ?= 0
+# Opt-in experiments: GPU render timestamps, and reference-frame invalidation
+# instead of keyframes.
 GPU_TIMESTAMPS ?= 0
-CATCHUP_QUEUE_FRAMES ?= 0
 REFERENCE_FRAME_INVALIDATION ?= 0
 # Milliseconds the display is left alone after a stream above 60 Hz or in HDR.
 HFR_SETTLE_MS ?= 100
@@ -91,7 +95,8 @@ APP_DEFINITIONS += DECODER_PIPELINE_DEPTH=$(DECODER_PIPELINE_DEPTH)
 APP_DEFINITIONS += DECODER_CPU_PRIORITY=$(DECODER_CPU_PRIORITY)
 APP_DEFINITIONS += INPUT_POLL_US=$(INPUT_POLL_US)
 APP_DEFINITIONS += PROSPEROLIGHT_GPU_TIMESTAMPS=$(GPU_TIMESTAMPS)
-APP_DEFINITIONS += PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES=$(CATCHUP_QUEUE_FRAMES)
+APP_DEFINITIONS += DECODER_MAX_QUEUE_MS=$(DECODER_MAX_QUEUE_MS)
+APP_DEFINITIONS += DECODER_STALL_TEST=$(DECODER_STALL_TEST)
 APP_DEFINITIONS += PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION=$(REFERENCE_FRAME_INVALIDATION)
 BOILERPLATE_KITS := third_party/ps5-native-app-boilerplate/examples
 APP_INCLUDE_PATHS ?= third_party/ps5-homebrew-ui/src $(BOILERPLATE_KITS)/update-check $(BOILERPLATE_KITS)/self-update .deps/ps5-opengl/current/include include src src/gamestream platform/ps5 third_party/moonlight-common-c/src third_party/moonlight-common-c/enet/include third_party/moonlight-common-c/nanors third_party/moonlight-common-c/nanors/deps third_party/moonlight-common-c/nanors/deps/obl third_party/mbedtls/include third_party/opus/include
@@ -219,7 +224,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
-		include/moonlight_pipeline.hpp \
+		include/moonlight_pipeline.hpp include/decoder_overload.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \

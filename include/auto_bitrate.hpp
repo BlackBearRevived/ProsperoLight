@@ -24,6 +24,7 @@ struct Second
     uint64_t frames = 0, lost = 0;
     bool slow = false; // decoding took longer than the frame rate allows
     uint32_t kbps = 0; // video received
+    bool overloaded = false; // the decoder's queue had to be discarded
 };
 
 /* From the decode owner to the controller thread: running totals, so a reader that
@@ -32,11 +33,12 @@ struct Feed
 {
     std::atomic<uint64_t> frames{0}, lost{0};
     std::atomic<uint32_t> slow{0}, kbps{0}, seconds{0};
+    std::atomic<uint32_t> overloads{0}; // counted at once by the decode owner
 
     void reset()
     {
         frames = lost = 0;
-        slow = kbps = seconds = 0;
+        slow = kbps = seconds = overloads = 0;
     }
     void publish(const StreamTally &stream)
     {
@@ -56,7 +58,7 @@ inline Feed feed;
 struct Reader
 {
     uint64_t frames = 0, lost = 0;
-    uint32_t slow = 0, seconds = 0;
+    uint32_t slow = 0, seconds = 0, overloads = 0;
 
     bool next(const Feed &from, Second &out)
     {
@@ -66,8 +68,10 @@ struct Reader
         const uint64_t all = from.frames.load(std::memory_order_relaxed);
         const uint64_t missing = from.lost.load(std::memory_order_relaxed);
         const uint32_t late = from.slow.load(std::memory_order_relaxed);
+        const uint32_t discarded = from.overloads.load(std::memory_order_relaxed);
         out = {all - frames, missing - lost, late != slow,
-               from.kbps.load(std::memory_order_relaxed)};
+               from.kbps.load(std::memory_order_relaxed), discarded != overloads};
+        overloads = discarded;
         frames = all;
         lost = missing;
         slow = late;
@@ -120,7 +124,8 @@ struct Automatic
             kbps = std::max(kbps, each.kbps);
         }
         const bool network = lossy >= kLossySeconds;
-        if (network || slow >= kSlowSeconds)
+        // A discarded queue is proof enough.
+        if (network || slow >= kSlowSeconds || second.overloaded)
         {
             // A quiet stream that loses a frame now and then has another problem. Heavy
             // loss is one of too much data, however little of it arrives.

@@ -192,3 +192,7 @@ longer selects a fixed four/six-slot allocation. Inspect stream-required DPB,
 configured native capacity, allocation bytes and lifecycle counters separately.
 See [decoder lifecycle validation](design/VIDEODEC2_LIFECYCLE.md) for Test Lab
 profiles and first-ready/decoded/presented software-clock interpretation.
+
+After a lost H.264 or HEVC frame the PC sends a full keyframe. Builds that try to
+recover without one, and how to compare them, are in
+[loss recovery](design/LOSS_RECOVERY.md).

@@ -187,6 +187,8 @@ int main()
     state.slices_requested = 8;
     state.vsync_requested = 1;
     state.decoder_config.max_dpb_frames = 4;
+    state.loss_recovery.decoded(1, true, 1000, 0);
+    state.loss_recovery.decoded(3, false, 41000, 0);
     state.flush_timing.add(1250);
     state.present_wait_timing.add(100);
     state.completion_wait_timing.add(500);
@@ -241,6 +243,10 @@ int main()
     assert(original.find("\"input_poll_us\":" + std::to_string(INPUT_POLL_US)) !=
            std::string::npos);
     assert(original.find("\"udp_packets\":0") != std::string::npos);
+    assert(original.find("\"loss_recovery\":{\"method\":\"keyframe\",\"test_frames\":0,"
+                         "\"refused_after_loss\":0,\"without_keyframe\":{\"count\":1,"
+                         "\"frames_lost\":1,\"gap_mean_us\":40000,\"gap_p99_us\":40000,"
+                         "\"gap_max_us\":40000},\"keyframe\":{\"count\":0,") != std::string::npos);
     assert(!original.empty());
     write_failure = true;
     save_performance_summary(state, input, &options, -1);

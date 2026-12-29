@@ -35,6 +35,11 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
 - `0008-audio-queue-bound.patch`: raises the audio packet queue from 30 to 100 packets.
   An overflow discards the whole queue, and packets held up by a Wi-Fi stall arrive all
   at once. `include/audio_buffer.hpp` limits the latency instead. See #68.
+- `0009-loss-recovery.patch`: ProsperoLight's own. A reference-frame invalidation the
+  host does not answer within 300 ms becomes a keyframe request (upstream waits for 120
+  dropped frames); with `CAPABILITY_INTRA_REFRESH` decoding continues after a loss
+  instead of waiting for a keyframe; and `LiSetVideoLossTest`, which discards received
+  packets for tests. See docs/design/LOSS_RECOVERY.md.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

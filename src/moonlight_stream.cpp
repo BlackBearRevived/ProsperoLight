@@ -75,6 +75,7 @@
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
+#include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "video_decoder_lifecycle.hpp"
 #include "video_parameter_sets.hpp"
@@ -155,14 +156,8 @@
 #ifndef PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES
 #define PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES 0
 #endif
-// Recover from loss by invalidating reference frames instead of a keyframe.
-#ifndef PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION
-#define PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION 0
-#endif
 static_assert(PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES >= 0 && PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES <= 14,
               "catch-up must act before moonlight-common-c's 15-frame queue overflows");
-static_assert(PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION == 0 ||
-              PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION == 1);
 // Punktfunk's NVENC GameStream path reserves five reference frames. A four-deep
 // slot returns OVERSIZE_DECODE. Six slots also fit streams with fewer references.
 
@@ -697,6 +692,7 @@ typedef struct native_renderer_state
     uint64_t parameter_transition_waits;
     uint64_t keyframe_retry_us{};
     uint32_t keyframe_retries{};
+    moonlight::LossRecoveryStats loss_recovery;
     moonlight::video::PipelineSampler pipeline_sampler;
     moonlight::video::RuntimePolicy stream_policy;
     bool policy_keyframe_wait{};
@@ -1047,6 +1043,7 @@ static void save_performance_summary(const native_renderer_state_t &state,
     if (!prosperolight_logs_enabled() || !state.mode || !options)
         return;
     static char report[16384];
+    const auto recovery = moonlight::loss_recovery(state.mode && state.mode->codec_type == 1);
     const auto &agc = native_agc_performance();
     const auto network = ps5_network_metrics_read();
     const auto placement = ps5_thread_placement_stats();
@@ -1116,7 +1113,8 @@ static void save_performance_summary(const native_renderer_state_t &state,
              state.drain_calls, state.drain_faults, state.decoder_recreations,
              state.create_attempts, state.decoder_cores, (unsigned long long)state.decoder_cpu_mask,
              (unsigned long long)state.requested_cpu_mask, DECODER_CPU_PRIORITY,
-             state.decoder_config.max_dpb_frames, PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION,
+             state.decoder_config.max_dpb_frames,
+             recovery == moonlight::LossRecovery::InvalidateReferences ? 1 : 0,
              PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES, state.flush_calls, state.decoder_delayed,
              state.observed_slices_min, state.observed_slices_max, state.layout_samples);
     ok = ok &&
@@ -1129,6 +1127,32 @@ static void save_performance_summary(const native_renderer_state_t &state,
                              "\"decoder_keyframe_retries\":%u,\n",
                              (unsigned long long)state.parameter_transition_waits,
                              state.keyframe_retries);
+    ok = ok &&
+         report_append(
+             report, sizeof(report), &length,
+             "\"loss_recovery\":{\"method\":\"%s\",\"test_frames\":%d,\"refused_after_loss\":%u,"
+             "\"without_keyframe\":{\"count\":%llu,\"frames_lost\":%llu,\"gap_mean_us\":%llu,"
+             "\"gap_p99_us\":%llu,\"gap_max_us\":%llu},"
+             "\"keyframe\":{\"count\":%llu,\"frames_lost\":%llu,\"gap_mean_us\":%llu,"
+             "\"gap_p99_us\":%llu,\"gap_max_us\":%llu}},\n",
+             moonlight::name(recovery), PROSPEROLIGHT_LOSS_TEST_FRAMES,
+             state.loss_recovery.refused_after_loss,
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.count,
+             (unsigned long long)state.loss_recovery.without_keyframe.frames_lost,
+             (unsigned long long)(state.loss_recovery.without_keyframe.gap.count
+                                      ? state.loss_recovery.without_keyframe.gap.total_us /
+                                            state.loss_recovery.without_keyframe.gap.count
+                                      : 0),
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.percentile(99),
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.max_us,
+             (unsigned long long)state.loss_recovery.keyframe.gap.count,
+             (unsigned long long)state.loss_recovery.keyframe.frames_lost,
+             (unsigned long long)(state.loss_recovery.keyframe.gap.count
+                                      ? state.loss_recovery.keyframe.gap.total_us /
+                                            state.loss_recovery.keyframe.gap.count
+                                      : 0),
+             (unsigned long long)state.loss_recovery.keyframe.gap.percentile(99),
+             (unsigned long long)state.loss_recovery.keyframe.gap.max_us);
     const auto &window = state.pipeline_sampler.last;
     const auto &features = state.active_pps_features;
     ok = ok &&
@@ -3396,7 +3420,15 @@ static void *video_decode_thread(void *context)
         }
         const auto graph_arrival = decode_unit->enqueueTimeUs;
         const auto graph_number = uint32_t(decode_unit->frameNumber);
+        const uint32_t epoch = video_recovery_epoch.load(std::memory_order_relaxed);
+        const bool idr = decode_unit->frameType == FRAME_TYPE_IDR;
+        const uint32_t decode_calls = state->decode_calls;
         const int status = decode_access_unit(state, decode_unit, &busy_us);
+        // Frames skipped while waiting for a keyframe never reach the decoder.
+        if (status == DR_NEED_IDR)
+            state->loss_recovery.refused(decode_unit->frameNumber, idr, epoch);
+        else if (state->decode_calls != decode_calls)
+            state->loss_recovery.decoded(decode_unit->frameNumber, idr, monotonic_us(), epoch);
         LiCompleteVideoFrame(handle, status);
         if (status == DR_NEED_IDR)
         {
@@ -3939,10 +3971,13 @@ static void prepare_video_callbacks(uint32_t slices, bool h264)
     moonlight_video_callbacks.submitDecodeUnit = nullptr;
     moonlight_video_callbacks.capabilities =
         CAPABILITY_PULL_RENDERER | CAPABILITY_SLICES_PER_FRAME(slices);
-    if (PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION)
+    const auto recovery = moonlight::loss_recovery(h264);
+    if (recovery == moonlight::LossRecovery::InvalidateReferences)
         moonlight_video_callbacks.capabilities |=
             h264 ? CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC
                  : CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC;
+    else if (recovery == moonlight::LossRecovery::IntraRefresh)
+        moonlight_video_callbacks.capabilities |= CAPABILITY_INTRA_REFRESH;
 }
 
 static int moonlight_renderer_setup(int video_format, int width, int height, int redraw_rate,
@@ -8056,6 +8091,7 @@ configure_stream:
     std::atomic_store_explicit(&video_queue_overflows, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&video_unrecoverable_frames, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&connection_failed_stage, 0, std::memory_order_relaxed);
+    LiSetVideoLossTest(use_pyrowave ? 0u : PROSPEROLIGHT_LOSS_TEST_FRAMES);
     if (!use_pyrowave)
         prepare_video_callbacks(stream_slices, mode->codec_type == 1u);
 #if PROSPEROLIGHT_PYROWAVE

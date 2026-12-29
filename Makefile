@@ -45,7 +45,7 @@ override LAN_TELEMETRY := 0
 BUILD_LABEL ?= test-lab-development
 export BUILD_LABEL
 endif
-# Slices above 1080p, adaptive Videodec2 depth (the Classic setting is depth 1).
+# Slices requested per frame (1-16), adaptive Videodec2 depth (the Classic setting is depth 1).
 VIDEO_SLICES_PER_FRAME ?= 8
 DECODER_PIPELINE_DEPTH ?= 3
 DECODER_CPU_PRIORITY ?= 700

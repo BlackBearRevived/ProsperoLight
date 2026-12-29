@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// Slices requested above 1080p; 1080p keeps at most four.
+// Slices requested from the host at every resolution; a Test Lab profile may override it.
 #ifndef VIDEO_SLICES_PER_FRAME
 #define VIDEO_SLICES_PER_FRAME 8
 #endif
@@ -22,13 +22,23 @@
 #define INPUT_POLL_US 2000
 #endif
 
-static_assert(VIDEO_SLICES_PER_FRAME >= 1 && VIDEO_SLICES_PER_FRAME <= 8);
+static_assert(VIDEO_SLICES_PER_FRAME >= 1 && VIDEO_SLICES_PER_FRAME <= 16);
 static_assert(DECODER_PIPELINE_DEPTH >= 1 && DECODER_PIPELINE_DEPTH <= 3);
 static_assert(DECODER_CPU_PRIORITY >= 700 && DECODER_CPU_PRIORITY <= 767);
 static_assert(INPUT_POLL_US >= 1000 && INPUT_POLL_US <= 4000);
 
 namespace moonlight
 {
+constexpr uint32_t kMaxVideoSlices = 16;
+
+// Zero asks for the build's default.
+constexpr uint32_t requested_video_slices(uint32_t override_slices)
+{
+    if (!override_slices)
+        return VIDEO_SLICES_PER_FRAME;
+    return override_slices < kMaxVideoSlices ? override_slices : kMaxVideoSlices;
+}
+
 // Poll work is part of the interval, not extra latency added to it. Always
 // yield after an overrun, never spin or replay obsolete input samples.
 inline uint32_t input_poll_delay(uint64_t start, uint64_t now, uint32_t interval)

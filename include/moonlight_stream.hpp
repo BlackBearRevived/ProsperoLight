@@ -64,6 +64,7 @@ extern "C"
         uint32_t vsync_enabled;
         uint32_t decoder_pipeline; /* MOONLIGHT_DECODER_PIPELINE_* */
         uint32_t decoder_cores;    /* 3-5 physical cores for Videodec2 workers */
+        uint32_t slices_per_frame; /* 1-16 requested from the PC; 0: the build default */
         moonlight_session_overrides_t session_overrides;
         moonlight_game_options_t game;
         /* NULL shows a black screen until the first picture */

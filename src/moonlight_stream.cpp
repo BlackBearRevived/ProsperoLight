@@ -7636,7 +7636,8 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                          : MOONLIGHT_DECODER_CORES_DEFAULT;
     const uint32_t vsync_enabled = !options || options->vsync_enabled ? 1u : 0u;
     // Request slice parallelism; the best count depends on codec and workload.
-    const uint32_t stream_slices = VIDEO_SLICES_PER_FRAME;
+    const uint32_t stream_slices =
+        moonlight::requested_video_slices(options ? options->slices_per_frame : 0u);
 
     renderer.owned_resources = make_decoder_resources();
     renderer.owned_input_start = renderer.owned_frame_start = -1;

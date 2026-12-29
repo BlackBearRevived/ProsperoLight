@@ -30,9 +30,22 @@ def saturation(previous, current):
     return b <= a*1.03 and bf < af*.95
 
 
+def decoder_load_changes():
+    """Matched cores x slices runs with 100-250 KB frames, at a rate the decoder keeps up with.
+
+    4K60 at 75 and 130 Mbps gives large frames without a queue. The 35 Mbps runs repeat both
+    core counts on small frames. The second pass is reversed, so slow drift does not favour
+    one condition.
+    """
+    changes=[dict(decoder_cores=cores,slices_per_frame=slices,bitrate_mbps=rate)
+             for rate in (75,130) for slices in (8,10,12,16) for cores in (3,5)]
+    changes+=[dict(decoder_cores=cores,slices_per_frame=8,bitrate_mbps=35) for cores in (3,5)]
+    return changes+changes[::-1]
+
+
 def benchmark_profiles(profile, name):
     """Plans request modes; each real run independently checks support."""
-    names={'native-4k120','pyrowave-4k120','hevc-hdr10','pyrowave-chroma-hdr','pacing','soak','decoder-regression'}
+    names={'native-4k120','pyrowave-4k120','hevc-hdr10','pyrowave-chroma-hdr','pacing','soak','decoder-regression','decoder-load'}
     if name not in names:raise ValueError('UNKNOWN_BENCHMARK_PLAN')
     base=copy.deepcopy(profile);base.pop('run_id',None)
     client=base['client'];timing=base.setdefault('timing',{})
@@ -42,11 +55,16 @@ def benchmark_profiles(profile, name):
     if name.startswith('native') or name=='hevc-hdr10':
         client.update(codec='hevc',chroma='420',hdr=name=='hevc-hdr10',decoder_pipeline='classic',decoder_cores=3)
     if name.startswith('pyrowave'):
-        client.update(codec='pyrowave');client.pop('decoder_pipeline',None);client.pop('decoder_cores',None)
+        client.update(codec='pyrowave');client.pop('decoder_pipeline',None);client.pop('decoder_cores',None);client.pop('slices_per_frame',None)
     if name.endswith('4k120'):
         client.update(resolution='2160p',fps=120,hdr=False,chroma='420',bitrate_mbps=80)
         base['host_stimulus'].update(render_width=3840,render_height=2160,fps=240,update_hz=240)
     combinations=[{}]
+    if name=='decoder-load':
+        if client.get('codec') not in ('h264','hevc'):raise ValueError('DECODER_LOAD_REQUIRES_H264_OR_HEVC')
+        client.update(resolution='2160p',fps=60,hdr=False,chroma='420',decoder_pipeline='classic')
+        base['host_stimulus'].update(render_width=3840,render_height=2160,fps=120,update_hz=120)
+        combinations=decoder_load_changes()
     if name=='pyrowave-chroma-hdr':combinations=[dict(chroma=chroma,hdr=hdr) for chroma in ('420','444') for hdr in (False,True)]
     if name=='pacing':combinations=[dict(pacing=pacing,vsync=pacing!='unpaced') for pacing in ('unpaced','paced','vrr')]
     if name=='soak':timing['measure_seconds']=120

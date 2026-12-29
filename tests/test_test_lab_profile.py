@@ -81,6 +81,19 @@ int main() {
     assert(resolved.video_codec==1 && resolved.hdr_enabled==0 && resolved.chroma_sampling==0);
     assert(resolved.stream_resolution==0 && resolved.stream_fps==60 && resolved.bitrate_kbps==20000);
     assert(resolved.vsync_enabled==1 && resolved.decoder_pipeline==0 && resolved.decoder_cores==3);
+    assert(resolved.slices_per_frame==0); // the build default unless a profile asks
+    {
+        std::string sliced(base);sliced.insert(sliced.find("\"pacing\""),"\"slices_per_frame\":16,");
+        TestProfile p16;moonlight_stream_options_t r16{};
+        assert(parse_profile(sliced,"run-1",p16,error) && resolve_profile(p16,saved,host,0,1,r16,error));
+        assert(r16.slices_per_frame==16);
+        for (const char *bad:{"0","17"}) {
+            auto wrong=sliced;wrong.replace(wrong.find(":16,")+1,2,bad);
+            assert(!parse_profile(wrong,"run-1",p16,error));
+        }
+        TestProfile pyro;pyro.codec=MOONLIGHT_VIDEO_CODEC_PYROWAVE;pyro.slices=10;
+        assert(!resolve_profile(pyro,saved,host,0,1,r16,error) && error=="UNSUPPORTED_DECODER_CONTROLS");
+    }
     auto o=resolved.session_overrides;
     assert(o.enabled && o.pacing==1 && o.vrr_profile==2 && o.extensions && o.host_vrr==1);
     assert(o.network_mode==static_cast<unsigned>(host.network_mode));

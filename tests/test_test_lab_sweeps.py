@@ -34,6 +34,20 @@ class SweepTests(unittest.TestCase):
         self.assertEqual([p['client']['pacing'] for p in benchmark_profiles(BASE,'pacing')],['unpaced','paced','vrr'])
         self.assertEqual(benchmark_profiles(BASE,'soak')[0]['timing']['measure_seconds'],120)
 
+    def test_decoder_load_plan_is_matched_and_balanced(self):
+        clients=[p['client'] for p in benchmark_profiles(BASE,'decoder-load')]
+        self.assertEqual(len(clients),36)
+        def runs(cores,slices):
+            return sorted(c['bitrate_mbps'] for c in clients
+                          if (c['decoder_cores'],c['slices_per_frame'])==(cores,slices))
+        for slices in (8,10,12,16):
+            self.assertEqual(runs(3,slices),runs(5,slices))
+            self.assertEqual([r for r in runs(3,slices) if r>35],[75,75,130,130])
+        self.assertEqual(clients,clients[::-1])
+        self.assertTrue(all((c['resolution'],c['fps'],c['decoder_pipeline'])==('2160p',60,'classic') for c in clients))
+        pyro=copy.deepcopy(BASE);pyro['client']['codec']='pyrowave'
+        with self.assertRaises(ValueError):benchmark_profiles(pyro,'decoder-load')
+
     def test_saturation_requires_measured_plateau_and_fps_drop(self):
         def report(mbps,fps):return {'analysis':{'metrics':{'actual_mbps':mbps,'unique_presented_fps':fps}}}
         self.assertTrue(saturation(report(20,60),report(20.5,54)))

@@ -747,6 +747,11 @@ static bool library_accepts_video_callbacks()
     return true;
 }
 
+static int recovery_capability(int method, int invalidation)
+{
+    return method == 1 ? invalidation : method == 2 ? CAPABILITY_INTRA_REFRESH : 0;
+}
+
 static void every_connection_of_a_process_is_accepted()
 {
     for (unsigned connection = 0; connection < 3; ++connection)
@@ -755,9 +760,8 @@ static void every_connection_of_a_process_is_accepted()
         prepare_video_callbacks(slices, false);
         assert(moonlight_video_callbacks.capabilities ==
                (CAPABILITY_PULL_RENDERER | CAPABILITY_SLICES_PER_FRAME(slices) |
-                (PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION
-                     ? CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC
-                     : 0)));
+                recovery_capability(PROSPEROLIGHT_LOSS_RECOVERY_HEVC,
+                                    CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC)));
         assert(library_accepts_video_callbacks());
         // The library has now filled the empty submit slot in our struct: left
         // like this, the next connection would be refused.
@@ -765,9 +769,10 @@ static void every_connection_of_a_process_is_accepted()
         assert(!library_accepts_video_callbacks());
     }
     prepare_video_callbacks(8, true);
-    assert(bool(moonlight_video_callbacks.capabilities &
-                CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC) ==
-           bool(PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION));
+    assert(moonlight_video_callbacks.capabilities ==
+           (CAPABILITY_PULL_RENDERER | CAPABILITY_SLICES_PER_FRAME(8) |
+            recovery_capability(PROSPEROLIGHT_LOSS_RECOVERY_H264,
+                                CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC)));
     assert(moonlight_video_callbacks.submitDecodeUnit == nullptr);
     assert(moonlight_video_callbacks.setup == moonlight_renderer_setup);
 }

@@ -155,6 +155,14 @@ eight-channel AudioOut layout, with `SL` and `SR` zero-filled. If the
 eight-channel port cannot be opened before negotiation, the session requests
 stereo instead.
 
+Decoded audio goes through `moonlight::AudioBuffer` (`include/audio_buffer.hpp`) to an
+output thread that always gives AudioOut a full grain, so a late network never blocks the
+decoder or stops the port. The buffer keeps about 13 ms on a clean link. Dropouts less
+than ten seconds apart grow it, up to 150 ms, and it shrinks again after 30 quiet
+seconds. What a Wi-Fi stall leaves behind is skipped once, with a crossfade, instead of
+staying as delay. `performance-last.json` reports `audio_underruns`, `audio_silent_ms`,
+`audio_trimmed_ms` and `audio_reserve_ms_high_water`.
+
 ## Where files are kept
 
 `storage::Initialize()` (`src/app_storage.cpp`) is the first call in `main`,

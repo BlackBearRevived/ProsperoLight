@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "test_lab_profile.hpp"
+#include "moonlight_tuning.hpp"
 #include <cctype>
 #include <cstdio>
 #include <map>
@@ -248,8 +249,8 @@ bool parse_profile(std::string_view json, std::string_view expected_id, TestProf
     auto client = field(root, "client");
     if (!client ||
         !known(*client, {"host", "app", "codec", "chroma", "hdr", "resolution", "fps",
-                         "bitrate_mbps", "vsync", "decoder_pipeline", "decoder_cores", "pacing",
-                         "vrr_profile", "host_extensions"}) ||
+                         "bitrate_mbps", "vsync", "decoder_pipeline", "decoder_cores",
+                         "slices_per_frame", "pacing", "vrr_profile", "host_extensions"}) ||
         !text(*client, "host", p.host, true) || p.host.size() > 127 ||
         !text(*client, "app", p.app, true) || p.app.size() > 127 ||
         !choice(*client, "codec", p.codec, {"h264", "hevc", "pyrowave"}) ||
@@ -260,8 +261,9 @@ bool parse_profile(std::string_view json, std::string_view expected_id, TestProf
         !choice(*client, "vrr_profile", p.vrr_profile, {"low-latency", "balanced", "smooth"}) ||
         !integer(*client, "fps", p.fps, 30, 120) ||
         !integer(*client, "bitrate_mbps", p.bitrate_mbps, 1, 1000) ||
-        !integer(*client, "decoder_cores", p.cores, 3, 5) || !flag(*client, "hdr", p.hdr) ||
-        !flag(*client, "vsync", p.vsync))
+        !integer(*client, "decoder_cores", p.cores, 3, 5) ||
+        !integer(*client, "slices_per_frame", p.slices, 1, moonlight::kMaxVideoSlices) ||
+        !flag(*client, "hdr", p.hdr) || !flag(*client, "vsync", p.vsync))
         return false;
     if (auto ext = field(*client, "host_extensions"))
     {
@@ -399,6 +401,8 @@ bool resolve_profile(const TestProfile &p, const moonlight_stream_options_t &sav
         result.decoder_pipeline = *p.pipeline;
     if (p.cores)
         result.decoder_cores = *p.cores;
+    if (p.slices)
+        result.slices_per_frame = *p.slices;
     if (p.hdr)
         result.hdr_enabled = *p.hdr;
     if (p.vsync)
@@ -427,7 +431,7 @@ bool resolve_profile(const TestProfile &p, const moonlight_stream_options_t &sav
         error = "HOST_EXTENSIONS_DISABLED";
         return false;
     }
-    if (result.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE && (p.pipeline || p.cores))
+    if (result.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE && (p.pipeline || p.cores || p.slices))
     {
         error = "UNSUPPORTED_DECODER_CONTROLS";
         return false;
@@ -445,14 +449,14 @@ bool write_resolved_options(FILE *f, const moonlight_stream_options_t &options)
                f,
                ",\"resolved\":{\"codec\":%u,\"chroma\":%u,\"hdr\":%u,\"resolution\":%u,"
                "\"fps\":%u,\"bitrate_kbps\":%u,\"vsync\":%u,\"decoder_pipeline\":%u,\"decoder_"
-               "cores\":%u,"
+               "cores\":%u,\"slices_per_frame\":%u,"
                "\"pacing\":%u,\"vrr_profile\":%u,\"extensions\":%u,\"host_vrr\":%u,\"display\":%u,"
                "\"scale\":%u,\"optimize\":%u,\"mute_host\":%u,\"quit_host\":%u,\"network_mode\":%"
                "u}",
                o.video_codec, o.chroma_sampling, o.hdr_enabled, o.stream_resolution, o.stream_fps,
-               o.bitrate_kbps, o.vsync_enabled, o.decoder_pipeline, o.decoder_cores, s.pacing,
-               s.vrr_profile, s.extensions, s.host_vrr, s.display, s.scale, s.optimize, s.mute_host,
-               s.quit_host, s.network_mode) > 0;
+               o.bitrate_kbps, o.vsync_enabled, o.decoder_pipeline, o.decoder_cores,
+               o.slices_per_frame, s.pacing, s.vrr_profile, s.extensions, s.host_vrr, s.display,
+               s.scale, s.optimize, s.mute_host, s.quit_host, s.network_mode) > 0;
 }
 
 bool write_profile_status(std::string_view id, const char *state, unsigned sequence,

@@ -45,7 +45,7 @@ override LAN_TELEMETRY := 0
 BUILD_LABEL ?= test-lab-development
 export BUILD_LABEL
 endif
-# Slices above 1080p, adaptive Videodec2 depth (the Classic setting is depth 1).
+# Slices requested per frame (1-16), adaptive Videodec2 depth (the Classic setting is depth 1).
 VIDEO_SLICES_PER_FRAME ?= 8
 DECODER_PIPELINE_DEPTH ?= 3
 DECODER_CPU_PRIORITY ?= 700
@@ -55,10 +55,15 @@ INPUT_POLL_US ?= 2000
 DECODER_MAX_QUEUE_MS ?= 80
 # Developer-only: slows the decoder down, 1 in bursts, 2 all the time.
 DECODER_STALL_TEST ?= 0
-# Opt-in experiments: GPU render timestamps, and reference-frame invalidation
-# instead of keyframes.
+# Opt-in experiment: GPU render timestamps.
 GPU_TIMESTAMPS ?= 0
+# Recovery from a lost frame, for each codec: 0 keyframe, 1 reference-frame
+# invalidation, 2 intra refresh. REFERENCE_FRAME_INVALIDATION=1 sets both to 1.
 REFERENCE_FRAME_INVALIDATION ?= 0
+LOSS_RECOVERY_H264 ?= $(REFERENCE_FRAME_INVALIDATION)
+LOSS_RECOVERY_HEVC ?= $(REFERENCE_FRAME_INVALIDATION)
+# Developer-only: loses one received H.264/HEVC frame in every N; 0 loses none.
+LOSS_TEST_FRAMES ?= 0
 # Milliseconds the display is left alone after a stream above 60 Hz or in HDR.
 HFR_SETTLE_MS ?= 100
 APP_DEFINITIONS ?= GL_GLEXT_PROTOTYPES=1
@@ -97,7 +102,9 @@ APP_DEFINITIONS += INPUT_POLL_US=$(INPUT_POLL_US)
 APP_DEFINITIONS += PROSPEROLIGHT_GPU_TIMESTAMPS=$(GPU_TIMESTAMPS)
 APP_DEFINITIONS += DECODER_MAX_QUEUE_MS=$(DECODER_MAX_QUEUE_MS)
 APP_DEFINITIONS += DECODER_STALL_TEST=$(DECODER_STALL_TEST)
-APP_DEFINITIONS += PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION=$(REFERENCE_FRAME_INVALIDATION)
+APP_DEFINITIONS += PROSPEROLIGHT_LOSS_RECOVERY_H264=$(LOSS_RECOVERY_H264)
+APP_DEFINITIONS += PROSPEROLIGHT_LOSS_RECOVERY_HEVC=$(LOSS_RECOVERY_HEVC)
+APP_DEFINITIONS += PROSPEROLIGHT_LOSS_TEST_FRAMES=$(LOSS_TEST_FRAMES)
 BOILERPLATE_KITS := third_party/ps5-native-app-boilerplate/examples
 APP_INCLUDE_PATHS ?= third_party/ps5-homebrew-ui/src $(BOILERPLATE_KITS)/update-check $(BOILERPLATE_KITS)/self-update .deps/ps5-opengl/current/include include src src/gamestream platform/ps5 third_party/moonlight-common-c/src third_party/moonlight-common-c/enet/include third_party/moonlight-common-c/nanors third_party/moonlight-common-c/nanors/deps third_party/moonlight-common-c/nanors/deps/obl third_party/mbedtls/include third_party/opus/include
 APP_STATIC_ARCHIVES ?= .deps/ps5-opengl/libps5opengl-group.a build/stream-deps/libmoonlight-common-c.a build/stream-deps/libopus.a build/stream-deps/libmbedtls.a build/stream-deps/libmbedx509.a build/stream-deps/libmbedcrypto.a
@@ -224,7 +231,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
-		include/moonlight_pipeline.hpp include/decoder_overload.hpp \
+		include/moonlight_pipeline.hpp include/decoder_overload.hpp include/loss_recovery.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
@@ -344,6 +351,12 @@ test-performance-guards: test-video-lifecycle | source-deps
 		-o build/tests/decoder_pipeline
 	@build/tests/decoder_pipeline
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
+		-DPROSPEROLIGHT_LOSS_RECOVERY_H264=2 -DPROSPEROLIGHT_LOSS_RECOVERY_HEVC=1 -Iinclude -Isrc -Iplatform/ps5 \
+		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
+		tests/test_decoder_pipeline.cpp build/tests/fake_callbacks.o $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
+		-o build/tests/decoder_pipeline_recovery
+	@build/tests/decoder_pipeline_recovery
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Wno-unused-function -Wno-missing-field-initializers \
 		-Iinclude -Isrc -Iplatform/ps5 \
 		-Ithird_party/opus/include -Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
 		tests/test_controllers.cpp tests/test_primary_controller.cpp src/moonlight_config.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
@@ -352,6 +365,14 @@ test-performance-guards: test-video-lifecycle | source-deps
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_waveform.cpp src/ps5_waveform.cpp src/ps5_waveform_policy.cpp $(HOST_TEST_LDFLAGS) -o build/tests/waveform
 	@build/tests/waveform
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude \
+		tests/test_audio_buffer.cpp $(HOST_TEST_LDFLAGS) -o build/tests/audio_buffer
+	@build/tests/audio_buffer
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -g -fsanitize=thread -pthread -Wno-unused-function \
+		-Wno-missing-field-initializers -Iinclude -Isrc -Iplatform/ps5 -Ithird_party/opus/include \
+		-Ithird_party/mbedtls/include -Ithird_party/moonlight-common-c/src \
+		tests/test_audio_playout.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) -o build/tests/audio_playout
+	@build/tests/audio_playout
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Ithird_party/moonlight-common-c/src \
 		tests/test_speaker.cpp src/ps5_speaker.cpp $(HOST_TEST_LDFLAGS) -o build/tests/speaker
 	@build/tests/speaker

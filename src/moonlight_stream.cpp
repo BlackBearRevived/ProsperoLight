@@ -6,6 +6,7 @@
 
 /* Native game Moonlight/Sunshine Videodec2 zero-copy stream. */
 
+#include "audio_buffer.hpp"
 #include "client_preferences.hpp"
 #include "video_calibration.hpp"
 #include "hdr_tone_mapping.hpp"
@@ -75,6 +76,7 @@
 #include <string>
 #include "moonlight_performance.hpp"
 #include "decoder_overload.hpp"
+#include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "video_decoder_lifecycle.hpp"
 #include "video_parameter_sets.hpp"
@@ -119,7 +121,6 @@
 #define AUDIO_51_CHANNELS 6u
 #define AUDIO_71_CHANNELS 8u
 #define AUDIO_MAX_CHANNELS 8u
-#define AUDIO_RING_FRAMES (AUDIO_GRAIN_FRAMES * 6u)
 #define AUDIO_DECODE_MAX_FRAMES 5760u
 #define AUDIO_OUT_ALREADY_INIT UINT32_C(0x8026000e)
 #define PS5_AUDIO_USER_SYSTEM 0xff
@@ -150,12 +151,6 @@
 #ifndef PROSPEROLIGHT_STREAM_SELF_TEST_FPS
 #define PROSPEROLIGHT_STREAM_SELF_TEST_FPS 0
 #endif
-// Recover from loss by invalidating reference frames instead of a keyframe.
-#ifndef PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION
-#define PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION 0
-#endif
-static_assert(PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION == 0 ||
-              PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION == 1);
 // Punktfunk's NVENC GameStream path reserves five reference frames. A four-deep
 // slot returns OVERSIZE_DECODE. Six slots also fit streams with fewer references.
 
@@ -510,7 +505,6 @@ typedef struct ps5_audio_state
     int32_t init_result, open_result, drain_result, close_result;
     int32_t handle, opus_error;
     int channels, output_channels, samples_per_frame;
-    uint32_t ring_head, ring_tail, ring_count;
     uint32_t packets, plc_packets, decode_errors;
     uint32_t output_calls, output_errors, overruns;
     uint32_t packet_samples_min, packet_samples_max, packet_sample_mismatches;
@@ -524,9 +518,8 @@ typedef struct ps5_audio_state
     moonlight::TimingHistogram decode_timing, output_timing;
     uint32_t pending_ms_high_water, ring_high_water, catchup_packets;
     uint64_t catchup_frames;
-    int16_t ring[AUDIO_RING_FRAMES * AUDIO_MAX_CHANNELS];
-    int16_t output[AUDIO_GRAIN_FRAMES * AUDIO_MAX_CHANNELS];
     int16_t decoded[AUDIO_DECODE_MAX_FRAMES * AUDIO_MAX_CHANNELS];
+    int16_t arranged[AUDIO_DECODE_MAX_FRAMES * AUDIO_MAX_CHANNELS];
 } ps5_audio_state_t;
 
 static ps5_audio_state_t make_audio_state()
@@ -541,6 +534,17 @@ static ps5_audio_state_t make_audio_state()
 }
 
 static ps5_audio_state_t audio_state = make_audio_state();
+
+// The decoder callback fills the buffer; the output thread empties it at the speed of
+// the hardware. `lock` guards `buffer` and `stop`.
+struct AudioPlayout
+{
+    pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_t thread{};
+    moonlight::AudioBuffer buffer;
+    bool started{}, stop{};
+};
+static AudioPlayout audio_playout;
 
 extern "C"
 {
@@ -681,6 +685,7 @@ typedef struct native_renderer_state
     uint64_t parameter_transition_waits;
     uint64_t keyframe_retry_us{};
     uint32_t keyframe_retries{};
+    moonlight::LossRecoveryStats loss_recovery;
     moonlight::video::PipelineSampler pipeline_sampler;
     moonlight::video::RuntimePolicy stream_policy;
     bool policy_keyframe_wait{};
@@ -1031,6 +1036,7 @@ static void save_performance_summary(const native_renderer_state_t &state,
     if (!prosperolight_logs_enabled() || !state.mode || !options)
         return;
     static char report[16384];
+    const auto recovery = moonlight::loss_recovery(state.mode && state.mode->codec_type == 1);
     const auto &agc = native_agc_performance();
     const auto network = ps5_network_metrics_read();
     const auto placement = ps5_thread_placement_stats();
@@ -1099,9 +1105,10 @@ static void save_performance_summary(const native_renderer_state_t &state,
              state.drain_calls, state.drain_faults, state.decoder_recreations,
              state.create_attempts, state.decoder_cores, (unsigned long long)state.decoder_cpu_mask,
              (unsigned long long)state.requested_cpu_mask, DECODER_CPU_PRIORITY,
-             state.decoder_config.max_dpb_frames, PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION,
-             state.flush_calls, state.decoder_delayed, state.observed_slices_min,
-             state.observed_slices_max, state.layout_samples);
+             state.decoder_config.max_dpb_frames,
+             recovery == moonlight::LossRecovery::InvalidateReferences ? 1 : 0, state.flush_calls,
+             state.decoder_delayed, state.observed_slices_min, state.observed_slices_max,
+             state.layout_samples);
     ok = ok &&
          report_append(report, sizeof(report), &length,
                        "\"decoder_test_capacity_decoded_before\":%u,\"decoder_test_capacity_"
@@ -1112,6 +1119,32 @@ static void save_performance_summary(const native_renderer_state_t &state,
                              "\"decoder_keyframe_retries\":%u,\n",
                              (unsigned long long)state.parameter_transition_waits,
                              state.keyframe_retries);
+    ok = ok &&
+         report_append(
+             report, sizeof(report), &length,
+             "\"loss_recovery\":{\"method\":\"%s\",\"test_frames\":%d,\"refused_after_loss\":%u,"
+             "\"without_keyframe\":{\"count\":%llu,\"frames_lost\":%llu,\"gap_mean_us\":%llu,"
+             "\"gap_p99_us\":%llu,\"gap_max_us\":%llu},"
+             "\"keyframe\":{\"count\":%llu,\"frames_lost\":%llu,\"gap_mean_us\":%llu,"
+             "\"gap_p99_us\":%llu,\"gap_max_us\":%llu}},\n",
+             moonlight::name(recovery), PROSPEROLIGHT_LOSS_TEST_FRAMES,
+             state.loss_recovery.refused_after_loss,
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.count,
+             (unsigned long long)state.loss_recovery.without_keyframe.frames_lost,
+             (unsigned long long)(state.loss_recovery.without_keyframe.gap.count
+                                      ? state.loss_recovery.without_keyframe.gap.total_us /
+                                            state.loss_recovery.without_keyframe.gap.count
+                                      : 0),
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.percentile(99),
+             (unsigned long long)state.loss_recovery.without_keyframe.gap.max_us,
+             (unsigned long long)state.loss_recovery.keyframe.gap.count,
+             (unsigned long long)state.loss_recovery.keyframe.frames_lost,
+             (unsigned long long)(state.loss_recovery.keyframe.gap.count
+                                      ? state.loss_recovery.keyframe.gap.total_us /
+                                            state.loss_recovery.keyframe.gap.count
+                                      : 0),
+             (unsigned long long)state.loss_recovery.keyframe.gap.percentile(99),
+             (unsigned long long)state.loss_recovery.keyframe.gap.max_us);
     const auto &window = state.pipeline_sampler.last;
     const auto &features = state.active_pps_features;
     ok = ok &&
@@ -1302,13 +1335,16 @@ static void save_performance_summary(const native_renderer_state_t &state,
                              controller_summary.peak, controller_summary.arrivals,
                              controller_summary.removals, controller_summary.open_errors,
                              controller_summary.send_errors, controller_summary.scan_errors);
+    const auto &audio_stats = audio_playout.buffer.stats();
     ok = ok &&
          report_append(
              report, sizeof(report), &length,
              "\"audio_pending_ms_high_water\":%u,\"audio_ring_frames_high_water\":%u,"
              "\"audio_catchup_packets\":%u,\"audio_catchup_frames\":%llu,"
              "\"audio_decode_errors\":%u,\"audio_output_errors\":%u,"
-             "\"audio_ring_overruns\":%u,"
+             "\"audio_ring_overruns\":%u,\"audio_underruns\":%u,"
+             "\"audio_silent_ms\":%llu,\"audio_trims\":%u,\"audio_trimmed_ms\":%llu,"
+             "\"audio_reserve_ms\":%u,\"audio_reserve_ms_high_water\":%u,"
              "\"udp_packets\":%llu,\"udp_bytes\":%llu,\"udp_receive_errors\":%llu,"
              "\"socket_poll_calls\":%llu,\"socket_heap_polls\":%llu,"
              "\"rcvbuf_requests\":%llu,\"rcvbuf_failures\":%llu,"
@@ -1316,6 +1352,9 @@ static void save_performance_summary(const native_renderer_state_t &state,
              audio_state.pending_ms_high_water, audio_state.ring_high_water,
              audio_state.catchup_packets, (unsigned long long)audio_state.catchup_frames,
              audio_state.decode_errors, audio_state.output_errors, audio_state.overruns,
+             audio_stats.underruns, (unsigned long long)audio_stats.silent_frames / 48u,
+             audio_stats.trims, (unsigned long long)audio_stats.trimmed_frames / 48u,
+             audio_playout.buffer.reserve() / 48u, audio_stats.reserve_high_water / 48u,
              (unsigned long long)network.packets, (unsigned long long)network.bytes,
              (unsigned long long)network.receive_errors, (unsigned long long)network.poll_calls,
              (unsigned long long)network.heap_polls, (unsigned long long)network.buffer_requests,
@@ -2826,8 +2865,7 @@ static bool decoder_overloaded(native_renderer_state_t *state, uint64_t now, uin
              "Native decoder overload: action=%s queue_age_ms=%llu pending=%d recoveries=%u "
              "overflows=%u",
              action == Action::Recover ? "recover" : "warn", (unsigned long long)(age_us / 1000u),
-             pending, state->overload.growing + state->overload.sustained,
-             state->overload.overflows);
+             pending, state->overload.recoveries(), state->overload.overflows);
     (void)lan_http_report_text(line);
     if (action == Action::Recover)
     {
@@ -3430,7 +3468,17 @@ static void *video_decode_thread(void *context)
         }
         const auto graph_arrival = decode_unit->enqueueTimeUs;
         const auto graph_number = uint32_t(decode_unit->frameNumber);
+        const uint32_t epoch = video_recovery_epoch.load(std::memory_order_relaxed);
+        const bool idr = decode_unit->frameType == FRAME_TYPE_IDR;
+        const uint32_t decode_calls = state->decode_calls;
+        const uint32_t recoveries = state->overload.recoveries();
         const int status = decode_access_unit(state, decode_unit, &busy_us);
+        // Frames skipped while waiting for a keyframe never reach the decoder, and one
+        // discarded with an old queue was not refused by it.
+        if (status == DR_NEED_IDR && state->overload.recoveries() == recoveries)
+            state->loss_recovery.refused(decode_unit->frameNumber, idr, epoch);
+        else if (state->decode_calls != decode_calls)
+            state->loss_recovery.decoded(decode_unit->frameNumber, idr, monotonic_us(), epoch);
         LiCompleteVideoFrame(handle, status);
         if (status == DR_NEED_IDR)
         {
@@ -3979,10 +4027,13 @@ static void prepare_video_callbacks(uint32_t slices, bool h264)
     moonlight_video_callbacks.submitDecodeUnit = nullptr;
     moonlight_video_callbacks.capabilities =
         CAPABILITY_PULL_RENDERER | CAPABILITY_SLICES_PER_FRAME(slices);
-    if (PROSPEROLIGHT_REFERENCE_FRAME_INVALIDATION)
+    const auto recovery = moonlight::loss_recovery(h264);
+    if (recovery == moonlight::LossRecovery::InvalidateReferences)
         moonlight_video_callbacks.capabilities |=
             h264 ? CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC
                  : CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC;
+    else if (recovery == moonlight::LossRecovery::IntraRefresh)
+        moonlight_video_callbacks.capabilities |= CAPABILITY_INTRA_REFRESH;
 }
 
 static int moonlight_renderer_setup(int video_format, int width, int height, int redraw_rate,
@@ -4061,58 +4112,60 @@ static void moonlight_renderer_cleanup(void)
     active_renderer = NULL;
 }
 
-static void audio_ring_drop(ps5_audio_state_t *state, uint32_t frames)
+static void *audio_output_thread(void *)
 {
-    state->ring_head = (state->ring_head + frames) % AUDIO_RING_FRAMES;
-    state->ring_count -= frames;
-    state->dropped_frames += frames;
+    int16_t grain[AUDIO_GRAIN_FRAMES * AUDIO_MAX_CHANNELS];
+
+    for (;;)
+    {
+        pthread_mutex_lock(&audio_playout.lock);
+        const bool stop = audio_playout.stop;
+        if (!stop)
+            audio_playout.buffer.take(grain, AUDIO_GRAIN_FRAMES);
+        pthread_mutex_unlock(&audio_playout.lock);
+        if (stop)
+            return nullptr;
+
+        // Blocks until the hardware wants the next grain, which paces this loop.
+        const uint64_t started = monotonic_us();
+        const int result = sceAudioOutOutput(audio_state.handle, grain);
+        const uint64_t elapsed = monotonic_us() - started;
+        audio_state.output_total_us += elapsed;
+        audio_state.output_timing.add(elapsed);
+        if (elapsed > audio_state.output_max_us)
+            audio_state.output_max_us = elapsed;
+        ++audio_state.output_calls;
+        if (result < 0)
+        {
+            // A failed call does not block: keep real time instead of spinning.
+            ++audio_state.output_errors;
+            sceKernelUsleep(AUDIO_GRAIN_FRAMES * 1000000u / 48000u);
+        }
+    }
 }
 
-static void audio_ring_push(ps5_audio_state_t *state, const int16_t *pcm, uint32_t frames)
+static bool audio_playout_start(uint32_t channels)
 {
-    uint32_t i;
-
-    if (frames > AUDIO_RING_FRAMES)
-    {
-        uint32_t skip = frames - AUDIO_RING_FRAMES;
-
-        pcm += skip * state->channels;
-        state->dropped_frames += skip + state->ring_count;
-        state->ring_head = 0;
-        state->ring_tail = 0;
-        state->ring_count = 0;
-        frames = AUDIO_RING_FRAMES;
-        ++state->overruns;
-    }
-    else if (state->ring_count + frames > AUDIO_RING_FRAMES)
-    {
-        audio_ring_drop(state, state->ring_count + frames - AUDIO_RING_FRAMES);
-        ++state->overruns;
-    }
-
-    for (i = 0; i < frames; ++i)
-    {
-        int16_t *output = &state->ring[state->ring_tail * state->output_channels];
-
-        ps5_audio_copy_frame(&pcm[i * state->channels], (unsigned)state->channels, output,
-                             (unsigned)state->output_channels);
-        state->ring_tail = (state->ring_tail + 1u) % AUDIO_RING_FRAMES;
-    }
-    state->ring_count += frames;
+    audio_playout.buffer.reset(channels);
+    audio_playout.stop = false;
+    audio_playout.started =
+        pthread_create(&audio_playout.thread, nullptr, audio_output_thread, nullptr) == 0;
+    return audio_playout.started;
 }
 
-static void audio_ring_pop(ps5_audio_state_t *state, int16_t *pcm, uint32_t frames)
+static void audio_playout_stop()
 {
-    uint32_t i;
-
-    for (i = 0; i < frames; ++i)
-    {
-        memcpy(&pcm[i * state->output_channels],
-               &state->ring[state->ring_head * state->output_channels],
-               state->output_channels * sizeof(int16_t));
-        state->ring_head = (state->ring_head + 1u) % AUDIO_RING_FRAMES;
-    }
-    state->ring_count -= frames;
+    if (!audio_playout.started)
+        return;
+    pthread_mutex_lock(&audio_playout.lock);
+    audio_playout.stop = true;
+    pthread_mutex_unlock(&audio_playout.lock);
+    pthread_join(audio_playout.thread, nullptr);
+    audio_playout.started = false;
+    const auto &stats = audio_playout.buffer.stats();
+    audio_state.overruns = stats.overruns;
+    audio_state.dropped_frames = stats.trimmed_frames;
+    audio_state.ring_high_water = stats.depth_high_water;
 }
 
 static bool ps5_audio_surround_available()
@@ -4180,7 +4233,7 @@ static int ps5_audio_init(int audio_configuration, const POPUS_MULTISTREAM_CONFI
         audio_state.output_channels == AUDIO_MAX_CHANNELS ? PS5_AUDIO_FORMAT_S16_8CH
                                                           : PS5_AUDIO_FORMAT_S16_STEREO);
     audio_state.open_result = audio_state.handle;
-    if (audio_state.handle <= 0)
+    if (audio_state.handle <= 0 || !audio_playout_start(audio_state.output_channels))
         goto failed;
 
     snprintf(receipt, sizeof(receipt),
@@ -4204,6 +4257,8 @@ failed:
         opus_multistream_decoder_destroy(audio_state.decoder);
         audio_state.decoder = NULL;
     }
+    if (audio_state.handle > 0)
+        audio_state.close_result = sceAudioOutClose(audio_state.handle);
     audio_state.handle = -1;
     return -1;
 }
@@ -4211,6 +4266,7 @@ failed:
 static void ps5_audio_cleanup(void)
 {
     LiGetRTPAudioStats(&audio_state.rtp);
+    audio_playout_stop();
     if (audio_state.handle > 0)
     {
         audio_state.drain_result = sceAudioOutOutput(audio_state.handle, NULL);
@@ -4302,35 +4358,20 @@ static void ps5_audio_sample(char *sample_data, int sample_length)
         audio_state.pending_ms_high_water = static_cast<uint32_t>(pending_ms);
     if (moonlight::discard_audio_backlog(pending_ms, PROSPEROLIGHT_AUDIO_MAX_BACKLOG_MS))
     {
-        // Match Moonlight Qt's decode-then-discard policy, also retiring any PCM
-        // we already buffered. Preserve Opus state, channel layout and PLC.
+        // Match Moonlight Qt's decode-then-discard policy. Preserve Opus state, channel
+        // layout and PLC.
         ++audio_state.catchup_packets;
-        audio_state.catchup_frames += static_cast<uint32_t>(decoded) + audio_state.ring_count;
-        audio_state.ring_head = audio_state.ring_tail = audio_state.ring_count = 0;
+        audio_state.catchup_frames += static_cast<uint32_t>(decoded);
         return;
     }
-    audio_ring_push(&audio_state, audio_state.decoded, (uint32_t)decoded);
-    if (audio_state.ring_count > audio_state.ring_high_water)
-        audio_state.ring_high_water = audio_state.ring_count;
-    while (audio_state.ring_count >= AUDIO_GRAIN_FRAMES)
-    {
-        int result;
-
-        audio_ring_pop(&audio_state, audio_state.output, AUDIO_GRAIN_FRAMES);
-        started = monotonic_us();
-        result = sceAudioOutOutput(audio_state.handle, audio_state.output);
-        elapsed = monotonic_us() - started;
-        audio_state.output_total_us += elapsed;
-        audio_state.output_timing.add(elapsed);
-        if (elapsed > audio_state.output_max_us)
-            audio_state.output_max_us = elapsed;
-        ++audio_state.output_calls;
-        if (result < 0)
-        {
-            ++audio_state.output_errors;
-            break;
-        }
-    }
+    for (int i = 0; i < decoded; ++i)
+        ps5_audio_copy_frame(&audio_state.decoded[i * audio_state.channels],
+                             (unsigned)audio_state.channels,
+                             &audio_state.arranged[i * audio_state.output_channels],
+                             (unsigned)audio_state.output_channels);
+    pthread_mutex_lock(&audio_playout.lock);
+    audio_playout.buffer.push(audio_state.arranged, static_cast<uint32_t>(decoded));
+    pthread_mutex_unlock(&audio_playout.lock);
 }
 
 static AUDIO_RENDERER_CALLBACKS moonlight_audio_callbacks = {
@@ -7691,7 +7732,8 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                          : MOONLIGHT_DECODER_CORES_DEFAULT;
     const uint32_t vsync_enabled = !options || options->vsync_enabled ? 1u : 0u;
     // Request slice parallelism; the best count depends on codec and workload.
-    const uint32_t stream_slices = VIDEO_SLICES_PER_FRAME;
+    const uint32_t stream_slices =
+        moonlight::requested_video_slices(options ? options->slices_per_frame : 0u);
 
     renderer.owned_resources = make_decoder_resources();
     renderer.owned_input_start = renderer.owned_frame_start = -1;
@@ -8105,6 +8147,7 @@ configure_stream:
     std::atomic_store_explicit(&video_queue_overflows, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&video_unrecoverable_frames, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&connection_failed_stage, 0, std::memory_order_relaxed);
+    LiSetVideoLossTest(use_pyrowave ? 0u : PROSPEROLIGHT_LOSS_TEST_FRAMES);
     if (!use_pyrowave)
         prepare_video_callbacks(stream_slices, mode->codec_type == 1u);
 #if PROSPEROLIGHT_PYROWAVE
@@ -8505,7 +8548,8 @@ done:
         "packets=%u plc=%u packet_samples=%u-%u mismatches=%u callback_span_us=%llu "
         "callback_hz_x100=%llu interval_avg_us=%llu interval_min_us=%llu interval_max_us=%llu "
         "decode_errors=%u decoded_frames=%llu nonzero_samples=%llu peak=%u ring=%u overruns=%u "
-        "dropped=%llu output_calls=%u output_errors=%u decode_avg_us=%llu decode_max_us=%llu "
+        "dropped=%llu underruns=%u silent_ms=%llu trims=%u reserve_ms=%u/%u output_calls=%u "
+        "output_errors=%u decode_avg_us=%llu decode_max_us=%llu "
         "output_avg_us=%llu output_max_us=%llu rtp_audio=%u rtp_fec=%u recovered=%u failed=%u "
         "oos=%u invalid=%u fec_invalid=%u drain=%08x close=%08x",
         (uint32_t)audio_state.init_result, (uint32_t)audio_state.open_result,
@@ -8528,8 +8572,11 @@ done:
         (unsigned long long)audio_state.interval_max_us, audio_state.decode_errors,
         (unsigned long long)audio_state.decoded_frames,
         (unsigned long long)audio_state.nonzero_samples, audio_state.peak_sample,
-        audio_state.ring_count, audio_state.overruns,
-        (unsigned long long)audio_state.dropped_frames, audio_state.output_calls,
+        audio_playout.buffer.depth(), audio_state.overruns,
+        (unsigned long long)audio_state.dropped_frames, audio_playout.buffer.stats().underruns,
+        (unsigned long long)audio_playout.buffer.stats().silent_frames / 48u,
+        audio_playout.buffer.stats().trims, audio_playout.buffer.reserve() / 48u,
+        audio_playout.buffer.stats().reserve_high_water / 48u, audio_state.output_calls,
         audio_state.output_errors,
         (unsigned long long)(audio_state.packets ? audio_state.decode_total_us / audio_state.packets
                                                  : 0),

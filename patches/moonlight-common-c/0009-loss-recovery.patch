@@ -1,0 +1,199 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+index b372704..3b9b43c 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -1001,6 +1001,11 @@ typedef struct _LI_VIDEO_DELIVERY_STATS {
+ } LI_VIDEO_DELIVERY_STATS;
+ bool LiGetVideoDeliveryStats(LI_VIDEO_DELIVERY_STATS* stats);
+ 
++// Test aid: discards every second video packet of one frame in each `frames`,
++// more than FEC repairs. Zero, the default, discards nothing. Set it before
++// LiStartConnection().
++void LiSetVideoLossTest(unsigned int frames);
++
+ 
+ // Returns the number of queued audio frames ready for delivery. Only relevant
+ // if CAPABILITY_DIRECT_SUBMIT is not set for the audio renderer. For most uses,
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+index c0ea953..17dc9b3 100644
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -77,6 +77,14 @@ static bool decodingFrame;
+ static int frameType;
+ static uint16_t lastPacketPayloadLength;
+ static bool strictIdrFrameWait;
++
++// The host repairs the picture by itself, so decoding continues after a loss
++static bool intraRefreshRecovery;
++
++// How long to wait for the host's answer to an invalidation request before
++// asking for an IDR frame instead
++#define REF_INVAL_TIMEOUT_US 300000
++static uint64_t refInvalWaitStartUs;
+ static uint64_t syntheticPtsBaseUs;
+ static uint16_t frameHostProcessingLatency;
+ static uint64_t firstPacketReceiveTimeUs;
+@@ -147,6 +155,17 @@ void initializeVideoDepacketizer(int pktSize) {
+     atomic_store_explicit(&idrFrameProcessed, false, memory_order_relaxed);
+     pyrowaveCriticalPackets = 0;
+     strictIdrFrameWait = !isReferenceFrameInvalidationEnabled();
++    refInvalWaitStartUs = 0;
++    intraRefreshRecovery = strictIdrFrameWait && IS_SUNSHINE() &&
++        (VideoCallbacks.capabilities & CAPABILITY_INTRA_REFRESH) &&
++        (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265));
++}
++
++// Ask the host to recover from lost frames, unless it repairs them unasked
++static void reportFrameLoss(uint32_t startFrame, uint32_t endFrame) {
++    if (!intraRefreshRecovery) {
++        connectionDetectedFrameLoss(startFrame, endFrame);
++    }
+ }
+ 
+ // Free the NAL chain
+@@ -173,7 +192,12 @@ static void dropFrameState(void) {
+     // We're dropping frame state now
+     dropStatePending = false;
+ 
+-    if (strictIdrFrameWait || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
++    // The host gets a limited time for the whole recovery, whatever is lost meanwhile
++    if (consecutiveFrameDrops == 0) {
++        refInvalWaitStartUs = PltGetMicroseconds();
++    }
++
++    if ((strictIdrFrameWait && !intraRefreshRecovery) || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
+             waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR)) {
+         // We'll need an IDR frame now if we're in non-RFI mode, if we've never
+         // received an IDR frame, if we explicitly need an IDR frame, or if we
+@@ -181,6 +205,10 @@ static void dropFrameState(void) {
+         waitingForIdrFrame = true;
+         waitingForRefInvalFrame = false;
+     }
++    else if (intraRefreshRecovery) {
++        // The next complete frame is usable
++        waitingForNextSuccessfulFrame = false;
++    }
+     else {
+         waitingForRefInvalFrame = true;
+     }
+@@ -649,7 +677,7 @@ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
+                 LiRequestIdrFrame();
+             }
+             else {
+-                connectionDetectedFrameLoss(startFrameNumber, frameNumber);
++                reportFrameLoss(startFrameNumber, frameNumber);
+             }
+         }
+     }
+@@ -885,7 +913,7 @@ static void discardCorruptFrame(uint32_t frameIndex) {
+         LiRequestIdrFrame();
+     }
+     else {
+-        connectionDetectedFrameLoss(startFrameNumber, frameIndex);
++        reportFrameLoss(startFrameNumber, frameIndex);
+     }
+ }
+ 
+@@ -1041,7 +1069,7 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
+         else {
+             // Hope for the best with older servers
+             if (waitingForRefInvalFrame) {
+-                connectionDetectedFrameLoss(startFrameNumber, frameIndex - 1);
++                reportFrameLoss(startFrameNumber, frameIndex - 1);
+                 waitingForRefInvalFrame = false;
+                 waitingForNextSuccessfulFrame = false;
+             }
+@@ -1224,7 +1252,7 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
+                     LiRequestIdrFrame();
+                 }
+                 else {
+-                    connectionDetectedFrameLoss(startFrameNumber, frameIndex);
++                    reportFrameLoss(startFrameNumber, frameIndex);
+                 }
+ 
+                 return;
+@@ -1267,11 +1295,18 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
+                     LiRequestIdrFrame();
+                 }
+             }
++            else if (PltGetMicroseconds() - refInvalWaitStartUs >= REF_INVAL_TIMEOUT_US) {
++                // Frames arrive, but not the one we asked for
++                Limelog("No RFI frame in time, requesting an IDR frame\n");
++                waitingForIdrFrame = true;
++                waitingForRefInvalFrame = false;
++                LiRequestIdrFrame();
++            }
+             else {
+                 // If we need an RFI frame first, then drop this frame
+                 // and update the reference frame invalidation window.
+                 Limelog("Waiting for RFI frame\n");
+-                connectionDetectedFrameLoss(startFrameNumber, frameIndex);
++                reportFrameLoss(startFrameNumber, frameIndex);
+             }
+ 
+             waitingForNextSuccessfulFrame = false;
+@@ -1329,9 +1364,12 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
+ 
+     // If dropFrameState() determined that RFI was usable, issue it now
+     if (!waitingForIdrFrame) {
+-        LC_ASSERT(waitingForRefInvalFrame);
++        LC_ASSERT(waitingForRefInvalFrame || intraRefreshRecovery);
+ 
+-        if (speculative) {
++        if (intraRefreshRecovery) {
++            Limelog("Continuing after unrecoverable frame %d\n", frameNumber);
++        }
++        else if (speculative) {
+             Limelog("Sending speculative RFI request for predicted loss of frame %d\n", frameNumber);
+         }
+         else {
+@@ -1342,7 +1380,7 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
+         nextFrameNumber = frameNumber + 1;
+ 
+         // Notify the host that we lost this one
+-        connectionDetectedFrameLoss(startFrameNumber, frameNumber);
++        reportFrameLoss(startFrameNumber, frameNumber);
+     }
+ 
+     PltUnlockMutex(&stateLock);
+diff --git a/src/VideoStream.c b/src/VideoStream.c
+index 532d7f3..dbe683f 100644
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -85,6 +85,25 @@ static void VideoPingThreadProc(void* context) {
+     }
+ }
+ 
++static unsigned int lossTestFrames;
++
++void LiSetVideoLossTest(unsigned int frames) {
++    lossTestFrames = frames;
++}
++
++// The packet's RTP header is in host byte order, the video header is not yet
++static bool isDiscardedByLossTest(PRTP_PACKET packet, int length) {
++    int dataOffset = sizeof(*packet) + ((packet->header & FLAG_EXTENSION) ? 4 : 0);
++
++    if (lossTestFrames == 0 || length < dataOffset + (int)sizeof(NV_VIDEO_PACKET)) {
++        return false;
++    }
++
++    PNV_VIDEO_PACKET nvPacket = (PNV_VIDEO_PACKET)(((char*)packet) + dataOffset);
++    return LE32(nvPacket->frameIndex) % lossTestFrames == lossTestFrames - 1 &&
++           (packet->sequenceNumber & 1) == 0;
++}
++
+ // Receive thread proc
+ static void VideoReceiveThreadProc(void* context) {
+     int err;
+@@ -268,6 +287,10 @@ static void VideoReceiveThreadProc(void* context) {
+         packet->timestamp = BE32(packet->timestamp);
+         packet->ssrc = BE32(packet->ssrc);
+ 
++        if (isDiscardedByLossTest(packet, err)) {
++            continue;
++        }
++
+         queueStatus = RtpvAddPacket(&rtpQueue, packet, err, (PRTPV_QUEUE_ENTRY)&buffer[decryptedSize]);
+ 
+         if (queueStatus == RTPF_RET_QUEUED) {

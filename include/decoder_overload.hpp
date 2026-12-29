@@ -50,6 +50,11 @@ struct OverloadGuard
     bool overloaded{};
     uint64_t age_max_us{}, recovered{}, recovery_total_us{}, recovery_max_us{};
 
+    uint32_t recoveries() const
+    {
+        return growing + sustained;
+    }
+
     // Before a frame is decoded: how long it waited, and how many wait behind it.
     Action observe(uint64_t now, uint64_t age_us, int pending, bool keyframe, uint64_t limit_us)
     {

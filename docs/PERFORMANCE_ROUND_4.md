@@ -97,11 +97,74 @@ interval:
   default. It may still help hosts that send one slice per frame, where the
   per-kilobyte cost is serial.
 
+## Large frames: cores and slices
+
+**Not measured yet** ([#245](https://github.com/BlackBearRevived/ProsperoLight/issues/245)).
+The third row of the decode table costs about 35% less per kilobyte than the first
+two, but it changed the core count and the frame size together. Three cores and
+eight slices stay the defaults until a matched comparison shows something better.
+
+### What to run
+
+- **Classic** pipeline, SDR, 4K at 60 FPS, with a scene that is hard to compress.
+  At 75 and 130 Mbps this gives frames of about 100–250 KB that still decode in
+  time, so no queue builds up. Add 35 Mbps for small frames.
+- Three and five cores, each with 8, 10, 12 and 16 slices.
+- Every combination at least twice, the second pass in reverse order. Without a
+  repeat there is no measure of noise, and the report does not decide.
+- HEVC and H.264 separately.
+
+With the [Test Lab](TEST_LAB.md), `pltest benchmark-plan --name decoder-load`
+writes these runs. By hand, build once per slice count:
+
+```sh
+make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=16
+```
+
+Choose the cores in **Settings → Decoder**, turn on **Diagnostic logs**, stream for a
+minute and end the stream. Before the next stream, copy `performance-last.json` and
+the `performance-frames-modeN.csv` of that stream from `/data/prosperolight/logs`
+into a folder of its own.
+
+### Reading the result
+
+```sh
+python3 tools/decoder-load-report.py FOLDER_WITH_THE_RUNS
+```
+
+- Frames are compared inside the same 10 KB size bins, so a condition with smaller
+  frames does not look faster.
+- Changes are listed one at a time: cores at equal slices, slices at equal cores.
+  The fits under 66 KB and for 100–250 KB show the effect of the frame size.
+- A change is clear when it is larger than the difference between repeats.
+- Receive, audio and input timing are compared with the defaults at the same bitrate.
+  A faster combination that makes them worse is not recommended.
+- Streams are grouped by the slices the PC sent, not by those requested.
+- Times are from the start of decoding to the finished picture, so they are slightly
+  longer than the decode call alone in the table above.
+
+If the defaults change, update `tools/plot-bitrate-limits.py` and the limits in the
+[performance guide](PERFORMANCE_GUIDE.md#native-hevc-bitrate-limits) with the new fits.
+
+### Which encoders accept more slices
+
+From the source of Sunshine (`a8168c2`) and FFmpeg, not from a test:
+
+| Encoder | Slices |
+| --- | --- |
+| NVENC | Passes the requested count to the driver. |
+| AMF, Quick Sync | FFmpeg passes the requested count to the encoder, which may use another. |
+| VAAPI | Limited to the maximum the driver reports. |
+| Vulkan | One slice, whatever is requested ([#49](https://github.com/BlackBearRevived/ProsperoLight/issues/49)). |
+
+More slices cost some picture quality at the same bitrate, because prediction stops
+at slice borders. That cost is not measured here.
+
 ## Build variables
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VIDEO_SLICES_PER_FRAME` | 8 | Slices requested from the host. |
+| `VIDEO_SLICES_PER_FRAME` | 8 | Slices requested from the host, 1–16. |
 | `DECODER_PIPELINE_DEPTH` | 3 | Depth of the Adaptive pipeline, 1–3. |
 | `INPUT_POLL_US` | 2000 | Input poll target. |
 | `GPU_TIMESTAMPS` | 0 | Opt-in GPU render timing (`gpu_render` in the summary). |

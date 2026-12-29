@@ -30,7 +30,7 @@ class PerformanceOptions(unittest.TestCase):
 
     def test_compile_time_bounds(self):
         cases = {
-            "VIDEO_SLICES_PER_FRAME": (8, 9),
+            "VIDEO_SLICES_PER_FRAME": (16, 17),
             "DECODER_PIPELINE_DEPTH": (3, 4),
             "DECODER_CPU_PRIORITY": (720, 256),
             "INPUT_POLL_US": (1000, 0),

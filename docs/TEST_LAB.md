@@ -149,6 +149,14 @@ For `decoder-matrix`, set warmup=10, measure=80 and
 request codec, chroma/HDR and bitrate that the host supports. Never compare native
 HEVC timings with PyroWave timings as equivalent codecs.
 
+For decoder cores and slices on large H.264 or HEVC frames, `client.slices_per_frame`
+(1-16) requests that many slices for the run; without it the build's
+`VIDEO_SLICES_PER_FRAME` applies. A run whose PC sent another count is not valid.
+`pltest benchmark-plan --name decoder-load` writes the 36 matched profiles, in the order
+to run them (`profile-1.json` first). Then compare the extracted archives with
+`tools/decoder-load-report.py`. See
+[Large frames: cores and slices](PERFORMANCE_ROUND_4.md#large-frames-cores-and-slices).
+
 For pacing/bitrate sweeps, create explicit single-point profiles and run them
 sequentially under the corresponding suite. `pltest matrix --profile ...
 --repetitions N` repeats one point. Stop a sweep on loss, continuous backlog,

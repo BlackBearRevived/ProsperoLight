@@ -238,7 +238,7 @@ Open the stream menu (Touchpad + Options), choose **Settings** and go to **Bitra
 
 Turn on **Automatic bitrate** in **Settings → PC settings**, or in the stream menu's **Settings**, where it also takes effect at once. It is **off by default**, set for each PC, and needs Vibepollo like the **Bitrate** row.
 
-- **It lowers the bitrate** when frames are lost in two of the last five seconds, or decoding is too slow in three of them. Usually it goes to three quarters of the current value, and to as little as half when many frames are lost, but not below 5 Mbps.
+- **It lowers the bitrate** when frames are lost in two of the last five seconds, or decoding is too slow in three of them, and at once when [decoding falls so far behind](PERFORMANCE_GUIDE.md#when-decoding-falls-behind) that waiting frames are discarded. Usually it goes to three quarters of the current value, and to as little as half when many frames are lost, but not below 5 Mbps.
 - **It raises the bitrate slowly**, by at most a tenth of your bitrate at a time, after at least 20 clean seconds in which the stream used the bitrate it had. If the trouble comes back, it returns to the value that worked and waits twice as long before the next try, up to about five minutes.
 - **Your bitrate is the upper limit** and stays in the **Bitrate** row; the **Automatic bitrate** row shows what the PC uses now. **Save bitrate for this PC** keeps your value, not the lowered one. Turning automatic bitrate off returns to your bitrate.
 - With **Detailed** statistics, **Auto bitrate** shows the current value and why it last changed.

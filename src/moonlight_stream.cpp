@@ -75,6 +75,7 @@
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
+#include "decoder_overload.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "video_decoder_lifecycle.hpp"
@@ -109,7 +110,6 @@
 #define PIPELINE_FAULT_LIMIT 3u
 #define PIPELINE_CLEAN_OUTPUTS 600u
 #define PRESENT_FAILURE_LIMIT 3u
-#define CATCHUP_HOLD_US UINT64_C(250000)
 // A mandatory keyframe wait asks the host again this often until the deadline.
 #define KEYFRAME_RETRY_US UINT64_C(1000000)
 #define MOONLIGHT_IDENTITY_DIRECTORY (storage::paths().pairing)
@@ -151,13 +151,6 @@
 #ifndef PROSPEROLIGHT_STREAM_SELF_TEST_FPS
 #define PROSPEROLIGHT_STREAM_SELF_TEST_FPS 0
 #endif
-// Opt-in experiments. A sustained queue of this many frames requests a
-// keyframe instead of carrying the delay; zero keeps every frame.
-#ifndef PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES
-#define PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES 0
-#endif
-static_assert(PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES >= 0 && PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES <= 14,
-              "catch-up must act before moonlight-common-c's 15-frame queue overflows");
 // Punktfunk's NVENC GameStream path reserves five reference frames. A four-deep
 // slot returns OVERSIZE_DECODE. Six slots also fit streams with fewer references.
 
@@ -723,7 +716,6 @@ typedef struct native_renderer_state
     uint32_t decoder_refreshes;
     uint32_t decode_errors;
     int32_t last_decode_error;
-    uint32_t catchup_refreshes;
     uint32_t decoded;
     std::atomic<uint32_t> not_displayed;
     PacingDecisionTrace *pacing_decisions{};
@@ -777,7 +769,8 @@ typedef struct native_renderer_state
     moonlight::StreamTally tally; // decode owner, for the bitrate suggestion
     // Presentation worker: one-second submit and wait windows for the overlay.
     moonlight::WindowedTiming present_window, present_wait_window;
-    moonlight::CatchUpGuard catchup;
+    moonlight::OverloadGuard overload;
+    uint32_t seen_overflows{};
     moonlight::TimingHistogram copy_timing, decode_timing, queue_timing, reassembly_timing;
     moonlight::TimingHistogram ready_timing, flush_timing, host_timing;
 
@@ -1088,13 +1081,12 @@ static void save_performance_summary(const native_renderer_state_t &state,
              "\"access_units\":%u,\"decoded\":%u,\"presented\":%u,\"not_displayed\":%u,"
              "\"network_frame_gaps\":%llu,\"decoder_frame_gaps\":%llu,\"queue_overflows\":%u,"
              "\"decoder_refreshes\":%u,\"decode_errors\":%u,\"last_decode_error\":%d,"
-             "\"catchup_refreshes\":%u,\"unrecoverable_frames\":%u,"
+             "\"unrecoverable_frames\":%u,"
              "\"pending_video_high_water\":%u,\n",
              state.access_units, state.decoded, state.presented.load(), state.not_displayed.load(),
              (unsigned long long)state.drops.network, (unsigned long long)state.drops.decoder,
              std::atomic_load_explicit(&video_queue_overflows, std::memory_order_relaxed),
              state.decoder_refreshes, state.decode_errors, (int)state.last_decode_error,
-             state.catchup_refreshes,
              std::atomic_load_explicit(&video_unrecoverable_frames, std::memory_order_relaxed),
              state.pending_video_high_water);
     ok = ok &&
@@ -1106,7 +1098,7 @@ static void save_performance_summary(const native_renderer_state_t &state,
              "\"decoder_cores\":%u,\"decoder_cpu_affinity\":%llu,"
              "\"decoder_cpu_affinity_requested\":%llu,\"decoder_cpu_priority\":%d,"
              "\"max_dpb_frames\":%d,\"reference_frame_invalidation\":%d,"
-             "\"catchup_queue_frames\":%d,\"flush_calls\":%u,\"decoder_delayed\":%u,"
+             "\"flush_calls\":%u,\"decoder_delayed\":%u,"
              "\"observed_slices_min\":%u,\"observed_slices_max\":%u,\"layout_samples\":%u,\n",
              state.pipeline_mode == MOONLIGHT_DECODER_PIPELINE_CLASSIC ? "classic" : "adaptive",
              state.pipeline_depth, state.requested_depth, state.drain_enabled ? 1u : 0u,
@@ -1114,9 +1106,9 @@ static void save_performance_summary(const native_renderer_state_t &state,
              state.create_attempts, state.decoder_cores, (unsigned long long)state.decoder_cpu_mask,
              (unsigned long long)state.requested_cpu_mask, DECODER_CPU_PRIORITY,
              state.decoder_config.max_dpb_frames,
-             recovery == moonlight::LossRecovery::InvalidateReferences ? 1 : 0,
-             PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES, state.flush_calls, state.decoder_delayed,
-             state.observed_slices_min, state.observed_slices_max, state.layout_samples);
+             recovery == moonlight::LossRecovery::InvalidateReferences ? 1 : 0, state.flush_calls,
+             state.decoder_delayed, state.observed_slices_min, state.observed_slices_max,
+             state.layout_samples);
     ok = ok &&
          report_append(report, sizeof(report), &length,
                        "\"decoder_test_capacity_decoded_before\":%u,\"decoder_test_capacity_"
@@ -1199,20 +1191,34 @@ static void save_performance_summary(const native_renderer_state_t &state,
             window.incoming_fps_x100, window.decoded_fps_x100, window.presented_fps_x100,
             (unsigned long long)window.busy_us, (unsigned long long)window.ready_mean_us,
             (unsigned long long)window.queue_mean_us, window.pending_begin, window.pending_end);
-    const auto &policy = state.stream_policy;
+    const auto &overload = state.overload;
     ok = ok &&
          report_append(
              report, sizeof(report), &length,
-             "\"stream_policy\":{\"last_action\":\"%s\",\"depth_trials\":%u,\"rollbacks\":%u,"
-             "\"resyncs\":%u,\"rejected\":%u,\"kept\":%u,\"evaluating\":%s,\"throughput_exceeded\":"
-             "%s,"
-             "\"pending_depth\":%u,\"discarded_aus\":%llu,\"quality_changed\":false,"
-             "\"reconfiguration_enabled\":%s},\n",
-             moonlight::video::name(policy.last_action), policy.trials, policy.rollbacks,
-             policy.resyncs, policy.rejected, policy.kept, policy.evaluating ? "true" : "false",
-             policy.throughput_exceeded ? "true" : "false", policy.pending_depth,
-             (unsigned long long)state.policy_dropped_aus,
-             policy.allow_reconfiguration ? "true" : "false");
+             "\"decoder_overload\":{\"limit_ms\":%d,\"stall_test\":%d,\"recoveries_growing\":%u,"
+             "\"recoveries_sustained\":%u,\"queue_overflows\":%u,\"suppressed\":%u,"
+             "\"overloaded\":%s,\"queue_age_max_us\":%llu,\"recovered\":%llu,"
+             "\"recovery_mean_us\":%llu,\"recovery_max_us\":%llu},\n",
+             DECODER_MAX_QUEUE_MS, DECODER_STALL_TEST, overload.growing, overload.sustained,
+             overload.overflows, overload.suppressed, overload.overloaded ? "true" : "false",
+             (unsigned long long)overload.age_max_us, (unsigned long long)overload.recovered,
+             (unsigned long long)(overload.recovered
+                                      ? overload.recovery_total_us / overload.recovered
+                                      : 0),
+             (unsigned long long)overload.recovery_max_us);
+    const auto &policy = state.stream_policy;
+    ok = ok && report_append(
+                   report, sizeof(report), &length,
+                   "\"stream_policy\":{\"last_action\":\"%s\",\"depth_trials\":%u,\"rollbacks\":%u,"
+                   "\"rejected\":%u,\"kept\":%u,\"evaluating\":%s,\"throughput_exceeded\":"
+                   "%s,"
+                   "\"pending_depth\":%u,\"discarded_aus\":%llu,\"quality_changed\":false,"
+                   "\"reconfiguration_enabled\":%s},\n",
+                   moonlight::video::name(policy.last_action), policy.trials, policy.rollbacks,
+                   policy.rejected, policy.kept, policy.evaluating ? "true" : "false",
+                   policy.throughput_exceeded ? "true" : "false", policy.pending_depth,
+                   (unsigned long long)state.policy_dropped_aus,
+                   policy.allow_reconfiguration ? "true" : "false");
 #ifdef LI_VIDEO_DELIVERY_STATS_VERSION
     LI_VIDEO_DELIVERY_STATS delivery{};
     if (LiGetVideoDeliveryStats(&delivery) && state.delivery_session_floor_us &&
@@ -2833,6 +2839,47 @@ static int decode_refused(native_renderer_state_t *state, int32_t code,
     return DR_NEED_IDR;
 }
 
+// Whether to discard the frames waiting for the decoder, this one included, and go on
+// from a keyframe. Tells the player when the stream is too much for the decoder.
+static bool decoder_overloaded(native_renderer_state_t *state, uint64_t now, uint64_t age_us,
+                               int pending, bool keyframe)
+{
+    using Action = moonlight::OverloadGuard::Action;
+    constexpr uint64_t limit_us = DECODER_MAX_QUEUE_MS * UINT64_C(1000);
+    if (!limit_us)
+        return false;
+    Action action = Action::None;
+    const uint32_t overflows = video_queue_overflows.load(std::memory_order_relaxed);
+    if (overflows != state->seen_overflows)
+    {
+        state->seen_overflows = overflows;
+        action = state->overload.overflowed(now);
+        moonlight::auto_bitrate::feed.overloads.fetch_add(1u, std::memory_order_relaxed);
+    }
+    if (action == Action::None)
+        action = state->overload.observe(now, age_us, pending, keyframe, limit_us);
+    if (action == Action::None)
+        return false;
+    char line[160];
+    snprintf(line, sizeof(line),
+             "Native decoder overload: action=%s queue_age_ms=%llu pending=%d recoveries=%u "
+             "overflows=%u",
+             action == Action::Recover ? "recover" : "warn", (unsigned long long)(age_us / 1000u),
+             pending, state->overload.recoveries(), state->overload.overflows);
+    (void)lan_http_report_text(line);
+    if (action == Action::Recover)
+    {
+        moonlight::auto_bitrate::feed.overloads.fetch_add(1u, std::memory_order_relaxed);
+        return true;
+    }
+    notification_request_t warning = {};
+    snprintf(warning.message, sizeof(warning.message),
+             "ProsperoLight: this stream is too much for the PS5's video decoder. Lower the "
+             "bitrate, resolution or frame rate.");
+    (void)sceKernelSendNotificationRequest(0, &warning, sizeof(warning), 0);
+    return false;
+}
+
 // Copies one access unit into decoder input memory and submits it. Returns the
 // status for LiCompleteVideoFrame(); `busy_us` is the time spent in Videodec2.
 static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decode_unit,
@@ -3032,11 +3079,12 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
             state->host_timing.add(static_cast<uint64_t>(latency) * 100u);
         state->host_latency.add(network_enqueue_us, latency);
     }
-    if (state->catchup.update(arrival_us, pending_video, PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES,
-                              CATCHUP_HOLD_US))
+    if (decoder_overloaded(state, arrival_us, elapsed, pending_video,
+                           decode_unit->frameType == FRAME_TYPE_IDR))
     {
-        // Opt-in bounded catch-up: trade one keyframe for the accumulated delay.
-        ++state->catchup_refreshes;
+        // The decoder has not seen this frame, so it needs no reset: the stream goes on
+        // from the keyframe as it does after a network loss.
+        state->decoder_needs_reset = false;
         if (trace)
             trace->outcome = 3;
         return DR_NEED_IDR;
@@ -3423,9 +3471,11 @@ static void *video_decode_thread(void *context)
         const uint32_t epoch = video_recovery_epoch.load(std::memory_order_relaxed);
         const bool idr = decode_unit->frameType == FRAME_TYPE_IDR;
         const uint32_t decode_calls = state->decode_calls;
+        const uint32_t recoveries = state->overload.recoveries();
         const int status = decode_access_unit(state, decode_unit, &busy_us);
-        // Frames skipped while waiting for a keyframe never reach the decoder.
-        if (status == DR_NEED_IDR)
+        // Frames skipped while waiting for a keyframe never reach the decoder, and one
+        // discarded with an old queue was not refused by it.
+        if (status == DR_NEED_IDR && state->overload.recoveries() == recoveries)
             state->loss_recovery.refused(decode_unit->frameNumber, idr, epoch);
         else if (state->decode_calls != decode_calls)
             state->loss_recovery.decoded(decode_unit->frameNumber, idr, monotonic_us(), epoch);
@@ -3440,6 +3490,12 @@ static void *video_decode_thread(void *context)
             busy_us += drain_decoder(state);
         if (state->pipeline_depth > 1u && state->pipeline_faults >= PIPELINE_FAULT_LIMIT)
             fallback_to_classic_decoder(state, state->last_result);
+        if (const uint64_t stall_us = moonlight::decoder_stall_us(
+                DECODER_STALL_TEST, state->access_units, state->stream_fps, busy_us))
+        {
+            sceKernelUsleep(static_cast<uint32_t>(stall_us));
+            busy_us += stall_us;
+        }
         const uint64_t now = monotonic_us();
         state->decode_window.add(now, busy_us);
         if (statistics_graphs::history.enabled)

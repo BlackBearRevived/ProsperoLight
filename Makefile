@@ -50,10 +50,13 @@ VIDEO_SLICES_PER_FRAME ?= 8
 DECODER_PIPELINE_DEPTH ?= 3
 DECODER_CPU_PRIORITY ?= 700
 INPUT_POLL_US ?= 2000
-# Opt-in experiments: GPU render timestamps and keyframe catch-up after this
-# many queued frames.
+# Longest wait for the H.264/HEVC decoder before its queue is discarded for a
+# keyframe; 0 never does.
+DECODER_MAX_QUEUE_MS ?= 80
+# Developer-only: slows the decoder down, 1 in bursts, 2 all the time.
+DECODER_STALL_TEST ?= 0
+# Opt-in experiment: GPU render timestamps.
 GPU_TIMESTAMPS ?= 0
-CATCHUP_QUEUE_FRAMES ?= 0
 # Recovery from a lost frame, for each codec: 0 keyframe, 1 reference-frame
 # invalidation, 2 intra refresh. REFERENCE_FRAME_INVALIDATION=1 sets both to 1.
 REFERENCE_FRAME_INVALIDATION ?= 0
@@ -97,7 +100,8 @@ APP_DEFINITIONS += DECODER_PIPELINE_DEPTH=$(DECODER_PIPELINE_DEPTH)
 APP_DEFINITIONS += DECODER_CPU_PRIORITY=$(DECODER_CPU_PRIORITY)
 APP_DEFINITIONS += INPUT_POLL_US=$(INPUT_POLL_US)
 APP_DEFINITIONS += PROSPEROLIGHT_GPU_TIMESTAMPS=$(GPU_TIMESTAMPS)
-APP_DEFINITIONS += PROSPEROLIGHT_CATCHUP_QUEUE_FRAMES=$(CATCHUP_QUEUE_FRAMES)
+APP_DEFINITIONS += DECODER_MAX_QUEUE_MS=$(DECODER_MAX_QUEUE_MS)
+APP_DEFINITIONS += DECODER_STALL_TEST=$(DECODER_STALL_TEST)
 APP_DEFINITIONS += PROSPEROLIGHT_LOSS_RECOVERY_H264=$(LOSS_RECOVERY_H264)
 APP_DEFINITIONS += PROSPEROLIGHT_LOSS_RECOVERY_HEVC=$(LOSS_RECOVERY_HEVC)
 APP_DEFINITIONS += PROSPEROLIGHT_LOSS_TEST_FRAMES=$(LOSS_TEST_FRAMES)
@@ -227,7 +231,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/stream_reconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
-		include/moonlight_pipeline.hpp include/loss_recovery.hpp \
+		include/moonlight_pipeline.hpp include/decoder_overload.hpp include/loss_recovery.hpp \
 		include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \

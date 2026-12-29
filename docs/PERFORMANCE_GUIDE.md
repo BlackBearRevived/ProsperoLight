@@ -67,6 +67,14 @@ The **Stream** row of the statistics shows the slices received and requested, fo
 - Lower the bitrate, or use a lower frame rate.
 - Use another encoder on the PC. With an NVIDIA card on Linux, look for `Encoder [nvenc] failed` or a CUDA error in Sunshine's log: Sunshine falls back to Vulkan when NVENC does not start.
 
+## When decoding falls behind
+
+A burst of very large H.264 or HEVC frames can take longer to decode than the frame rate allows. Later frames then wait, and controls feel slow. When frames have waited more than 80 ms and the queue keeps growing for 100 ms, or does not clear within 250 ms, ProsperoLight discards the waiting frames and asks the PC for a keyframe. You may see one short hitch, and the delay is gone.
+
+This happens at most three times until decoding has kept up for 30 seconds. After that a message says that the stream is too much for the PS5's video decoder: lower the bitrate, resolution or frame rate. **Automatic bitrate** lowers the bitrate by itself after the first time. PyroWave is not affected.
+
+How it works, its build options and how to test it: [decoder overload](design/DECODER_OVERLOAD.md).
+
 ## PyroWave network guidance
 
 PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.

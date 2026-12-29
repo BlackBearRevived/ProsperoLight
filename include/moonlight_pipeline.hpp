@@ -82,32 +82,6 @@ inline bool should_drain(bool drain_enabled, unsigned depth, unsigned in_flight,
     return drain_enabled && depth > 1u && in_flight > 0u && pending_frames <= 0;
 }
 
-// Optional bounded catch-up: a sustained backlog of at least `threshold`
-// queued frames for `hold_us` requests a keyframe instead of letting latency
-// climb to moonlight-common-c's 15-frame overflow. Zero disables it.
-struct CatchUpGuard
-{
-    uint64_t since_us{};
-
-    bool update(uint64_t now_us, int pending, unsigned threshold, uint64_t hold_us)
-    {
-        if (!threshold || pending < static_cast<int>(threshold))
-        {
-            since_us = 0;
-            return false;
-        }
-        if (!since_us || now_us < since_us)
-        {
-            since_us = now_us ? now_us : 1u;
-            return false;
-        }
-        if (now_us - since_us < hold_us)
-            return false;
-        since_us = 0;
-        return true;
-    }
-};
-
 // Fixed-size slot ownership. Slots are only handed out while Free, and the
 // most recent decoder output is never handed back to the decoder before a
 // newer output exists.

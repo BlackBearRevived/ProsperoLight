@@ -114,11 +114,9 @@ configuration, requests one safe-boundary rollback; then depth is locked for the
 session. The previous mode can only be restored within native Query/Create limits.
 Stream-generation changes invalidate comparison. No repeated trial/rollback cycle.
 
-At depth1, sustained queue age above max(100ms,4 frame budgets) can request one
-IDR to discard obsolete queued AUs, using the retained native instance and its
-actually submitted sets. This is latency recovery, not additional throughput.
-No native recreation or memory growth is needed. The session budget is one
-latency resync, one depth trial and one rollback; a persistent deficit is reported
+The queue in front of the decoder is bounded separately, at every depth
+([decoder overload](DECODER_OVERLOAD.md)). The session budget here is one
+depth trial and one rollback; a persistent deficit is reported
 as exceeding observed throughput, with no bitrate/resolution/FPS reduction.
 The existing packet-independent transition deadline, stop/cancel and native error
 budgets remain in effect. Policy counters distinguish attempts, rejection, kept

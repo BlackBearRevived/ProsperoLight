@@ -667,8 +667,8 @@ bool moonlight_config_load_from(moonlight_config_t *config, const char *path)
     if (config->stream_fps < MOONLIGHT_STREAM_FPS_MIN ||
         config->stream_fps > MOONLIGHT_STREAM_FPS_MAX)
         config->stream_fps = MOONLIGHT_STREAM_FPS_60;
-    if (config->hdr_enabled > 1U)
-        config->hdr_enabled = 0;
+    if (config->hdr_enabled > MOONLIGHT_HDR_SDR10)
+        config->hdr_enabled = MOONLIGHT_HDR_OFF;
     if (config->audio_configuration > MOONLIGHT_AUDIO_71_SURROUND)
         config->audio_configuration = MOONLIGHT_AUDIO_STEREO;
     if (config->vsync_enabled > 1U)

@@ -37,13 +37,14 @@ int main(int, char **argv)
  std::snprintf(storage::g_paths.config,sizeof(storage::g_paths.config),"%s/config.bin",argv[1]);
 
  // ---- a game without settings follows the PC and the global settings, whatever they are ----
- for (unsigned codec : {H264,HEVC,PYRO}) for (unsigned hdr : {0u,1u}) for (unsigned chroma : {0u,1u})
+ for (unsigned codec : {H264,HEVC,PYRO}) for (unsigned hdr : {0u,1u,2u}) for (unsigned chroma : {0u,1u})
  {
   const Options g=global(codec,hdr,chroma), o=final_of({},g);
   assert(std::memcmp(&g,&o,sizeof(g))==0);
  }
  assert(final_of({},global(HEVC),{11,22,33}).bitrate_kbps==22000);
  assert(final_of({},global(H264,1),{11,22,33}).bitrate_kbps==22000); // HDR is sent as HEVC
+ assert(final_of({},global(H264,MOONLIGHT_HDR_SDR10),{11,22,33}).bitrate_kbps==22000); // so is 10-bit SDR
 
  // ---- the order: game, PC, global ----
  {
@@ -61,8 +62,8 @@ int main(int, char **argv)
  }
 
  // ---- every combination of own and global values gives a stream that exists ----
- for (unsigned gc : {H264,HEVC,PYRO}) for (unsigned gh : {0u,1u}) for (unsigned g4 : {0u,1u})
-  for (int c=-1;c<3;++c) for (int h=-1;h<2;++h) for (int k=-1;k<2;++k)
+ for (unsigned gc : {H264,HEVC,PYRO}) for (unsigned gh : {0u,1u,2u}) for (unsigned g4 : {0u,1u})
+  for (int c=-1;c<3;++c) for (int h=-1;h<3;++h) for (int k=-1;k<2;++k)
   {
    if (gc==H264 && gh) continue; // Stream quality never saves it
    Settings s; if(c>=0) s.codec=c; if(h>=0) s.hdr=h; if(k>=0) s.chroma=k;
@@ -70,7 +71,7 @@ int main(int, char **argv)
    assert(!(o.video_codec==H264 && o.hdr_enabled));
    if (c>=0||k>=0) assert(o.video_codec==PYRO || o.chroma_sampling==MOONLIGHT_CHROMA_420);
    if (c>=0) assert(o.video_codec==unsigned(c));           // the game's codec wins
-   else if (h==1) assert(o.hdr_enabled==1);                // then its HDR
+   else if (h>0) assert(o.hdr_enabled==unsigned(h));                // then its HDR
    if (h==0) assert(!o.hdr_enabled);
   }
 
@@ -93,6 +94,17 @@ int main(int, char **argv)
   assert(correct(before,s,&Settings::hdr,global(H264))==Correction::none && s.codec==PYRO);
  }
 
+ // ---- 10-bit SDR needs the same codecs as HDR ----
+ {
+  Settings before, s; s.hdr=MOONLIGHT_HDR_SDR10;
+  assert(correct(before,s,&Settings::hdr,global(H264))==Correction::hevc && s.codec==HEVC && s.hdr==MOONLIGHT_HDR_SDR10);
+  before=s; s.codec=H264;
+  assert(correct(before,s,&Settings::codec,global(H264))==Correction::hdr_off && !s.hdr);
+  // One game in 10-bit SDR while the others stream HDR, and the other way round.
+  s={}; s.hdr=MOONLIGHT_HDR_SDR10; assert(final_of(s,global(HEVC,1)).hdr_enabled==MOONLIGHT_HDR_SDR10);
+  s.hdr=1; assert(final_of(s,global(PYRO,MOONLIGHT_HDR_SDR10)).hdr_enabled==1);
+ }
+
  // ---- frame pacing and gyro without touching the saved values ----
  {
   Options o=global(); assert(stream_pacing(o)==0 && saved_gyro_mode()==0);
@@ -111,6 +123,8 @@ int main(int, char **argv)
   Settings full; full.resolution=3; full.fps=75; full.codec=2; full.hdr=1; full.chroma=1;
   full.bitrate_mbps=450; full.pacing=2; full.mouse_mode=0; full.gyro_mode=1;
   assert(edit(host,7,"a|b = c",[&](Settings &s){ s=full; }));
+  assert(edit(host,8,"Other",[](Settings &s){ s.hdr=0; }));
+  assert(edit(host,8,"Other",[](Settings &s){ s.hdr=MOONLIGHT_HDR_SDR10; }) && load(host).entries[1].settings.hdr==2u);
   assert(edit(host,8,"Other",[](Settings &s){ s.hdr=0; }));
   const std::string by_address=host_game_settings_path(host); assert(exists(by_address));
   moonlight_config_host_t other=host; std::strcpy(other.address,"192.168.1.6"); assert(load(other).entries.empty());

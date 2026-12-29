@@ -326,45 +326,61 @@ typedef struct native_video_mode
     uint32_t visible_width;
     uint32_t visible_height;
     uint32_t hdr;
+    uint32_t ten_bit; // sixteen-bit P010 pictures; always set with hdr
     const char *name;
 } native_video_mode_t;
 
 // H.264 1080p stays first: host tests use video_modes[0] as the default mode.
 static const native_video_mode_t video_modes[] = {
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H264, 1, 100, 51,
-     1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "H.264 1080p"},
+     1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, 0, "H.264 1080p"},
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H264, 1, 100, 51,
-     2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, "H.264 1440p"},
+     2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, 0, "H.264 1440p"},
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H264, 1, 100, 52,
-     3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, "H.264 2160p beta"},
+     3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, 0, "H.264 2160p beta"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H265, 0x000ee049,
-     1, 123, 1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, "HEVC Main 1080p"},
+     1, 123, 1920, 1088, 1920, 1088, 0, 2048, 1920, 1080, 0, 0, "HEVC Main 1080p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265, 0x000ee049,
-     1, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, "HEVC Main 1440p"},
+     1, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, 0, "HEVC Main 1440p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265, 0x000ee049,
-     1, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, "HEVC Main 2160p beta"},
+     1, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, 0, "HEVC Main 2160p beta"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H265_MAIN10,
-     0x000ee049, 2, 123, 1920, 1088, 1920, 1088, 0, 1920, 1920, 1080, 1, "HEVC Main10 HDR 1080p"},
+     0x000ee049, 2, 123, 1920, 1088, 1920, 1088, 0, 1920, 1920, 1080, 1, 1,
+     "HEVC Main10 HDR 1080p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10,
-     0x000ee049, 2, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 1, "HEVC Main10 HDR 1440p"},
+     0x000ee049, 2, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 1, 1,
+     "HEVC Main10 HDR 1440p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10,
-     0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 1,
+     0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 1, 1,
      "HEVC Main10 HDR 2160p"},
     // 720p (PS4 hosts). 1280 is a multiple of the 256-byte NV12 pitch. 720 is not a
     // multiple of 32, so an encoder that codes HEVC in 32-line units (NVENC) sends
     // 736 lines and crops 16, as 2160p arrives as 2176: allow either height.
     {MOONLIGHT_VIDEO_CODEC_H264, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H264, 1, 100, 51,
-     1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "H.264 720p"},
+     1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, 0, "H.264 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265, 0x000ee049, 1,
-     123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, "HEVC Main 720p"},
+     123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, 0, "HEVC Main 720p"},
     {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
-     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 1, "HEVC Main10 HDR 720p"},
+     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 1, 1, "HEVC Main10 HDR 720p"},
+    // Ten-bit SDR: the Main10 modes, with Rec.709 video for an SDR output.
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1080P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 123, 1920, 1088, 1920, 1088, 0, 1920, 1920, 1080, 0, 1,
+     "HEVC Main10 SDR 1080p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_1440P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 150, 2560, 1440, 2560, 1440, 0, 2560, 2560, 1440, 0, 1,
+     "HEVC Main10 SDR 1440p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_2160P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 153, 3840, 2176, 3840, 2160, 2176, 3840, 3840, 2160, 0, 1,
+     "HEVC Main10 SDR 2160p"},
+    {MOONLIGHT_VIDEO_CODEC_HEVC, MOONLIGHT_STREAM_RESOLUTION_720P, VIDEO_FORMAT_H265_MAIN10,
+     0x000ee049, 2, 123, 1280, 736, 1280, 720, 736, 1280, 1280, 720, 0, 1, "HEVC Main10 SDR 720p"},
 };
 
-static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 12,
-              "every supported SDR and Main10 HDR mode needs one entry");
+static_assert(sizeof(video_modes) / sizeof(video_modes[0]) == 16,
+              "every supported SDR, Main10 HDR and Main10 SDR mode needs one entry");
 
-static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resolution, uint32_t hdr)
+static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resolution, bool hdr,
+                                                  bool ten_bit)
 {
     size_t index;
 
@@ -372,7 +388,7 @@ static const native_video_mode_t *find_video_mode(uint32_t codec, uint32_t resol
     {
         if (video_modes[index].codec_preference == codec &&
             video_modes[index].resolution_preference == resolution &&
-            video_modes[index].hdr == (hdr != 0))
+            (video_modes[index].hdr != 0) == hdr && (video_modes[index].ten_bit != 0) == ten_bit)
             return &video_modes[index];
     }
     return NULL;
@@ -570,7 +586,7 @@ extern "C" void moonlight_native_decoder_warmup(int results[4])
     {
         const native_video_mode_t *mode =
             find_video_mode(index == 0 ? MOONLIGHT_VIDEO_CODEC_H264 : MOONLIGHT_VIDEO_CODEC_HEVC,
-                            MOONLIGHT_STREAM_RESOLUTION_2160P, index == 2);
+                            MOONLIGHT_STREAM_RESOLUTION_2160P, index == 2, index == 2);
         videodec2_decoder_config_t config{};
         videodec2_decoder_memory_t memory{};
         config.size = sizeof(config);
@@ -1634,7 +1650,7 @@ typedef struct connecting_screen_state
     void *surface;
     int64_t surface_start;
     size_t surface_size;
-    int hdr;
+    int signal; // VideoSignal
     uint32_t output_source_width;
     uint32_t output_source_height;
     uint32_t requested_fps;
@@ -1659,16 +1675,17 @@ static connecting_screen_state_t connecting_screen;
 
 static int connecting_screen_present(connecting_screen_state_t *state)
 {
-    return native_agc_present_still(state->surface, connecting::surface_bytes(state->hdr != 0),
-                                    state->hdr, state->output_source_width,
-                                    state->output_source_height, state->requested_fps);
+    return native_agc_present_still(
+        state->surface, connecting::surface_bytes(video_ten_bit(state->signal)), state->signal,
+        state->output_source_width, state->output_source_height, state->requested_fps);
 }
 
 static int connecting_screen_show(connecting_screen_state_t *state, float progress,
                                   float brightness)
 {
     state->plate.compose(state->surface, progress, brightness);
-    native_agc_flush_source(state->surface, connecting::surface_bytes(state->hdr != 0));
+    native_agc_flush_source(state->surface,
+                            connecting::surface_bytes(video_ten_bit(state->signal)));
     return connecting_screen_present(state);
 }
 
@@ -1762,7 +1779,7 @@ static void connecting_screen_stage(float floor, float ceiling)
 
 // Puts the picture on the television, from the caller's thread, and starts
 // the thread that keeps its bar moving. Without a picture the screen is black.
-static int connecting_screen_begin(const moonlight_connecting_picture_t *picture, int hdr,
+static int connecting_screen_begin(const moonlight_connecting_picture_t *picture, int signal,
                                    uint32_t output_source_width, uint32_t output_source_height,
                                    uint32_t requested_fps, int64_t direct_memory_limit,
                                    uint64_t countdown_until_us)
@@ -1780,8 +1797,8 @@ static int connecting_screen_begin(const moonlight_connecting_picture_t *picture
         bar.height = picture->bar_height;
         memcpy(bar.fill, picture->fill, sizeof(bar.fill));
     }
-    state->plate.build(rgba, bar, hdr != 0);
-    state->hdr = hdr;
+    state->plate.build(rgba, bar, video_hdr(signal), video_ten_bit(signal));
+    state->signal = signal;
     state->output_source_width = output_source_width;
     state->output_source_height = output_source_height;
     state->requested_fps = requested_fps;
@@ -1797,7 +1814,7 @@ static int connecting_screen_begin(const moonlight_connecting_picture_t *picture
     state->present_result = -1;
     state->surface = NULL;
     state->surface_start = -1;
-    state->surface_size = align_16k(connecting::surface_bytes(hdr != 0));
+    state->surface_size = align_16k(connecting::surface_bytes(video_ten_bit(signal)));
     std::atomic_store_explicit(&state->active, 0, std::memory_order_relaxed);
     std::atomic_store_explicit(&state->finish, 0, std::memory_order_relaxed);
     connecting_screen_stage(state->progress, state->progress);
@@ -2135,8 +2152,8 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
              (!mode->alternate_output_height || output.height != mode->alternate_output_height)) ||
             output.pitch != mode->output_pitch || output.picture_count != 1)
             return -17;
-        if (mode->hdr && (output.pitch_bytes != mode->output_pitch * sizeof(uint16_t) ||
-                          output.buffer_size == 0 || output.buffer_size > state->frame_size))
+        if (mode->ten_bit && (output.pitch_bytes != mode->output_pitch * sizeof(uint16_t) ||
+                              output.buffer_size == 0 || output.buffer_size > state->frame_size))
             return -19;
     }
     if (frame.accepted && offered != output_slot)
@@ -2612,7 +2629,7 @@ static bool prepare_stream_decoder(native_renderer_state_t *state, PDECODE_UNIT 
     limits.height = state->mode->max_height;
     limits.level_h264 = 60;
     limits.level_hevc = 156;
-    limits.bit_depth = state->mode->hdr ? 10 : 8;
+    limits.bit_depth = state->mode->ten_bit ? 10 : 8;
     if (optional_transition && state->lifecycle.parameters_changed(*selected))
     {
         state->stream_policy.reject();
@@ -2883,8 +2900,10 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     state->decoder_needs_reset = true;
     hdr_active = std::atomic_load_explicit(&host_hdr_active, std::memory_order_relaxed);
     hdr_transitions = std::atomic_load_explicit(&host_hdr_transitions, std::memory_order_relaxed);
-    if (state->mode->hdr &&
-        ((hdr_transitions && !hdr_active) || decode_unit->colorspace != COLORSPACE_REC_2020))
+    // A PC display left in HDR turns a 10-bit SDR stream into an HDR one.
+    const bool unwanted_hdr = state->mode->ten_bit && !state->mode->hdr && hdr_active;
+    if (unwanted_hdr || (state->mode->hdr && ((hdr_transitions && !hdr_active) ||
+                                              decode_unit->colorspace != COLORSPACE_REC_2020)))
     {
         if (!state->hdr_mismatch_reported)
         {
@@ -2895,13 +2914,16 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
                      "Moonlight HDR unavailable: frame=%d reported=%u confirmed=%u transitions=%u "
                      "colorspace=%u expected=%u",
                      decode_unit->frameNumber, decode_unit->hdrActive ? 1u : 0u, hdr_active,
-                     hdr_transitions, decode_unit->colorspace, COLORSPACE_REC_2020);
+                     hdr_transitions, decode_unit->colorspace,
+                     unwanted_hdr ? COLORSPACE_REC_709 : COLORSPACE_REC_2020);
             (void)lan_http_report_text(receipt);
             snprintf(hdr_notification.message, sizeof(hdr_notification.message),
-                     hdr_active
+                     unwanted_hdr ? "ProsperoLight 10-bit SDR stopped: the PC sends HDR. Turn HDR "
+                                    "off on its display, or set HDR to On."
+                     : hdr_active
                          ? "ProsperoLight HDR stopped: Sunshine sent an unexpected color space."
                          : "ProsperoLight HDR unavailable: enable HDR on Sunshine's captured "
-                           "display and retry.");
+                           "display, or set HDR to 10-bit SDR.");
             (void)sceKernelSendNotificationRequest(0, &hdr_notification, sizeof(hdr_notification),
                                                    0);
         }
@@ -3509,13 +3531,14 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
         state->present_wait_timing.add(waited);
     if (item.trace)
         item.trace->present_wait_us = waited;
-    const int result =
-        mode->hdr ? native_agc_present_main10(item.buffer, item.buffer_size, item.pitch,
-                                              item.height, mode->visible_width,
-                                              mode->visible_height, state->stream_fps, &hud)
-                  : native_agc_present_nv12(item.buffer, item.buffer_size, item.pitch, item.height,
-                                            mode->visible_width, mode->visible_height,
-                                            state->stream_fps, &hud);
+    const int result = mode->ten_bit
+                           ? native_agc_present_main10(item.buffer, item.buffer_size, item.pitch,
+                                                       item.height, mode->visible_width,
+                                                       mode->visible_height, state->stream_fps,
+                                                       &hud, mode->hdr ? kVideoHdr10 : kVideoSdr10)
+                           : native_agc_present_nv12(item.buffer, item.buffer_size, item.pitch,
+                                                     item.height, mode->visible_width,
+                                                     mode->visible_height, state->stream_fps, &hud);
     const uint64_t finished = monotonic_us();
     const uint64_t elapsed = finished - started;
     state->present_total_us += elapsed;
@@ -7417,7 +7440,7 @@ static int prepare_native_session(client_identity_t *identity, gs_server_t *serv
             static_cast<int>(connecting_screen.host_width),
             static_cast<int>(connecting_screen.host_height),
             static_cast<int>(connecting_screen.output_refresh_x100 * 10u),
-            connecting_screen.hdr != 0};
+            video_hdr(connecting_screen.signal)};
         connection_setup_clock_hold(1);
         result = gs_start_app(server, configuration, target_id, preferences.optimize,
                               !preferences.mute_host, gamepad_mask, &extension_options);
@@ -7546,7 +7569,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     int audio_configuration = AUDIO_CONFIGURATION_STEREO;
     const auto profile = moonlight::resolve_stream_profile(
         options ? options->video_codec : MOONLIGHT_VIDEO_CODEC_H264,
-        options ? options->chroma_sampling : MOONLIGHT_CHROMA_420, options && options->hdr_enabled);
+        options ? options->chroma_sampling : MOONLIGHT_CHROMA_420,
+        options ? options->hdr_enabled : MOONLIGHT_HDR_OFF);
+    const VideoSignal signal = profile.hdr              ? kVideoHdr10
+                               : profile.bit_depth > 8u ? kVideoSdr10
+                                                        : kVideoSdr;
     const bool use_pyrowave = profile.decoder_backend == moonlight::DecoderBackend::PyroWaveRadv;
 #if PROSPEROLIGHT_TEST_LAB
     struct TestProbe
@@ -7603,7 +7630,9 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
                                    : resolution == MOONLIGHT_STREAM_RESOLUTION_720P  ? 720
                                                                                      : 1080;
     const native_video_mode_t *mode =
-        use_pyrowave ? nullptr : find_video_mode(profile.codec, resolution, profile.hdr);
+        use_pyrowave
+            ? nullptr
+            : find_video_mode(profile.codec, resolution, video_hdr(signal), video_ten_bit(signal));
     const bool classic_pipeline =
         !options || options->decoder_pipeline != MOONLIGHT_DECODER_PIPELINE_ADAPTIVE;
     const uint32_t requested_depth = classic_pipeline ? 1u : (uint32_t)DECODER_PIPELINE_DEPTH;
@@ -7730,7 +7759,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
 
     direct_memory_limit = sceKernelGetDirectMemorySize();
     result =
-        connecting_screen_begin(options ? options->connecting : NULL, profile.hdr, stream_width,
+        connecting_screen_begin(options ? options->connecting : NULL, signal, stream_width,
                                 stream_height, stream_fps, direct_memory_limit, resume_until_us);
     if (result != 0)
         goto done;
@@ -8046,10 +8075,10 @@ configure_stream:
                                   resolution, &output_width, &output_height);
             prosperolight::pyrowave::set_output_size(output_width, output_height);
         }
-        prosperolight::pyrowave::prepare_callbacks(fail_stream, vsync_enabled != 0,
-                                                   !options || options->display_area ==
-                                                                   MOONLIGHT_DISPLAY_AREA_TV_SAFE,
-                                                   stream_presentation_mode, stream_vrr_profile);
+        prosperolight::pyrowave::prepare_callbacks(
+            fail_stream, vsync_enabled != 0,
+            !options || options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE,
+            stream_presentation_mode, stream_vrr_profile, video_hdr(signal));
     }
 #endif
     stream_pacer.reset(renderer.stream_fps);

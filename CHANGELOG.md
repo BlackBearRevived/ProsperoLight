@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Steadier sound on Wi-Fi (#68).** A short network stall no longer makes the sound drop out again and again. ProsperoLight used to throw away 150 ms of sound at a time when delayed packets arrived together, and one stall could leave the sound late for the rest of the stream. It now keeps a small buffer that grows only while dropouts repeat, up to 150 ms, and shrinks again when the network calms down. A stall longer than the buffer is still heard as one short gap.
+- **10-bit SDR (#242).** **HDR** is now **Off**, **10-bit SDR** or **On**, for every game and for each game. 10-bit SDR streams HEVC Main10 or 10-bit PyroWave in SDR colours, with less banding than 8-bit video, and leaves the TV in SDR. Games set to 10-bit SDR in Vibeshine, which ended with an HDR error, need this choice. The PC's display must be in SDR. See [USER_GUIDE.md](docs/USER_GUIDE.md#10-bit-sdr).
+- **Turn off bitrate suggestions.** New switch **Settings → Stream quality → Bitrate suggestions** (on by default). Turn it off and the launcher no longer suggests another bitrate after a stream. It still explains a stream that was slow because the PC sent one slice per frame.
 
 ## 1.000.420
 

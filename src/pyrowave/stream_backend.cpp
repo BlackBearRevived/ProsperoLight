@@ -89,7 +89,7 @@ struct Session
     bool running{}, started{};
     pthread_t worker{};
     unsigned width{}, height{}, fps{};
-    bool chroma444{}, hdr{};
+    bool chroma444{}, hdr{}, ten_bit{}; // ten bits without HDR is 10-bit SDR
     std::unique_ptr<VulkanContext> context;
     std::unique_ptr<PyroWaveVideoBackend> backend;
     std::atomic<uint64_t> incoming{0}, decoded{0}, shown{0}, stale{0}, partial{0}, rejected{0},
@@ -118,7 +118,7 @@ uint64_t pyrowave_receive_deadline(uint32_t rtp)
 {
     return receive_deadline.lookup(rtp, LiGetMicroseconds());
 }
-bool selected_vsync = true, selected_tv_safe = true;
+bool selected_vsync = true, selected_tv_safe = true, selected_hdr = false;
 unsigned selected_output_width = 3840, selected_output_height = 2160;
 std::mutex error_mutex;
 char last_error[192]{};
@@ -446,7 +446,7 @@ void *worker(void *)
     initial_hud.pacing_mode = mode;
     initial_hud.vrr_api_active = ps5_vrr_output_active();
     initial_hud.vsync_enabled = selected_vsync;
-    initial_hud.bit_depth = s.hdr ? 10u : 8u;
+    initial_hud.bit_depth = s.ten_bit ? 10u : 8u;
     initial_hud.chroma_444 = s.chroma444 ? 1u : 0u;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
@@ -1050,7 +1050,7 @@ void *worker(void *)
                 hud.not_displayed = unsigned(s.stale.load());
                 hud.not_displayed_percent_x100 = moonlight::share_percent_x100(
                     s.stale.load() - stale, s.incoming.load() - incoming);
-                hud.bit_depth = s.hdr ? 10u : 8u;
+                hud.bit_depth = s.ten_bit ? 10u : 8u;
                 hud.chroma_444 = s.chroma444 ? 1u : 0u;
                 recent_lost.update(now, s.losses.load());
                 hud.lost_packets = recent_lost.total();
@@ -1122,7 +1122,8 @@ int setup(int format, int width, int height, int fps, void *, int flags)
     s.height = height;
     s.fps = fps;
     s.chroma444 = (format & VIDEO_FORMAT_MASK_YUV444) != 0;
-    s.hdr = (format & VIDEO_FORMAT_MASK_10BIT) != 0;
+    s.ten_bit = (format & VIDEO_FORMAT_MASK_10BIT) != 0;
+    s.hdr = s.ten_bit && selected_hdr;
     requested_hdr = s.hdr;
     try
     {
@@ -1133,7 +1134,7 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
         s.backend->initialize(
-            width, height, fps, s.chroma444, s.hdr, selected_vsync, selected_tv_safe,
+            width, height, fps, s.chroma444, s.hdr, s.ten_bit, selected_vsync, selected_tv_safe,
             selected_pacing, selected_output_width, selected_output_height,
             selected_pacing == 2 && moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips));
 #if PROSPEROLIGHT_TEST_LAB
@@ -1143,7 +1144,7 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         log_line("PyroWave negotiated: %dx%d @ %d FPS, %s %s %u-bit limited range, "
                  "compression=0",
                  width, height, fps, s.hdr ? "HDR10" : "SDR", s.chroma444 ? "4:4:4" : "4:2:0",
-                 s.hdr ? 10u : 8u);
+                 s.ten_bit ? 10u : 8u);
         return 0;
     }
     catch (const std::exception &e)
@@ -1189,10 +1190,19 @@ int submit(PDECODE_UNIT unit)
     if (session->hdr &&
         ((hdr_known.load() && !hdr_active.load()) || unit->colorspace != COLORSPACE_REC_2020))
     {
-        record_error("HDR10 unavailable: enable HDR on the host capture display");
+        record_error("HDR10 unavailable: enable HDR on the host capture display, or set HDR to "
+                     "10-bit SDR");
         log_line("PyroWave HDR10 rejected: enable HDR on the host capture display; "
                  "colorspace=%u",
                  unit->colorspace);
+        if (error_callback)
+            error_callback(-1);
+        return DR_OK;
+    }
+    if (session->ten_bit && !session->hdr && hdr_active.load())
+    {
+        record_error("The PC sends HDR: turn HDR off on its display, or set HDR to On");
+        log_line("PyroWave 10-bit SDR stopped: the host display is in HDR");
         if (error_callback)
             error_callback(-1);
         return DR_OK;
@@ -1342,13 +1352,14 @@ void set_output_size(unsigned width, unsigned height)
     selected_output_height = height;
 }
 void prepare_callbacks(void (*on_error)(int), bool vsync, bool tv_safe, unsigned pacing,
-                       unsigned vrr_profile)
+                       unsigned vrr_profile, bool hdr)
 {
     record_error("");
     selected_pacing = pacing;
     selected_vrr_profile = vrr_profile;
     selected_vsync = vsync;
     selected_tv_safe = tv_safe;
+    selected_hdr = hdr;
     hdr_known = false;
     hdr_active = false;
     error_callback = on_error;

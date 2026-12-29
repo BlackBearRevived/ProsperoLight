@@ -2,7 +2,7 @@
 layout(set=0,binding=0) uniform sampler2D yPlane;
 layout(set=0,binding=1) uniform sampler2D cbPlane;
 layout(set=0,binding=2) uniform sampler2D crPlane;
-// Negotiated limited-range YCbCr: Rec.709 SDR or BT.2020 PQ HDR.
+// Negotiated limited-range YCbCr: Rec.709 SDR (8 or 10 bits) or BT.2020 PQ HDR.
 // PQ-coded RGB goes to the HDR10 scanout, through the curve of hdr_tone_mapping.hpp when
 // tone mapping is on.
 // Coefficients are supplied by the renderer to permit future color matrices.
@@ -11,7 +11,7 @@ layout(push_constant) uniform Conversion {
     vec4 blueExtent; // B Cb, width, height, HDR flag
     vec4 range; // luma offset/scale, chroma scale, display area scale
     vec4 adjust; // picture calibration: R, G, B gain, then the bias added before them
-    vec4 tone; // HDR tone mapping: knee, inverse, third; 1, 0, 0 changes nothing
+    vec4 tone; // HDR tone mapping: knee, inverse, third; 1, 0, 0 changes nothing. Then the dither step
 } conversion;
 // The NV12 overlay drawn by the common native/RADV overlay code (stream_overlay.hpp),
 // with where it goes and how opaque it is.
@@ -37,6 +37,10 @@ void main() {
     rgb=vec4(clamp(conversion.adjust.rgb*(color+conversion.adjust.w),0.0,1.0),1.0);
     vec3 rest=1.0-clamp((rgb.rgb-conversion.tone.x)*conversion.tone.y,0.0,1.0);
     rgb.rgb=min(rgb.rgb,conversion.tone.x)+conversion.tone.z*(1.0-rest*rest*rest);
+    // Ten-bit SDR ends in an 8-bit scanout: interleaved gradient noise (Jimenez) of one step
+    // keeps the gradients the extra bits carry.
+    float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
+    rgb.rgb+=(noise-0.5)*conversion.tone.w;
     if(outside) rgb=vec4(0,0,0,1);
     if(hud.kind!=0u) {
         int scale=int(max(hud.scale,1u));

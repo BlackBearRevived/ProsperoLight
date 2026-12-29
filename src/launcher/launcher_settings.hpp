@@ -22,6 +22,7 @@ enum FormId
     kCodec,
     kHdr,
     kBitrate,
+    kBitrateSuggestions,
     kAudio,
     kArea,
     kVsync,
@@ -94,6 +95,14 @@ enum FormId
     kGameGyro,
     kGameReset,
 };
+
+// The HDR row: Off, 10-bit SDR, On. The saved numbers are in another order.
+inline constexpr unsigned kHdrChoices[] = {MOONLIGHT_HDR_OFF, MOONLIGHT_HDR_SDR10,
+                                           MOONLIGHT_HDR_ON};
+constexpr int hdr_choice_index(unsigned mode)
+{
+    return mode == MOONLIGHT_HDR_SDR10 ? 1 : mode == MOONLIGHT_HDR_ON ? 2 : 0;
+}
 
 // A page is a range of rows in the same form. The language picker uses its
 // own cursor so moving the highlight never changes the saved language.

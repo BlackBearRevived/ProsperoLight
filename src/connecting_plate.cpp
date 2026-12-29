@@ -29,8 +29,8 @@ struct Levels
     int neutral;
     float chroma_span;
 };
-constexpr Levels kSdrLevels{16, 219.0f, 128, 224.0f};
-constexpr Levels kHdrLevels{64, 876.0f, 512, 896.0f};
+constexpr Levels kEightBitLevels{16, 219.0f, 128, 224.0f};
+constexpr Levels kTenBitLevels{64, 876.0f, 512, 896.0f};
 
 struct Yuv
 {
@@ -80,9 +80,17 @@ float pq_of(const Tables &t, float linear)
     return t.pq[index] + (t.pq[index + 1] - t.pq[index]) * share;
 }
 
+Yuv scaled(const Levels &levels, float y, float u, float v)
+{
+    const float neutral = static_cast<float>(levels.neutral);
+    return {static_cast<float>(levels.black) + levels.luma_span * y,
+            neutral + levels.chroma_span * u, neutral + levels.chroma_span * v};
+}
+
 // One sRGB pixel as video samples: BT.709 for an SDR stream, BT.2020 with the
 // PQ curve for an HDR one. Both use the limited range the stream uses.
-Yuv convert(const Tables &t, std::uint8_t red, std::uint8_t green, std::uint8_t blue, bool hdr)
+Yuv convert(const Tables &t, std::uint8_t red, std::uint8_t green, std::uint8_t blue, bool hdr,
+            const Levels &levels)
 {
     if (!hdr)
     {
@@ -90,8 +98,7 @@ Yuv convert(const Tables &t, std::uint8_t red, std::uint8_t green, std::uint8_t 
         const float g = static_cast<float>(green) / 255.0f;
         const float b = static_cast<float>(blue) / 255.0f;
         const float y = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-        return {16.0f + 219.0f * y, 128.0f + 224.0f * (b - y) / 1.8556f,
-                128.0f + 224.0f * (r - y) / 1.5748f};
+        return scaled(levels, y, (b - y) / 1.8556f, (r - y) / 1.5748f);
     }
     const float lr = t.linear[red];
     const float lg = t.linear[green];
@@ -100,8 +107,7 @@ Yuv convert(const Tables &t, std::uint8_t red, std::uint8_t green, std::uint8_t 
     const float g = pq_of(t, 0.0691f * lr + 0.9195f * lg + 0.0114f * lb);
     const float b = pq_of(t, 0.0164f * lr + 0.0880f * lg + 0.8956f * lb);
     const float y = 0.2627f * r + 0.6780f * g + 0.0593f * b;
-    return {64.0f + 876.0f * y, 512.0f + 896.0f * (b - y) / 1.8814f,
-            512.0f + 896.0f * (r - y) / 1.4746f};
+    return scaled(levels, y, (b - y) / 1.8814f, (r - y) / 1.4746f);
 }
 
 template <typename Sample> Sample sample_of(float value)
@@ -110,9 +116,8 @@ template <typename Sample> Sample sample_of(float value)
 }
 
 template <typename Sample>
-void build_base(const std::uint8_t *rgba, bool hdr, std::vector<Sample> &base)
+void build_base(const std::uint8_t *rgba, bool hdr, const Levels &levels, std::vector<Sample> &base)
 {
-    const Levels &levels = hdr ? kHdrLevels : kSdrLevels;
     base.assign(kLumaSamples + kChromaSamples, static_cast<Sample>(levels.neutral));
     std::fill(base.begin(), base.begin() + static_cast<std::ptrdiff_t>(kLumaSamples),
               static_cast<Sample>(levels.black));
@@ -134,7 +139,7 @@ void build_base(const std::uint8_t *rgba, bool hdr, std::vector<Sample> &base)
                     const std::size_t at = static_cast<std::size_t>(y + dy) * kWidth +
                                            static_cast<std::size_t>(x + dx);
                     const std::uint8_t *pixel = rgba + at * 4u;
-                    const Yuv c = convert(t, pixel[0], pixel[1], pixel[2], hdr);
+                    const Yuv c = convert(t, pixel[0], pixel[1], pixel[2], hdr, levels);
                     luma[at] = sample_of<Sample>(c.y);
                     u += c.u;
                     v += c.v;
@@ -216,18 +221,19 @@ Range changed_rows(const std::vector<std::uint8_t> &from, const std::vector<std:
     return {first * kRow, (end - first) * kRow};
 }
 
-void Plate::build(const std::uint8_t *rgba, const Bar &bar, bool hdr)
+void Plate::build(const std::uint8_t *rgba, const Bar &bar, bool hdr, bool ten_bit)
 {
     clear();
-    hdr_ = hdr;
-    if (hdr)
-        build_base(rgba, true, base16_);
+    ten_bit_ = hdr || ten_bit;
+    const Levels &levels = ten_bit_ ? kTenBitLevels : kEightBitLevels;
+    if (ten_bit_)
+        build_base(rgba, hdr, levels, base16_);
     else
-        build_base(rgba, false, base8_);
+        build_base(rgba, false, levels, base8_);
     if (rgba == nullptr)
         return;
     bar_ = bar;
-    const Yuv fill = convert(tables(), bar.fill[0], bar.fill[1], bar.fill[2], hdr);
+    const Yuv fill = convert(tables(), bar.fill[0], bar.fill[1], bar.fill[2], hdr, levels);
     fill_[0] = fill.y;
     fill_[1] = fill.u;
     fill_[2] = fill.v;
@@ -238,7 +244,7 @@ void Plate::clear()
     base8_ = {};
     base16_ = {};
     bar_ = {};
-    hdr_ = false;
+    ten_bit_ = false;
 }
 
 // The surface is never read: it may be memory that is slow to read back.
@@ -248,7 +254,7 @@ void Plate::write(const std::vector<Sample> &base, void *surface, float progress
 {
     if (base.size() != kLumaSamples + kChromaSamples || surface == nullptr)
         return;
-    const Levels &levels = hdr_ ? kHdrLevels : kSdrLevels;
+    const Levels &levels = ten_bit_ ? kTenBitLevels : kEightBitLevels;
     const Fill fill = fill_of(bar_, progress);
     const int scale = static_cast<int>(std::clamp(brightness, 0.0f, 1.0f) * 256.0f + 0.5f);
     const int row0 = bar_rows_only ? fill.row0 : 0;
@@ -310,7 +316,7 @@ void Plate::write(const std::vector<Sample> &base, void *surface, float progress
 
 void Plate::compose(void *surface, float progress, float brightness) const
 {
-    if (hdr_)
+    if (ten_bit_)
         write(base16_, surface, progress, brightness, false, nullptr);
     else
         write(base8_, surface, progress, brightness, false, nullptr);
@@ -322,7 +328,7 @@ void Plate::compose_bar(void *surface, float progress, Range written[2]) const
     written[1] = {};
     if (!has_bar())
         return;
-    if (hdr_)
+    if (ten_bit_)
         write(base16_, surface, progress, 1.0f, true, written);
     else
         write(base8_, surface, progress, 1.0f, true, written);

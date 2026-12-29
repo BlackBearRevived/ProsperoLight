@@ -29,6 +29,7 @@
 #include "keyboard_control.hpp"
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
+#include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
 #include "ps5_imports.hpp"
@@ -4666,6 +4667,52 @@ TEST(ConnectingScreen, PictureBecomesLimitedRangeVideo)
     plate.compose(surface.data(), 1.0f, 1.0f);
     EXPECT_EQ(surface[0], 16);
     EXPECT_EQ(surface[kPlateLuma + 1], 128);
+}
+
+TEST(LossRecovery, MeasuresTheGapByTheFrameThatEndedIt)
+{
+    moonlight::LossRecoveryStats stats;
+    stats.decoded(1, true, 1000, 0);
+    stats.decoded(2, false, 2000, 0);
+    EXPECT_EQ(stats.keyframe.gap.count + stats.without_keyframe.gap.count, 0u);
+    stats.decoded(5, false, 52000, 0);
+    EXPECT_EQ(stats.without_keyframe.gap.count, 1u);
+    EXPECT_EQ(stats.without_keyframe.gap.max_us, 50000u);
+    EXPECT_EQ(stats.without_keyframe.frames_lost, 2u);
+    stats.decoded(10, true, 152000, 0);
+    EXPECT_EQ(stats.keyframe.gap.max_us, 100000u);
+    EXPECT_EQ(stats.keyframe.frames_lost, 4u);
+    // The queue was discarded here, so nothing was lost on the way.
+    stats.decoded(20, true, 200000, 1);
+    EXPECT_EQ(stats.keyframe.gap.count, 1u);
+    EXPECT_EQ(stats.refused_after_loss, 0u);
+}
+
+TEST(LossRecovery, BlamesARefusalOnlySoonAfterALoss)
+{
+    moonlight::LossRecoveryStats stats;
+    stats.decoded(1, true, 1000, 0);
+    stats.refused(2, false, 0); // Nothing was lost.
+    EXPECT_EQ(stats.refused_after_loss, 0u);
+    // Refused at the recovery frame: the keyframe ends the same gap.
+    stats.decoded(2, false, 2000, 0);
+    stats.refused(5, false, 0);
+    EXPECT_EQ(stats.refused_after_loss, 1u);
+    stats.decoded(9, true, 82000, 1);
+    EXPECT_EQ(stats.keyframe.gap.max_us, 80000u);
+    // Refused shortly after a recovery, and once only.
+    stats.decoded(12, false, 90000, 1);
+    stats.decoded(13, false, 91000, 1);
+    stats.refused(14, false, 1);
+    stats.refused(15, false, 2);
+    EXPECT_EQ(stats.refused_after_loss, 2u);
+    // Long after a recovery the loss is not the cause.
+    stats.decoded(20, true, 100000, 2);
+    stats.decoded(22, false, 110000, 2);
+    for (int frame = 23; frame < 100; ++frame)
+        stats.decoded(frame, false, 110000u + static_cast<uint64_t>(frame), 2);
+    stats.refused(100, false, 2);
+    EXPECT_EQ(stats.refused_after_loss, 2u);
 }
 
 TEST(ConnectingScreen, BarFillsFromTheLeftAndNeverPastItsProgress)

@@ -106,7 +106,7 @@ interval:
 | `INPUT_POLL_US` | 2000 | Input poll target. |
 | `GPU_TIMESTAMPS` | 0 | Opt-in GPU render timing (`gpu_render` in the summary). |
 | `CATCHUP_QUEUE_FRAMES` | 0 | Opt-in: a queue of this many frames for 250 ms requests a keyframe. |
-| `REFERENCE_FRAME_INVALIDATION` | 0 | Opt-in: advertise RFI and use a six-frame DPB. |
+| `REFERENCE_FRAME_INVALIDATION` | 0 | Opt-in: `1` sets `LOSS_RECOVERY_H264` and `LOSS_RECOVERY_HEVC` to 1. See [loss recovery](design/LOSS_RECOVERY.md). |
 | `EXPERIMENTAL_HOST_DPB` | 1 | Six-picture slot, needed by Punktfunk's five-reference GameStream stream. `0` restores four. Does not advertise RFI. |
 
 `DECODER_CPU_AFFINITY`, `PRESENT_EVERY_N` and `FRAME_PACING` are removed; the

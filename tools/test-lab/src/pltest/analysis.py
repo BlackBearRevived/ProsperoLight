@@ -207,6 +207,11 @@ def _analyze_run(profile, report, directory):
                         'decoder_cores': client['decoder_cores']}
             mismatches = {k: {'expected': v, 'actual': performance.get(k)} for k, v in expected.items()
                           if performance.get(k) != v}
+            if client.get('slices_per_frame'):
+                # A request is no proof: the encoder must have sent that many in every sampled frame.
+                for key in ('requested_slices_per_frame', 'observed_slices_min', 'observed_slices_max'):
+                    if performance.get(key) != client['slices_per_frame']:
+                        mismatches[key] = {'expected': client['slices_per_frame'], 'actual': performance.get(key)}
             result['settings_mismatches'] = mismatches
             if mismatches: issues.append('EFFECTIVE_SETTINGS_MISMATCH')
             legacy = decoder_analyze({'settings': settings}, performance, data)

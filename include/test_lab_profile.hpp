@@ -17,8 +17,8 @@ namespace prosperolight::test_lab
 struct TestProfile
 {
     std::string run_id, host, app, suite, source_sha, build_label;
-    std::optional<unsigned> codec, chroma, resolution, fps, bitrate_mbps, pipeline, cores, pacing,
-        vrr_profile, host_vrr, display, scale;
+    std::optional<unsigned> codec, chroma, resolution, fps, bitrate_mbps, pipeline, cores, slices,
+        pacing, vrr_profile, host_vrr, display, scale;
     std::optional<bool> hdr, vsync, extensions, optimize, mute_host, quit_host, coordinated;
     // Developer-only deterministic lifecycle exercise; never a saved preference.
     bool decoder_capacity_probe = false;

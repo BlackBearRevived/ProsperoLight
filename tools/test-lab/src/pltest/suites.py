@@ -24,7 +24,7 @@ def apply_suite(suite, profile):
     if suite == 'pyrowave-matrix' and result.get('client', {}).get('codec') != 'pyrowave':
         raise ValueError('pyrowave-matrix requires the pyrowave codec')
     if result.get('client', {}).get('codec') == 'pyrowave' and any(
-            key in result['client'] for key in ('decoder_pipeline', 'decoder_cores')):
+            key in result['client'] for key in ('decoder_pipeline', 'decoder_cores', 'slices_per_frame')):
         raise ValueError('PyroWave does not support native decoder controls; omit them explicitly')
     # Full trace ring fits one segment, even at 120 FPS. A soak is repeated runs.
     if timing['measure_seconds'] + timing['warmup_seconds'] > 240:

@@ -366,6 +366,14 @@ class AnalysisTests(unittest.TestCase):
             result=analyze_run(profile,report,directory)
             self.assertEqual(result['measurement_validity'],'VALID')
             self.assertEqual(result['metrics']['frame_age_us']['p95'],20000)
+            profile['client']['slices_per_frame']=16
+            performance.update(requested_slices_per_frame=16,observed_slices_min=16,observed_slices_max=16)
+            (root/'performance-last.json').write_text(json.dumps(performance))
+            self.assertEqual(analyze_run(profile,report,directory)['measurement_validity'],'VALID')
+            performance['observed_slices_max']=8 # the PC ignored the request
+            (root/'performance-last.json').write_text(json.dumps(performance))
+            self.assertIn('observed_slices_max',analyze_run(profile,report,directory)['settings_mismatches'])
+            profile['client'].pop('slices_per_frame')
             performance['decode_errors']=1
             (root/'performance-last.json').write_text(json.dumps(performance))
             self.assertEqual(analyze_run(profile,report,directory)['functional_verdict'],'FAIL')

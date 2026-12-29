@@ -32,7 +32,7 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   command's index in the host's `/serverinfo` `<ServerCommand>` list as the first byte
   of a 4-byte payload, sent reliably on control channel `0x08`, as Apollo's own
   moonlight-common-c does. The host sends no result. See docs/USER_GUIDE.md.
-- `0008-loss-recovery.patch`: ProsperoLight's own. A reference-frame invalidation the
+- `0009-loss-recovery.patch`: ProsperoLight's own. A reference-frame invalidation the
   host does not answer within 300 ms becomes a keyframe request (upstream waits for 120
   dropped frames); with `CAPABILITY_INTRA_REFRESH` decoding continues after a loss
   instead of waiting for a keyframe; and `LiSetVideoLossTest`, which discards received

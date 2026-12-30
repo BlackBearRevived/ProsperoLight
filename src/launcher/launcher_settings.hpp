@@ -15,6 +15,9 @@
 namespace launcher
 {
 
+// The detail panel shows every mode. Only available entries enter the picker.
+std::array<const char *, 5> frame_generation_labels();
+
 enum FormId
 {
     kResolution = 1,

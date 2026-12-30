@@ -909,7 +909,9 @@ void View::build()
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     form_
         .add_choice(kFrameTest, i18n::tr("Frame generation test"),
-                    {i18n::tr("Off"), "60 Hz Control", "120 Hz Redraw", "120 Hz Shadow"}, 0)
+                    {i18n::tr("Off"), i18n::tr("60 Hz Control"), i18n::tr("120 Hz Redraw"),
+                     i18n::tr("120 Hz Shadow")},
+                    0)
         .description = i18n::tr("Overrides Video until restart. Requires diagnostic logs.");
 #endif
     menu_.finish(SettingsMenu::diagnostics, i18n::tr("Diagnostics"), form_);
@@ -1538,27 +1540,31 @@ void View::sync_settings_from_config()
 #else
     const bool available = false;
 #endif
-    std::vector<std::string> modes{i18n::tr("Off"), "Hold", "Predict (experimental)"};
-    if (available)
-    {
-        modes.push_back("LSFG Performance");
-        modes.push_back("LSFG Quality");
-    }
+    const auto labels = frame_generation_labels();
+    std::vector<std::string> modes(labels.begin(), available ? labels.end() : labels.begin() + 3);
     if (generation.choice.options() != modes)
         generation.choice.set_options(std::move(modes));
     const auto saved = host_settings.frame_generation;
     form_.set_choice(kFrameGeneration, !available && saved >= 3 ? 1 : int(saved));
     generation.disabled = !host || (!compatible && !saved);
-    generation.description =
-        !host            ? i18n::tr("Select a PC first")
-        : !compatible    ? i18n::tr("Requires 1080p60 SDR 4:2:0, 1080p output, Paced and V-Sync.")
-        : fg::diagnostic ? i18n::tr("Diagnostic override active. Changing this setting clears it.")
+    const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
+    if (!host)
+        generation.description = i18n::tr("Select a PC first");
+    else if (!compatible)
+        generation.description = requires_text + "1080p60 SDR 4:2:0 · " + i18n::tr("TV output") +
+                                 " 1080p · " + i18n::tr("Paced") + " · V-Sync";
+    else if (fg::diagnostic)
+        generation.description = i18n::tr("Change this setting to stop the diagnostic test.");
+    else if (!available)
 #if PROSPEROLIGHT_LSFG
-        : !available ? "LSFG needs Lossless.dll 3.2.2.0 in /data/prosperolight/lossless/"
+        generation.description = "LSFG · " + requires_text + "Lossless.dll 3.2.2.0\n" +
+                                 prosperolight::postdecode::lsfg::directory + "/";
 #else
-        : !available ? i18n::tr("LSFG is unavailable in this build.")
+        generation.description = std::string("LSFG · ") + i18n::tr("Unavailable in this build");
 #endif
-                     : i18n::tr("For this PC. LSFG adds about one refresh of delay at 120 Hz.");
+    else
+        generation.description =
+            std::string("LSFG · ") + i18n::tr("Extra delay") + " ~8.3 ms (120 Hz)";
     form_.set_choice(kFrameTest, int(fg::diagnostic));
     form_.row(kFrameTest)->disabled =
         !prosperolight_logs_enabled() || (!compatible && !fg::diagnostic);

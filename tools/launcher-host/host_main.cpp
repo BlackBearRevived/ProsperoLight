@@ -3493,10 +3493,10 @@ int main(int argc, char **argv)
         expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
         session("framegen",
                 {settings, right, enter, down, down, down, down, picture("off"), right,
-                 picture("hold"), right, picture("predict"), leave, leave},
+                 picture("hold"), right, picture("predict"), right, leave, leave},
                 "", &video);
-        expect(prosperolight::host_preferences(&pc).frame_generation == 2,
-               "Video saves Predict for the selected PC");
+        expect(prosperolight::host_preferences(&pc).frame_generation == 0,
+               "Without the DLL, stepping past Predict skips both LSFG modes and wraps to Off");
         expect(prosperolight::host_preferences_save(pc, saved) &&
                    moonlight::save_presentation_mode(pacing),
                "restore video preferences");

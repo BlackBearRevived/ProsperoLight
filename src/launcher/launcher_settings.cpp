@@ -316,7 +316,7 @@ void View::build_game_form()
     const auto choice = [this](int id, const char *label, const char *description)
     { game_form_.add_choice(id, label, {""}, 0).description = description; };
     choice(kGameResolution, i18n::tr("Stream resolution"),
-           i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR."));
+           i18n::tr("The picture Sunshine encodes. Set the TV output in Video."));
     choice(kGameFrameRate, i18n::tr("Frame rate"),
            i18n::tr("30–120 FPS. Custom adjusts one frame at a time."));
     ui::FormRow &custom = game_form_.add_slider(kGameCustomFps, i18n::tr("Custom frame rate"),
@@ -824,7 +824,7 @@ void View::draw_page_title(ui::Canvas &canvas, ui::Painter &paint, const char *p
 
 void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
 {
-    const bool per_pc = menu_.tile == SettingsMenu::pc;
+    const bool per_pc = menu_.tile == SettingsMenu::pc || form_.focus_id() == kFrameGeneration;
     const bool language = menu_.language_picker;
     const bool local = menu_.tile == SettingsMenu::general ||
                        menu_.tile == SettingsMenu::controller ||
@@ -1084,7 +1084,32 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         fact(kResolution, 135.0f, profile_.label);
         fact(kPacing, 188.0f, form_.choice_text(kPacing));
         fact(kVsync, 241.0f, on_off(form_.toggle_value(kVsync)));
-        note(296.0f, form_.row(kPacing)->description);
+        if (form_.focus_id() == kFrameGeneration)
+        {
+            switch (form_.choice_index(kFrameGeneration))
+            {
+            case 1:
+                note(296.0f, i18n::tr("Keep the last real picture on screen at 120 Hz."));
+                break;
+            case 2:
+                note(296.0f,
+                     i18n::tr("Estimate motion from past pictures. Skip uncertain frames."));
+                break;
+            case 3:
+                note(296.0f,
+                     i18n::tr(
+                         "Interpolate at 120 Hz using 50% flow resolution to reduce GPU work."));
+                break;
+            case 4:
+                note(296.0f,
+                     i18n::tr("Interpolate at 120 Hz using full resolution motion estimates."));
+                break;
+            default:
+                note(296.0f, i18n::tr("Use normal playback for the selected codec."));
+            }
+        }
+        else
+            note(296.0f, form_.row(kPacing)->description);
         break;
     }
     case SettingsMenu::picture: // The SDR rows show the test pattern instead.
@@ -1187,6 +1212,14 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         heading(i18n::tr("Performance statistics"));
         shortcut(146.0f, ui::Button::r1, i18n::tr("Statistics"));
         shortcut(218.0f, ui::Button::options, i18n::tr("Stream menu"));
+        if (form_.focus_id() == kFrameTest)
+        {
+            note(300.0f,
+                 i18n::tr("Control uses 60 Hz. Redraw repeats a picture. Shadow measures motion "
+                          "without showing predictions."),
+                 3);
+            break;
+        }
         if (form_.focus_id() == kStatisticsGraphs || form_.focus_id() == kGraphWindow)
         {
             divider(353.0f);

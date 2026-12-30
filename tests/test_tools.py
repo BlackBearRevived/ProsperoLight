@@ -59,6 +59,11 @@ class ToolTests(unittest.TestCase):
         header = (folder / "yuv_spirv.hpp").read_text()
         self.assertIn("// Shader sources SHA256: " + digest, header,
                       "Regenerate with python3 tools/pyrowave/compile-shaders.py")
+        digest = hashlib.sha256(b"".join((folder / shader).read_bytes()
+                                          for shader in ("pan_history.comp", "pan_match.comp",
+                                                         "yuv.frag"))).hexdigest()
+        self.assertIn("// Shader sources SHA256: " + digest, (folder / "pan_spirv.hpp").read_text(),
+                      "Regenerate with python3 tools/pyrowave/compile-shaders.py")
 
     def assertCodeContains(self, expected, source):
         # Label localization and formatter line breaks do not alter widget

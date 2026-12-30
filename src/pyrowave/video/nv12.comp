@@ -1,0 +1,32 @@
+// ps5-native-app-boilerplate / ProsperoLight - Unpack padded NV12 into the shared SDR planes.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+#version 450
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(set = 0, binding = 0, std430) readonly buffer Pool { uint word[]; } inputPool;
+layout(set = 0, binding = 1, r8) uniform writeonly image2D outY;
+layout(set = 0, binding = 2, r8) uniform writeonly image2D outU;
+layout(set = 0, binding = 3, r8) uniform writeonly image2D outV;
+layout(push_constant) uniform Surface { uint start; uint pitch; uint rows; } src;
+
+void main()
+{
+    // One invocation covers 4x2 luma and two UV pairs. The coded rows
+    // determine where UV begins. The image dimensions discard the padding.
+    uvec2 pos = gl_GlobalInvocationID.xy * uvec2(4, 2);
+    if (any(greaterThanEqual(pos, uvec2(imageSize(outY)))))
+        return;
+
+    uint base = src.start + gl_GlobalInvocationID.x;
+    for (uint row = 0; row < 2; ++row) {
+        vec4 y = unpackUnorm4x8(inputPool.word[base + (pos.y + row) * src.pitch]);
+        for (int x = 0; x < 4; ++x)
+            imageStore(outY, ivec2(pos) + ivec2(x, row), vec4(y[x]));
+    }
+    vec4 uv = unpackUnorm4x8(inputPool.word[base + (src.rows + pos.y / 2) * src.pitch]);
+    ivec2 halfPos = ivec2(pos / 2);
+    imageStore(outU, halfPos, vec4(uv.x));
+    imageStore(outV, halfPos, vec4(uv.y));
+    imageStore(outU, halfPos + ivec2(1, 0), vec4(uv.z));
+    imageStore(outV, halfPos + ivec2(1, 0), vec4(uv.w));
+}

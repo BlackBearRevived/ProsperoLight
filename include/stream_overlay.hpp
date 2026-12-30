@@ -411,6 +411,14 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
              pyrowave ? "render" : "submit", hud_ms(a, metrics->render_average_us),
              hud_ms(b, metrics->render_max_us), hud_ms(c, metrics->present_wait_average_us),
              hud_ms(d, metrics->present_wait_max_us), hud_ms(e, metrics->pacing_reserve_us));
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    bool has_probe = pyrowave;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    has_probe |= metrics->post_decode_active != 0;
+#endif
+    if (has_probe && metrics->pyrowave_probe[0])
+        snprintf(lines[10], sizeof(lines[10]), "Present %s", metrics->pyrowave_probe);
+#endif
 
     snprintf(lines[11], sizeof(lines[11]),
              "Latency ~%s ms estimated, host to flip (%s input and TV)",

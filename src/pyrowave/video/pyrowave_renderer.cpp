@@ -3,10 +3,31 @@
 #include "native_agc_present.hpp"
 #include "stream_overlay.hpp"
 #include "yuv_spirv.hpp"
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "regional_spirv.hpp"
+#else
+#include "pan_spirv.hpp"
+#endif
+#include <exception>
+#endif
 #include <cmath>
 void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkFormat format,
                                   const std::vector<VkImageView> &targets, unsigned out_width,
                                   unsigned out_height)
+{
+    initialize_target(c, output, format, targets, out_width, out_height, false);
+}
+#if PROSPEROLIGHT_LSFG
+void PyroWaveRenderer::initialize_history(VulkanContext &c, const Output &output,
+                                          const std::vector<VkImageView> &targets)
+{
+    initialize_target(c, output, VK_FORMAT_R8G8B8A8_UNORM, targets, 1920, 1080, true);
+}
+#endif
+void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output, VkFormat format,
+                                         const std::vector<VkImageView> &targets,
+                                         unsigned out_width, unsigned out_height, bool history)
 {
     shutdown();
     c_ = &c;
@@ -14,13 +35,23 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     out_height_ = out_height;
     conversion.blue_extent[1] = float(out_width);
     conversion.blue_extent[2] = float(out_height);
-    VkDescriptorSetLayoutBinding bindings[4] = {};
+    VkDescriptorSetLayoutBinding bindings[5] = {};
     for (unsigned p = 0; p < 3; ++p)
         bindings[p] = {p, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                        VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     VkDescriptorSetLayoutCreateInfo dl = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     bindings[3] = {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     dl.bindingCount = 4;
+#if PROSPEROLIGHT_LSFG
+    if (c.lsfg_supported && !history)
+    {
+        for (unsigned i = 0; i < 3; ++i)
+            bindings[i].stageFlags |= VK_SHADER_STAGE_COMPUTE_BIT;
+        bindings[4] = {4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
+                       VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        dl.bindingCount = 5;
+    }
+#endif
     dl.pBindings = bindings;
     VK_OK(vkCreateDescriptorSetLayout(c.device, &dl, nullptr, &descriptors_));
     VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PlaneConversion)};
@@ -34,6 +65,14 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
                                   {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
     VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 1;
+#if PROSPEROLIGHT_LSFG
+    if (c.lsfg_supported && !history)
+    {
+        dpi.maxSets = 3;
+        ps[0].descriptorCount = 9;
+        ps[1].descriptorCount = 6;
+    }
+#endif
     dpi.poolSizeCount = 2;
     dpi.pPoolSizes = ps;
     VK_OK(vkCreateDescriptorPool(c.device, &dpi, nullptr, &pool_));
@@ -46,7 +85,12 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     si.magFilter = si.minFilter = VK_FILTER_LINEAR;
     si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // Only the motion history has more than one level.
+    si.maxLod = 3;
+#else
     si.maxLod = 0;
+#endif
     VK_OK(vkCreateSampler(c.device, &si, nullptr, &sampler_));
     VkDescriptorImageInfo infos[3] = {};
     VkWriteDescriptorSet writes[3] = {};
@@ -92,7 +136,15 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     hud_write.pBufferInfo = &buffer_descriptor;
     vkUpdateDescriptorSets(c.device, 1, &hud_write, 0, nullptr);
     stream_overlay::graph = {};
-    update_hud(nullptr, false);
+    if (!history)
+        update_hud(nullptr, false);
+    else if (!hud_coherent_)
+    {
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+        range.memory = hud_memory_;
+        range.size = VK_WHOLE_SIZE;
+        VK_OK(vkFlushMappedMemoryRanges(c.device, 1, &range));
+    }
     VkAttachmentDescription attachment = {};
     attachment.format = format;
     attachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -101,7 +153,7 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    attachment.finalLayout = history ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     VkAttachmentReference ref = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription sub = {};
     sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -121,16 +173,97 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     ri.dependencyCount = 1;
     ri.pDependencies = &dependency;
     VK_OK(vkCreateRenderPass(c.device, &ri, nullptr, &pass_));
+    create_pipeline(layout_, pipeline_, yuv_frag, sizeof(yuv_frag));
+    for (auto view : targets)
+    {
+        VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        fi.renderPass = pass_;
+        fi.attachmentCount = 1;
+        fi.pAttachments = &view;
+        fi.width = out_width;
+        fi.height = out_height;
+        fi.layers = 1;
+        VkFramebuffer fb;
+        VK_OK(vkCreateFramebuffer(c.device, &fi, nullptr, &fb));
+        framebuffers_.push_back(fb);
+    }
+}
+#if PROSPEROLIGHT_LSFG
+#include "../lsfg/layout.hpp"
+#include "../../../build/lsfg/display.inc"
+#include "../../../build/lsfg/scene.inc"
+void PyroWaveRenderer::attach_midpoint(VkImageView generated, VkImageView first, VkImageView second,
+                                       VkBuffer choice)
+{
+    const VkDescriptorSetLayout sets[] = {descriptors_, descriptors_};
+    VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    ai.descriptorPool = pool_;
+    ai.descriptorSetCount = 2;
+    ai.pSetLayouts = sets;
+    VK_OK(vkAllocateDescriptorSets(c_->device, &ai, midpoint_set_));
+    // Immutable parity sets. Never update a descriptor while a queue may read it.
+    const VkDescriptorBufferInfo buffers[] = {{hud_buffer_, 0, VK_WHOLE_SIZE},
+                                              {choice, 0, VK_WHOLE_SIZE}};
+    for (unsigned slot = 0; slot < 2; ++slot)
+    {
+        const VkDescriptorImageInfo images[] = {
+            {sampler_, generated, VK_IMAGE_LAYOUT_GENERAL},
+            {sampler_, slot ? first : second, VK_IMAGE_LAYOUT_GENERAL},
+            {sampler_, slot ? second : first, VK_IMAGE_LAYOUT_GENERAL}};
+        VkWriteDescriptorSet w[5]{};
+        for (unsigned i = 0; i < 5; ++i)
+        {
+            w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w[i].dstSet = midpoint_set_[slot];
+            w[i].dstBinding = i;
+            w[i].descriptorCount = 1;
+            w[i].descriptorType = i < 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                        : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            if (i < 3)
+                w[i].pImageInfo = &images[i];
+            else
+                w[i].pBufferInfo = &buffers[i - 3];
+        }
+        vkUpdateDescriptorSets(c_->device, 5, w, 0, nullptr);
+    }
+    VkShaderModuleCreateInfo code{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    code.codeSize = sizeof(scene_comp);
+    code.pCode = scene_comp;
+    VkShaderModule module{};
+    VK_OK(vkCreateShaderModule(c_->device, &code, nullptr, &module));
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                nullptr,
+                0,
+                VK_SHADER_STAGE_COMPUTE_BIT,
+                module,
+                "main",
+                nullptr};
+    ci.layout = layout_;
+    const auto status =
+        vkCreateComputePipelines(c_->device, VK_NULL_HANDLE, 1, &ci, nullptr, &scene_pipeline_);
+    vkDestroyShaderModule(c_->device, module, nullptr);
+    VK_OK(status);
+    create_pipeline(layout_, midpoint_pipeline_, midpoint_frag, sizeof(midpoint_frag));
+}
+#endif
+void PyroWaveRenderer::create_pipeline(VkPipelineLayout layout, VkPipeline &pipeline,
+                                       const uint32_t *fragment, size_t fragment_bytes)
+{
+    const auto &c = *c_;
     VkShaderModule shaders[2] = {};
-    const uint32_t *code[] = {yuv_vert, yuv_frag};
-    size_t bytes[] = {sizeof(yuv_vert), sizeof(yuv_frag)};
+    const uint32_t *code[] = {yuv_vert, fragment};
+    size_t bytes[] = {sizeof(yuv_vert), fragment_bytes};
     VkPipelineShaderStageCreateInfo stages[2] = {};
     for (unsigned i = 0; i < 2; ++i)
     {
         VkShaderModuleCreateInfo sm = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         sm.codeSize = bytes[i];
         sm.pCode = code[i];
-        VK_OK(vkCreateShaderModule(c.device, &sm, nullptr, &shaders[i]));
+        auto result = vkCreateShaderModule(c.device, &sm, nullptr, &shaders[i]);
+        if (result != VK_SUCCESS && i)
+            vkDestroyShaderModule(c.device, shaders[0], nullptr);
+        VK_OK(result);
         stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
         stages[i].module = shaders[i];
@@ -141,8 +274,8 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     VkPipelineInputAssemblyStateCreateInfo assembly = {
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkViewport viewport = {0, 0, float(out_width), float(out_height), 0, 1};
-    VkRect2D scissor = {{0, 0}, {out_width, out_height}};
+    VkViewport viewport = {0, 0, float(out_width_), float(out_height_), 0, 1};
+    VkRect2D scissor = {{0, 0}, {out_width_, out_height_}};
     VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     vp.viewportCount = 1;
     vp.pViewports = &viewport;
@@ -172,26 +305,58 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
     pi.pRasterizationState = &raster;
     pi.pMultisampleState = &ms;
     pi.pColorBlendState = &cb;
-    pi.layout = layout_;
+    pi.layout = layout;
     pi.renderPass = pass_;
-    VK_OK(vkCreateGraphicsPipelines(c.device, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline_));
+    auto result = vkCreateGraphicsPipelines(c.device, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline);
     for (auto module : shaders)
         vkDestroyShaderModule(c.device, module, nullptr);
-    for (auto view : targets)
+    VK_OK(result);
+}
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+bool PyroWaveRenderer::enable_motion(bool visible)
+{
+    try
     {
-        VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-        fi.renderPass = pass_;
-        fi.attachmentCount = 1;
-        fi.pAttachments = &view;
-        fi.width = out_width;
-        fi.height = out_height;
-        fi.layers = 1;
-        VkFramebuffer fb;
-        VK_OK(vkCreateFramebuffer(c.device, &fi, nullptr, &fb));
-        framebuffers_.push_back(fb);
+        motion.initialize(*c_, planes_[0], sampler_);
+        if (visible)
+        {
+            const VkDescriptorSetLayout sets[] = {descriptors_, motion.descriptors()};
+            VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                        sizeof(PlaneConversion) + sizeof(PyroWaveProjection)};
+            VkPipelineLayoutCreateInfo info = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            info.setLayoutCount = 2;
+            info.pSetLayouts = sets;
+            info.pushConstantRangeCount = 1;
+            info.pPushConstantRanges = &push;
+            VK_OK(vkCreatePipelineLayout(c_->device, &info, nullptr, &projection_layout_));
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            create_pipeline(projection_layout_, projection_pipeline_, regional_frag,
+                            sizeof(regional_frag));
+#else
+            create_pipeline(projection_layout_, projection_pipeline_, pan_frag, sizeof(pan_frag));
+#endif
+        }
+        return true;
+    }
+    catch (const std::exception &e)
+    {
+        log_line("PyroWave motion disabled: %s", e.what());
+        release_motion();
+        return false;
     }
 }
-void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigned target)
+void PyroWaveRenderer::release_motion()
+{
+    vkDestroyPipeline(c_->device, projection_pipeline_, nullptr);
+    vkDestroyPipelineLayout(c_->device, projection_layout_, nullptr);
+    projection_pipeline_ = VK_NULL_HANDLE;
+    projection_layout_ = VK_NULL_HANDLE;
+    motion.shutdown();
+}
+#endif
+void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigned target,
+                              [[maybe_unused]] const PyroWaveProjection *projection,
+                              [[maybe_unused]] bool spatial_draw)
 {
     VkImageMemoryBarrier barriers[3] = {};
     for (unsigned p = 0; p < 3; ++p)
@@ -205,17 +370,53 @@ void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigne
         b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     }
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 3,
-                         barriers);
+    auto source = set_;
+    VkPipelineStageFlags from = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    VkPipelineStageFlags to = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    vkCmdPipelineBarrier(cmd, from, to, 0, 0, nullptr, 0, nullptr, 3, barriers);
+#if PROSPEROLIGHT_LSFG
+    if (show_midpoint)
+    {
+        source = midpoint_set_[midpoint_slot];
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, scene_pipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &source, 0,
+                                nullptr);
+        vkCmdDispatch(cmd, pl_lsfg::choice_words(out_width_, out_height_), 1, 1);
+        VkMemoryBarrier choice{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        choice.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        choice.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0,
+                             1, &choice, 0, nullptr, 0, nullptr);
+    }
+#endif
     VkRenderPassBeginInfo begin = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     begin.renderPass = pass_;
     begin.framebuffer = framebuffers_.at(target);
     begin.renderArea = {{0, 0}, {out_width_, out_height_}};
     vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
-    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(conversion),
+    VkPipeline pipeline = pipeline_;
+#if PROSPEROLIGHT_LSFG
+    if (show_midpoint)
+        pipeline = midpoint_pipeline_;
+#endif
+    VkPipelineLayout layout = layout_;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    if (projection && projection_pipeline_)
+    {
+        layout = projection_layout_;
+        pipeline = projection_pipeline_;
+        const auto set = motion.current();
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &set, 0,
+                                nullptr);
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(conversion),
+                           sizeof(*projection), projection);
+    }
+#endif
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &source, 0,
+                            nullptr);
+    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(conversion),
                        &conversion);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRenderPass(cmd);
@@ -277,6 +478,9 @@ void PyroWaveRenderer::shutdown()
     if (!c_)
         return;
     auto d = c_->device;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    release_motion();
+#endif
     for (auto fb : framebuffers_)
         vkDestroyFramebuffer(d, fb, nullptr);
     framebuffers_.clear();
@@ -289,6 +493,15 @@ void PyroWaveRenderer::shutdown()
     hud_mapped_ = nullptr;
     hud_buffer_ = VK_NULL_HANDLE;
     hud_memory_ = VK_NULL_HANDLE;
+#if PROSPEROLIGHT_LSFG
+    if (midpoint_pipeline_)
+        vkDestroyPipeline(d, midpoint_pipeline_, nullptr);
+    if (scene_pipeline_)
+        vkDestroyPipeline(d, scene_pipeline_, nullptr);
+    scene_pipeline_ = {};
+    midpoint_pipeline_ = {};
+    show_midpoint = false;
+#endif
     if (pipeline_)
         vkDestroyPipeline(d, pipeline_, nullptr);
     if (pass_)

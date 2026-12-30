@@ -1740,7 +1740,7 @@ int main(int argc, char **argv)
             };
             visit(8); // Stream, with custom FPS
             script.push_back(right);
-            visit(10); // Display, with VRR
+            visit(11); // Video, with VRR and frame generation
             script.push_back(right);
             visit(5, true); // Picture
             script.push_back(down);
@@ -1761,7 +1761,7 @@ int main(int argc, char **argv)
 #else
             script.insert(script.end(), {right, down});
 #endif
-            visit(4); // Diagnostics
+            visit(5); // Diagnostics
             script.insert(script.end(), {right, enter, picture("general"), enter,
                                          picture("languages"), leave, down, picture("row-detail"),
                                          enter, picture("console-name"), leave, leave});
@@ -3475,6 +3475,33 @@ int main(int argc, char **argv)
         (void)moonlight_config_save(&saved);
         prosperolight::keyboard::last_used = false;
     }
+
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // A real player choice, even with logs disabled and no private file.
+    {
+        moonlight_config_t video{};
+        expect(moonlight_config_load(&video) && video.host_count, "video settings have a PC");
+        auto &pc = video.hosts[video.selected_host];
+        auto saved = prosperolight::host_preferences(&pc);
+        const unsigned pacing = moonlight::presentation_mode();
+        video.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+        video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_AUTO;
+        video.stream_fps = 60;
+        video.vsync_enabled = 1;
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        video.chroma_sampling = MOONLIGHT_CHROMA_420;
+        expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
+        session("framegen",
+                {settings, right, enter, down, down, down, down, picture("off"), right,
+                 picture("hold"), right, picture("predict"), leave, leave},
+                "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 2,
+               "Video saves Predict for the selected PC");
+        expect(prosperolight::host_preferences_save(pc, saved) &&
+                   moonlight::save_presentation_mode(pacing),
+               "restore video preferences");
+    }
+#endif
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");

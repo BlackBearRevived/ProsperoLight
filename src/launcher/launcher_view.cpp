@@ -14,6 +14,10 @@
 #include "console_name.h"
 #include "host_commands.hpp"
 #include "host_preferences.hpp"
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "pyrowave_probe.hpp"
+#include "lsfg_install.hpp"
+#endif
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
@@ -650,8 +654,7 @@ void View::build()
             kResolution, i18n::tr("Stream resolution"),
             {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"},
             1)
-        .description =
-        i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR.");
+        .description = i18n::tr("The picture Sunshine encodes. Set the TV output in Video.");
     form_
         .add_choice(kFrameRate, i18n::tr("Frame rate"),
                     {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
@@ -707,7 +710,10 @@ void View::build()
         i18n::tr("PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
         i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
-    menu_.finish(SettingsMenu::display, i18n::tr("Display & VRR"), form_);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    form_.add_choice(kFrameGeneration, i18n::tr("Frame generation"), {i18n::tr("Off")}, 0);
+#endif
+    menu_.finish(SettingsMenu::display, i18n::tr("Video"), form_);
 
     {
         using namespace prosperolight::calibration;
@@ -900,6 +906,12 @@ void View::build()
         i18n::tr("Bounded logs and output interval traces saved after the stream.");
     form_.add_toggle(kStatisticsGraphs, i18n::tr("Statistics graphs"), true);
     form_.add_choice(kGraphWindow, i18n::tr("Graph window"), {"2 s", "5 s", "10 s"}, 1);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    form_
+        .add_choice(kFrameTest, i18n::tr("Frame generation test"),
+                    {i18n::tr("Off"), "60 Hz Control", "120 Hz Redraw", "120 Hz Shadow"}, 0)
+        .description = i18n::tr("Overrides Video until restart. Requires diagnostic logs.");
+#endif
     menu_.finish(SettingsMenu::diagnostics, i18n::tr("Diagnostics"), form_);
 
     menu_.saved_language = i18n::selected();
@@ -1510,6 +1522,47 @@ void View::sync_settings_from_config()
         form_.row(kHostAutoBitrate)->description +=
             std::string(" ") + i18n::tr("Once lowered, a stream above 500 Mbps stays at 500 or "
                                         "less until the next stream.");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    namespace fg = prosperolight::pyrowave::probe;
+    if (!prosperolight_logs_enabled())
+        fg::diagnostic = 0;
+    auto &generation = *form_.row(kFrameGeneration);
+    const bool compatible =
+        config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
+        (config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
+         config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P) &&
+        config.hdr_enabled == MOONLIGHT_HDR_OFF && config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
+        fg::eligible(config.stream_fps, moonlight::presentation_mode(), config.vsync_enabled);
+#if PROSPEROLIGHT_LSFG
+    const bool available = prosperolight::postdecode::lsfg::installed();
+#else
+    const bool available = false;
+#endif
+    std::vector<std::string> modes{i18n::tr("Off"), "Hold", "Predict (experimental)"};
+    if (available)
+    {
+        modes.push_back("LSFG Performance");
+        modes.push_back("LSFG Quality");
+    }
+    if (generation.choice.options() != modes)
+        generation.choice.set_options(std::move(modes));
+    const auto saved = host_settings.frame_generation;
+    form_.set_choice(kFrameGeneration, !available && saved >= 3 ? 1 : int(saved));
+    generation.disabled = !host || (!compatible && !saved);
+    generation.description =
+        !host            ? i18n::tr("Select a PC first")
+        : !compatible    ? i18n::tr("Requires 1080p60 SDR 4:2:0, 1080p output, Paced and V-Sync.")
+        : fg::diagnostic ? i18n::tr("Diagnostic override active. Changing this setting clears it.")
+#if PROSPEROLIGHT_LSFG
+        : !available ? "LSFG needs Lossless.dll 3.2.2.0 in /data/prosperolight/lossless/"
+#else
+        : !available ? i18n::tr("LSFG is unavailable in this build.")
+#endif
+                     : i18n::tr("For this PC. LSFG adds about one refresh of delay at 120 Hz.");
+    form_.set_choice(kFrameTest, int(fg::diagnostic));
+    form_.row(kFrameTest)->disabled =
+        !prosperolight_logs_enabled() || (!compatible && !fg::diagnostic);
+#endif
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
@@ -1639,6 +1692,16 @@ void View::apply_setting(int id)
         config.stream_fps =
             static_cast<unsigned>(std::clamp(form_.slider_value(kCustomFps), 30.0f, 120.0f));
         break;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    case kFrameTest:
+        prosperolight::pyrowave::probe::diagnostic = unsigned(form_.choice_index(id));
+        sync_settings_from_config();
+        return;
+    case kFrameGeneration:
+        if (!menu_.matches(model_.selected_host()))
+            return;
+        [[fallthrough]];
+#endif
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
@@ -1663,7 +1726,9 @@ void View::apply_setting(int id)
         if (!host)
             return;
         auto preferences = prosperolight::host_preferences(host, !model_.session_only());
-        if (id == kHostReset)
+        if (id == kFrameGeneration)
+            preferences.frame_generation = unsigned(form_.choice_index(id));
+        else if (id == kHostReset)
             preferences = prosperolight::HostPreferences{};
         else if (id == kMuteHost)
             preferences.mute_host = form_.toggle_value(id);
@@ -1709,6 +1774,10 @@ void View::apply_setting(int id)
         if (!prosperolight::host_preferences_save(*host, preferences))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+        else if (id == kFrameGeneration)
+            prosperolight::pyrowave::probe::diagnostic = 0;
+#endif
         sync_settings_from_config();
         sync_profile(false);
         return;

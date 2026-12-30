@@ -4,6 +4,21 @@
   "mirror": null,
   "dependencies": [
     {
+      "name": "eden-lsfg",
+      "kind": "archive",
+      "version": "67bada77f8a43a90da2e94e89b8e7da73c256989",
+      "url": "https://codeload.github.com/eden-emulator/mirror/tar.gz/{version}",
+      "sha256": "d42b6fb492c65eb5e98ab72a786dff01fd64384d073a739b9c9ff475414366ee",
+      "extract": false,
+      "path": ".deps/eden-lsfg-{version}.tar.gz",
+      "homepage": "https://github.com/eden-emulator/mirror",
+      "license": "GPL-3.0-or-later",
+      "purpose": "Opt-in LSFG Vulkan chain and native SPIR-V reader",
+      "groups": [
+        "lsfg"
+      ]
+    },
+    {
       "name": "moonlight-common-c",
       "kind": "git",
       "url": "https://github.com/moonlight-stream/moonlight-common-c.git",

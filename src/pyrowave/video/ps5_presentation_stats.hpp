@@ -7,6 +7,10 @@ struct PresentationStats
     bool available = false, vblank_available = false;
 };
 PresentationStats ps5_presentation_stats();
+inline PresentationStats ps5_probe_stats()
+{
+    return ps5_presentation_stats();
+}
 void ps5_drain_presents(uint64_t expected);
 
 int ps5_hdr_output_active();

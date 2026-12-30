@@ -100,6 +100,12 @@ typedef struct native_agc_metrics
     uint32_t not_displayed_percent_x100;
     uint32_t bit_depth;  ///< 8 or 10; 0 unknown.
     uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    uint32_t post_decode_active;
+#endif
+    char pyrowave_probe[96]; ///< Developer build only, detailed statistics card.
+#endif
 } native_agc_metrics_t;
 
 // How the video is coded and what the television gets. The first two keep the values of

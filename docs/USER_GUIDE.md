@@ -398,7 +398,20 @@ Both LSFG modes use the same scheduler and full-size output. They need the next 
 
 **LSFG grayed out?** Both modes remain visible in the details panel. The picker skips them until the file is available. Copy your own supported Steam [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) file (version 3.2.2.0) to `/data/prosperolight/lossless/Lossless.dll` on the PS5. Reopen settings. The file is not included in ProsperoLight. The menu checks file type and size. Streaming verifies the full file and GPU support. If initialization fails, the client uses real pictures. See [LSFG setup and verification](LSFG.md).
 
-**Settings → Diagnostics → Frame generation test** temporarily overrides Video while diagnostic logs are enabled. **60 Hz Control** runs the shared presenter at 60 Hz. **120 Hz Redraw** measures a second draw of the same picture. **120 Hz Shadow** measures prediction opportunities without showing a prediction. None creates new motion. Select **Off** here to restore the PC preference. Changing Video's frame generation choice, disabling logs or restarting clears the override. Normal frame generation works with logs off.
+#### Comparing Hold and Shadow
+
+Both show only real frames at 120 Hz. **Hold** skips motion estimation. **Shadow** runs the estimator and records when Predict would have generated a frame. Use Shadow to check whether a hitch also occurs when predictions stay off screen. For everyday playback with the same real-frame cadence and less GPU work, choose Hold.
+
+Enable diagnostic logs and open **Settings → Diagnostics → Frame generation test** to temporarily override Video.
+
+| Test | What you see |
+| --- | --- |
+| **Off** | The saved Video choice for this PC |
+| **60 Hz Control** | The shared presenter showing real frames at 60 Hz |
+| **120 Hz Redraw** | A second draw of the same picture to measure rendering cost |
+| **120 Hz Shadow** | Real frames at 120 Hz while prediction decisions are logged |
+
+Changing the Video choice, disabling logs or restarting clears the override. Normal frame generation works with logs off.
 
 The shared presenter runs after PyroWave, H.264 or HEVC decoding. PyroWave has prior PS5 results. The integrated menu and native hardware decoder paths still need console validation. See [how prediction and fallback work](POST_DECODE_FRAMEGEN.md).
 

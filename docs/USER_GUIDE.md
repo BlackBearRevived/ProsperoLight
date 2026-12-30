@@ -388,6 +388,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 | **HDR / Chroma sampling** | **Off**, **10-bit SDR** or **On** (HDR10); see [10-bit SDR](#10-bit-sdr). Choosing 10-bit SDR or On with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
+| **Bitrate preset** | PyroWave only: **Low Latency**, **Balanced**, **Best quality** or **Custom** (default), each with the time a frame needs on a gigabit network. A preset sets the bitrate for the resolution, frame rate, chroma and bit depth and locks **Bitrate**; **Custom** brings your own value back. See [PyroWave bitrate and latency](PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency) |
 | **Bitrate suggestions** | On by default. After a stream, ProsperoLight may [suggest another bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions). Turn it off to stop these questions |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
@@ -422,7 +423,7 @@ Open **Settings → PC settings** to edit the PC named on the screen. **PCs → 
 
 You can mute the PC's audio, optimize game/display settings or quit the host app after streaming. **Reconnect automatically** resumes the game after a network drop; see [Reconnect after a network drop](#reconnect-after-a-network-drop). **Disconnect when idle** ends a stream nobody is using; see [Disconnect when idle](#disconnect-when-idle). **Wake PC at start** wakes this PC when ProsperoLight starts; see [Wake the PC when ProsperoLight starts](#wake-the-pc-when-prosperolight-starts). **PC commands** runs the PC's Apollo server commands from the stream menu; see [PC commands](#pc-commands-apollo-and-vibepollo). Set **Host extensions** to **Vibepollo** to reveal Host VRR, Host display and Host resolution scale. Extensions are **off by default** for ordinary Sunshine compatibility. Host VRR affects capture on that PC. TV VRR, frame rate and codec apply across PCs.
 
-**Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR or 10-bit SDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate in Stream quality.
+**Bitrate** sets the bitrate for this PC and the selected codec, which the row names. H.264, HEVC and PyroWave each keep their own value, and changing the codec in Stream quality switches to that codec's value. HDR or 10-bit SDR with H.264 selected streams as HEVC. At the left end, **Use global setting** (the default), the PC uses the Bitrate or, for PyroWave, the **Bitrate preset** in Stream quality.
 
 Turn on **Match PS5 display** to show **Fractional refresh rates** (Auto, Always or Never). While matching is on, the manual Host display and Host resolution scale controls are hidden. Turn matching off with Vibepollo enabled to see your previous values again.
 
@@ -455,7 +456,7 @@ On the **Games** page, press **Triangle** on an app and choose **Game settings**
 | Setting | Use default means |
 | --- | --- |
 | **Stream resolution**, **Frame rate**, **Video codec**, **HDR**, **Chroma sampling** | The value in Stream quality |
-| **Bitrate** | The PC's bitrate for the codec, or else the one in Stream quality |
+| **Bitrate** | The PC's bitrate for the codec, or else the one in Stream quality; a PyroWave preset follows the game's own resolution and frame rate |
 | **Frame pacing** | The value in Display & VRR |
 | **Start in mouse mode** | Off: the controller plays the game. **On** starts with the controller moving the pointer; Touchpad + Square switches back |
 | **Gyro aiming** | The mode last chosen in the stream menu |

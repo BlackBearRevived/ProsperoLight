@@ -54,6 +54,7 @@ To stop these questions, turn off **Settings → Stream quality → Bitrate sugg
 - About a fifth of the setting goes to packet overhead and error correction, so 80 Mbps of video counts as using a 100 Mbps setting.
 - A stream that used less than 30% of its setting gets no lower suggestion: its bitrate was not the problem.
 - A lower suggestion is three quarters of the setting, or of what the stream used if that is less.
+- With a [PyroWave preset](#pyrowave-bitrate-and-latency) there is no higher suggestion. Accepting a lower one gives the PC a bitrate of its own, which then goes before the preset.
 - A higher one is a quarter more, never above 80 Mbps for HEVC over 90 FPS, 110 Mbps for other HEVC, 80 Mbps for H.264 or 500 Mbps for PyroWave. H.264 at 4K above 60 FPS never gets one.
 
 These thresholds are cautious first choices based on the limits on this page, not the result of a separate study. A stream started from a home screen shortcut that closes ProsperoLight afterwards shows no suggestion. With **Diagnostic logs** on, the session log has a `bitrate` line with the measurements and the reason, also when nothing is suggested; please include it if a suggestion looks wrong.
@@ -98,6 +99,44 @@ Set-NetAdapterAdvancedProperty -Name Ethernet -RegistryKeyword "EEELinkAdvertise
 Replace `Ethernet` with the adapter's name if it differs. Setting names vary by adapter and driver: `Get-NetAdapterAdvancedProperty -Name Ethernet` lists them, and the same settings appear in Device Manager under the adapter's **Advanced** tab (sometimes as *Green Ethernet* or *Power Saving Mode*).
 
 These results are from one PC and one network, **not general quality or latency guarantees**. Raise the bitrate in steps and watch the overlay's **Loss 60s** and **Drops** rows. Avoid treating high bandwidth as useful when the source quality does not benefit.
+
+### PyroWave bitrate and latency
+
+**With PyroWave, a higher bitrate also means more latency.** A frame can only be decoded once all of it has arrived, and the PS5's network port carries 1 Gbps. At 4K120, a setting of 800 Mbps makes a frame about 690 KB, which needs about 5.5 ms on the wire. Decoding and rendering it takes about 0.55 ms. At 400 Mbps the same frame needs about 2.8 ms.
+
+**Settings → Stream quality → Bitrate preset**, shown while PyroWave is the codec, makes that choice for you. Each preset shows the time one frame needs:
+
+| Preset | Aim |
+| --- | --- |
+| **Low Latency** | Two thirds of Balanced, at most 400 Mbps |
+| **Balanced** | A value for the resolution, frame rate, chroma and bit depth, at most 600 Mbps |
+| **Best quality** | Twice Balanced, at most 800 Mbps for a wired gigabit connection |
+| **Custom** | The bitrate you set yourself. This is the default, also after an update |
+
+| Stream (4:2:0) | **Low Latency** | **Balanced** | **Best quality** |
+| --- | --- | --- | --- |
+| 1080p60 | 70 Mbps, 1.0 ms | 100 Mbps, 1.4 ms | 200 Mbps, 2.8 ms |
+| 1080p60 10-bit | 80 Mbps, 1.1 ms | 120 Mbps, 1.7 ms | 240 Mbps, 3.3 ms |
+| 1080p120 | 130 Mbps, 0.9 ms | 200 Mbps, 1.4 ms | 400 Mbps, 2.8 ms |
+| 1080p120 10-bit | 160 Mbps, 1.1 ms | 240 Mbps, 1.7 ms | 480 Mbps, 3.3 ms |
+| 1440p60 | 100 Mbps, 1.4 ms | 140 Mbps, 1.9 ms | 290 Mbps, 4.0 ms |
+| 1440p60 10-bit | 120 Mbps, 1.7 ms | 170 Mbps, 2.4 ms | 350 Mbps, 4.8 ms |
+| 1440p120 | 190 Mbps, 1.3 ms | 290 Mbps, 2.0 ms | 580 Mbps, 4.0 ms |
+| 1440p120 10-bit | 230 Mbps, 1.6 ms | 350 Mbps, 2.4 ms | 690 Mbps, 4.8 ms |
+| 4K60 | 170 Mbps, 2.4 ms | 250 Mbps, 3.5 ms | 500 Mbps, 6.9 ms |
+| 4K60 10-bit | 200 Mbps, 2.8 ms | 300 Mbps, 4.2 ms | 600 Mbps, 8.3 ms |
+| 4K120 | 330 Mbps, 2.3 ms | 500 Mbps, 3.5 ms | 800 Mbps, 5.5 ms |
+| 4K120 10-bit | 400 Mbps, 2.8 ms | 600 Mbps, 4.2 ms | 800 Mbps, 5.5 ms |
+
+"10-bit" is HDR or 10-bit SDR. 4:4:4 gets 40% more, up to the same limits.
+
+- A preset follows the stream: change the resolution or frame rate, also for one game, and the bitrate changes with it.
+- **Bitrate** then shows the preset's value and is locked. Your own value is kept and comes back with **Custom**.
+- A bitrate set for a PC or a game goes before the preset.
+- With [Automatic bitrate](USER_GUIDE.md#automatic-bitrate), the preset is the upper limit. A stream that started above 500 Mbps stays at 500 or less once it was lowered.
+- Above 600 Mbps the PC's network adapter needs the settings from [PyroWave network guidance](#pyrowave-network-guidance).
+
+The times are **calculated, not measured**: 83% of the setting as video packets, sent back to back at gigabit speed. A PC that spaces its packets out takes longer. The **Arrive** row of the detailed [statistics](#reading-the-statistics-overlay) shows the real time from a frame's first packet to its last. The bitrates are first choices too and have not been compared on a TV yet.
 
 ## HDR tone mapping
 

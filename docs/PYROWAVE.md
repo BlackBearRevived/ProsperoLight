@@ -10,6 +10,8 @@ report separates these results from untested resolution/bitrate combinations.
 ## Settings and profiles
 
 Video bitrate is the Settings slider; while PyroWave is selected it reaches 1000 Mbps.
+**Bitrate preset** can set it instead (`include/bitrate_preset.hpp`): see
+[PyroWave bitrate and latency](PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency).
 The stream receives Mbps multiplied by 1000. Configuration version 8 preserves
 migrations from the earlier versions, paired host entries,
 audio, V-Sync and decoder preferences. Default chroma is 4:2:0; the PyroWave chroma

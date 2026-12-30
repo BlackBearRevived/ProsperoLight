@@ -712,7 +712,7 @@ Model::StreamOptionsWith(const prosperolight::game_settings::Settings &settings)
         prosperolight::game_settings::resolve(
             settings,
             host ? prosperolight::host_preferences(host).bitrate_mbps : std::array<unsigned, 3>{},
-            options);
+            options, bitrate_preset());
     return options;
 }
 
@@ -730,13 +730,20 @@ bool Model::ResolveStreamOptions(moonlight_stream_options_t &options, std::strin
     return true;
 }
 
+unsigned Model::global_bitrate_mbps() const
+{
+    const unsigned preset =
+        moonlight::bitrate_preset::mbps(bitrate_preset(), moonlight::saved_stream_options(config_));
+    return preset ? preset : config_.bitrate_mbps;
+}
+
 unsigned Model::stream_bitrate_mbps() const
 {
     const moonlight_config_host_t *host = selected_host();
     if (session_only_ || !host)
-        return config_.bitrate_mbps;
+        return global_bitrate_mbps();
     const unsigned own = prosperolight::host_preferences(host).bitrate_mbps[stream_codec()];
-    return own ? own : config_.bitrate_mbps;
+    return own ? own : global_bitrate_mbps();
 }
 
 const moonlight_config_host_t *Model::FindHost(const std::string &address, std::uint16_t port) const

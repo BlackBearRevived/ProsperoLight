@@ -21,6 +21,7 @@ enum FormId
     kFrameRate,
     kCodec,
     kHdr,
+    kBitratePreset,
     kBitrate,
     kBitrateSuggestions,
     kAudio,

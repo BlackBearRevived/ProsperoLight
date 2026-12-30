@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **PyroWave bitrate presets (#251).** With PyroWave, a higher bitrate also means more latency, because a frame is decoded only once all of it has arrived. The new **Settings → Stream quality → Bitrate preset** offers **Low Latency**, **Balanced** and **Best quality**, each with the time one frame needs on a gigabit network, and works out the bitrate from the resolution, frame rate, chroma and bit depth. **Custom** is the default and keeps the bitrate you have. A bitrate set for a PC or a game goes before the preset. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency).
+
 ## 1.000.440
 
 ### Upgrading from 1.000.420

@@ -1766,6 +1766,22 @@ int main(int argc, char **argv)
                                          picture("languages"), leave, down, picture("row-detail"),
                                          enter, picture("console-name"), leave, leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
+            {
+                // The rows only PyroWave has, with every preset.
+                moonlight_config_t pyrowave = layout;
+                pyrowave.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+                pyrowave.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_2160P;
+                std::vector<Step> rows{settings, enter, down, down, down, down};
+                rows.push_back(picture("preset-0"));
+                for (const char *name : {"preset-1", "preset-2", "preset-3"})
+                    rows.insert(rows.end(), {right, picture(name)});
+                rows.insert(rows.end(), {down, picture("locked"), up, right});
+                session(("layout-pyrowave-" + locale).c_str(), rows, "", &pyrowave);
+                expect(prosperolight::client_preferences().bitrate_preset ==
+                           moonlight::bitrate_preset::Custom,
+                       "the layout check returns to Custom");
+                expect(moonlight_config_save(&layout), "layout settings again");
+            }
             const auto audited =
                 prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
             expect(audited.commands && audited.extensions && audited.match_ps5_display,
@@ -2935,6 +2951,84 @@ int main(int argc, char **argv)
     moonlight_config_load(&custom_saved);
     expect(custom_saved.stream_fps == 120 && !prosperolight::client_preferences().custom_fps,
            "Choosing a preset leaves Custom and hides its slider");
+
+    // ---- a PyroWave preset sets the bitrate and gives the saved one back ----
+    {
+        moonlight_config_t restored{};
+        (void)moonlight_config_load(&restored);
+        moonlight_config_t pyrowave = restored;
+        pyrowave.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        pyrowave.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_2160P;
+        pyrowave.stream_fps = MOONLIGHT_STREAM_FPS_120;
+        pyrowave.hdr_enabled = 1;
+        pyrowave.chroma_sampling = MOONLIGHT_CHROMA_420;
+        pyrowave.bitrate_mbps = 720;
+        const auto host = pyrowave.hosts[pyrowave.selected_host];
+        const auto host_before = prosperolight::host_preferences(&host);
+        auto host_plain = host_before;
+        host_plain.bitrate_mbps = {};
+        expect(prosperolight::host_preferences_save(host, host_plain), "no bitrate for this PC");
+        const auto streams_at = [](unsigned mbps)
+        {
+            Step step{5, 0};
+            step.check = [mbps](launcher::Model &model, launcher::View &)
+            {
+                moonlight_stream_options_t options{};
+                std::string error;
+                expect(model.ResolveStreamOptions(options, error) &&
+                           options.bitrate_kbps == mbps * 1000u &&
+                           model.stream_bitrate_mbps() == mbps,
+                       "the stream and the launcher use the preset's bitrate");
+                expect(model.config().bitrate_mbps == 720, "a preset keeps the saved bitrate");
+            };
+            return step;
+        };
+        session("bitrate-preset",
+                {settings,
+                 enter,
+                 down,
+                 down,
+                 down,
+                 streams_at(720),
+                 picture("custom"),
+                 right,
+                 streams_at(400),
+                 picture("low-latency"),
+                 down,
+                 left,
+                 streams_at(400), // the slider is locked
+                 picture("locked"),
+                 up,
+                 right,
+                 streams_at(600),
+                 right,
+                 streams_at(800),
+                 picture("best-quality"),
+                 up,
+                 left,
+                 streams_at(720),
+                 picture("hevc"),
+                 right,
+                 streams_at(800)},
+                "", &pyrowave);
+        expect(prosperolight::client_preferences().bitrate_preset ==
+                   moonlight::bitrate_preset::BestQuality,
+               "the preset is saved");
+        host_plain.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_PYROWAVE] = 300;
+        expect(prosperolight::host_preferences_save(host, host_plain), "a bitrate for this PC");
+        session("bitrate-preset-pc",
+                {settings, enter, down, down, down, streams_at(300), picture("own-bitrate"), right,
+                 streams_at(300)},
+                "", &pyrowave);
+        expect(prosperolight::client_preferences().bitrate_preset ==
+                   moonlight::bitrate_preset::Custom,
+               "Custom is saved");
+        expect(prosperolight::host_preferences(&host).bitrate_mbps == host_plain.bitrate_mbps,
+               "presets leave the PC's bitrates alone");
+        expect(prosperolight::host_preferences_save(host, host_before) &&
+                   moonlight_config_save(&restored),
+               "settings from before the presets");
+    }
 
     // ---- Settings: the frame-rate presets and the bitrate slider, beside the new rows ----
     (void)prosperolight::host_quit_set_enabled(false);

@@ -21,6 +21,7 @@
 #include "mic_preferences.hpp"
 #include "one_time_pin.h"
 #include "stream_profile.hpp"
+#include "stream_selection.hpp"
 #include "ui/widgets.hpp"
 #include "ui/flow_layout.hpp"
 #include "ui_sound_preferences.hpp"
@@ -193,6 +194,45 @@ constexpr float kPyroWaveBitrateMax = 1000.0f;
 // Shown under Video codec and in the bitrate warning; short enough for two banner lines.
 constexpr const char *kPyroWaveAdapterAdvice =
     "Over 600 Mbps: PC adapter Transmit Buffers 2048, Energy Efficient Ethernet off.";
+
+constexpr const char *kBitratePresetHelp =
+    "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit "
+    "network.";
+
+// The Bitrate preset row, in menu order. Custom was saved before the others existed.
+constexpr unsigned char kPresetChoices[] = {
+    moonlight::bitrate_preset::LowLatency, moonlight::bitrate_preset::Balanced,
+    moonlight::bitrate_preset::BestQuality, moonlight::bitrate_preset::Custom};
+
+int preset_choice_index(unsigned preset)
+{
+    for (int i = 0; i < 3; ++i)
+        if (kPresetChoices[i] == preset)
+            return i;
+    return 3;
+}
+
+// Each preset with the time a frame of its bitrate takes: "Balanced \xC2\xB7 4.2 ms".
+std::vector<std::string> preset_choices(const moonlight_config_t &config)
+{
+    const moonlight_stream_options_t options = moonlight::saved_stream_options(config);
+    std::vector<std::string> choices;
+    for (const unsigned char preset : kPresetChoices)
+    {
+        const char *const name =
+            preset == moonlight::bitrate_preset::LowLatency    ? i18n::tr("Low Latency")
+            : preset == moonlight::bitrate_preset::Balanced    ? i18n::tr("Balanced")
+            : preset == moonlight::bitrate_preset::BestQuality ? i18n::tr("Best quality")
+                                                               : i18n::tr("Custom");
+        const unsigned mbps = moonlight::bitrate_preset::mbps(preset, options);
+        char time[32];
+        std::snprintf(time, sizeof(time), " \xC2\xB7 %.1f ms",
+                      moonlight::bitrate_preset::wire_ms(mbps ? mbps : config.bitrate_mbps,
+                                                         config.stream_fps));
+        choices.push_back(std::string(name) + time);
+    }
+    return choices;
+}
 
 ui::Theme theme_by_id(const char *id)
 {
@@ -661,6 +701,10 @@ void View::build()
     form_.row(kCustomFps)->description = form_.row(kFrameRate)->description;
     form_.add_choice(kCodec, i18n::tr("Video codec"), {"H.264", "HEVC", "PyroWave"}, 0)
         .description = i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN.");
+    form_
+        .add_choice(kBitratePreset, i18n::tr("Bitrate preset"), std::vector<std::string>(4),
+                    preset_choice_index(moonlight::bitrate_preset::Custom))
+        .description = i18n::tr(kBitratePresetHelp);
     ui::FormRow &bitrate = form_.add_slider(kBitrate, i18n::tr("Bitrate"), 20.0f, kBitrateStep,
                                             kBitrateMax, kBitrateStep);
     bitrate.unit = " Mbps";
@@ -1494,10 +1538,27 @@ void View::sync_settings_from_config()
     const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
     const float bitrate_max =
         codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE ? kPyroWaveBitrateMax : kBitrateMax;
-    form_.row(kBitrate)->maximum = std::max(bitrate_max, static_cast<float>(config.bitrate_mbps));
-    form_.set_slider(kBitrate, static_cast<float>(config.bitrate_mbps));
+    {
+        ui::ChoicePicker &choice = form_.row(kBitratePreset)->choice;
+        std::vector<std::string> choices = preset_choices(config);
+        if (choice.options() != choices)
+            choice.set_options(std::move(choices));
+        form_.set_choice(kBitratePreset, preset_choice_index(model_.bitrate_preset()));
+    }
+    // With a preset the row shows its bitrate; the saved one comes back with Custom.
+    const bool preset = codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE &&
+                        model_.bitrate_preset() != moonlight::bitrate_preset::Custom;
+    const float global_bitrate = static_cast<float>(model_.global_bitrate_mbps());
+    form_.row(kBitrate)->maximum = std::max(bitrate_max, global_bitrate);
+    form_.row(kBitrate)->disabled = preset;
+    form_.set_slider(kBitrate, global_bitrate);
+    const char *const own_bitrate =
+        i18n::tr("The selected PC has its own bitrate, set in PC settings.");
+    form_.row(kBitratePreset)->description =
+        host_bitrate ? own_bitrate : i18n::tr(kBitratePresetHelp);
     form_.row(kBitrate)->description =
-        host_bitrate ? i18n::tr("The selected PC has its own bitrate, set in PC settings.")
+        host_bitrate ? own_bitrate
+        : preset     ? i18n::tr(kBitratePresetHelp)
                      : i18n::tr("Higher is not always better: the decoder sets the limit.");
     form_.row(kHostBitrate)->label =
         std::string(i18n::tr("Bitrate")) + " \xC2\xB7 " + short_codec_name(codec);
@@ -1801,14 +1862,20 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+    case kBitratePreset:
     case kBitrateSuggestions:
     {
         auto preferences = prosperolight::client_preferences();
-        preferences.bitrate_suggestions = form_.toggle_value(kBitrateSuggestions);
+        if (id == kBitratePreset)
+            preferences.bitrate_preset =
+                kPresetChoices[std::clamp(form_.choice_index(kBitratePreset), 0, 3)];
+        else
+            preferences.bitrate_suggestions = form_.toggle_value(kBitrateSuggestions);
         if (!prosperolight::client_preferences_save(preferences))
             toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
                          i18n::tr("Try again."));
         sync_settings_from_config();
+        sync_profile(false);
         return;
     }
 #if MOONLIGHT_DECODER_PIPELINE_SELECTABLE

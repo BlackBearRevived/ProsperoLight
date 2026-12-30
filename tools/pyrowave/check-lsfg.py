@@ -80,6 +80,7 @@ def run(exe, args, env):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--luma-pairs", type=Path, help="optional file of 2160p reference and 1080p decoded Y pairs")
+    cli.add_argument("--ls1-cache", type=Path, help="also check both LS1 networks with a personal cache")
     cli.add_argument("--upscale", action="store_true", help="compare 4K SDR filters with the 1080p presenter")
     cli.add_argument("--dll", required=True, type=Path, help="path to your own Steam Lossless.dll")
     cli.add_argument("--archive", type=Path, help="local pinned Eden archive for offline builds")
@@ -102,6 +103,11 @@ def main():
     env = os.environ.copy()
     if args.validation:
         env.update(VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_LAYER_VALIDATE_SYNC="1")
+    env.pop("PL_TEST_LS1", None)
+    if args.ls1_cache:
+        if not args.upscale:
+            cli.error("--ls1-cache requires --upscale")
+        env["PL_TEST_LS1"] = str(args.ls1_cache.resolve(strict=True))
     if args.luma_pairs:
         if not args.upscale:
             cli.error("--luma-pairs requires --upscale")
@@ -110,7 +116,7 @@ def main():
         subprocess.run(["make", "UPSCALE=fsr", "upscale-source"], cwd=ROOT, check=True)
         with tempfile.TemporaryDirectory(prefix="pl-4k-") as work:
             ref = Path(work) / "frames.bgra"
-            programs = [build("lsfg_present", cxx, mode) for mode in range(5)]
+            programs = [build("lsfg_present", cxx, mode) for mode in range(7 if args.ls1_cache else 5)]
             for flow in (100, 50):
                 print(f"LSFG flow {flow}%", flush=True)
                 env.pop("PL_TEST_PERFORMANCE", None)

@@ -40,6 +40,11 @@ class LsfgTest(unittest.TestCase):
                                     cwd=ROOT, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("private Lossless.dll", result.stderr)
+            (folder / "Lossless.DLL").rename(folder / "ls1.BIN")
+            result = subprocess.run(["bash", "tools/validate-assets.sh", root / "sce_sys"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("private LS1.bin", result.stderr)
 
     @unittest.skipUnless(CXX, "requires Clang")
     def test_upscale_preferences(self):
@@ -57,6 +62,10 @@ int main() {
         assert(!save({mode, 101}) && load() == p);
         assert(load().effective(true, true).filter == Profile::Linear);
         assert(!load().effective(true, true).preview);
+        if (p.ls1()) {
+            assert(p.effective(true,false).filter == Profile::Linear);
+            assert((Profile{mode, 63}.effective(false,false).sharpness == 75));
+        }
     }
     unsigned char data[] = {'P','L','U',1,2,50,1,1,0};
     auto invalid = [&](unsigned size) {

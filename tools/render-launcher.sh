@@ -51,7 +51,7 @@ flags="-DPROSPEROLIGHT_UPSCALE=1 -DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1 -DPROSPE
                 "$flags" "$object" "$source" "$object"
         fi
     done
-    printf '%s: %s\n\t@%s %s -lEGL -lGL -lpng -lturbojpeg -lwebp -lm -lpthread -o %s\n' "$build/launcher_host" \
+    printf '%s: %s\n\t@%s %s -Wl,--wrap=stat -lEGL -lGL -lpng -lturbojpeg -lwebp -lm -lpthread -o %s\n' "$build/launcher_host" \
         "${objects[*]}" "$cxx" "${objects[*]}" "$build/launcher_host"
     # A header that moved or went away must not stop the build: its users are rebuilt.
     printf '%%.h %%.hpp:\n\t@:\n'

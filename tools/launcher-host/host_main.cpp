@@ -30,6 +30,7 @@
 #include "battery_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
 #include "upscale_preferences.hpp"
+#include "lsfg_install.hpp"
 #include "video_calibration.hpp"
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
@@ -62,6 +63,24 @@
 #include <set>
 #include <unistd.h>
 #include <vector>
+
+// Exercise both private-file states without reading or packaging a Steam file.
+static bool private_models;
+extern "C" int __real_stat(const char *, struct stat *);
+extern "C" int __wrap_stat(const char *name, struct stat *info)
+{
+    namespace location = prosperolight::postdecode::lsfg;
+    if (private_models &&
+        (!std::strcmp(name, location::dll) || !std::strcmp(name, location::ls1_cache)))
+    {
+        *info = {};
+        info->st_mode = S_IFREG;
+        info->st_size =
+            !std::strcmp(name, location::dll) ? location::file_bytes : location::ls1_bytes;
+        return 0;
+    }
+    return __real_stat(name, info);
+}
 
 namespace
 {
@@ -3598,6 +3617,20 @@ int main(int argc, char **argv)
                  picture("locked"), right, leave, leave},
                 "", &video);
         expect(filters::load() == selected, "HDR preserves the SDR filter");
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        private_models = true;
+        session("upscale-ls1",
+                {settings, right, right, enter, down, down, down, down, down, down, right, right,
+                 picture("quality"), right, picture("performance"), down, right, leave, leave},
+                "", &video);
+        const UpscaleProfile ls1{UpscaleProfile::Ls1Performance, 75, true, true};
+        expect(filters::load() == ls1, "both LS1 choices use 25-point sharpness steps");
+        private_models = false;
+        session("upscale-no-cache",
+                {settings, right, right, enter, down, down, down, down, down, down,
+                 picture("fallback"), leave, leave},
+                "", &video);
+        expect(filters::load() == ls1, "absent private data preserves LS1 choice");
         expect(prosperolight::hdr::save(tone) && filters::save({}), "restore picture fixture");
 #endif
         expect(prosperolight::host_preferences_save(pc, saved) &&

@@ -71,7 +71,8 @@ static VkResult refuse_target(VkDevice d, const VkImageCreateInfo *info,
 }
 
 static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool ten, bool hdr,
-                                      bool planar, bool fallback = false, unsigned hz = 119880)
+                                      bool planar, bool fallback = false, unsigned hz = 119880,
+                                      bool missing_cache = false)
 {
     auto *ref = screen.ref;
     auto copy = screen.copy;
@@ -112,7 +113,9 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
         assert(!active && !p.enable_lsfg() && !screen.opens);
         return frames;
     }
-    assert(active && active->filter == ((hdr || fallback) ? Profile::Linear : profile.filter));
+    assert(active &&
+           active->filter == ((fallback || missing_cache) ? Profile::Linear
+                                                          : profile.effective(ten, hdr).filter));
     assert(p.enable_lsfg());
     for (unsigned n = 0; n < 3; n++)
     {
@@ -222,11 +225,34 @@ static void check_profiles(VulkanContext &c)
     auto hdr = profile_run(c, {Profile::Fsr}, true, true, false);
     assert(hdr == profile_run(c, {Profile::Luma}, true, true, true));
     auto control = profile_run(c, {Profile::Linear}, false, false, false);
-    for (auto filter : {Profile::Fsr, Profile::Luma})
+    std::vector<Profile::Filter> filters{Profile::Fsr, Profile::Luma};
+    if (getenv("PL_TEST_LS1"))
+    {
+        filters.push_back(Profile::Ls1Performance);
+        filters.push_back(Profile::Ls1Quality);
+    }
+    for (auto filter : filters)
     {
         auto filtered = profile_run(c, {filter, 50, true, false}, false, false, false);
         auto split = profile_run(c, {filter, 50, true, true}, false, false, false);
+        if (Profile{filter}.ls1())
+        {
+            assert(filtered == profile_run(c, {filter, 50, true, false}, false, false, true));
+            if (!getenv("PL_TEST_PERFORMANCE"))
+            {
+                std::vector<Image> previous;
+                for (unsigned strength : {0u, 25u, 50u, 75u, 100u})
+                {
+                    auto current = profile_run(c, {filter, strength}, false, false, false);
+                    assert(current != previous);
+                    previous = std::move(current);
+                }
+            }
+            assert(profile_run(c, {filter}, true, false, true) ==
+                   profile_run(c, {Profile::Linear}, true, false, false));
+        }
         assert(control != filtered);
+        printf("split preview check %d\n", int(filter));
         for (size_t i = 0; i < split.size(); ++i)
             for (size_t y = 0; y < out_h; ++y)
             {
@@ -235,6 +261,12 @@ static void check_profiles(VulkanContext &c)
                 assert(!memcmp(split[i].data() + at + half, filtered[i].data() + at + half, half));
             }
     }
+    std::string cache = getenv("PL_TEST_LS1") ? getenv("PL_TEST_LS1") : "";
+    unsetenv("PL_TEST_LS1");
+    assert(control ==
+           profile_run(c, {Profile::Ls1Quality}, false, false, false, false, 119880, true));
+    if (!cache.empty())
+        setenv("PL_TEST_LS1", cache.c_str(), 1);
     assert(control == profile_run(c, {Profile::Fsr}, false, false, false, true));
     assert(control == profile_run(c, {Profile::Luma, 0, false}, false, false, false));
     auto raw = profile_run(c, {Profile::Fsr, 0, false}, true, false, false);

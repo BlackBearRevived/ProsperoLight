@@ -24,6 +24,7 @@ static double clock_ms()
 #include "pyrowave_probe.hpp"
 #if PROSPEROLIGHT_UPSCALE
 #include "output_scaler.hpp"
+#include "ls1_scaler.hpp"
 #include "upscale_preferences.hpp"
 #endif
 #include "../lsfg/engine.hpp"

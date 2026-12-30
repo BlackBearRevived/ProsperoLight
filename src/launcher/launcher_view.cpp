@@ -1586,9 +1586,28 @@ void View::sync_settings_from_config()
                            " · V-Sync · " + i18n::tr("Hold frame") + " / LSFG"
             : hdr ? std::string("HDR10 · ") + i18n::tr("Bilinear")
                   : "1080p60 → 4K120 · SDR";
-        const auto choice = scaling::index(saved_filter.filter);
+        const bool eight_bit = config.hdr_enabled == MOONLIGHT_HDR_OFF;
+        const bool ls1 = eight_bit && prosperolight::postdecode::lsfg::ls1_installed();
+        std::vector<std::string> filters{i18n::tr("Bilinear"), "AMD FSR 1",
+                                         i18n::tr("Adaptive luma")};
+        if (ls1)
+        {
+            filters.emplace_back(i18n::tr("LS1 Quality"));
+            filters.emplace_back(i18n::tr("LS1 Performance"));
+        }
+        else if (ready && !hdr)
+        {
+            method.description +=
+                "\nLS1 · " + requires_text + (eight_bit ? "Lossless.dll + LS1.bin" : "8-bit SDR");
+        }
+        if (method.choice.options() != filters)
+            method.choice.set_options(std::move(filters));
+        const auto choice = saved_filter.ls1() && !ls1 ? 0u : scaling::index(saved_filter.filter);
         form_.set_choice(kUpscale, choice);
-        form_.set_slider(kSharpness, float(saved_filter.sharpness));
+        form_.row(kSharpness)->step = saved_filter.ls1() && ls1 ? 25.f : 5.f;
+        form_.set_slider(kSharpness, float(saved_filter.ls1() && ls1
+                                               ? saved_filter.effective(false, false).sharpness
+                                               : saved_filter.sharpness));
         form_.set_toggle(kDeband, saved_filter.deband);
         form_.set_toggle(kSplitPreview, saved_filter.preview);
         for (auto id : {kSharpness, kDeband, kSplitPreview})

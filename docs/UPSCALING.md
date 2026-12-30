@@ -9,6 +9,7 @@ See [setup instructions](USER_GUIDE.md#4k-upscaling) for the TV and stream setti
 - **Bilinear** is the default and comparison baseline. It disables all three adjustments below.
 - **AMD FSR 1** reconstructs edges and optionally sharpens the result. Start at 50. Set sharpness to 0 to keep edge reconstruction while skipping the sharpening pass.
 - **Adaptive luma** enhances brightness detail in a single pass. Try this if FSR misses refresh deadlines. It uses the same 0–100 slider in steps of five.
+- **LS1 Quality** and **LS1 Performance** use the optional private cache described below. These choices appear in 8-bit SDR when both private files are present. Sharpness selects a model in steps of 25.
 - **Debanding** gently smooths small steps in gradients. Leave it off when comparing fine textures.
 - **Split preview** displays bilinear on the left and the selected filter on the right of each real and generated picture. This samples the same resolved frame inside the final pass. The overlay stays at output resolution. Turn preview off before comparing GPU cost. Both switches default off and persist until changed.
 
@@ -17,6 +18,25 @@ See [setup instructions](USER_GUIDE.md#4k-upscaling) for the TV and stream setti
 Open **Detailed** statistics during playback. Check the actual output resolution and refresh alongside the incoming stream. The upscaling section appears only when the 4K path is running. It shows the active filter, applicable sharpness and enabled options. **Real** shows the real-picture rate and **Generated** counts confirmed midpoint flips. Hold should show zero generated FPS. Repeated refreshes do not count as new pictures.
 
 GPU values are average microseconds per draw for scaling and final overlay work, split by picture type. They update about once a second. Zero can mean no measurement yet. These numbers exclude decoding and LSFG motion processing. Use the session log for percentiles. Compare against bilinear at the same resolution, with identical overlay settings and the same scene.
+
+## Optional LS1 setup
+
+LS1 is spatial upscaling. LSFG generates intermediate pictures. You can use either LS1 mode with Hold or either LSFG preset. The reference for the model layout is [MAKO’s LS1 implementation](https://github.com/eugeniosegala/MAKO/blob/118f9a7bb16a38dca461dc2b61f4db6ca3549864/engine/mako-backend/src/extraction/model_resource_validation.cpp). ProsperoLight implements its own Vulkan passes after 1080p composition.
+
+The existing LSFG loader reads Vulkan resources. LS1 needs Direct3D shader translation, so prepare a private cache once on a Linux PC or WSL. Install Python with `pefile`, SPIRV-Tools and [Wine vkd3d 1.19](https://dl.winehq.org/vkd3d/source/vkd3d-1.19.tar.xz) with `vkd3d-compiler` on PATH. Use your own Steam 3.2.2.0 file. The helper checks the DLL identity, validates all 21 translated programs and accepts only the tested output digest. The older vkd3d 1.2 produced incorrect gradient values and is rejected.
+
+```sh
+python3 tools/pyrowave/prepare-ls1.py /path/to/Lossless.dll "$HOME/LS1.bin"
+```
+
+Copy the two private files to the console, outside the app folder. Never include either file in a package, commit or shared archive.
+
+- `/data/prosperolight/lossless/Lossless.dll` (the same file as LSFG)
+- `/data/prosperolight/lossless/LS1.bin` (484,644 bytes)
+
+On stream startup ProsperoLight checks both files again. Invalid data, unsupported image formats or failed pipeline setup trigger the existing bilinear fallback. LSFG can continue independently if its own requirements are met. A saved LS1 choice uses bilinear for 10-bit SDR and HDR10. Check the effective method in Detailed statistics.
+
+Quality uses three feature passes and one reconstruction pass. Performance uses one feature pass and reconstruction. Both use FP32 computation, a 4K signed feature plane and a 4K RGBA8 output before the final overlay pass. Total extra image storage including the 1080p source is about 63.3 MiB for Quality and 47.5 MiB for Performance. The graph adds GPU work within the existing submission. Test sustained frame pacing on hardware before preferring either option.
 
 ## Developer builds
 
@@ -37,11 +57,11 @@ Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on
 
 | Decoded signal | 4K display filter | Final processing |
 | --- | --- | --- |
-| H.264, HEVC or PyroWave 8-bit SDR | FSR 1, luma or bilinear | 8-bit SDR |
+| H.264, HEVC or PyroWave 8-bit SDR | FSR 1, luma, LS1 or bilinear | 8-bit SDR |
 | HEVC Main10 or PyroWave 10-bit SDR | FSR 1, luma or bilinear | Dither once at 4K for 8-bit output |
 | HEVC Main10 or PyroWave HDR10 | Bilinear with LSFG still available | Apply the current HDR curve once to PQ codes before 10-bit output |
 
-The SDR filters are bypassed on HDR10. CAS remains an 8-bit reference. The optional LS1 models use a separate shader translation path in MAKO. The existing LSFG adapter has no LS1 implementation. This experiment uses no new proprietary resources.
+The SDR filters are bypassed on HDR10. CAS remains an 8-bit reference. Bilinear, FSR 1 and Adaptive luma work without private files when using Hold.
 
 The build flags below supply defaults. A valid saved profile takes priority.
 
@@ -57,6 +77,7 @@ After preparing the standard build and host tests, supply your own DLL. No DLL i
 ```sh
 python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation
 python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation --upscale
+python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation --upscale --ls1-cache "$HOME/LS1.bin"
 ```
 
 The Vulkan fixture substitutes scripted display feedback at 119.88 Hz. It records ordinary 1080p output and compares the source-sized real and corrected midpoint images before filtering, accounting for RGBA/BGRA channel order. Each sequence has four real pictures and one midpoint, with the same five production submissions and five fence waits. Readbacks and queue-idle calls belong to the test harness only. The first picture is a 2×2 box reduction of a synthetic native 4K grayscale chart. The remaining pictures use a colored moving pattern.
@@ -71,8 +92,10 @@ Mean absolute error against the original chart, in 8-bit code values. Lower is b
 | CAS | 3.150 | 13.580 | 0.063 |
 | FSR 1 | 2.263 | 10.427 | 0.056 |
 | Luma | 3.074 | 11.901 | 0.057 |
+| LS1 Quality | 2.389 | 9.765 | 0.050 |
+| LS1 Performance | 2.677 | 9.972 | 0.196 |
 
-FSR 1 leads this chart. Luma improves both edge tests over bilinear with one pass. CAS loses detail on the stroke test. These synthetic results cannot rank subjective gameplay quality, compression artifacts or temporal stability. Compare representative compressed gameplay and UI before selecting a default.
+FSR 1 leads on slanted edges. LS1 Quality has the lowest thin-stroke and ramp errors. Luma improves both edge tests over bilinear with one pass. CAS loses detail on the stroke test. These synthetic results cannot rank subjective gameplay quality, compression artifacts or temporal stability. Compare representative compressed gameplay and UI before selecting a default.
 
 ## Compressed gameplay spot check
 
@@ -86,6 +109,8 @@ For this check, take the 1, 2 and 3 second frames of the four earlier 1080p120 r
 | CAS | 2.848 | 4.622 |
 | FSR 1 | 2.787 | 4.563 |
 | Luma | 2.851 | 4.571 |
+| LS1 Quality | 2.978 | 4.687 |
+| LS1 Performance | 3.077 | 4.746 |
 
 FSR 1 reduced mean error over bilinear by 7.8% at QP 24 and 2.1% at QP 36. Luma was within 0.008 code values of FSR at QP 36. Compare these two on hardware before trading another 4K surface for a small quality gain. The six extra pictures brought each test sequence to eleven draws and eleven waits. Both LSFG presets and every filter matched the original 1080p picture bytes before scaling, including the generated midpoint. Bilinear stayed within one code value of the CPU reference after scaling.
 

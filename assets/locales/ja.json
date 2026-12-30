@@ -675,5 +675,7 @@
   "Smooths bands in gradients.": "グラデーションの縞を滑らかにします。",
   "Next stream": "次回の配信",
   "Real": "実フレーム",
-  "Generated": "生成フレーム"
+  "Generated": "生成フレーム",
+  "LS1 Quality": "LS1 画質",
+  "LS1 Performance": "LS1 パフォーマンス"
 }

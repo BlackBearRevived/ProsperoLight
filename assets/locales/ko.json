@@ -675,5 +675,7 @@
   "Smooths bands in gradients.": "그라데이션의 색 띠를 줄입니다.",
   "Next stream": "다음 스트리밍",
   "Real": "실제",
-  "Generated": "생성"
+  "Generated": "생성",
+  "LS1 Quality": "LS1 화질",
+  "LS1 Performance": "LS1 성능"
 }

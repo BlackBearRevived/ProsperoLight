@@ -55,6 +55,8 @@ VkResult watch_source(VkDevice d, const VkImageCreateInfo *info, const VkAllocat
         info->format != VK_FORMAT_R8G8B8A8_UNORM ||
         !(info->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
         return create_image(d, info, alloc, out);
+    if (info->usage & VK_IMAGE_USAGE_STORAGE_BIT)
+        return create_image(d, info, alloc, out);
     assert(!resolved_image);
     auto copy = *info;
     copy.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -356,6 +358,13 @@ void intercept(Fixture &f)
 extern "C" FILE *__real_fopen(const char *, const char *);
 extern "C" FILE *__wrap_fopen(const char *name, const char *mode)
 {
+#if PROSPEROLIGHT_UPSCALE
+    if (!std::strcmp(name, post::lsfg::ls1_cache))
+    {
+        const auto *cache = getenv("PL_TEST_LS1");
+        return cache ? __real_fopen(cache, mode) : nullptr;
+    }
+#endif
     if (!std::strcmp(name, path))
     {
         assert(!std::strcmp(mode, "rb"));
@@ -587,6 +596,12 @@ int main(int argc, char **argv)
 #if PROSPEROLIGHT_UPSCALE
     vkCreateImage = create_image;
     assert(resolved_image);
+    assert(p.active_upscale_profile()->filter == UpscaleProfile{}.filter);
+    if (UpscaleProfile{}.ls1())
+    {
+        assert(screen.opens == 1);
+        screen.opens = 0;
+    }
 #endif
     vkCreateRenderPass = create_pass;
     screen.vrr = true;

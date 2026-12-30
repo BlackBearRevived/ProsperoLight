@@ -387,6 +387,8 @@ For a 4K120 TV on a bandwidth-limited connection, stream 1080p60 from the PC and
 3. Open **Picture calibration → Upscaling**. Compare **Bilinear** (default), **AMD FSR 1** and **Adaptive luma**. Try sharpness 50 first. Enable **Debanding** for visible steps in gradients or **Split preview** to compare bilinear on the left with the filter on the right. Turn preview off again for normal play.
 4. Reconnect to apply changes. Check **Detailed** statistics for the actual filter and real and generated FPS. A 120 Hz signal alone does not confirm 120 unique pictures per second.
 
+With your own compatible Lossless.dll and a [prepared LS1 cache](UPSCALING.md#optional-ls1-setup), **LS1 Quality** and **LS1 Performance** also appear in 8-bit SDR. These controls are independent of LSFG. Start at sharpness 50. The LS1 choices use increments of 25.
+
 The filter is saved across PCs for your profile. Unavailable controls are locked. HEVC and PyroWave also support the filters in 10-bit SDR. HDR10 uses bilinear and keeps the SDR preference. Frame generation **Off** uses ordinary output. Redraw, Shadow and Predict require matching 1080p output. See [compatibility and fallback](UPSCALING.md).
 
 ### Frame generation

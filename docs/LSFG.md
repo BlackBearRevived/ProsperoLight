@@ -19,6 +19,8 @@ These are the supported inputs for the shared presenter. **Off** keeps normal co
 
 The launcher skips unavailable selections. A stream that cannot start LSFG continues with real pictures. A 120 Hz TV signal alone cannot establish that LSFG generated pictures. Check the [console results](#hdr10-gameplay-results) for how to read the counters.
 
+LS1 Quality and Performance are optional spatial filters under Picture calibration. They use the same private DLL plus a [separate LS1 cache](UPSCALING.md#optional-ls1-setup). LSFG alone does not require the cache.
+
 ## Private resource file
 
 Use your own [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) installation. The console reads one case-sensitive path.

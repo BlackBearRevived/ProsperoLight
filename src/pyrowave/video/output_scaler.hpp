@@ -3,6 +3,13 @@
 #include "pyrowave_renderer.hpp"
 #include "upscale_profile.hpp"
 #include <algorithm>
+#include <memory>
+namespace pl_ls1
+{
+class Scaler;
+std::shared_ptr<Scaler> create(VulkanContext &, VkImageView &, UpscaleProfile);
+void record(Scaler &, VkCommandBuffer);
+} // namespace pl_ls1
 
 // The existing submission fence protects both single-slot render targets.
 // Never retain a picture for the next pair or sample the scanout image.
@@ -51,6 +58,7 @@ struct OutputScaler
                 vkFreeMemory(device, memory, nullptr);
         }
     } resolved, enlarged;
+    std::shared_ptr<pl_ls1::Scaler> ls1;
     PyroWaveRenderer easu, display;
     VkQueryPool timestamp{};
     struct Distribution
@@ -104,6 +112,7 @@ struct OutputScaler
 #include "../../../build/upscale/easu.inc"
 #include "../../../build/upscale/rcas.inc"
 #include "../../../build/upscale/luma.inc"
+#include "../../../build/upscale/ls1.inc"
         VkFormatProperties props{};
         vkGetPhysicalDeviceFormatProperties(c.physical, format, &props);
         constexpr auto required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
@@ -122,6 +131,10 @@ struct OutputScaler
                                    input, easu_frag, sizeof(easu_frag));
             input = enlarged.view;
         }
+        if (profile.ls1())
+        {
+            ls1 = pl_ls1::create(c, input, profile);
+        }
         display.upscale = {unsigned(profile.filter),
                            profile.sharpness,
                            unsigned(profile.deband),
@@ -139,7 +152,9 @@ struct OutputScaler
             display.initialize_target(c, planes, swap, views, 3840, 2160, false, false, input, code,
                                       sizeof(code), resolved.view);
         };
-        if (profile.two_pass())
+        if (ls1)
+            final(ls1_frag);
+        else if (profile.two_pass())
             final(rcas_frag);
         else if (profile.filter == UpscaleProfile::Fsr)
             final(easu_final_frag);
@@ -163,6 +178,12 @@ struct OutputScaler
     {
         vkCmdResetQueryPool(cmd, timestamp, 0, 1);
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, timestamp, 0);
+        if (ls1)
+        {
+            pl_ls1::record(*ls1, cmd);
+            display.draw(cmd, index, display.set_, nullptr);
+            return;
+        }
         auto pass = [&](PyroWaveRenderer &r, unsigned target)
         {
             VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};

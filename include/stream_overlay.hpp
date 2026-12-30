@@ -686,12 +686,15 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
     const auto &s = metrics->upscale;
     if (s.filter)
     {
-        const char *filter = s.filter == UpscaleProfile::Fsr    ? "AMD FSR 1"
+        const char *filter = s.filter == UpscaleProfile::Ls1Quality ? i18n::tr("LS1 Quality")
+                             : s.filter == UpscaleProfile::Ls1Performance
+                                 ? i18n::tr("LS1 Performance")
+                             : s.filter == UpscaleProfile::Fsr  ? "AMD FSR 1"
                              : s.filter == UpscaleProfile::Luma ? i18n::tr("Adaptive luma")
                              : s.filter == UpscaleProfile::Cas  ? "AMD CAS"
                                                                 : i18n::tr("Bilinear");
         draw_row(i18n::tr("Upscaling"), filter);
-        if (s.filter == UpscaleProfile::Fsr || s.filter == UpscaleProfile::Luma)
+        if (s.filter != UpscaleProfile::Cas && s.filter != UpscaleProfile::Linear)
         {
             char level[8];
             snprintf(level, sizeof(level), "%u", s.sharpness);

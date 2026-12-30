@@ -19,7 +19,7 @@ tail = base[base.index('    vec3 rest='):]
 resolve = base[:base.index('    vec3 rest=')] + '    if(outside) rgb=vec4(0,0,0,1);\n}\n'
 mid = (prefix + (video.parent/'lsfg/display.glsl').read_text() +
        'void main() { rgb=vec4(clamp(midpoint(ivec2(gl_FragCoord.xy)),0.,1.),1.); }\n')
-for name in ('linear', 'cas', 'easu', 'rcas', 'luma', 'resolve', 'mid', 'easu_final'):
+for name in ('linear', 'cas', 'easu', 'rcas', 'luma', 'resolve', 'mid', 'ls1', 'easu_final'):
     shader = out / (name+'.frag')
     code = prefix + (video/'upscale.glsl').read_text() + ('}\n' if name == 'easu' else tail)
     shader.write_text({'resolve': resolve, 'mid': mid}.get(name, code))

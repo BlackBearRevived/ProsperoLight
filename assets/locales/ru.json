@@ -675,5 +675,7 @@
   "Smooths bands in gradients.": "Сглаживает полосы на градиентах.",
   "Next stream": "Следующая трансляция",
   "Real": "Исходные",
-  "Generated": "Созданные"
+  "Generated": "Созданные",
+  "LS1 Quality": "LS1 Качество",
+  "LS1 Performance": "LS1 Скорость"
 }

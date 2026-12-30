@@ -14,10 +14,15 @@ base = (video/'yuv.frag').read_text()
 prefix = base[:base.index('void main()')].replace(
     '#version 450', '#version 450\n#extension GL_GOOGLE_include_directive : require')
 tail = base[base.index('    vec3 rest='):]
-for name in ('linear', 'cas', 'easu', 'rcas', 'luma'):
+# Resolve the same calibrated picture and midpoint without the display-only
+# tone curve, dither or overlay. Retain tone.w as the midpoint's depth flag.
+resolve = base[:base.index('    vec3 rest=')] + '    if(outside) rgb=vec4(0,0,0,1);\n}\n'
+mid = (prefix + (video.parent/'lsfg/display.glsl').read_text() +
+       'void main() { rgb=vec4(clamp(midpoint(ivec2(gl_FragCoord.xy)),0.,1.),1.); }\n')
+for name in ('linear', 'cas', 'easu', 'rcas', 'luma', 'resolve', 'mid', 'easu_final'):
     shader = out / (name+'.frag')
-    shader.write_text(prefix + (video/'upscale.glsl').read_text() +
-                      ('}\n' if name == 'easu' else tail))
+    code = prefix + (video/'upscale.glsl').read_text() + ('}\n' if name == 'easu' else tail)
+    shader.write_text({'resolve': resolve, 'mid': mid}.get(name, code))
     spv = shader.with_suffix('.spv')
     subprocess.run(['glslangValidator', '-V', '-Os', '--target-env', 'vulkan1.3',
                     '-I'+str(root/'.deps'), '-D'+name.upper()+'=1',

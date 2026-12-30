@@ -59,7 +59,7 @@ bool DecodedPresenter::enable_lsfg()
     if (!c_.lsfg_supported || !source_size || refresh_ < 119 || refresh_ > 121 ||
         ps5_vrr_output_active())
     {
-        log_line("LSFG unavailable: requires FP16 and fixed 1080p120");
+        log_line("LSFG unavailable: requires FP16, 1080p source composition and fixed 120 Hz");
         return false;
     }
     try
@@ -120,6 +120,12 @@ void DecodedPresenter::begin_pair(int32_t frame, uint64_t pts, uint64_t arrival,
 }
 #endif
 
+#if PROSPEROLIGHT_UPSCALE
+const UpscaleProfile *DecodedPresenter::active_upscale_profile() const
+{
+    return scaler_ ? &scaler_->profile : nullptr;
+}
+#endif
 void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
                                   bool hdr, bool ten_bit, bool vsync, bool tv_safe, unsigned pacing,
                                   unsigned out_width, unsigned out_height, bool immediate_vrr_flips,
@@ -175,8 +181,8 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
         }
     };
 #if PROSPEROLIGHT_UPSCALE
-    const bool upscale = probe_high_refresh && fps == 60 && pacing == 1 && vsync && !hdr &&
-                         !ten_bit && !chroma444 && width == 1920 && height == 1080 &&
+    const bool upscale = probe_high_refresh && fps == 60 && pacing == 1 && vsync &&
+                         (!hdr || ten_bit) && !chroma444 && width == 1920 && height == 1080 &&
                          out_width == 3840 && out_height == 2160;
 #endif
     pick(out_width, out_height);
@@ -285,17 +291,31 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
 #if PROSPEROLIGHT_UPSCALE
     if (upscale && refresh_ >= 119 && refresh_ <= 121 && !ps5_vrr_output_active())
     {
-        try
+        auto settings = profile_.effective(ten_bit, hdr);
+        if (settings.filter != profile_.filter)
+            log_line("upscale: filter %d unsupported for this signal, using bilinear",
+                     int(profile_.filter));
+        for (;;)
         {
-            scaler_ = std::make_shared<OutputScaler>();
-            scaler_->initialize(c_, renderer_, *output_, sc.imageFormat, views_);
-            display_renderer_ = &scaler_->display;
-        }
-        catch (const std::exception &error)
-        {
-            log_line("upscale unavailable, using standard output: %s", error.what());
-            renderer_.shutdown();
-            scaler_.reset();
+            try
+            {
+                scaler_ = std::make_shared<OutputScaler>();
+                scaler_->initialize(c_, renderer_, *output_, sc.imageFormat, views_, settings);
+                display_renderer_ = &scaler_->display;
+                break;
+            }
+            catch (const std::exception &error)
+            {
+                renderer_.shutdown();
+                scaler_.reset();
+                if (settings.filter == UpscaleProfile::Linear)
+                {
+                    log_line("upscale unavailable, using standard output: %s", error.what());
+                    break;
+                }
+                log_line("upscale filter unavailable, retrying bilinear: %s", error.what());
+                settings = {UpscaleProfile::Linear, 0, false};
+            }
         }
     }
     if (!scaler_)
@@ -451,6 +471,7 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
     if (scaler_)
     {
         renderer_.render(c_.cmd, *output_, 0);
+        std::copy_n(renderer_.conversion.tone, 4, scaler_->display.conversion.tone);
         scaler_->record(c_.cmd, index);
     }
     else

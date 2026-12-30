@@ -84,7 +84,7 @@ lsfg-source:
 	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
 app: lsfg-source
 endif
-# Experimental SDR output filters. Keep ordinary builds and their dependencies unchanged.
+# Experimental output filters. Keep ordinary builds and their dependencies unchanged.
 UPSCALE ?= off
 ifneq ($(UPSCALE),off)
 ifneq ($(LSFG),1)
@@ -98,7 +98,11 @@ UPSCALE_ID := $(UPSCALE_ID_$(UPSCALE))
 ifeq ($(UPSCALE_ID),)
 $(error UPSCALE must be off, linear, cas, fsr or luma)
 endif
-APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=$(UPSCALE_ID)
+UPSCALE_SHARPNESS ?= 50
+UPSCALE_DEBAND ?= 0
+APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=$(UPSCALE_ID) \
+                   PROSPEROLIGHT_UPSCALE_SHARPNESS=$(UPSCALE_SHARPNESS) \
+                   PROSPEROLIGHT_UPSCALE_DEBAND=$(UPSCALE_DEBAND)
 .PHONY: upscale-source
 upscale-source:
 	@python3 tools/deps.py fetch --group upscale

@@ -143,6 +143,14 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
                                tv_safe, 1, out_width, out_height, false, probe::high_refresh(mode));
         s.selected = unsigned(s.presenter.refresh_hz() * 100 + .5);
         const auto extent = s.presenter.output_extent();
+#if PROSPEROLIGHT_UPSCALE
+        if (out_width == 3840 && out_height == 2160 &&
+            probe::matches(probe::Mode::Control, s.selected))
+        {
+            log_line("4K120 unavailable, continuing with real frames at 4K60");
+            s.mode = mode = probe::Mode::Control;
+        }
+#endif
         if (extent.width != out_width || extent.height != out_height ||
             !probe::matches(mode, s.selected) || ps5_vrr_output_active())
             fail("fixed display mode unavailable");

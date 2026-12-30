@@ -37,6 +37,9 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
 {
     shutdown();
     c_ = &c;
+#if PROSPEROLIGHT_UPSCALE
+    resolve_midpoint_ = intermediate && !rgb;
+#endif
     out_width_ = out_width;
     out_height_ = out_height;
     conversion.blue_extent[1] = float(out_width);
@@ -262,7 +265,13 @@ void PyroWaveRenderer::attach_midpoint(VkImageView generated, VkImageView first,
         vkCreateComputePipelines(c_->device, VK_NULL_HANDLE, 1, &ci, nullptr, &scene_pipeline_);
     vkDestroyShaderModule(c_->device, module, nullptr);
     VK_OK(status);
-    create_pipeline(layout_, midpoint_pipeline_, midpoint_frag, sizeof(midpoint_frag));
+#if PROSPEROLIGHT_UPSCALE
+#include "../../../build/upscale/mid.inc"
+    if (resolve_midpoint_)
+        create_pipeline(layout_, midpoint_pipeline_, mid_frag, sizeof(mid_frag));
+    else
+#endif
+        create_pipeline(layout_, midpoint_pipeline_, midpoint_frag, sizeof(midpoint_frag));
 }
 #endif
 void PyroWaveRenderer::create_pipeline(VkPipelineLayout layout, VkPipeline &pipeline,

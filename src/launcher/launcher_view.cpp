@@ -1520,8 +1520,7 @@ void View::sync_settings_from_config()
     auto &generation = *form_.row(kFrameGeneration);
     bool upscale = false;
 #if PROSPEROLIGHT_UPSCALE
-    upscale = config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_2160P &&
-              config.hdr_enabled == MOONLIGHT_HDR_OFF;
+    upscale = config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_2160P;
 #endif
     const bool compatible =
         config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&

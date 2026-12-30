@@ -314,7 +314,7 @@ bool framegen::PanGpu::collect(Estimate &e)
     return true;
 }
 
-static void native_route(unsigned index, Fault fault)
+static void native_route(unsigned index, Fault fault, bool upscale = false)
 {
     screen = {fault};
     screen.time = 1000000;
@@ -367,6 +367,14 @@ static void native_route(unsigned index, Fault fault)
         framegen::selected = framegen::Mode::Hold;
 #endif
     }
+#if PROSPEROLIGHT_UPSCALE
+    if (upscale)
+    {
+        state->output_width = 3840;
+        state->output_height = 2160;
+        framegen::selected = framegen::Mode::Lsfg;
+    }
+#endif
     publish_ready_frame(state, item);
     const auto released_before = state->frames.sequence;
     std::thread worker([&] { video_present_thread(state); });
@@ -409,17 +417,23 @@ static void native_route(unsigned index, Fault fault)
     delete state;
 }
 
-static void native_cadence(bool hevc, framegen::Mode mode, Fault fault = Fault::None)
+static void native_cadence(bool hevc, framegen::Mode mode, Fault fault = Fault::None,
+                           bool upscale = false)
 {
     screen = {fault};
     screen.simulate = true;
-    screen.control = mode == framegen::Mode::Control;
+    screen.control = mode == framegen::Mode::Control || (upscale && fault == Fault::Refresh);
     screen.redraw = mode == framegen::Mode::Redraw;
     std::vector<uint8_t> pool(2 * fixture::stride);
     const post::Nv12Pool source{pool.data(), pool.size(), fixture::stride, 1920, 1080};
     const post::Nv12Frame surface{pool.data(), fixture::stride, 0, 2048, 1088};
     post::NativeSession session;
-    assert(session.open(source, surface, hevc, false, mode) == post::OpenResult::Ready);
+    assert(session.open(source, surface, hevc, false, mode, upscale ? 3840 : 1920,
+                        upscale ? 2160 : 1080) == post::OpenResult::Ready);
+#if PROSPEROLIGHT_LSFG
+    if (screen.control)
+        assert(!screen.lsfg);
+#endif
     native_agc_metrics_t hud{};
     hud.vsync_enabled = 1;
     const post::NativeSession::Callbacks cb{nullptr,
@@ -680,6 +694,15 @@ static void native_dispatch()
     regional_motion();
     // Keep these short runs out of the traces checked by test_post_decode.py.
     strcpy(storage::g_paths.performance, "unsaved");
+#if PROSPEROLIGHT_UPSCALE
+    for (unsigned codec : {0u, 3u, 6u, 12u})
+        native_route(codec, Fault::None, true);
+    for (bool hevc : {false, true})
+    {
+        native_cadence(hevc, framegen::Mode::Lsfg, Fault::None, true);
+        native_cadence(hevc, framegen::Mode::Lsfg, Fault::Refresh, true);
+    }
+#endif
     late_flip(true, 60000, true);
     late_flip(true, 200000, false);
     late_flip(false, 200000, true);

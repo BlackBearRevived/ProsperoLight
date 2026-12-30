@@ -6,16 +6,33 @@
 
 The normal build uses `UPSCALE=off`. The experiment requires the Vulkan LSFG build, glslangValidator and spirv-val. Run `make app UPSCALE=fsr` or substitute one of the following filters. The four small AMD headers are pinned in the `upscale` dependency group. Use `make UPSCALE=fsr upscale-source` to prepare the shaders separately.
 
-| Build option | Log ID | Processing after 1080p composition | Extra RGBA8 targets |
+| Build option | Log ID | Processing after 1080p composition | Extra targets |
 | --- | --- | --- | --- |
 | linear | 1 | Bilinear control | 1080p |
 | cas | 2 | AMD CAS resize and sharpen, strength 0.4, approximate gamma 2.0 | 1080p |
-| fsr | 3 | AMD FSR 1 EASU and RCAS, attenuation 1 stop | 1080p and 2160p |
+| fsr | 3 | AMD FSR 1 EASU and optional RCAS, default attenuation 1 stop | 1080p and 2160p |
 | luma | 4 | Bilinear chroma with bounded directional luma enhancement | 1080p |
 
-The one-pass filters use about 7.9 MiB of extra image storage. FSR uses about 39.6 MiB, before alignment and driver overhead. FSR uses explicit clamped texel reads in gather order. The initial textureGather variant crashed the software Vulkan driver. The luma experiment reduces gain on weak gradients, alternating strokes, saturated colors and high contrast. It caps the correction at 0.045 per channel and the local luma range. All variants apply the local overlay only at output size.
+At 8 bits, the one-pass filters use about 7.9 MiB of extra image storage. Two-pass FSR uses about 39.6 MiB. At 10 bits the FP16 intermediates require about 15.8 and 79.1 MiB respectively, before alignment and driver overhead. FSR uses explicit clamped texel reads in gather order. The initial textureGather variant crashed the software Vulkan driver. The luma experiment reduces gain on weak gradients, alternating strokes, saturated colors and high contrast. It caps the correction at 0.045 per channel and the local luma range. All variants apply the local overlay only at output size.
 
-Use **1080p60**, **8-bit SDR**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and **LSFG Quality** or **Performance**. **Hold** is the same display path without interpolation. The existing private DLL location is unchanged. Auto output maps 1080p streams to 1080p. Off retains the ordinary codec path. The experiment requires fixed 119–121 Hz. It excludes 10-bit SDR, HDR, VRR, Shadow, Redraw and Predict at 4K. A scaler startup failure falls back to ordinary output without 4K interpolation. Existing presenter checks still govern display mode refusal.
+Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and **LSFG Quality** or **Performance**. Hold displays the real pictures without interpolation. Auto maps 1080p to 1080p. Off retains ordinary codec presentation. The 4K120 experiment excludes VRR, Shadow, Redraw and Predict.
+
+## Phase 3 processing and fallback
+
+| Decoded signal | 4K display filter | Final processing |
+| --- | --- | --- |
+| H.264, HEVC or PyroWave 8-bit SDR | FSR 1, luma or bilinear | 8-bit SDR |
+| HEVC Main10 or PyroWave 10-bit SDR | FSR 1, luma or bilinear | Dither once at 4K for 8-bit output |
+| HEVC Main10 or PyroWave HDR10 | Bilinear with LSFG still available | Apply the current HDR curve once to PQ codes before 10-bit output |
+
+The SDR filters are bypassed on HDR10. CAS remains an 8-bit reference. The optional LS1 models use a separate shader translation path in MAKO. The existing LSFG adapter has no LS1 implementation. This experiment uses no new proprietary resources.
+
+The settings below are developer build options. The public picker is unchanged.
+
+- `UPSCALE_SHARPNESS=0..100` defaults to 50. At zero, FSR runs EASU directly to the display, skipping RCAS and the 4K scratch image. Luma at zero matches bilinear with debanding off.
+- `UPSCALE_DEBAND=1` enables a spatial correction in the final SDR pass of FSR or luma. It defaults to 0. It fades out at transitions of three 8-bit steps, limits each correction to half a step and leaves the control unchanged.
+- For example, `make app UPSCALE=luma UPSCALE_SHARPNESS=50 UPSCALE_DEBAND=1` enables both effects. Session settings are fixed before the swapchain opens. Changes require a new stream.
+- If an enhanced filter fails to initialize, the presenter retries once with bilinear and retains source-sized LSFG. If that also fails, it uses ordinary output. A 4K60-only display skips the 120 Hz path. No allocation or mode change occurs between a midpoint and its real picture.
 
 ## Offline checks
 
@@ -27,6 +44,8 @@ python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation --
 ```
 
 The Vulkan fixture substitutes scripted display feedback at 119.88 Hz. It records ordinary 1080p output and compares the source-sized real and corrected midpoint images before filtering, accounting for RGBA/BGRA channel order. Each sequence has four real pictures and one midpoint, with the same five production submissions and five fence waits. Readbacks and queue-idle calls belong to the test harness only. The first picture is a 2×2 box reduction of a synthetic native 4K grayscale chart. The remaining pictures use a colored moving pattern.
+
+The profile checks compare entire 4K readbacks from pitched native surfaces and normalized planar replay, including generated frames. They use poisoned row padding, a neutral ramp, asymmetric chroma and a moving bar. They also check a late HDR metadata update against the CPU tone curve and simulate a 59.94 Hz display and a failed 4K intermediate allocation. The native worker tests exercise H.264 and HEVC mode selection, pacing and fallback. These fixtures start at the decoder output or use mocked hardware. They do not test PS5 decoder firmware or physical HDMI timing.
 
 Mean absolute error against the original chart, in 8-bit code values. Lower is better.
 
@@ -53,6 +72,18 @@ For this check, take the 1, 2 and 3 second frames of the four earlier 1080p120 r
 | Luma | 2.851 | 4.571 |
 
 FSR 1 reduced mean error over bilinear by 7.8% at QP 24 and 2.1% at QP 36. Luma was within 0.008 code values of FSR at QP 36. Compare these two on hardware before trading another 4K surface for a small quality gain. The six extra pictures brought each test sequence to eleven draws and eleven waits. Both LSFG presets and every filter matched the original 1080p picture bytes before scaling, including the generated midpoint. Bilinear stayed within one code value of the CPU reference after scaling.
+
+### HEVC comparison
+
+Using the same mosaics, area reduction and independent intra pictures, libx265 gave the following results. Compare filters within each column. The same QP in two different encoders does not imply equal bandwidth. These are decoded luma samples. The 10-bit checks use separate full-color fixtures.
+
+| Filter | HEVC QP 24 | HEVC QP 36 |
+| --- | ---: | ---: |
+| Bilinear | 3.001 | 4.477 |
+| FSR 1 | 2.726 | 4.346 |
+| Luma | 2.822 | 4.369 |
+
+FSR 1 reduced average HEVC error versus bilinear by 9.2% and 2.9% respectively. It remains the quality candidate. At QP 36, luma was within 0.024 code values and used one pass. The spatial metric cannot determine which one is smoother in motion.
 
 ## Latency and hardware gates
 

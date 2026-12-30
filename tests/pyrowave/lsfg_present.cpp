@@ -27,6 +27,8 @@ constexpr unsigned factor = 1;
 constexpr unsigned out_w = width * factor, out_h = height * factor;
 struct Display
 {
+    unsigned refresh = 119880;
+    std::vector<Image> *frames{};
     FILE *reference{};
     VkImage image[3]{};
     VkDeviceMemory memory[3]{};
@@ -113,16 +115,20 @@ void capture(VkQueue queue, const VkPresentInfoKHR &pi)
     region.imageExtent = {out_w, out_h, 1};
     vkCmdCopyImageToBuffer(cmd, image.image, image.newLayout, f.staging, 1, &region);
 #if PROSPEROLIGHT_UPSCALE
-    // Read both pictures in the fixture's existing capture submission.
-    image.image = resolved_image;
-    image.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-    image.srcAccessMask |= VK_ACCESS_SHADER_READ_BIT;
-    vkCmdPipelineBarrier(
-        cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &image);
-    region.imageExtent = {width, height, 1};
-    region.bufferOffset = out_w * out_h * 4;
-    vkCmdCopyImageToBuffer(cmd, image.image, image.newLayout, f.staging, 1, &region);
+    if (screen.reference)
+    {
+        // Read both pictures in the fixture's existing capture submission.
+        image.image = resolved_image;
+        image.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        image.srcAccessMask |= VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(cmd,
+                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &image);
+        region.imageExtent = {width, height, 1};
+        region.bufferOffset = out_w * out_h * 4;
+        vkCmdCopyImageToBuffer(cmd, image.image, image.newLayout, f.staging, 1, &region);
+    }
 #endif
     VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -139,7 +145,10 @@ void capture(VkQueue queue, const VkPresentInfoKHR &pi)
     submit.commandBufferCount = 1;
     VK_OK(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
     VK_OK(vkQueueWaitIdle(queue));
-    assert(screen.expect.size() == pixels * 4);
+    if (screen.frames)
+        screen.frames->emplace_back(f.data, f.data + out_w * out_h * 4);
+    else
+        assert(screen.expect.size() == pixels * 4);
     if (screen.reference)
     {
 #if PROSPEROLIGHT_UPSCALE
@@ -247,7 +256,7 @@ void intercept(Fixture &f)
     {
         *n = 1;
         if (p)
-            *p = {reinterpret_cast<VkDisplayModeKHR>(2), {{out_w, out_h}, 119880}};
+            *p = {reinterpret_cast<VkDisplayModeKHR>(2), {{out_w, out_h}, screen.refresh}};
         return VK_SUCCESS;
     };
     vkCreateDisplayPlaneSurfaceKHR = [](VkInstance, const VkDisplaySurfaceCreateInfoKHR *,
@@ -522,16 +531,24 @@ static void hdr_playback(VulkanContext &c)
          "real frames and 11 midpoints");
 }
 
+#if PROSPEROLIGHT_UPSCALE
+#include "upscale_profiles.hpp"
+#endif
 int main(int argc, char **argv)
 {
     assert((argc == 2 || argc == 3) && std::strcmp(path, post::lsfg::dll) == 0);
     screen.hdr = argc == 3 && std::strcmp(argv[2], "--hdr") == 0;
-    if (argc == 3 && !screen.hdr)
+#if PROSPEROLIGHT_UPSCALE
+    const bool profiles = argc == 3 && std::strcmp(argv[2], "--profiles") == 0;
+#else
+    constexpr bool profiles = false;
+#endif
+    if (argc == 3 && !screen.hdr && !profiles)
     {
         screen.reference = fopen(argv[2], factor == 1 ? "wb" : "rb");
         assert(screen.reference);
     }
-    if (screen.reference && getenv("PL_TEST_PERFORMANCE"))
+    if ((profiles || screen.reference) && getenv("PL_TEST_PERFORMANCE"))
         prosperolight::pyrowave::probe::flow_percent = 50;
     selected = Mode::Lsfg;
     screen.file = argv[1];
@@ -540,6 +557,13 @@ int main(int argc, char **argv)
     assert(c.lsfg_supported);
     Fixture ref(c);
     intercept(ref);
+#if PROSPEROLIGHT_UPSCALE
+    if (profiles)
+    {
+        check_profiles(c);
+        return 0;
+    }
+#endif
     if (screen.hdr)
     {
         hdr_playback(c);

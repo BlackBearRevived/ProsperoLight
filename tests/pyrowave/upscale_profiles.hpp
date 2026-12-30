@@ -1,0 +1,215 @@
+// ps5-native-app-boilerplate / ProsperoLight - 4K output compatibility checks.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "hdr_tone_mapping.hpp"
+
+// The PyroWave boundary is three normalized planes. Replay their contents in
+// the same submission as production instead of requiring an encoder or PS5.
+class PlanarReplay final : public DecodedPresenter
+{
+  public:
+    explicit PlanarReplay(VulkanContext &c) : DecodedPresenter(c)
+    {
+    }
+    ~PlanarReplay()
+    {
+        shutdown();
+    }
+
+  private:
+    void open_source(unsigned w, unsigned h, bool, bool ten) override
+    {
+        output_ = std::make_unique<Output>(c_, w, h, ten ? 10 : 8);
+    }
+    void close_source() override
+    {
+    }
+    void record_source() override
+    {
+        const unsigned bytes = output_->bit_depth == 10 ? 2 : 1;
+        for (unsigned p = 0; p < 3; ++p)
+        {
+            auto &plane = output_->planes[p];
+            VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            b.image = plane.image;
+            b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+            b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+            b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdPipelineBarrier(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+            VkBufferImageCopy r{};
+            r.bufferOffset = p ? bytes * (pixels + (p - 1) * pixels / 4) : 0;
+            r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            r.imageExtent = {plane.width, plane.height, 1};
+            vkCmdCopyBufferToImage(c_.cmd, screen.ref->staging, b.image, b.newLayout, 1, &r);
+            std::swap(b.oldLayout, b.newLayout);
+            b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(c_.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+                                 1, &b);
+        }
+    }
+};
+
+using Profile = UpscaleProfile;
+static bool refuse_enlarged;
+static VkResult refuse_target(VkDevice d, const VkImageCreateInfo *info,
+                              const VkAllocationCallbacks *a, VkImage *out)
+{
+    if (refuse_enlarged && info->extent.width == out_w &&
+        (info->usage & VK_IMAGE_USAGE_SAMPLED_BIT))
+    {
+        refuse_enlarged = false;
+        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    return create_image(d, info, a, out);
+}
+
+static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool ten, bool hdr,
+                                      bool planar, bool fallback = false, unsigned hz = 119880)
+{
+    auto *ref = screen.ref;
+    auto copy = screen.copy;
+    auto file = screen.file;
+    screen = {};
+    screen.ref = ref;
+    screen.copy = copy;
+    screen.file = file;
+    screen.refresh = hz;
+    screen.hdr = hdr;
+    namespace tone = prosperolight::hdr;
+    tone::stream_source = 0;
+    tone::stream_target = hdr ? 400 : 0;
+    std::vector<Image> frames;
+    screen.frames = &frames;
+    const unsigned pitch = ten ? width : 2048, rows = 1088,
+                   stride = pitch * rows * 3 / (ten ? 1 : 2);
+    Image storage(2 * stride + 16384, 0xa5);
+    auto *base = storage.data() + ((-uintptr_t(storage.data())) & 16383);
+    HardwarePresenter native(c);
+    PlanarReplay planes(c);
+    if (!planar)
+        native.preflight({base, 2 * stride, stride, width, height, ten, hdr});
+    auto &p =
+        planar ? static_cast<DecodedPresenter &>(planes) : static_cast<DecodedPresenter &>(native);
+    assert(p.set_upscale_profile(profile));
+    vkCreateRenderPass = offscreen_pass;
+    refuse_enlarged = fallback;
+    create_image = vkCreateImage;
+    vkCreateImage = refuse_target;
+    p.initialize(width, height, 60, false, hdr, ten, true, false, 1, out_w, out_h, false, true);
+    vkCreateImage = create_image;
+    vkCreateRenderPass = create_pass;
+    assert(!refuse_enlarged && !p.set_upscale_profile({Profile::Linear}));
+    auto *active = p.active_upscale_profile();
+    if (hz == 59940)
+    {
+        assert(!active && !p.enable_lsfg() && !screen.opens);
+        return frames;
+    }
+    assert(active && active->filter == ((hdr || fallback) ? Profile::Linear : profile.filter));
+    assert(p.enable_lsfg());
+    for (unsigned n = 0; n < 3; n++)
+    {
+        auto store = [&](unsigned pos, unsigned index, unsigned code)
+        {
+            if (ten)
+            {
+                reinterpret_cast<uint16_t *>(base)[pos] = code;
+                reinterpret_cast<uint16_t *>(ref->data)[index] = (code * 65535 + 511) / 1023;
+            }
+            else
+            {
+                base[pos] = ref->data[index] = code;
+            }
+        };
+        for (unsigned y = 0; y < height; ++y)
+            for (unsigned x = 0; x < width; ++x)
+            {
+                unsigned ramp = ten ? 64 + (x % 877) : 16 + (x % 220);
+                // Neutral ramp above a moving colored bar with poisoned pitch padding.
+                if (y >= height / 2 && x >= 400 + n * 6 && x < 700 + n * 6)
+                    ramp = ten ? 700 : 175;
+                store(y * pitch + x, y * width + x, ramp);
+            }
+        for (unsigned i = 0; i < pixels / 4; ++i)
+        {
+            auto uv = pitch * (rows + i / (width / 2)) + 2 * (i % (width / 2));
+            store(uv, pixels + i, (i < pixels / 8 ? 128 : 103) * (ten ? 4 : 1));
+            store(uv + 1, pixels + pixels / 4 + i, (i < pixels / 8 ? 128 : 148) * (ten ? 4 : 1));
+        }
+        // Late source metadata must affect both displays of the last pair
+        // without changing history or applying the same curve twice.
+        if (hdr && n == 2)
+            tone::stream_source = 2000;
+        auto at = 1000000ull + n * 16667;
+        screen.time = at + 2500;
+        screen.calls = screen.polls = 0;
+        screen.presenting = true;
+        p.begin_pair(n + 1, at, at, false, false, at + 2400);
+        auto pace = [](void *) { ++screen.calls; };
+        if (planar)
+            planes.present(pace, nullptr);
+        else
+            native.real({base, stride, 0, pitch, rows}, pace, nullptr);
+        screen.presenting = false;
+        assert(screen.calls == 1);
+    }
+    assert(frames.size() == 4 && screen.generated == 1 && screen.waits == 4 &&
+           screen.acquired == 4);
+    for (unsigned draw = 0; draw < frames.size(); ++draw)
+    {
+        auto &frame = frames[draw];
+        auto level = [&](unsigned x)
+        {
+            uint32_t word;
+            memcpy(&word, &frame[4 * (out_w * 128 + x)], 4);
+            return int(hdr ? word & 1023 : (word >> 8) & 255);
+        };
+        assert(level(0) <= 2);
+        if (hdr)
+        {
+            auto curve = tone::curve(draw < 2 ? 0 : 2000, 400);
+            for (int x : {565, 680, 810})
+                assert(std::abs(level(2 * x) - 1023.f * tone::apply(curve, (x - .25f) / 876.f)) <
+                       3.f);
+        }
+        for (int x = 10; x < 200; ++x)
+        {
+            const auto expected = double(x) * (hdr ? 1023 : 255) / (ten ? 876 : 219);
+            assert(std::abs(level(2 * x) - expected) < 4.);
+        }
+    }
+    tone::stream_target = 0;
+    tone::stream_source = 0;
+    screen.frames = nullptr;
+    return frames;
+}
+static void check_profiles(VulkanContext &c)
+{
+    for (auto mode : {Profile::Linear, Profile::Fsr, Profile::Luma})
+        for (bool ten : {false, true})
+        {
+            auto native = profile_run(c, {mode}, ten, false, false);
+            assert(native == profile_run(c, {mode}, ten, false, true));
+            printf("4K filter %d SDR %d-bit: native and planar real + midpoint exact\n", int(mode),
+                   ten ? 10 : 8);
+        }
+    auto hdr = profile_run(c, {Profile::Fsr}, true, true, false);
+    assert(hdr == profile_run(c, {Profile::Luma}, true, true, true));
+    auto control = profile_run(c, {Profile::Linear}, false, false, false);
+    assert(control == profile_run(c, {Profile::Fsr}, false, false, false, true));
+    assert(control == profile_run(c, {Profile::Luma, 0, false}, false, false, false));
+    auto raw = profile_run(c, {Profile::Fsr, 0, false}, true, false, false);
+    auto sharp = profile_run(c, {Profile::Fsr, 90, false}, true, false, false);
+    assert(raw != sharp);
+    assert(sharp != profile_run(c, {Profile::Fsr, 90, true}, true, false, false));
+    assert(profile_run(c, {Profile::Luma, 75, true}, true, false, false) != raw);
+    profile_run(c, {Profile::Fsr}, false, false, false, false, 59940);
+    puts("HDR control, sharpness, deband, profile switches, allocation and 60 Hz fallbacks passed");
+}

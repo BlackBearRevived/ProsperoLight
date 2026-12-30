@@ -1318,6 +1318,14 @@ int setup(int format, int width, int height, int fps, void *, int flags)
             probe_high_refresh);
 #if PROSPEROLIGHT_PYROWAVE_PROBE
 #if PROSPEROLIGHT_LSFG
+#if PROSPEROLIGHT_UPSCALE
+        if (selected_output_width == 3840 && probe_high_refresh &&
+            (s.backend->refresh_hz() < 119 || s.backend->refresh_hz() > 121))
+        {
+            log_line("4K120 unavailable, continuing with real pictures");
+            s.probe_mode = probe::Mode::Off;
+        }
+#endif
         if (s.probe_mode == probe::Mode::Lsfg && !s.backend->enable_lsfg())
         {
             const auto hz = s.backend->refresh_hz();

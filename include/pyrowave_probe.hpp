@@ -72,7 +72,7 @@ constexpr bool shared_input(unsigned width, unsigned height, unsigned out_width,
 {
 #if PROSPEROLIGHT_UPSCALE && PROSPEROLIGHT_LSFG
     if (out_width == 3840 && out_height == 2160)
-        return width == 1920 && height == 1080 && !ten_bit && !chroma444 &&
+        return width == 1920 && height == 1080 && !chroma444 &&
                (mode == Mode::Lsfg || mode == Mode::Hold);
 #endif
     return width == 1920 && height == 1080 && width == out_width && height == out_height &&

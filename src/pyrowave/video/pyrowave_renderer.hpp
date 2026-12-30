@@ -104,6 +104,9 @@ class PyroWaveRenderer
     uint32_t last_panel_generation_ = UINT32_MAX;
     unsigned overlay_kind_ = 0;
 #if PROSPEROLIGHT_LSFG
+#if PROSPEROLIGHT_UPSCALE
+    bool resolve_midpoint_{};
+#endif
     VkPipeline midpoint_pipeline_{};
     VkPipeline scene_pipeline_{};
     VkDescriptorSet midpoint_set_[2]{};

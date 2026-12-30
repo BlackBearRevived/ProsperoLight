@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "pyrowave_renderer.hpp"
+#include "upscale_profile.hpp"
 #if PROSPEROLIGHT_LSFG
 #include "ps5_presentation_stats.hpp"
 #endif
@@ -68,6 +69,17 @@ class DecodedPresenter
         }
     } midpoint;
 #endif
+#if PROSPEROLIGHT_UPSCALE
+    // Only change the requested profile before opening a display.
+    bool set_upscale_profile(UpscaleProfile profile)
+    {
+        if (swapchain_ || profile.sharpness > 100)
+            return false;
+        profile_ = profile;
+        return true;
+    }
+    const UpscaleProfile *active_upscale_profile() const;
+#endif
     void update_hud(const native_agc_metrics_t *metrics, bool enabled)
     {
         display_renderer_->display_signal = display_.signal();
@@ -108,6 +120,7 @@ class DecodedPresenter
     PyroWaveRenderer renderer_;
     PyroWaveRenderer *display_renderer_ = &renderer_;
 #if PROSPEROLIGHT_UPSCALE
+    UpscaleProfile profile_{};
     std::shared_ptr<struct OutputScaler> scaler_;
 #endif
 

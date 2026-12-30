@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "pyrowave_renderer.hpp"
+#include "upscale_profile.hpp"
 #include <algorithm>
 
 // The existing submission fence protects both single-slot render targets.
 // Never retain a picture for the next pair or sample the scanout image.
 struct OutputScaler
 {
-    enum Filter
-    {
-        Linear = 1,
-        Cas,
-        Fsr,
-        Luma
-    };
-    static constexpr auto format = VK_FORMAT_R8G8B8A8_UNORM;
+    UpscaleProfile profile{};
     struct Target
     {
         VkDevice device{};
         VkImage image{};
         VkDeviceMemory memory{};
         VkImageView view{};
-        void create(VulkanContext &c, unsigned w, unsigned h)
+        void create(VulkanContext &c, VkFormat format, unsigned w, unsigned h)
         {
             device = c.device;
             VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -81,8 +75,12 @@ struct OutputScaler
         }
     } times[2];
     void initialize(VulkanContext &c, PyroWaveRenderer &source, const Output &planes, VkFormat swap,
-                    const std::vector<VkImageView> &views)
+                    const std::vector<VkImageView> &views, UpscaleProfile settings)
     {
+        profile = settings;
+        const auto format = PyroWaveRenderer::history_format(planes);
+#include "../../../build/upscale/resolve.inc"
+#include "../../../build/upscale/easu_final.inc"
 #include "../../../build/upscale/linear.inc"
 #include "../../../build/upscale/cas.inc"
 #include "../../../build/upscale/easu.inc"
@@ -95,27 +93,33 @@ struct OutputScaler
                                   VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         if ((props.optimalTilingFeatures & required) != required)
             fail("RGB scaling unsupported");
-        resolved.create(c, 1920, 1080);
-        source.initialize_target(c, planes, format, {resolved.view}, 1920, 1080, false, true);
+        resolved.create(c, format, 1920, 1080);
+        source.initialize_target(c, planes, format, {resolved.view}, 1920, 1080, false, true,
+                                 VK_NULL_HANDLE, resolve_frag, sizeof(resolve_frag));
         auto input = resolved.view;
-        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+        if (profile.two_pass())
         {
-            enlarged.create(c, 3840, 2160);
+            enlarged.create(c, format, 3840, 2160);
             easu.initialize_target(c, planes, format, {enlarged.view}, 3840, 2160, false, true,
                                    input, easu_frag, sizeof(easu_frag));
             input = enlarged.view;
         }
         display.conversion = source.conversion;
+        // RGB passes no longer need the calibration slots used by YUV conversion.
+        display.conversion.adjust[0] = float(profile.sharpness) / 100.f;
+        display.conversion.adjust[1] = float(profile.deband);
         auto final = [&](const auto &code)
         {
             display.initialize_target(c, planes, swap, views, 3840, 2160, false, false, input, code,
                                       sizeof(code));
         };
-        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+        if (profile.two_pass())
             final(rcas_frag);
-        else if constexpr (PROSPEROLIGHT_UPSCALE == Cas)
+        else if (profile.filter == UpscaleProfile::Fsr)
+            final(easu_final_frag);
+        else if (profile.filter == UpscaleProfile::Cas)
             final(cas_frag);
-        else if constexpr (PROSPEROLIGHT_UPSCALE == Luma)
+        else if (profile.filter == UpscaleProfile::Luma)
             final(luma_frag);
         else
             final(linear_frag);
@@ -123,7 +127,9 @@ struct OutputScaler
         qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
         qi.queryCount = 1;
         VK_OK(vkCreateQueryPool(c.device, &qi, nullptr, &timestamp));
-        log_line("upscale: filter=%d 1920x1080 SDR to 3840x2160", PROSPEROLIGHT_UPSCALE);
+        log_line("upscale: filter=%d sharpness=%u deband=%u 1920x1080 %u-bit %s to 3840x2160",
+                 int(profile.filter), profile.sharpness, unsigned(profile.deband),
+                 unsigned(planes.bit_depth), source.conversion.blue_extent[3] ? "HDR10" : "SDR");
     }
     void record(VkCommandBuffer cmd, unsigned index)
     {
@@ -139,7 +145,7 @@ struct OutputScaler
                                  nullptr);
             r.draw(cmd, target, r.set_, nullptr);
         };
-        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+        if (profile.two_pass())
             pass(easu, 0);
         pass(display, index);
     }
@@ -159,7 +165,7 @@ struct OutputScaler
             auto &d = times[i];
             if (d.count)
                 log_line("upscale: filter=%d %s n=%u GPU us p50=%u p95=%u p99=%u overflow=%u",
-                         PROSPEROLIGHT_UPSCALE, i ? "midpoint" : "real", d.count, d.percentile(50),
+                         int(profile.filter), i ? "midpoint" : "real", d.count, d.percentile(50),
                          d.percentile(95), d.percentile(99), d.bins[2000]);
         }
     }

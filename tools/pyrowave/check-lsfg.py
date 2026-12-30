@@ -116,6 +116,7 @@ def main():
                 env.pop("PL_TEST_PERFORMANCE", None)
                 if flow == 50:
                     env["PL_TEST_PERFORMANCE"] = "1"
+                run(programs[3], [dll, "--profiles"], env)
                 for exe in programs:
                     run(exe, [dll, ref], env)
         return

@@ -80,7 +80,7 @@ int main() {
             assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
             bool scale = false;
 #if PROSPEROLIGHT_UPSCALE
-            scale = !ten_bit && (value == 1 || value == 3 || value == 4);
+            scale = value == 1 || value == 3 || value == 4;
 #endif
             assert(shared_input(1920,1080,3840,2160,ten_bit,false,mode) == scale);
             assert(!shared_input(1920,1080,3840,2160,ten_bit,true,mode));

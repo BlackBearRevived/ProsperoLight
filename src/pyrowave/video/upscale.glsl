@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Appended to yuv.frag's interface. Binding zero is the resolved RGB picture.
+#ifdef EASU_FINAL
+#define EASU 1
+#endif
 #define A_GPU 1
 #define A_GLSL 1
 #if defined(EASU) || defined(RCAS)
@@ -42,7 +45,7 @@ void main() {
     FsrEasuCon(a,b,c,d,1920.,1080.,1920.,1080.,3840.,2160.);
     FsrEasuF(result,p,a,b,c,d);
 #elif defined(RCAS)
-    FsrRcasCon(a,1.0);
+    FsrRcasCon(a,2.0*(1.0-conversion.adjust.x));
     FsrRcasF(result.r,result.g,result.b,p,a);
 #elif defined(CAS)
     CasSetup(a,b,0.4,1920.,1080.,3840.,2160.);
@@ -69,12 +72,30 @@ void main() {
     // there and in saturated colours where a channel could clip.
     float coherence=clamp(max(grad.x,grad.y)/max(span,.001),0.,1.);
     float saturation=max(max(center.r,center.g),center.b)-min(min(center.r,center.g),center.b);
-    float gain=.65*smoothstep(.025,.10,span)*(1.-.7*smoothstep(.45,.85,span));
+    float gain=1.3*conversion.adjust.x*smoothstep(.025,.10,span)*(1.-.7*smoothstep(.45,.85,span));
     gain*=smoothstep(.1,.6,coherence)*(1.-smoothstep(.5,.95,saturation));
     float delta=clamp(gain*detail,max(-.045,min(lo-l,0.)),min(.045,max(hi-l,0.)));
     result=center+delta;
 #else
     result=texture(yPlane,gl_FragCoord.xy/conversion.blueExtent.yz).rgb;
+#endif
+#if defined(RCAS) || defined(LUMA) || defined(EASU_FINAL)
+    // Optional, single-picture SDR deband. Reject edges, chroma changes and
+    // high-frequency texture. Never perturb the motion history or the control.
+    if (conversion.adjust.y>0.) {
+        vec2 coord=gl_FragCoord.xy/conversion.blueExtent.yz;
+        vec2 offset=3.0/conversion.blueExtent.yz;
+        vec3 middle=texture(yPlane,coord).rgb;
+        vec3 left=texture(yPlane,coord-vec2(offset.x,0)).rgb;
+        vec3 right=texture(yPlane,coord+vec2(offset.x,0)).rgb;
+        vec3 up=texture(yPlane,coord-vec2(0,offset.y)).rgb;
+        vec3 down=texture(yPlane,coord+vec2(0,offset.y)).rgb;
+        vec3 spread=max(max(abs(left-middle),abs(right-middle)),
+                        max(abs(up-middle),abs(down-middle)));
+        float strength=1.-smoothstep(1.1/255.,3./255.,max(spread.r,max(spread.g,spread.b)));
+        vec3 diff=.25*(left+right+up+down)-middle;
+        result+=strength*clamp(diff,vec3(-.5/255.),vec3(.5/255.));
+    }
 #endif
     bool outside=false;
     rgb=vec4(clamp(result,0.0,1.0),1.0);

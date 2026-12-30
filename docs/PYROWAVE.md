@@ -71,6 +71,21 @@ and sequence identity. Every frame clears the decoder. Partial frames require
 intact coarse blocks and the Nonary 90% readiness criterion. No new FEC algorithm,
 temporal reuse, adaptive bitrate, RDO, encoder or AV1 work is included.
 
+A frame is decoded into the app's own images as soon as the worker takes it from the
+queue. Only the render after it needs a display image. Unpaced has three sets of these
+images, with their own command buffers and fences, and does not wait for the GPU: if a
+newer frame arrives while a decoded one waits for the display, the newer one is decoded
+and the older one is never rendered. Paced and Paced+VRR have one set. They wait for the
+GPU before they pace, so the previous picture is always finished, and their pacing policy
+alone chooses which frames to skip.
+
+The decoder keeps its own copy of the packets: its C API cannot decode from memory that
+the app provides. The library allows two decodes in flight and waits for the older one
+itself before it starts a third.
+
+`tools/pacing-test/pyrowave_latency.py` reports the time from a frame's arrival until the
+GPU finished it, and the wait for a display image, from the traces of a session.
+
 SDR outputs three R8 planes; HDR outputs normalized R16 UNORM planes. 420 chroma
 uses half width/height and 444 uses full width/height. The GPU shader expands
 negotiated limited-range Rec.709 SDR or BT.2020 PQ HDR into RGB. PQ remains coded

@@ -52,15 +52,10 @@ struct VulkanContext
     pyrowave_device_create_info pci = {};
     pyrowave_device pyro = nullptr;
     VkCommandPool pool = VK_NULL_HANDLE;
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    VkFence fence = VK_NULL_HANDLE;
-    VkQueryPool queries = VK_NULL_HANDLE;
     VulkanContext() = default;
     VulkanContext(const VulkanContext &) = delete;
     VulkanContext &operator=(const VulkanContext &) = delete;
     void init(bool presentation = false);
-    void begin();
-    void submit_wait();
     unsigned memory_type(uint32_t bits, VkMemoryPropertyFlags required);
     ~VulkanContext();
 };
@@ -80,7 +75,6 @@ struct Output
     explicit Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth = 8,
                     bool chroma444 = false);
     void prepare(VkCommandBuffer cmd);
-    void prepare();
     ~Output();
 };
 

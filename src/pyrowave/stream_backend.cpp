@@ -1,5 +1,6 @@
 #include "auto_bitrate.hpp"
 #include "app_storage.hpp"
+#include "display_wait.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
 #include "ps5_pacing_feedback.hpp"
@@ -34,6 +35,10 @@
 #endif
 static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <= 2000,
               "Scanout polling must match the native presentation bounds");
+
+// How often Unpaced asks for a display image, and looks for finished GPU work,
+// while a new frame can still wake it at once.
+static constexpr unsigned kDisplayPollUs = 200, kCompletionPollUs = 100;
 
 extern "C" int wsi_ps5_release_videoout(void);
 namespace prosperolight::pyrowave
@@ -428,7 +433,8 @@ void *worker(void *)
     int64_t frame_number = -1;
     double decode_ms = 0, render_ms = 0, render_max_ms = 0, present_wait_ms = 0,
            present_wait_max_ms = 0;
-    uint64_t samples = 0, unique_presented = 0, prior_unique_presented = 0;
+    uint64_t samples = 0, gpu_samples = 0, unique_presented = 0, prior_unique_presented = 0;
+    CompletedPicture last_completed{};
     uint64_t reassembly_us = 0, reassembly_max_us = 0, reassembly_count = 0;
     uint64_t queue_age_us = 0, queue_age_max_us = 0, queue_age_count = 0;
     moonlight::BandwidthWindow bandwidth;
@@ -505,6 +511,23 @@ void *worker(void *)
     };
     const auto record_poll = [](void *context, const PresentationStats &output, uint64_t observed)
     { (*static_cast<const decltype(record_output) *>(context))(output, observed); };
+    // GPU times arrive when a picture is finished; Unpaced does not wait for that.
+    const auto collect_completed = [&]
+    {
+        CompletedPicture picture;
+        while (s.backend->completed(picture))
+        {
+            const double busy_ms = picture.decode_ms + picture.render_ms;
+            // The GPU's own busy time is in the target column (#93).
+            s.decisions.record(picture.frame, picture.source_us, picture.observed_us,
+                               uint64_t(busy_ms * 1000.0), "gpu-ready");
+            decode_ms += picture.decode_ms;
+            render_ms += picture.render_ms;
+            render_max_ms = std::max(render_max_ms, picture.render_ms);
+            ++gpu_samples;
+            last_completed = picture;
+        }
+    };
     bool repeating = false;
     moonlight::RepeatRetryPolicy repeat_retry;
     uint64_t skipped_repeats = 0;
@@ -518,6 +541,16 @@ void *worker(void *)
                 std::unique_lock<std::mutex> lock(s.mutex);
                 while (s.running && s.queue.empty())
                 {
+                    if (s.backend->completion_pending())
+                    {
+                        lock.unlock();
+                        collect_completed();
+                        lock.lock();
+                        if (s.backend->completion_pending())
+                            s.wake.wait_for(lock, std::chrono::microseconds(kCompletionPollUs),
+                                            [&] { return !s.running || !s.queue.empty(); });
+                        continue;
+                    }
                     // A fixed-refresh television holds the last picture by itself.
                     if (!last_scanout_us || !ps5_vrr_output_active())
                     {
@@ -781,8 +814,12 @@ void *worker(void *)
             }
             if (parsed.partial)
                 ++s.partial;
+            // Decode at once. Only the render needs a display image.
+            const uint64_t preparation_started = now_us();
+            s.backend->decode(frame.number, frame.presentation_us);
             ++s.decoded;
-            s.backend->update_hud(nullptr, native_agc_hud_enabled() != 0);
+            s.decisions.record(frame.number, frame.presentation_us, now_us(), preparation_started,
+                               "decode-submit");
             const bool was_compensating = vrr_repeats.compensating();
             vrr_repeats.observe_picture(frame.presentation_us, uint32_t(frame.number));
             // Readiness is recorded after GPU preparation in
@@ -814,7 +851,30 @@ void *worker(void *)
             wait.frame_dequeued_us = dequeued;
             wait.readiness = &readiness;
             wait.previous_request = s.backend->requested();
-            const uint64_t preparation_started = now_us();
+            const auto display = moonlight::wait_for_display(
+                !paced,
+                // Paced modes sleep in the driver, which wakes at the vblank that frees an
+                // image, in steps short enough to end the stream. Unpaced only asks.
+                [&] { return s.backend->acquire(paced ? UINT64_C(20000000) : 0); },
+                [&]
+                {
+                    collect_completed();
+                    std::unique_lock<std::mutex> lock(s.mutex);
+                    if (!paced)
+                        s.wake.wait_for(lock, std::chrono::microseconds(kDisplayPollUs),
+                                        [&] { return !s.running || !s.queue.empty(); });
+                    return moonlight::DisplayPause{s.running, !s.queue.empty()};
+                });
+            if (display == moonlight::DisplayWait::stopped)
+                break; // No display image is held; the backend waits for the decode.
+            if (display == moonlight::DisplayWait::superseded)
+            {
+                ++s.stale;
+                s.decisions.record(frame.number, frame.presentation_us, now_us(), 0,
+                                   "drop-display-superseded");
+                continue;
+            }
+            s.backend->update_hud(nullptr, native_agc_hud_enabled() != 0);
             auto timing = s.backend->present(wait_prepared_frame, &wait, paced);
             if (wait.cancelled)
             {
@@ -822,28 +882,24 @@ void *worker(void *)
                                    "shutdown-present-drained");
                 break; // Acquired WSI image was still released by vkQueuePresent.
             }
-            preparation_lead.observe(
-                uint64_t(std::max(0.0, timing.acquire_ms + timing.record_ms + timing.submit_ms +
-                                           timing.prepared_wait_ms) *
-                         1000));
+            preparation_lead.observe(uint64_t(
+                std::max(0.0, timing.decode_submit_ms + timing.acquire_ms + timing.record_ms +
+                                  timing.submit_ms + timing.prepared_wait_ms) *
+                1000));
             const uint64_t finished = now_us();
             {
                 // Where preparation spends its time (#93): "acquired" when the
-                // swapchain image was granted, "gpu-ready" when the decode and
-                // render fence completed, with the GPU's own busy time in the
-                // target column.
+                // swapchain image was granted, with the end of the decode
+                // submission, where the wait began, in the target column.
                 const uint64_t started =
                     finished - std::min<uint64_t>(finished, uint64_t(timing.cpu_ms * 1000.0));
-                const uint64_t acquired = started + uint64_t(timing.acquire_ms * 1000.0);
-                const uint64_t gpu_ready =
-                    acquired +
-                    uint64_t((timing.record_ms + timing.submit_ms + timing.prepared_wait_ms) *
-                             1000.0);
-                s.decisions.record(frame.number, frame.presentation_us, acquired, started,
+                const uint64_t decode_submitted =
+                    started + uint64_t(timing.decode_submit_ms * 1000.0);
+                const uint64_t acquired = decode_submitted + uint64_t(timing.acquire_ms * 1000.0);
+                s.decisions.record(frame.number, frame.presentation_us, acquired, decode_submitted,
                                    "acquired");
-                s.decisions.record(frame.number, frame.presentation_us, gpu_ready,
-                                   uint64_t(timing.total_ms * 1000.0), "gpu-ready");
             }
+            collect_completed();
             last_scanout_us = finished;
             repeating = repeating && last_picture_us &&
                         finished - last_picture_us > UINT64_C(1500000) / s.fps;
@@ -853,7 +909,7 @@ void *worker(void *)
             const uint64_t actual_submit = wait.submit_us ? wait.submit_us : finished;
             statistics_graphs::history.present(
                 actual_submit, s.stale.load(std::memory_order_relaxed),
-                uint64_t(std::max(0.0, double(timing.decode_ms)) * 1000), graph_latency_us);
+                uint64_t(std::max(0.0, last_completed.decode_ms) * 1000), graph_latency_us);
             stream_overlay::graph.record(native_agc_hud_enabled() != 0 && s.backend->hud_visible(),
                                          actual_submit);
             vrr_repeats.presented(actual_submit);
@@ -873,21 +929,20 @@ void *worker(void *)
                 {
                     log_line("PyroWave stall: count=%llu frame=%d dequeue_us=%llu "
                              "ingest_us=%llu "
+                             "decode_submit_ms=%.3f "
                              "acquire_ms=%.3f record_ms=%.3f submit_ms=%.3f "
                              "prepared_wait_ms=%.3f "
-                             "pacing_ms=%.3f present_ms=%.3f completion_ms=%.3f gpu_ms=%.3f",
+                             "pacing_ms=%.3f present_ms=%.3f last_gpu_ms=%.3f",
                              (unsigned long long)stall_count, frame.number,
                              (unsigned long long)(dequeued - iteration_started),
                              (unsigned long long)(preparation_started - dequeued),
-                             timing.acquire_ms, timing.record_ms, timing.submit_ms,
-                             timing.prepared_wait_ms, timing.pacing_ms, timing.present_ms,
-                             timing.completion_ms, timing.total_ms);
+                             timing.decode_submit_ms, timing.acquire_ms, timing.record_ms,
+                             timing.submit_ms, timing.prepared_wait_ms, timing.pacing_ms,
+                             timing.present_ms,
+                             last_completed.decode_ms + last_completed.render_ms);
                     last_stall_log = finished;
                 }
             }
-            decode_ms += timing.decode_ms;
-            render_ms += timing.render_ms;
-            render_max_ms = std::max(render_max_ms, timing.render_ms);
             if (wait.submit_us && wait.ready_us && wait.submit_us >= wait.ready_us)
             {
                 const double wait_ms = (wait.submit_us - wait.ready_us) / 1000.0;
@@ -977,9 +1032,9 @@ void *worker(void *)
                          (s.incoming.load() - incoming) / seconds,
                          (s.decoded.load() - decoded) / seconds, (s.shown.load() - shown) / seconds,
                          observed_refresh_hz, (s.bytes.load() - bytes) * 8.0 / elapsed,
-                         samples ? decode_ms / samples : 0, samples ? render_ms / samples : 0,
-                         depth, high, (unsigned long long)s.stale.load(),
-                         (unsigned long long)s.partial.load(),
+                         gpu_samples ? decode_ms / gpu_samples : 0,
+                         gpu_samples ? render_ms / gpu_samples : 0, depth, high,
+                         (unsigned long long)s.stale.load(), (unsigned long long)s.partial.load(),
                          (unsigned long long)s.rejected.load(), (unsigned long long)s.losses.load(),
                          (unsigned long long)counters.failed, rtt_ms, rtt_variance_ms,
                          rtt_valid ? 1u : 0u);
@@ -1016,8 +1071,9 @@ void *worker(void *)
                 hud.host_min_tenths_ms = host_min;
                 hud.host_max_tenths_ms = host_max;
                 hud.host_average_tenths_ms = host_frames ? uint32_t(host_total / host_frames) : 0;
-                hud.gpu_render_average_us = uint64_t(samples ? render_ms * 1000 / samples : 0);
-                hud.decode_average_us = uint64_t(samples ? decode_ms * 1000 / samples : 0);
+                hud.gpu_render_average_us =
+                    uint64_t(gpu_samples ? render_ms * 1000 / gpu_samples : 0);
+                hud.decode_average_us = uint64_t(gpu_samples ? decode_ms * 1000 / gpu_samples : 0);
                 hud.decoder_load_permille = unsigned(hud.decode_average_us * s.fps / 1000);
                 bandwidth.update(now, s.bytes.load(std::memory_order_relaxed));
                 // A frame with lost packets still shows, damaged; one without its base does not.
@@ -1092,6 +1148,7 @@ void *worker(void *)
                 bytes = s.bytes;
                 vblanks = counters.vblanks;
                 decode_ms = render_ms = render_max_ms = 0;
+                gpu_samples = 0;
                 present_wait_ms = present_wait_max_ms = 0;
                 reassembly_us = reassembly_max_us = 0;
                 reassembly_count = 0;

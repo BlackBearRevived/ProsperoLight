@@ -18,11 +18,15 @@ inline constexpr unsigned kHudHeaderWords = 8;
 class PyroWaveRenderer
 {
   public:
-    void initialize(VulkanContext &context, const Output &planes, VkFormat format,
-                    const std::vector<VkImageView> &targets, unsigned out_width = 3840,
-                    unsigned out_height = 2160);
-    void render(VkCommandBuffer cmd, const Output &planes, unsigned target);
-    void update_hud(const native_agc_metrics_t *metrics, bool enabled);
+    // Each entry of planes is one set of decoded images; render() names it by its index.
+    void initialize(VulkanContext &context, const std::vector<const Output *> &planes,
+                    VkFormat format, const std::vector<VkImageView> &targets,
+                    unsigned out_width = 3840, unsigned out_height = 2160);
+    void render(VkCommandBuffer cmd, unsigned set, unsigned target);
+    // The GPU reads the overlay while it renders, so before_write must wait for
+    // submitted renders. It is called only when the overlay is about to change.
+    void update_hud(const native_agc_metrics_t *metrics, bool enabled,
+                    void (*before_write)(void *) = nullptr, void *context = nullptr);
     bool hud_visible() const
     {
         return overlay_kind_ == 1;
@@ -50,8 +54,13 @@ class PyroWaveRenderer
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptors_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    struct Source
+    {
+        const Output *output = nullptr;
+        VkDescriptorSet descriptors = VK_NULL_HANDLE;
+        VkImageView views[3] = {};
+    };
+    std::vector<Source> sources_;
     VkSampler sampler_ = VK_NULL_HANDLE;
-    VkImageView planes_[3] = {};
     std::vector<VkFramebuffer> framebuffers_;
 };

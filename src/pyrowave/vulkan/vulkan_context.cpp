@@ -166,34 +166,6 @@ void VulkanContext::init(bool presentation)
     pi.queueFamilyIndex = family;
     pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     VK_OK(vkCreateCommandPool(device, &pi, nullptr, &pool));
-    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    ai.commandPool = pool;
-    ai.commandBufferCount = 1;
-    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    VK_OK(vkAllocateCommandBuffers(device, &ai, &cmd));
-    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VK_OK(vkCreateFence(device, &fi, nullptr, &fence));
-    VkQueryPoolCreateInfo qi2 = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
-    qi2.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    qi2.queryCount = 4;
-    VK_OK(vkCreateQueryPool(device, &qi2, nullptr, &queries));
-}
-void VulkanContext::begin()
-{
-    VK_OK(vkResetCommandBuffer(cmd, 0));
-    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    VK_OK(vkBeginCommandBuffer(cmd, &bi));
-}
-void VulkanContext::submit_wait()
-{
-    VK_OK(vkEndCommandBuffer(cmd));
-    VK_OK(vkResetFences(device, 1, &fence));
-    VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    si.commandBufferCount = 1;
-    si.pCommandBuffers = &cmd;
-    VK_OK(vkQueueSubmit(queue, 1, &si, fence));
-    VK_OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 30000000000ull));
 }
 unsigned VulkanContext::memory_type(uint32_t bits, VkMemoryPropertyFlags required)
 {
@@ -210,10 +182,6 @@ VulkanContext::~VulkanContext()
         pyrowave_device_destroy(pyro);
     if (device)
     {
-        if (queries)
-            vkDestroyQueryPool(device, queries, nullptr);
-        if (fence)
-            vkDestroyFence(device, fence, nullptr);
         if (pool)
             vkDestroyCommandPool(device, pool, nullptr);
         vkDestroyDevice(device, nullptr);
@@ -256,10 +224,6 @@ Output::Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth, bool 
         v.swizzle = VK_COMPONENT_SWIZZLE_IDENTITY;
         v.layout = VK_IMAGE_LAYOUT_GENERAL;
     }
-}
-void Output::prepare()
-{
-    prepare(c.cmd);
 }
 void Output::prepare(VkCommandBuffer cmd)
 {

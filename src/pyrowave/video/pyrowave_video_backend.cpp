@@ -21,6 +21,15 @@ static double clock_ms()
         fail("clock");
     return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
+static constexpr uint64_t kGpuTimeoutNs = 30000000000ull;
+static constexpr unsigned kQueriesPerSet = 4;
+static void begin_commands(VkCommandBuffer cmd)
+{
+    VK_OK(vkResetCommandBuffer(cmd, 0));
+    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VK_OK(vkBeginCommandBuffer(cmd, &bi));
+}
 void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
                                       bool hdr, bool ten_bit, bool vsync, bool tv_safe,
                                       unsigned pacing, unsigned out_width, unsigned out_height,
@@ -47,7 +56,10 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         fail("VideoOut still owned by previous session");
     if (!decoder_.initialize(c_, width, height, chroma444))
         fail("decoder initialize");
-    output_ = std::make_unique<Output>(c_, width, height, ten_bit ? 10 : 8, chroma444);
+    // Unpaced decodes a newer frame while an older one waits for the display or is
+    // still being rendered: one set for each of the three. The paced modes wait
+    // for the GPU before they pace, so the previous picture is always finished.
+    create_sets(pacing == 0 ? 3 : 1, width, height, ten_bit ? 10 : 8, chroma444);
     uint32_t n = 0;
     VK_OK(vkGetPhysicalDeviceDisplayPropertiesKHR(c_.physical, &n, nullptr));
     if (!n)
@@ -146,7 +158,6 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
     rendered_.resize(n);
     VK_OK(vkGetSwapchainImagesKHR(c_.device, swapchain_, &n, images_.data()));
     VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    VK_OK(vkCreateSemaphore(c_.device, &semaphore, nullptr, &acquired_));
     for (unsigned i = 0; i < n; ++i)
     {
         VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -188,7 +199,10 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
         conversion.adjust[2] = t.gain[2];
         conversion.adjust[3] = t.bias;
     }
-    renderer_.initialize(c_, *output_, sc.imageFormat, views_, out_width, out_height);
+    std::vector<const Output *> planes;
+    for (const auto &set : sets_)
+        planes.push_back(set.planes.get());
+    renderer_.initialize(c_, planes, sc.imageFormat, views_, out_width, out_height);
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
         prosperolight::test_lab::context().backend_output(
@@ -196,12 +210,40 @@ void PyroWaveVideoBackend::initialize(unsigned width, unsigned height, unsigned 
             sc.presentMode == VK_PRESENT_MODE_FIFO_KHR,
             sc.imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
 #endif
-    log_line("presentation initialized %ux%u %.3f Hz %s %s images=%u", out_width, out_height,
-             refresh_,
+    log_line("presentation initialized %ux%u %.3f Hz %s %s images=%u picture_sets=%zu", out_width,
+             out_height, refresh_,
              hdr       ? "HDR10"
              : ten_bit ? "10-bit SDR"
                        : "SDR",
-             vsync ? "FIFO" : "IMMEDIATE", n);
+             vsync ? "FIFO" : "IMMEDIATE", n, sets_.size());
+}
+void PyroWaveVideoBackend::create_sets(unsigned count, unsigned width, unsigned height,
+                                       unsigned depth, bool chroma444)
+{
+    sets_.resize(count);
+    newest_ = 0;
+    image_held_ = false;
+    VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi.queryCount = count * kQueriesPerSet;
+    VK_OK(vkCreateQueryPool(c_.device, &qi, nullptr, &queries_));
+    for (auto &set : sets_)
+    {
+        set.planes = std::make_unique<Output>(c_, width, height, depth, chroma444);
+        VkCommandBuffer buffers[2] = {};
+        VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ai.commandPool = c_.pool;
+        ai.commandBufferCount = 2;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        VK_OK(vkAllocateCommandBuffers(c_.device, &ai, buffers));
+        set.decode = buffers[0];
+        set.render = buffers[1];
+        VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VK_OK(vkCreateFence(c_.device, &fi, nullptr, &set.decoded));
+        VK_OK(vkCreateFence(c_.device, &fi, nullptr, &set.rendered));
+        VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VK_OK(vkCreateSemaphore(c_.device, &si, nullptr, &set.acquired));
+    }
 }
 bool PyroWaveVideoBackend::ingest(const uint8_t *data,
                                   const std::vector<PyroWaveFraming::Span> &spans, bool partial)
@@ -213,6 +255,142 @@ bool PyroWaveVideoBackend::ingest(const uint8_t *data,
     return partial ? pyrowave_decoder_decode_is_ready_with_sideband(decoder_.native_handle(), true,
                                                                     0, 0.9f, nullptr, 0)
                    : decoder_.frame_ready();
+}
+void PyroWaveVideoBackend::submit(VkCommandBuffer cmd, VkFence fence, VkSemaphore wait,
+                                  VkSemaphore signal)
+{
+    VK_OK(vkResetFences(c_.device, 1, &fence));
+    const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo info = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    info.waitSemaphoreCount = wait ? 1 : 0;
+    info.pWaitSemaphores = &wait;
+    info.pWaitDstStageMask = &stage;
+    info.commandBufferCount = 1;
+    info.pCommandBuffers = &cmd;
+    info.signalSemaphoreCount = signal ? 1 : 0;
+    info.pSignalSemaphores = &signal;
+    VK_OK(vkQueueSubmit(c_.queue, 1, &info, fence));
+    start_wanted_ = true;
+}
+void PyroWaveVideoBackend::start_submissions()
+{
+    if (!start_wanted_)
+        return;
+    start_wanted_ = false;
+    // The console starts a submission at the next vblank unless a suspend
+    // point follows it. RADV makes that call from a thread of its own, which
+    // did not release this one in time: each frame started at the next
+    // vblank, about 21 ms away on an idle VRR TV, and every third frame
+    // reached the screen late (#93). The native presenter makes it on the
+    // submitting thread, as here. It costs this thread about 0.3 ms, so a
+    // decode shares it with its render when a display image is free at once.
+    sceAgcSuspendPoint();
+}
+// Its fences are signalled: the set can be used again and its times read.
+void PyroWaveVideoBackend::retire(PictureSet &set)
+{
+    set.decoding = false;
+    if (!set.rendering)
+        return; // Decoded, then superseded before it was rendered.
+    set.rendering = false;
+    if (!set.report)
+        return;
+    const uint64_t observed_us = uint64_t(clock_ms() * 1000.0);
+    uint64_t t[kQueriesPerSet] = {};
+    VK_OK(vkGetQueryPoolResults(c_.device, queries_, uint32_t(&set - sets_.data()) * kQueriesPerSet,
+                                kQueriesPerSet, sizeof(t), t, sizeof(uint64_t),
+                                VK_QUERY_RESULT_64_BIT));
+    const uint64_t mask =
+        c_.timestamp_bits == 64 ? ~uint64_t(0) : (uint64_t(1) << c_.timestamp_bits) - 1;
+    const double scale = c_.props.limits.timestampPeriod / 1e6;
+    completed_.push_back({set.frame, set.source_us, observed_us,
+                          double((t[1] - t[0]) & mask) * scale,
+                          double((t[3] - t[2]) & mask) * scale});
+}
+void PyroWaveVideoBackend::finish(PictureSet &set)
+{
+    if (set.decoding)
+        VK_OK(vkWaitForFences(c_.device, 1, &set.decoded, VK_TRUE, kGpuTimeoutNs));
+    if (set.rendering)
+        VK_OK(vkWaitForFences(c_.device, 1, &set.rendered, VK_TRUE, kGpuTimeoutNs));
+    retire(set);
+}
+void PyroWaveVideoBackend::finish_renders()
+{
+    for (auto &set : sets_)
+        if (set.rendering)
+            finish(set);
+}
+bool PyroWaveVideoBackend::completion_pending() const
+{
+    return !completed_.empty() || std::any_of(sets_.begin(), sets_.end(), [](const PictureSet &set)
+                                              { return set.rendering && set.report; });
+}
+bool PyroWaveVideoBackend::completed(CompletedPicture &picture)
+{
+    for (auto &set : sets_)
+    {
+        if (!set.rendering)
+            continue;
+        // The render follows its decode on one queue, so this fence covers both.
+        const VkResult status = vkGetFenceStatus(c_.device, set.rendered);
+        if (status == VK_NOT_READY)
+            continue;
+        VK_OK(status);
+        finish(set);
+    }
+    if (completed_.empty())
+        return false;
+    picture = completed_.front();
+    completed_.erase(completed_.begin());
+    return true;
+}
+void PyroWaveVideoBackend::decode(int frame, uint64_t source_us)
+{
+    decode_started_ms_ = clock_ms();
+    const unsigned index = (newest_ + 1) % unsigned(sets_.size());
+    auto &set = sets_[index];
+    finish(set);
+    set.frame = frame;
+    set.source_us = source_us;
+    begin_commands(set.decode);
+    set.planes->prepare(set.decode);
+    const uint32_t query = index * kQueriesPerSet;
+    vkCmdResetQueryPool(set.decode, queries_, query, 2);
+    vkCmdWriteTimestamp(set.decode, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, queries_, query);
+    if (!decoder_.decode(set.decode, *set.planes))
+        fail("decode frame");
+    vkCmdWriteTimestamp(set.decode, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, queries_, query + 1);
+    VK_OK(vkEndCommandBuffer(set.decode));
+    submit(set.decode, set.decoded, VK_NULL_HANDLE, VK_NULL_HANDLE);
+    set.decoding = true;
+    newest_ = index;
+    decode_submitted_ms_ = clock_ms();
+}
+bool PyroWaveVideoBackend::acquire(uint64_t timeout_ns)
+{
+    if (image_held_)
+        return true;
+    auto &set = sets_[newest_];
+    // A repeat uses the semaphore of the render before it.
+    if (set.rendering)
+        finish(set);
+    VkResult result =
+        vkAcquireNextImageKHR(c_.device, swapchain_, 0, set.acquired, VK_NULL_HANDLE, &image_);
+    if (result == VK_TIMEOUT || result == VK_NOT_READY)
+    {
+        // The render has to wait: do not let the decode wait with it.
+        start_submissions();
+        if (timeout_ns)
+            result = vkAcquireNextImageKHR(c_.device, swapchain_, timeout_ns, set.acquired,
+                                           VK_NULL_HANDLE, &image_);
+    }
+    if (result == VK_TIMEOUT || result == VK_NOT_READY)
+        return false; // The semaphore is untouched: safe to ask again.
+    VK_OK(result);
+    image_held_ = true;
+    acquired_ms_ = clock_ms();
+    return true;
 }
 VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), void *context,
                                                bool wait_for_prepared, bool repeat,
@@ -226,27 +404,24 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
         skipped.repeat_superseded = true;
         return skipped;
     }
-    double start = clock_ms();
-    unsigned index = 0;
-    const VkResult acquire = vkAcquireNextImageKHR(
-        c_.device, swapchain_, repeat ? 2000000 : UINT64_MAX, acquired_, VK_NULL_HANDLE, &index);
-    if (repeat && (acquire == VK_TIMEOUT || acquire == VK_NOT_READY))
+    if (repeat)
     {
-        VideoFrameTiming skipped{};
-        skipped.repeat_skipped = true;
-        return skipped; // No image/semaphore acquired: safe to resume on the next picture.
+        decode_started_ms_ = decode_submitted_ms_ = clock_ms();
+        if (!acquire(2000000))
+        {
+            VideoFrameTiming skipped{};
+            skipped.repeat_skipped = true;
+            return skipped; // No image/semaphore acquired: safe to resume on the next picture.
+        }
     }
-    VK_OK(acquire);
-    const double acquired_at = clock_ms();
-    c_.begin();
-    if (!repeat)
-        output_->prepare();
-    vkCmdResetQueryPool(c_.cmd, c_.queries, 0, 4);
-    vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 0);
-    if (!repeat && !decoder_.decode(c_.cmd, *output_))
-        fail("decode frame");
-    vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 1);
-    vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 2);
+    if (!image_held_)
+        fail("present without a display image");
+    auto &set = sets_[newest_];
+    const uint32_t query = newest_ * kQueriesPerSet + 2;
+    const double record_started = clock_ms();
+    begin_commands(set.render);
+    vkCmdResetQueryPool(set.render, queries_, query, 2);
+    vkCmdWriteTimestamp(set.render, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, queries_, query);
     if (renderer_.conversion.blue_extent[3] != 0.0f)
     {
         // Read per frame: the host reports its display's peak only after connecting.
@@ -255,66 +430,43 @@ VideoFrameTiming PyroWaveVideoBackend::present(void (*before_present)(void *), v
         renderer_.conversion.tone[1] = tone.inverse;
         renderer_.conversion.tone[2] = tone.third;
     }
-    renderer_.render(c_.cmd, *output_, index);
-    vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 3);
-    VK_OK(vkEndCommandBuffer(c_.cmd));
-    VK_OK(vkResetFences(c_.device, 1, &c_.fence));
-    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &acquired_;
-    submit.pWaitDstStageMask = &stage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &c_.cmd;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &rendered_[index];
+    renderer_.render(set.render, newest_, image_);
+    vkCmdWriteTimestamp(set.render, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, queries_, query + 1);
+    VK_OK(vkEndCommandBuffer(set.render));
     const double recorded_at = clock_ms();
-    VK_OK(vkQueueSubmit(c_.queue, 1, &submit, c_.fence));
-    // The console starts a submission at the next vblank unless a suspend
-    // point follows it. RADV makes that call from a thread of its own, which
-    // did not release this one in time: each frame started at the next
-    // vblank, about 21 ms away on an idle VRR TV, and every third frame
-    // reached the screen late (#93). The native presenter makes it on the
-    // submitting thread, as here.
-    sceAgcSuspendPoint();
+    submit(set.render, set.rendered, set.acquired, rendered_[image_]);
+    start_submissions();
+    set.rendering = true;
+    set.report = !repeat;
     const double submitted_at = clock_ms();
     VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;
-    pi.pWaitSemaphores = &rendered_[index];
+    pi.pWaitSemaphores = &rendered_[image_];
     pi.swapchainCount = 1;
     pi.pSwapchains = &swapchain_;
-    pi.pImageIndices = &index;
+    pi.pImageIndices = &image_;
     // Decode/render are submitted immediately. Pace only the prepared image;
     // this fence is GPU completion, not physical display completion.
-    double prepared_at = submitted_at, paced_at = submitted_at;
+    if (wait_for_prepared)
+        finish(set);
+    const double prepared_at = clock_ms();
     if (before_present)
-    {
-        if (wait_for_prepared)
-            VK_OK(vkWaitForFences(c_.device, 1, &c_.fence, VK_TRUE, 30000000000ull));
-        prepared_at = clock_ms();
         before_present(context);
-        paced_at = clock_ms();
-    }
+    const double paced_at = clock_ms();
+    image_held_ = false;
     VK_OK(vkQueuePresentKHR(c_.queue, &pi));
     const double presented_at = clock_ms();
     ++requested_;
-    VK_OK(vkWaitForFences(c_.device, 1, &c_.fence, VK_TRUE, 30000000000ull));
-    uint64_t t[4] = {};
-    VK_OK(vkGetQueryPoolResults(c_.device, c_.queries, 0, 4, sizeof(t), t, sizeof(uint64_t),
-                                VK_QUERY_RESULT_64_BIT));
-    uint64_t mask = c_.timestamp_bits == 64 ? ~uint64_t(0) : (uint64_t(1) << c_.timestamp_bits) - 1;
-    double scale = c_.props.limits.timestampPeriod / 1e6;
-    return {double((t[1] - t[0]) & mask) * scale,
-            double((t[3] - t[2]) & mask) * scale,
-            double((t[3] - t[0]) & mask) * scale,
-            clock_ms() - start,
-            acquired_at - start,
-            recorded_at - acquired_at,
-            submitted_at - recorded_at,
-            prepared_at - submitted_at,
-            paced_at - prepared_at,
-            presented_at - paced_at,
-            clock_ms() - presented_at};
+    VideoFrameTiming timing{};
+    timing.cpu_ms = presented_at - decode_started_ms_;
+    timing.decode_submit_ms = decode_submitted_ms_ - decode_started_ms_;
+    timing.acquire_ms = acquired_ms_ - decode_submitted_ms_;
+    timing.record_ms = recorded_at - record_started;
+    timing.submit_ms = submitted_at - recorded_at;
+    timing.prepared_wait_ms = prepared_at - submitted_at;
+    timing.pacing_ms = paced_at - prepared_at;
+    timing.present_ms = presented_at - paced_at;
+    return timing;
 }
 int PyroWaveVideoBackend::repeat_flip()
 {
@@ -334,25 +486,39 @@ bool PyroWaveVideoBackend::flip_modes(uint64_t &immediate, uint64_t &latched) co
 }
 void PyroWaveVideoBackend::shutdown()
 {
-    if (!output_)
+    if (sets_.empty())
         return;
     (void)vkDeviceWaitIdle(c_.device);
     renderer_.shutdown();
     decoder_.shutdown();
-    output_.reset();
+    for (auto &set : sets_)
+    {
+        const VkCommandBuffer buffers[2] = {set.decode, set.render};
+        if (set.decode)
+            vkFreeCommandBuffers(c_.device, c_.pool, 2, buffers);
+        if (set.decoded)
+            vkDestroyFence(c_.device, set.decoded, nullptr);
+        if (set.rendered)
+            vkDestroyFence(c_.device, set.rendered, nullptr);
+        if (set.acquired)
+            vkDestroySemaphore(c_.device, set.acquired, nullptr);
+    }
+    sets_.clear();
+    completed_.clear();
+    image_held_ = false;
+    if (queries_)
+        vkDestroyQueryPool(c_.device, queries_, nullptr);
+    queries_ = VK_NULL_HANDLE;
     for (auto view : views_)
         vkDestroyImageView(c_.device, view, nullptr);
     views_.clear();
     for (auto sem : rendered_)
         vkDestroySemaphore(c_.device, sem, nullptr);
     rendered_.clear();
-    if (acquired_)
-        vkDestroySemaphore(c_.device, acquired_, nullptr);
     if (swapchain_)
         vkDestroySwapchainKHR(c_.device, swapchain_, nullptr);
     if (surface_)
         vkDestroySurfaceKHR(c_.instance, surface_, nullptr);
-    acquired_ = VK_NULL_HANDLE;
     swapchain_ = VK_NULL_HANDLE;
     surface_ = VK_NULL_HANDLE;
 }

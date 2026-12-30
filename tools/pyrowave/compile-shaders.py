@@ -44,4 +44,5 @@ if __name__ == "__main__":
         ("flow_match", "flow.comp", []),
         ("regional_frag", "yuv.frag", ["-DPREDICT=1", "-DREGIONAL=1"])],
         "GPL-3.0-or-later")
-    generate("nv12_spirv.hpp", [("nv12_spirv", "nv12.comp", [])], "GPL-3.0-or-later")
+    generate("nv12_spirv.hpp", [("nv12_spirv", "nv12.comp", []),
+                                 ("main10_spirv", "nv12.comp", ["-DMAIN10=1"])], "GPL-3.0-or-later")

@@ -663,6 +663,5 @@
   "Extra delay": "Přidané zpoždění",
   "The picture Sunshine encodes. Set the TV output in Video.": "Obraz kódovaný aplikací Sunshine. Výstup TV nastavíte v části Video.",
   "Draw the same frame twice.": "Vykreslí stejný snímek dvakrát.",
-  "Measure motion without showing predictions.": "Měří pohyb bez zobrazení předpovědí.",
-  "Set HDR to Off (8-bit SDR) to use frame generation.": "Pro generování snímků vypněte HDR (8bitové SDR)."
+  "Measure motion without showing predictions.": "Měří pohyb bez zobrazení předpovědí."
 }

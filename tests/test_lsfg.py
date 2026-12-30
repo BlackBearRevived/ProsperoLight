@@ -45,7 +45,13 @@ int main() {
     static_assert(resolve(7)==Mode::Shadow);
     static_assert(resolve(8)==Mode::Off);
     static_assert(eligible(60,1,true) && !eligible(60,2,true) && !eligible(60,1,false));
-    static_assert(!shared_input(1920,1080,1920,1080,true,false));
+    static_assert(!shared_input(1920,1080,1920,1080,true,false,Mode::Predict));
+    static_assert(!shared_input(1920,1080,1920,1080,true,false,Mode::Shadow));
+    static_assert(shared_input(1920,1080,1920,1080,true,false,Mode::Hold));
+#if PROSPEROLIGHT_LSFG
+    static_assert(shared_input(1920,1080,1920,1080,true,false,Mode::Lsfg));
+    static_assert(!shared_input(1920,1080,1920,1080,true,true,Mode::Lsfg));
+#endif
     static_assert(!shared_input(1920,1080,1920,1080,false,true));
     static_assert(!shared_input(1920,1080,3840,2160,false,false));
     for(unsigned value : {3u,4u}) {

@@ -164,7 +164,7 @@ class MemoryAllocator
     }
     vk::Image CreateImage(VkImageCreateInfo info)
     {
-        if (info.format == VK_FORMAT_R8G8B8A8_UNORM)
+        if (info.format == VK_FORMAT_R8G8B8A8_UNORM || info.format == VK_FORMAT_R16G16B16A16_SFLOAT)
             info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         VkImage h;
         check(vkCreateImage(dev.d, &info, nullptr, &h));
@@ -340,10 +340,10 @@ struct Engine
         renderer.midpoint_slot = unsigned((count - 1) % 2);
     }
     Engine(VkDevice d, VkPhysicalDevice p, const char *path, VkExtent2D extent,
-           float scale = flow_percent / 100.f)
+           float scale = flow_percent / 100.f, VkFormat format = LSFG_DEFAULT_FORMAT)
         : device{d, path}, allocator(device, p), shaders(device), size(extent),
-          chain(device, allocator, shaders, size, LSFG_DEFAULT_FORMAT, scale),
-          result(device, allocator, size)
+          chain(device, allocator, shaders, size, format, scale),
+          result(device, allocator, size, format)
     {
         chain.SetTarget(device, 1, 0, 0, result.View());
         VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};

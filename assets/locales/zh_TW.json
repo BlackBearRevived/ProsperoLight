@@ -663,6 +663,5 @@
   "Extra delay": "額外延遲",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine 編碼的畫面。請在「視訊」中設定電視輸出。",
   "Draw the same frame twice.": "將同一畫格繪製兩次。",
-  "Measure motion without showing predictions.": "測量動作，但不顯示預測畫格。",
-  "Set HDR to Off (8-bit SDR) to use frame generation.": "若要使用畫格生成，請關閉 HDR（8 位元 SDR）。"
+  "Measure motion without showing predictions.": "測量動作，但不顯示預測畫格。"
 }

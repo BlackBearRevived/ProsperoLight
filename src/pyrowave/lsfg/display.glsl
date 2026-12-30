@@ -1,4 +1,4 @@
-// ProsperoLight - Final SDR composition before the client's overlay.
+// ProsperoLight - Final display composition before the client's overlay.
 // Copyright (C) 2026 ProsperoLight contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 layout(set=0,binding=4,std430) readonly buffer Choice {
@@ -6,7 +6,7 @@ layout(set=0,binding=4,std430) readonly buffer Choice {
     uint shifts[];
 } choice;
 
-// The same descriptor layout as the YUV renderer. These are RGBA8 views
+// The same descriptor layout as the YUV renderer. These are RGBA8 or FP16 views
 // in the order generated, previous, current. Both endpoints exclude the HUD.
 float peak(vec3 c) { return max(c.x,max(c.y,c.z)); }
 // Compression can vary colour across a fixed edge. Use brightness to
@@ -62,6 +62,17 @@ vec3 midpoint(ivec2 p) {
         return b;
     vec3 x=texelFetch(yPlane,p,0).rgb;
     vec3 a=texelFetch(cbPlane,p,0).rgb;
+    // Half-resolution flow can shift a stationary 10-bit gradient at the
+    // border. Require a quiet scene and exact local endpoint agreement.
+    // A moving edge in either neighbourhood still uses the normal path.
+    if ((conversion.blueExtent.w>0.0 || conversion.tone.w>0.0) &&
+        (choice.flags&2u)!=0u && all(equal(a,b))) {
+        vec2 uv=(vec2(p)+0.5)/vec2(textureSize(crPlane,0));
+        if (all(equal(textureGather(cbPlane,uv,0),textureGather(crPlane,uv,0))) &&
+            all(equal(textureGather(cbPlane,uv,1),textureGather(crPlane,uv,1))) &&
+            all(equal(textureGather(cbPlane,uv,2),textureGather(crPlane,uv,2))))
+            return b;
+    }
     ivec2 extent=textureSize(crPlane,0);
     uint packed=choice.shifts[(p.y/64)*((extent.x+63)/64)+p.x/64];
     uint code=packed&1023u;

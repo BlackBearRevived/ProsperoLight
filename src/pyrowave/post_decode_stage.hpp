@@ -17,8 +17,9 @@ class Stage
 {
   public:
     Stage(probe::Mode mode, unsigned refresh, unsigned width, unsigned height, VkExtent2D out,
-          bool hdr, bool chroma444, const char *source = "pyrowave")
-        : trace(mode, refresh, width, height, out.width, out.height, hdr, chroma444, source),
+          bool hdr, bool chroma444, const char *source = "pyrowave", bool ten_bit = false)
+        : trace(mode, refresh, width, height, out.width, out.height, hdr, chroma444, source,
+                ten_bit),
           mode_(mode), refresh_(refresh)
     {
     }

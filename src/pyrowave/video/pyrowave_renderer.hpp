@@ -12,6 +12,20 @@ struct PyroWaveProjection
 };
 struct PlaneConversion
 {
+    void set_signal(bool ten_bit, bool hdr, bool tv_safe)
+    {
+        red_green[0] = hdr ? 1.4746f : 1.5748f;
+        red_green[1] = hdr ? -0.164553f : -0.187324f;
+        red_green[2] = hdr ? -0.571353f : -0.468124f;
+        red_green[3] = ten_bit ? 512.0f / 1023.0f : 128.0f / 255.0f;
+        blue_extent[0] = hdr ? 1.8814f : 1.8556f;
+        blue_extent[3] = hdr ? 1.0f : 0.0f;
+        range[0] = ten_bit ? 64.0f / 1023.0f : 16.0f / 255.0f;
+        range[1] = ten_bit ? 1023.0f / 876.0f : 255.0f / 219.0f;
+        range[2] = ten_bit ? 1023.0f / 896.0f : 255.0f / 224.0f;
+        range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
+        tone[3] = ten_bit && !hdr ? 1.0f / 255.0f : 0.0f;
+    }
     float red_green[4] = {1.5748f, -0.187324f, -0.468124f, 512.0f / 1023.0f};
     float blue_extent[4] = {1.8556f, 3840.0f, 2160.0f, 0};
     float range[4] = {16.0f / 255.0f, 255.0f / 219.0f, 255.0f / 224.0f, 1.0f};
@@ -31,6 +45,10 @@ class PyroWaveRenderer
                     const std::vector<VkImageView> &targets, unsigned out_width = 3840,
                     unsigned out_height = 2160);
 #if PROSPEROLIGHT_LSFG
+    static constexpr VkFormat history_format(const Output &output)
+    {
+        return output.bit_depth == 10 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+    }
     void initialize_history(VulkanContext &context, const Output &planes,
                             const std::vector<VkImageView> &targets);
 #endif

@@ -1720,7 +1720,7 @@ int main(int argc, char **argv)
             expect(moonlight::save_presentation_mode(2), "layout Paced+VRR selection");
             auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
-            host.frame_generation = 4; // Also audit the blocked-mode notice on Games.
+            host.frame_generation = 7; // Also audit the blocked-mode notice on Games.
 #endif
             host.extensions = true;
             host.match_ps5_display = false;
@@ -3521,12 +3521,12 @@ int main(int argc, char **argv)
         for (const auto hdr : {MOONLIGHT_HDR_ON, MOONLIGHT_HDR_SDR10})
         {
             video.hdr_enabled = hdr;
-            session(hdr == MOONLIGHT_HDR_ON ? "framegen-hdr" : "framegen-sdr10",
-                    {settings, right, enter, down, down, down, down, picture("locked"), right,
-                     enter, leave, leave},
-                    "", &video);
+            session(
+                hdr == MOONLIGHT_HDR_ON ? "framegen-hdr" : "framegen-sdr10",
+                {settings, right, enter, down, down, down, down, picture("filtered"), leave, leave},
+                "", &video);
             expect(prosperolight::host_preferences(&pc).frame_generation == 7,
-                   "HDR and 10-bit SDR block edits without clearing the saved mode");
+                   "Filtering Shadow preserves the saved mode");
         }
         video.hdr_enabled = MOONLIGHT_HDR_OFF;
         session("framegen-sdr",
@@ -3535,6 +3535,12 @@ int main(int argc, char **argv)
                 "", &video);
         expect(prosperolight::host_preferences(&pc).frame_generation == 2,
                "Restoring SDR re-enables the saved Shadow choice and stepping to Predict");
+        video.hdr_enabled = MOONLIGHT_HDR_ON;
+        session("framegen-hdr-hold",
+                {settings, right, enter, down, down, down, down, right, right, leave, leave}, "",
+                &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 1,
+               "HDR keeps 120 Hz Hold selectable");
         expect(prosperolight::host_preferences_save(pc, saved) &&
                    moonlight::save_presentation_mode(pacing),
                "restore video preferences");

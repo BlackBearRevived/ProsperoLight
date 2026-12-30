@@ -34,9 +34,19 @@ The fixtures check invalid input, history isolation after a reset, signed motion
 
 The optional `build/tests/lsfg_replay` executable takes the DLL path, a CSV output path and the flow percentage. Feed pairs of tightly packed 1920×1080 limited-range BT.709 I420 pictures on standard input. Each pair contains a decoded even tick followed by its withheld 120 FPS odd reference. A stream of N pairs has N−1 closed intervals. The scorer keeps the reference out of the engine. It evaluates every interval, including Hold when generation is suppressed. Scores include RGB absolute and squared errors, the two step sizes, stable-region changes and large errors. These are offline image tests.
 
+## Ten-bit presentation
+
+Both LSFG profiles share these experimental paths at 1080p60 4:2:0 with matching 120 Hz output. The normal eight-bit path retains RGBA8 history. The ten-bit paths use FP16 RGB history and an FP16 midpoint target. This increases memory use and bandwidth. It adds no pacing wait or extra queued picture.
+
+1. **10-bit SDR** uses limited-range Rec.709 from HEVC Main10 or PyroWave. Apply picture calibration when converting to RGB. Dither once on the final 8-bit display draw so noise never enters motion history.
+2. **HEVC HDR10** reads the VideoDec2 surface as 1,920 low-aligned ten-bit samples in 16-bit containers per row. Chroma starts after 1,088 coded rows. Unpack directly into normalized R16 planes on the existing presentation command buffer. Check the pool size, lease and format before use.
+3. **PyroWave HDR10** supplies its decoded R16 planes directly. Both HDR paths convert limited-range BT.2020 to PQ-coded RGB, interpolate in that code space and apply the current HDR curve once on each final draw before the HUD. Output uses HDR10 ST2084 and a packed ten-bit swapchain. These paths use the existing shader resources and motion model.
+
+The Vulkan fixture compares synthetic Main10 surfaces against equivalent planar input with poisoned padding. It checks all three channels of stationary ramps within one output code value, changes the display curve after startup and checks a moving bar at both flow scales. Physical VideoDec2 packing, HDMI signaling, display brightness and GPU timing require a PS5 run.
+
 ## What the presenter does
 
-* Decode a real picture into Vulkan planes or a leased VideoDec2 NV12 surface. Retain the overlay-free real history. Generated pictures never enter that history.
+* Decode a real picture into Vulkan planes or a leased VideoDec2 NV12 or Main10 surface. Retain the overlay-free real history. Generated pictures never enter that history.
 * For a consecutive A and B, generate the midpoint at 0.5 using the Eden performance passes at 50% (Performance) or 100% (Quality) flow resolution. The first two real pictures populate the feature history after startup or a reset.
 * Verify a local translation within each 64×64 region using the two decoded endpoints. The search covers both axes, including half-pixel midpoints. The final draw checks local color agreement before correcting detail. Uncertain movement keeps the LSFG result.
 * Protect fixed strokes such as a reticle by comparing the direction and strength of an edge in both real pictures. Allow small brightness changes from compression. Check the estimated translation to avoid holding repeated moving textures. Without reliable motion, require support from at least three nearby samples. The client's own overlay is composed last.
@@ -53,6 +63,8 @@ Start with **PyroWave at 200 Mbps** to compare with the earlier console run. Kee
 2. In **Settings → Video → Frame generation**, use **Hold** for a control. Play the complete 60-second motion scene and disconnect to retain its trace.
 3. Select **LSFG Quality** and repeat. Then repeat with **LSFG Performance**. Verify the log reports the private path, 25 modules, the selected 100% or 50% flow and the LSFG probe mode. If the file is absent or the size differs, the launcher grays out both LSFG entries, skips them in the picker and shows the required location on compatible profiles. A failed stream initialization falls back to real pictures. Check the recorded mode before interpreting the result.
 4. Watch the scenery, both crossings, reversals, fine text and aim point. Include a small amount of actual interactive play to judge responsiveness. Qualify H.264 and HEVC separately after the first comparison. The hardware decoder and display handoff require console testing.
+
+For ten-bit testing, start with HEVC Main10 **10-bit SDR**, then HEVC **On** and PyroWave **On** using known HDR content. Also check PyroWave **10-bit SDR**. Compare Hold and LSFG on each signal. Confirm 120 Hz, TV HDR only for **On**, neutral blacks, highlight detail, stable gradients and no alternating brightness. Check the trace fields `bit_depth`, `hdr`, `codec` and `selected_x100`. An SDR webpage alone cannot establish HDR highlight fidelity.
 
 Copy traces out after disconnect. Each codec uses its own rotation. Both LSFG profiles share the LSFG trace names. Check `flow_percent` in the trace header to distinguish them. Analyze a full trace first, then use `--warmup SECONDS --duration 60` if the scene onset is known.
 

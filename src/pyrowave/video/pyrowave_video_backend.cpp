@@ -39,9 +39,9 @@ struct DecodedPresenter::Interpolator
     unsigned missed{}, samples{};
     uint64_t period{};
 
-    explicit Interpolator(VulkanContext &c)
+    Interpolator(VulkanContext &c, VkFormat format)
         : engine(c.device, c.physical, prosperolight::postdecode::lsfg::dll, {1920, 1080},
-                 prosperolight::pyrowave::probe::flow_percent / 100.f)
+                 prosperolight::pyrowave::probe::flow_percent / 100.f, format)
     {
     }
 };
@@ -57,7 +57,16 @@ bool DecodedPresenter::enable_lsfg()
     }
     try
     {
-        auto candidate = std::make_shared<Interpolator>(c_);
+        const auto format = PyroWaveRenderer::history_format(*output_);
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(c_.physical, format, &properties);
+        constexpr auto required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                                  VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+                                  VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT;
+        if ((properties.optimalTilingFeatures & required) != required)
+            fail("LSFG history format unavailable");
+        auto candidate = std::make_shared<Interpolator>(c_, format);
         auto &e = candidate->engine;
         auto &history = candidate->history;
         candidate->period = uint64_t(1000000.0 / refresh_ + .5);
@@ -240,17 +249,7 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
         VK_OK(vkCreateSemaphore(c_.device, &semaphore, nullptr, &rendered_[i]));
     }
     auto &conversion = renderer_.conversion;
-    conversion.red_green[0] = hdr ? 1.4746f : 1.5748f;
-    conversion.red_green[1] = hdr ? -0.164553f : -0.187324f;
-    conversion.red_green[2] = hdr ? -0.571353f : -0.468124f;
-    conversion.red_green[3] = ten_bit ? 512.0f / 1023.0f : 128.0f / 255.0f;
-    conversion.blue_extent[0] = hdr ? 1.8814f : 1.8556f;
-    conversion.blue_extent[3] = hdr ? 1.0f : 0.0f;
-    conversion.range[0] = ten_bit ? 64.0f / 1023.0f : 16.0f / 255.0f;
-    conversion.range[1] = ten_bit ? 1023.0f / 876.0f : 255.0f / 219.0f;
-    conversion.range[2] = ten_bit ? 1023.0f / 896.0f : 255.0f / 224.0f;
-    conversion.range[3] = tv_safe ? 1792.0f / 1920.0f : 1.0f;
-    conversion.tone[3] = ten_bit && !hdr ? 1.0f / 255.0f : 0.0f;
+    conversion.set_signal(ten_bit, hdr, tv_safe);
     if (!hdr)
     {
         // Picture calibration (SDR only): contrast scales luma, contrast and saturation

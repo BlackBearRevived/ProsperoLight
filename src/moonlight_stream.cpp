@@ -3787,15 +3787,17 @@ post::OpenResult open_post_decode(post::NativeSession &session,
     if (!state.mode || framegen::selected == framegen::Mode::Off)
         return post::OpenResult::Unavailable;
     const auto &mode = *state.mode;
-    if ((mode.video_format != VIDEO_FORMAT_H264 && mode.video_format != VIDEO_FORMAT_H265) ||
+    if ((mode.video_format != VIDEO_FORMAT_H264 && mode.video_format != VIDEO_FORMAT_H265 &&
+         mode.video_format != VIDEO_FORMAT_H265_MAIN10) ||
         !framegen::eligible(state.stream_fps, stream_presentation_mode,
                             state.vsync_requested != 0) ||
         !framegen::shared_input(mode.visible_width, mode.visible_height, state.output_width,
-                                state.output_height, mode.ten_bit, false))
+                                state.output_height, mode.ten_bit, false, framegen::selected))
         return post::OpenResult::Unavailable;
     const post::Nv12Pool pool{state.frame_memory, state.owned_frame_bytes, state.frame_size,
-                              mode.visible_width, mode.visible_height};
-    return session.open(pool, decoded_surface(item), mode.video_format == VIDEO_FORMAT_H265,
+                              mode.visible_width, mode.visible_height,     bool(mode.ten_bit),
+                              bool(mode.hdr)};
+    return session.open(pool, decoded_surface(item), mode.video_format != VIDEO_FORMAT_H264,
                         state.tv_safe, framegen::selected);
 }
 

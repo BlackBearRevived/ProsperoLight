@@ -5,12 +5,141 @@
 #define PL_OFFSCREEN_FIXTURE_ONLY
 #include "pan_vulkan.cpp"
 #include "pyrowave/lsfg/engine.hpp"
+// Compare the two decoded formats with poisoned padding, asymmetric chroma,
+// a full limited-range ramp and a late change to the HDR display curve.
+static void ten_bit_display(VulkanContext &c, const char *dll, bool hdr, float scale)
+{
+    using namespace prosperolight::postdecode;
+    Fixture f(c, 10, hdr);
+    pl_lsfg::Vulkan::Engine engine(c.device, c.physical, dll, {width, height}, scale,
+                                   PyroWaveRenderer::history_format(f.source));
+    PyroWaveRenderer history;
+    auto &signal = f.renderer.conversion;
+    history.conversion = signal;
+    history.initialize_history(c, f.source,
+                               {engine.chain.Input(0).View(), engine.chain.Input(1).View()});
+    engine.attach(f.renderer);
+    constexpr unsigned rows = 1088, stride = width * rows * 3, bytes = 2 * stride;
+    Image storage(bytes + 16384, 0xa5), planar(pixels * 3);
+    auto *base = storage.data() + ((-uintptr_t(storage.data())) & 16383);
+    auto *dst = reinterpret_cast<uint16_t *>(base + stride);
+    auto *planes = reinterpret_cast<uint16_t *>(planar.data());
+    Nv12Source input(c);
+    input.initialize({base, bytes, stride, width, height, true, hdr}, f.source);
+    auto store = [&](unsigned at, unsigned index, unsigned code)
+    {
+        dst[at] = code;
+        planes[index] = (code * 65535u + 511u) / 1023u;
+    };
+    for (unsigned i = 0; i < pixels; i++)
+        store(i, i, 64 + (i % width) % 877);
+    for (unsigned i = 0; i < pixels / 4; i++)
+    {
+        const auto pos = width * rows + 2 * i;
+        store(pos, pixels + i, i < pixels / 8 ? 512 : 410);
+        store(pos + 1, pixels + pixels / 4 + i, i < pixels / 8 ? 512 : 610);
+    }
+    f.upload(planar, true);
+    const auto reference = f.draw(nullptr, false, true);
+    c.begin();
+    f.source.prepare();
+    input.record(c.cmd, {dst, stride, 1, width, rows});
+    assert(reference == f.finish_draw(nullptr, false, true));
+    for (unsigned t = 0; t < 4; t++)
+    {
+        if (hdr && t == 3)
+        {
+            signal.tone[0] = .5f;
+            signal.tone[1] = 2.f;
+            signal.tone[2] = 1.f / 6.f;
+        }
+        const auto real = f.draw(nullptr, false, true);
+        c.begin();
+        history.render(c.cmd, f.source, unsigned(engine.count % 2));
+        const bool generated = engine.dispatch(c.cmd);
+        assert(generated == (t >= 2));
+        engine.select(f.renderer, generated);
+        const auto displayed = f.finish_draw(nullptr, false, true);
+        f.renderer.show_midpoint = false;
+        if (!generated)
+            continue;
+        assert(!engine.use_real());
+        auto channel = [&](const Image &image, unsigned i, unsigned component = 0)
+        {
+            unsigned word;
+            memcpy(&word, image.data() + 4 * i, 4);
+            return int((word >> (component * (hdr ? 10 : 8))) & (hdr ? 1023u : 255u));
+        };
+        assert(channel(real, 0) == 0);
+        assert(abs(channel(real, 876) - (hdr ? (t == 3 ? 682 : 1023) : 255)) <= 1);
+        for (unsigned component = 0; component < 3; ++component)
+            for (unsigned row : {0u, height - 1})
+                for (unsigned x = 0; x <= 876; x++)
+                {
+                    const unsigned i = row * width + x;
+                    assert(abs(channel(real, i, component) - channel(displayed, i, component)) <=
+                           1);
+                }
+    }
+
+    // A stationary fallback could pass the ramp check. Move a bright bar
+    // twelve pixels per input and require the actual half-step on screen.
+    engine.reset();
+    for (unsigned t = 0; t < 4; t++)
+    {
+        const unsigned left = 600 + t * 12;
+        for (unsigned i = 0; i < pixels; i++)
+            store(i, i, i % width >= left && i % width < left + 480 ? 940 : 64);
+        for (unsigned i = 0; i < pixels / 4; i++)
+        {
+            store(width * rows + 2 * i, pixels + i, 512);
+            store(width * rows + 2 * i + 1, pixels + pixels / 4 + i, 512);
+        }
+        if (t % 2)
+            f.upload(planar, true);
+        c.begin();
+        if (!(t % 2))
+        {
+            f.source.prepare();
+            input.record(c.cmd, {dst, stride, 1, width, rows});
+        }
+        history.render(c.cmd, f.source, unsigned(engine.count % 2));
+        const bool generated = engine.dispatch(c.cmd);
+        engine.select(f.renderer, generated);
+        auto out = f.finish_draw(nullptr, false, true);
+        f.renderer.show_midpoint = false;
+        if (t < 2)
+            continue;
+        assert(generated && !engine.use_real());
+        double sum = 0;
+        unsigned count = 0;
+        for (unsigned i = 0; i < pixels; i++)
+        {
+            unsigned word;
+            memcpy(&word, out.data() + 4 * i, 4);
+            if ((word & (hdr ? 1023u : 255u)) > (hdr ? 341u : 127u))
+            {
+                sum += i % width;
+                count++;
+            }
+        }
+        assert(count > 470 * height && count < 490 * height);
+        assert(std::abs(sum / count - (left + 239.5 - 6)) < 2);
+    }
+    printf("Main10 and R16 planes matched, %s static ramp and moving midpoints passed at %.0f%% "
+           "flow\n",
+           hdr ? "HDR10" : "SDR", scale * 100);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     selected = Mode::Lsfg;
     VulkanContext c;
     c.init(false, true);
+    for (bool hdr : {false, true})
+        for (float scale : {.5f, 1.f})
+            ten_bit_display(c, argv[1], hdr, scale);
     pl_lsfg::Vulkan::Engine engine(c.device, c.physical, argv[1], {width, height});
     Fixture f(c);
     PyroWaveRenderer history;

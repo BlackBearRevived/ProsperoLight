@@ -64,13 +64,19 @@ constexpr bool eligible(unsigned fps, unsigned pacing, bool vsync)
     return fps == 60 && pacing == 1 && vsync;
 }
 
-// The first cross-codec test deliberately matches the source, output
-// geometry and bit depth. Recheck the negotiated surface at stream start.
+// The motion estimators for Shadow and Predict consume 8-bit luma.
+// Check the negotiated surface again after applying game overrides.
 constexpr bool shared_input(unsigned width, unsigned height, unsigned out_width,
-                            unsigned out_height, bool hdr, bool chroma444)
+                            unsigned out_height, bool ten_bit, bool chroma444,
+                            Mode mode = Mode::Off)
 {
-    return width == 1920 && height == 1080 && width == out_width && height == out_height && !hdr &&
-           !chroma444;
+    return width == 1920 && height == 1080 && width == out_width && height == out_height &&
+           !chroma444 &&
+           (!ten_bit || mode == Mode::Control || mode == Mode::Hold || mode == Mode::Redraw
+#if PROSPEROLIGHT_LSFG
+            || mode == Mode::Lsfg
+#endif
+           );
 }
 
 constexpr bool estimates_motion(Mode mode)

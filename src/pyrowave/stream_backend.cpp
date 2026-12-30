@@ -470,7 +470,7 @@ void *worker(void *)
         s.probe_mode = probe::Mode::Off;
     }
     postdecode::Stage generation(s.probe_mode, selected_refresh_x100, s.width, s.height, extent,
-                                 s.hdr, s.chroma444);
+                                 s.hdr, s.chroma444, "pyrowave", s.ten_bit);
     auto &probe_trace = generation.trace;
     auto &arrivals = generation.arrivals;
     auto &phase = generation.phase;
@@ -1312,9 +1312,9 @@ int setup(int format, int width, int height, int fps, void *, int flags)
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
         if (s.probe_mode != probe::Mode::Off &&
             !probe::shared_input(s.width, s.height, selected_output_width, selected_output_height,
-                                 s.ten_bit, s.chroma444))
+                                 s.ten_bit, s.chroma444, s.probe_mode))
         {
-            log_line("Post-decode disabled: needs matching 1080p SDR 4:2:0");
+            log_line("Post-decode disabled: needs compatible 1080p 4:2:0 mode");
             s.probe_mode = probe::Mode::Off;
         }
 #endif

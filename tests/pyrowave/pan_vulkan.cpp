@@ -116,13 +116,14 @@ struct Fixture
     PyroWaveDecoder decoder;
 #endif
 
-    explicit Fixture(VulkanContext &ctx) : c(ctx), source(ctx, width, height)
+    explicit Fixture(VulkanContext &ctx, unsigned depth = 8, bool hdr = false)
+        : c(ctx), source(ctx, width, height, depth)
     {
         auto d = c.device;
         VkImageCreateInfo ii = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.extent = {width, height, 1};
-        ii.format = VK_FORMAT_R8G8B8A8_UNORM;
+        ii.format = hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
         ii.mipLevels = ii.arrayLayers = 1;
         ii.samples = VK_SAMPLE_COUNT_1_BIT;
         ii.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -170,11 +171,12 @@ struct Fixture
         create_pass = vkCreateRenderPass;
         vkCreateRenderPass = offscreen_pass;
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
-        renderer.conversion.red_green[3] = 128.0f / 255.0f;
+        renderer.conversion.set_signal(depth == 10, hdr, false);
 #endif
         renderer.initialize(c, source, ii.format, {view}, width, height);
         vkCreateRenderPass = create_pass;
-        assert(renderer.enable_motion(true));
+        if (depth == 8)
+            assert(renderer.enable_motion(true));
 #if TEST_PYROWAVE_CODEC
         pyrowave_encoder_create_info info{};
         info.device = c.pyro;
@@ -304,7 +306,8 @@ struct Fixture
 
     void upload(const Image &luma, [[maybe_unused]] bool raw = false)
     {
-        const bool color = luma.size() == pixels * 3 / 2;
+        const unsigned bytes = source.bit_depth == 10 ? 2 : 1;
+        const bool color = luma.size() == bytes * pixels * 3 / 2;
         assert(color || luma.size() == pixels);
         memcpy(data, luma.data(), luma.size());
         if (!color)
@@ -347,7 +350,7 @@ struct Fixture
                                      VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                                      &b);
                 VkBufferImageCopy region{};
-                region.bufferOffset = p ? pixels + (p - 1) * pixels / 4 : 0;
+                region.bufferOffset = p ? bytes * (pixels + (p - 1) * pixels / 4) : 0;
                 region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                 region.imageExtent = {plane.width, plane.height, 1};
                 vkCmdCopyBufferToImage(c.cmd, staging, b.image, b.newLayout, 1, &region);

@@ -663,6 +663,5 @@
   "Extra delay": "Papildoma delsa",
   "The picture Sunshine encodes. Set the TV output in Video.": "„Sunshine“ koduojamas vaizdas. TV išvestį nustatykite skiltyje „Vaizdas“.",
   "Draw the same frame twice.": "Tą patį kadrą piešia du kartus.",
-  "Measure motion without showing predictions.": "Matuoja judesį nerodydamas prognozių.",
-  "Set HDR to Off (8-bit SDR) to use frame generation.": "Norėdami kurti kadrus, išjunkite HDR (8 bitų SDR)."
+  "Measure motion without showing predictions.": "Matuoja judesį nerodydamas prognozių."
 }

@@ -1523,7 +1523,7 @@ void View::sync_settings_from_config()
         config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
         (config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
          config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P) &&
-        config.hdr_enabled == MOONLIGHT_HDR_OFF && config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
+        config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
         fg::eligible(config.stream_fps, moonlight::presentation_mode(), config.vsync_enabled);
 #if PROSPEROLIGHT_LSFG
     const bool available = prosperolight::postdecode::lsfg::installed();
@@ -1534,12 +1534,17 @@ void View::sync_settings_from_config()
     const unsigned effective = !available && (saved == 3 || saved == 4) ? 1 : saved;
     std::vector<std::string> modes;
     int index = 0;
+    menu_.frame_enabled.fill(false);
     const auto count = std::size(frame_choices) - (available ? 0 : 2);
     for (size_t i = 0; i < count; ++i)
     {
-        modes.emplace_back(i18n::tr(frame_choices[i].label));
+        if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(frame_choices[i].preference))
+            continue;
+        menu_.frame_enabled[i] = true;
+        menu_.frame_indices[modes.size()] = i;
         if (frame_choices[i].preference == effective)
-            index = static_cast<int>(i);
+            index = static_cast<int>(modes.size());
+        modes.emplace_back(i18n::tr(frame_choices[i].label));
     }
     if (generation.choice.options() != modes)
         generation.choice.set_options(std::move(modes));
@@ -1549,12 +1554,11 @@ void View::sync_settings_from_config()
     const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
     if (!host)
         generation.description = i18n::tr("Select a PC first");
-    else if (config.hdr_enabled != MOONLIGHT_HDR_OFF)
-        generation.description = std::string(i18n::tr("Stream quality")) + " · HDR · " +
-                                 form_.choice_text(kHdr) + "\n" + i18n::tr(kFramegenHdrNotice);
     else if (!compatible)
-        generation.description = requires_text + "1080p60 SDR 4:2:0 · " + i18n::tr("TV output") +
+        generation.description = requires_text + "1080p60 4:2:0 · " + i18n::tr("TV output") +
                                  " 1080p · " + i18n::tr("Paced") + " · V-Sync";
+    else if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(saved))
+        generation.description = framegen_depth_notice();
     else if (!available)
 #if PROSPEROLIGHT_LSFG
         generation.description = "LSFG · " + requires_text + "Lossless.dll 3.2.2.0\n" +
@@ -1726,7 +1730,8 @@ void View::apply_setting(int id)
             return;
         auto preferences = prosperolight::host_preferences(host, !model_.session_only());
         if (id == kFrameGeneration)
-            preferences.frame_generation = frame_choices[form_.choice_index(id)].preference;
+            preferences.frame_generation =
+                frame_choices[menu_.frame_indices[form_.choice_index(id)]].preference;
         else if (id == kHostReset)
             preferences = prosperolight::HostPreferences{};
         else if (id == kMuteHost)
@@ -3943,8 +3948,8 @@ void View::draw_game_page(ui::Canvas &canvas, ui::Painter &paint) const
          stream.chroma_sampling == MOONLIGHT_CHROMA_444 ? "4:4:4" : "4:2:0");
     fact(i18n::tr("Bitrate"), std::to_string(stream.bitrate_kbps / 1000u) + " Mbps");
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
-    if (stream.hdr_enabled != MOONLIGHT_HDR_OFF)
-        ui::paragraph(list, canvas.fonts.regular, i18n::tr(kFramegenHdrNotice), inside.x,
+    if (!framegen_notice_.empty())
+        ui::paragraph(list, canvas.fonts.regular, framegen_notice_.c_str(), inside.x,
                       inside.y + 310.0f, 23.0f, inside.w, 32.0f, t.warning, 3);
 #endif
 

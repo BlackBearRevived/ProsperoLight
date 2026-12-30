@@ -663,6 +663,5 @@
   "Extra delay": "கூடுதல் தாமதம்",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine குறியாக்கும் படம். டிவி வெளியீட்டை காணொளி இல் அமைக்கவும்.",
   "Draw the same frame twice.": "ஒரே சட்டகத்தை இருமுறை வரையும்.",
-  "Measure motion without showing predictions.": "கணிப்பைக் காட்டாமல் இயக்கத்தை அளக்கும்.",
-  "Set HDR to Off (8-bit SDR) to use frame generation.": "சட்டகங்களை உருவாக்க HDR ஐ அணைக்கவும் (8 பிட் SDR)."
+  "Measure motion without showing predictions.": "கணிப்பைக் காட்டாமல் இயக்கத்தை அளக்கும்."
 }

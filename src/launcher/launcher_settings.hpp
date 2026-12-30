@@ -15,7 +15,12 @@
 namespace launcher
 {
 
-inline constexpr char kFramegenHdrNotice[] = "Set HDR to Off (8-bit SDR) to use frame generation.";
+std::string framegen_depth_notice();
+
+constexpr bool needs_eight_bit(unsigned preference)
+{
+    return preference == 7 || preference == 2;
+}
 
 // Stable profile IDs preserve the original choices even when the picker changes order.
 // Keep the two DLL-dependent entries last so the picker can omit them together.
@@ -130,6 +135,9 @@ constexpr int hdr_choice_index(unsigned mode)
 // own cursor so moving the highlight never changes the saved language.
 struct SettingsMenu
 {
+    // Picker indices skip unsupported rows. The detail panel shows all rows.
+    std::array<size_t, std::size(frame_choices)> frame_indices{};
+    std::array<bool, std::size(frame_choices)> frame_enabled{};
     enum Topic
     {
         stream,

@@ -1383,7 +1383,8 @@ class Trace
 {
   public:
     Trace(Mode mode, unsigned refresh, unsigned width, unsigned height, unsigned out_width,
-          unsigned out_height, bool hdr, bool chroma444, const char *source = "pyrowave")
+          unsigned out_height, bool hdr, bool chroma444, const char *source = "pyrowave",
+          bool ten_bit = false)
         : mode_(mode), selected_x100_(refresh), source_(source)
     {
         if (mode == Mode::Off)
@@ -1395,9 +1396,10 @@ class Trace
             return;
         }
         snprintf(metadata_, sizeof(metadata_),
-                 "mode=%s,selected_x100=%u,source=%ux%u,output=%ux%u,hdr=%u,chroma444=%u,codec=%s",
+                 "mode=%s,selected_x100=%u,source=%ux%u,output=%ux%u,hdr=%u,chroma444=%u,codec=%s,"
+                 "bit_depth=%u",
                  name(mode), refresh, width, height, out_width, out_height, unsigned(hdr),
-                 unsigned(chroma444), source_);
+                 unsigned(chroma444), source_, (hdr || ten_bit) ? 10u : 8u);
 #if PROSPEROLIGHT_LSFG
         if (mode == Mode::Lsfg)
         {

@@ -68,6 +68,10 @@ void log_line(const char *, ...)
 {
     throw std::runtime_error(why);
 }
+int ps5_hdr_output_active()
+{
+    return 1;
+}
 bool ps5_vrr_output_active()
 {
     return false;
@@ -121,7 +125,8 @@ VulkanContext::~VulkanContext()
 }
 Output::Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth, bool full) : c(ctx)
 {
-    assert(depth == 8 && !full);
+    assert((depth == 8 || depth == 10) && !full);
+    bit_depth = depth;
     planes[0].width = w;
     planes[0].height = h;
 }
@@ -172,11 +177,12 @@ void post::Nv12Source::record(VkCommandBuffer, const Nv12Frame &frame) const
         fail("draw failed");
 }
 void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps, bool full,
-                                  bool hdr, bool, bool vsync, bool, unsigned pacing, unsigned w,
-                                  unsigned h, bool immediate, bool high)
+                                  bool hdr, bool ten_bit, bool vsync, bool, unsigned pacing,
+                                  unsigned w, unsigned h, bool immediate, bool high)
 {
     assert(screen.agc_shutdown == 1 && vsync && !immediate && pacing == 1 && fps == 60);
-    open_source(width, height, full, hdr);
+    assert(!hdr || ten_bit);
+    open_source(width, height, full, ten_bit);
     extent_ = {w, h};
     refresh_ = high && screen.fault != Fault::Refresh ? 120.0 : 60.0;
 }
@@ -322,15 +328,16 @@ static void native_route(unsigned index, Fault fault)
     state->output_height = 1080;
     state->vsync_requested = 1;
     state->mode = &video_modes[index];
-    state->frame_size = fixture::stride;
-    state->owned_frame_bytes = FRAME_SLOT_COUNT * fixture::stride;
+    const bool main10 = state->mode->ten_bit;
+    state->frame_size = main10 ? 1920 * 1088 * 3 : fixture::stride;
+    state->owned_frame_bytes = FRAME_SLOT_COUNT * state->frame_size;
     std::vector<uint8_t> pool(state->owned_frame_bytes);
     state->frame_memory = pool.data();
     stream_ready_frame_t item{};
     item.slot = 2;
-    item.buffer = pool.data() + item.slot * fixture::stride;
-    item.buffer_size = fixture::stride;
-    item.pitch = 2048;
+    item.buffer = pool.data() + item.slot * state->frame_size;
+    item.buffer_size = state->frame_size;
+    item.pitch = main10 ? 1920 : 2048;
     item.height = 1088;
     item.frame = 1;
     item.ready_us = item.enqueue_us = item.arrival_us = monotonic_us();
@@ -356,6 +363,14 @@ static void native_route(unsigned index, Fault fault)
         fault == Fault::Timeout)
         framegen::selected = framegen::Mode::Lsfg;
 #endif
+    if (main10)
+    {
+#if PROSPEROLIGHT_LSFG
+        framegen::selected = framegen::Mode::Lsfg;
+#else
+        framegen::selected = framegen::Mode::Hold;
+#endif
+    }
     publish_ready_frame(state, item);
     const auto released_before = state->frames.sequence;
     std::thread worker([&] { video_present_thread(state); });
@@ -512,6 +527,11 @@ static void invalid_surfaces()
     post::Nv12Pool pool{bytes.data(), bytes.size(), stride, 1920, 1080};
     const post::Nv12Frame good{bytes.data() + stride, stride, 1, 2048, 1088};
     assert(pool.contains(good));
+    pool.hdr = true;
+    assert(!pool.valid());
+    pool.ten_bit = true;
+    assert(!pool.contains(good));
+    pool.ten_bit = pool.hdr = false;
     auto f = good;
     f.data = bytes.data(); // wrong slot
     assert(!pool.contains(f));
@@ -613,6 +633,8 @@ static void native_dispatch()
     invalid_surfaces();
     regional_motion();
     strcpy(storage::g_paths.performance, ".");
+    native_route(6, Fault::None);  // HEVC HDR10
+    native_route(12, Fault::None); // HEVC Main10 SDR
     for (auto codec : {0u, 3u})
         for (auto fault :
              {Fault::None, Fault::Import, Fault::Agc, Fault::Refresh, Fault::Motion, Fault::Submit,

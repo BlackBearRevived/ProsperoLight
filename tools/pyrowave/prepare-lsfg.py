@@ -92,7 +92,8 @@ shaders = root/'src/pyrowave/lsfg'
 fragment = (root/'src/pyrowave/video/yuv.frag').read_text()
 display = (fragment[:fragment.index('void main()')] +
            (shaders/'display.glsl').read_text() +
-           'void main() {\n    rgb=vec4(midpoint(ivec2(gl_FragCoord.xy)),1.0);\n' +
+           'void main() {\n    rgb=vec4(clamp(midpoint(ivec2(gl_FragCoord.xy)),0.0,1.0),1.0);\n' +
+           fragment[fragment.index('    vec3 rest='):fragment.index('    if(outside)')] +
            fragment[fragment.index('    if(hud.kind!=0u)'):])
 emit('display.frag', display)
 for name, path in (('midpoint_frag', dest/'display.frag'), ('scene_comp', shaders/'scene.comp')):

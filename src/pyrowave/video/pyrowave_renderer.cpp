@@ -22,7 +22,11 @@ void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkForm
 void PyroWaveRenderer::initialize_history(VulkanContext &c, const Output &output,
                                           const std::vector<VkImageView> &targets)
 {
-    initialize_target(c, output, VK_FORMAT_R8G8B8A8_UNORM, targets, 1920, 1080, true);
+    // Interpolate calibrated RGB codes. Tone mapping and SDR dithering belong
+    // to the final display pass only, including after a host metadata update.
+    conversion.tone[0] = 1.f;
+    conversion.tone[1] = conversion.tone[2] = conversion.tone[3] = 0.f;
+    initialize_target(c, output, history_format(output), targets, 1920, 1080, true);
 }
 #endif
 void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output, VkFormat format,

@@ -76,8 +76,18 @@ void Nv12Source::import_pool()
 
 void Nv12Source::initialize(const Nv12Pool &pool, const Output &out)
 {
-    if (buffer_ || !pool.valid() || out.bit_depth != 8 || &out.c != &c_)
-        fail("invalid NV12 source");
+    if (buffer_ || !pool.valid() || out.bit_depth != (pool.ten_bit ? 10u : 8u) || &out.c != &c_)
+        fail("invalid decoder source");
+    if (pool.ten_bit)
+    {
+        VkFormatProperties format{};
+        vkGetPhysicalDeviceFormatProperties(c_.physical, VK_FORMAT_R16_UNORM, &format);
+        constexpr auto required = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((format.optimalTilingFeatures & required) != required)
+            fail("Main10 plane format unavailable");
+    }
     pool_ = pool;
     import_pool();
     const auto d = c_.device;
@@ -141,7 +151,7 @@ void Nv12Source::initialize(const Nv12Pool &pool, const Output &out)
         view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         view.image = plane.image;
         view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view.format = VK_FORMAT_R8_UNORM;
+        view.format = pool.ten_bit ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM;
         view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VK_OK(vkCreateImageView(d, &view, nullptr, &planes_[i - 1]));
         images[i - 1] = {VK_NULL_HANDLE, planes_[i - 1], VK_IMAGE_LAYOUT_GENERAL};
@@ -150,8 +160,8 @@ void Nv12Source::initialize(const Nv12Pool &pool, const Output &out)
     vkUpdateDescriptorSets(d, 4, writes, 0, nullptr);
     VkShaderModuleCreateInfo module{};
     module.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    module.pCode = nv12_spirv;
-    module.codeSize = sizeof(nv12_spirv);
+    module.pCode = pool.ten_bit ? main10_spirv : nv12_spirv;
+    module.codeSize = pool.ten_bit ? sizeof(main10_spirv) : sizeof(nv12_spirv);
     VkComputePipelineCreateInfo pipeline{};
     pipeline.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
     pipeline.layout = pipeline_layout_;
@@ -181,7 +191,8 @@ void Nv12Source::record(VkCommandBuffer cmd, const Nv12Frame &frame) const
     read.size = frame.bytes;
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
                          0, nullptr, 1, &read, 0, nullptr);
-    const Location loc{uint32_t(read.offset / 4), frame.pitch / 4, frame.rows};
+    const Location loc{uint32_t(read.offset / 4), frame.pitch / 4 * pool_.sample_bytes(),
+                       frame.rows};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout_, 0, 1, &set_, 0,
                             nullptr);

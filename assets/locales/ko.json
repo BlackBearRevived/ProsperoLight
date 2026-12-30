@@ -663,6 +663,5 @@
   "Extra delay": "추가 지연",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine이 인코딩하는 영상입니다. TV 출력은 비디오에서 설정하세요.",
   "Draw the same frame twice.": "같은 프레임을 두 번 그립니다.",
-  "Measure motion without showing predictions.": "예측을 표시하지 않고 움직임을 측정합니다.",
-  "Set HDR to Off (8-bit SDR) to use frame generation.": "프레임을 생성하려면 HDR을 끄세요(8비트 SDR)."
+  "Measure motion without showing predictions.": "예측을 표시하지 않고 움직임을 측정합니다."
 }

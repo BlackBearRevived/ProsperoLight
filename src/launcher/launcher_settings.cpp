@@ -22,6 +22,12 @@ using namespace hui;
 using gfx::Color;
 using gfx::Rect;
 
+std::string framegen_depth_notice()
+{
+    return std::string(i18n::tr("120 Hz Shadow")) + " / " + i18n::tr("Predict (experimental)") +
+           " · " + i18n::tr("Requires") + " 8-bit SDR";
+}
+
 void SettingsMenu::finish(Topic topic, const char *title, const ui::Form &form)
 {
     auto &page = pages[topic];
@@ -363,11 +369,12 @@ void View::sync_selected_stream()
     // card without locking the PC setting for other games.
     framegen_notice_.clear();
     if (selected_stream_.hdr_enabled != MOONLIGHT_HDR_OFF &&
-        prosperolight::host_preferences(model_.selected_host(), false).frame_generation)
+        needs_eight_bit(
+            prosperolight::host_preferences(model_.selected_host(), false).frame_generation))
     {
         const auto *source =
             model_.GameSettings().hdr ? i18n::tr("Game settings") : i18n::tr("Stream quality");
-        framegen_notice_ = std::string(source) + " · " + i18n::tr(kFramegenHdrNotice);
+        framegen_notice_ = std::string(source) + " · " + framegen_depth_notice();
     }
 #endif
 }
@@ -1094,11 +1101,11 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         if (form_.focus_id() == kFrameGeneration)
         {
             const auto &row = *form_.row(kFrameGeneration);
-            const auto selected = static_cast<size_t>(row.choice.index());
+            const auto selected = menu_.frame_indices[row.choice.index()];
             caption(row.label.c_str());
             for (size_t i = 0; i < std::size(frame_choices); ++i)
             {
-                const bool locked = row.disabled || i >= row.choice.options().size();
+                const bool locked = row.disabled || !menu_.frame_enabled[i];
                 const auto ink = locked          ? t.text_muted.with_alpha(0.65f)
                                  : i == selected ? t.primary
                                                  : t.text;
@@ -1241,8 +1248,8 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     if (row.id == kHdr && model_.config().hdr_enabled != MOONLIGHT_HDR_OFF)
     {
-        ui::paragraph(list, canvas.fonts.regular, i18n::tr(kFramegenHdrNotice), left, top + 512.0f,
-                      23.0f, width, 32.0f, t.warning, 3);
+        ui::paragraph(list, canvas.fonts.regular, framegen_depth_notice().c_str(), left,
+                      top + 512.0f, 23.0f, width, 32.0f, t.warning, 3);
         return;
     }
 #endif

@@ -382,7 +382,7 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 Select the PC you want to play on, then open **Settings → Video → Frame generation**. The default is **Off**. The choice is saved for that PC and takes effect at the next connection. **Reset PC settings** clears it. The Video page also contains the settings previously under Display & VRR.
 
-1. In **Stream quality**, choose 1080p, 60 FPS, HDR Off (8-bit SDR) and 4:2:0. The PC still sends 60 FPS.
+1. In **Stream quality**, choose 1080p, 60 FPS and 4:2:0. For the first test, use HDR Off (8-bit SDR). The PC still sends 60 FPS.
 2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV for the 120 Hz modes. Control uses 60 Hz. Leave VRR off.
 3. Choose a mode below. If a game overrides a required stream setting or the negotiated format is incompatible, generation stays inactive. Your saved preference remains available for other games.
 
@@ -399,7 +399,9 @@ Select the PC you want to play on, then open **Settings → Video → Frame gene
 
 Both LSFG modes use the same scheduler and full-size output. They need the next decoded picture to generate the midpoint. Expect roughly one extra 120 Hz refresh (8.3 ms) plus processing compared with Hold. Performance uses the current interpolation and recovery code with a smaller motion field.
 
-**Entire row grayed out?** HDR On and 10-bit SDR both disable frame generation. Select **Settings → Stream quality → HDR → Off** for 8-bit SDR. The launcher remembers the mode you chose for this PC. If only one app is affected, highlight it under **Games**, press **Triangle** and open **Game settings → HDR**. Choose **Use default** to follow the global setting, or **Off** for just that app.
+**10-bit SDR and HDR10** are experimental with HEVC Main10 and PyroWave. In **Stream quality → HDR**, select **10-bit SDR** to keep the TV in SDR or **On** for HDR10. Control, Hold, Redraw and both LSFG profiles are available. H.264 uses 8-bit SDR. HDR10 needs an HDR source and a TV input that accepts 1080p HDR at the chosen refresh rate.
+
+**Shadow or Predict grayed out?** Both need 8-bit SDR. Set **Stream quality → HDR → Off** to restore the saved mode. If only one game is affected, highlight it in **Games**, press **Triangle** and check **Game settings → HDR**. Choose **Use default** to follow the global setting. If the whole row is unavailable, check the PC selection and steps 1–2 above.
 
 **LSFG grayed out?** Both modes remain visible in the details panel. The picker skips them until the file is available. Copy your own supported Steam [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) file (version 3.2.2.0) to `/data/prosperolight/lossless/Lossless.dll` on the PS5. Reopen settings. The file is not included in ProsperoLight. The menu checks file type and size. Streaming verifies the full file and GPU support. If initialization fails, the client uses real pictures. See [LSFG setup and verification](LSFG.md).
 

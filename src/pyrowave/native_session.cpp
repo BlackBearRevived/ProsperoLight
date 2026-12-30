@@ -29,7 +29,7 @@ class HardwarePresenter final : public DecodedPresenter
 
     void preflight(const Nv12Pool &pool)
     {
-        output_ = std::make_unique<Output>(c_, pool.width, pool.height);
+        output_ = std::make_unique<Output>(c_, pool.width, pool.height, pool.ten_bit ? 10 : 8);
         input_ = std::make_unique<Nv12Source>(c_);
         input_->initialize(pool, *output_);
     }
@@ -45,10 +45,10 @@ class HardwarePresenter final : public DecodedPresenter
   private:
     std::unique_ptr<Nv12Source> input_;
     Nv12Frame frame_{};
-    void open_source(unsigned width, unsigned height, bool chroma444, bool hdr) override
+    void open_source(unsigned width, unsigned height, bool chroma444, bool ten_bit) override
     {
-        if (!input_ || !output_ || chroma444 || hdr || output_->planes[0].width != width ||
-            output_->planes[0].height != height)
+        if (!input_ || !output_ || chroma444 || (output_->bit_depth == 10) != ten_bit ||
+            output_->planes[0].width != width || output_->planes[0].height != height)
             fail("invalid NV12 output configuration");
     }
     void record_source() override
@@ -101,7 +101,8 @@ struct NativeSession::Impl
     std::unique_ptr<Stage> generation;
     Refresh refresh;
     probe::Mode mode{probe::Mode::Off};
-    unsigned selected{};
+    unsigned selected{}, pitch{};
+    uint64_t hdr_check_us{};
     uint32_t epoch{};
     bool owns_output{};
     bool motion_available{};
@@ -116,8 +117,10 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
 {
     if (impl_ || handoff_failed_)
         return OpenResult::Failed;
-    if (!pool.contains(first) || mode == probe::Mode::Off || pool.width != 1920 ||
-        pool.height != 1080 || first.pitch != 2048 || first.rows != 1088)
+    if (!pool.contains(first) || mode == probe::Mode::Off || (pool.ten_bit && !hevc) ||
+        !probe::shared_input(pool.width, pool.height, pool.width, pool.height, pool.ten_bit, false,
+                             mode) ||
+        first.pitch != (pool.ten_bit ? 1920u : 2048u) || first.rows != 1088)
         return OpenResult::Unavailable;
     try
     {
@@ -133,8 +136,11 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
         }
         s.owns_output = true;
         s.mode = mode;
-        s.presenter.initialize(pool.width, pool.height, 60, false, false, false, true, tv_safe, 1,
-                               pool.width, pool.height, false, probe::high_refresh(mode));
+        s.pitch = first.pitch;
+        s.hdr_check_us = pool.hdr ? 1 : 0;
+        s.presenter.initialize(pool.width, pool.height, 60, false, pool.hdr, pool.ten_bit, true,
+                               tv_safe, 1, pool.width, pool.height, false,
+                               probe::high_refresh(mode));
         s.selected = unsigned(s.presenter.refresh_hz() * 100 + .5);
         const auto extent = s.presenter.output_extent();
         if (extent.width != pool.width || extent.height != pool.height ||
@@ -149,7 +155,7 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
 #endif
         const auto *source = hevc ? "hevc" : "h264";
         s.generation = std::make_unique<Stage>(mode, s.selected, pool.width, pool.height, extent,
-                                               false, false, source);
+                                               pool.hdr, false, source, pool.ten_bit);
         if (!s.generation->trace.enabled())
             fail("framegen trace unavailable");
         if (probe::estimates_motion(mode))
@@ -158,8 +164,11 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
             if (!s.motion_available)
                 fail("motion pipeline unavailable");
         }
-        log_line("Post-decode %s VideoDec2 NV12, %s at %u.%02u Hz", source, probe::name(mode),
-                 s.selected / 100, s.selected % 100);
+        log_line("Post-decode %s VideoDec2 %s, %s at %u.%02u Hz", source,
+                 pool.hdr       ? "Main10 HDR10"
+                 : pool.ten_bit ? "Main10 SDR"
+                                : "NV12",
+                 probe::name(mode), s.selected / 100, s.selected % 100);
         return OpenResult::Ready;
     }
     catch (const std::exception &e)
@@ -212,7 +221,7 @@ bool NativeSession::present(const Picture &picture, const native_agc_metrics_t &
 void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
                                const Callbacks &cb, Receipt &receipt)
 {
-    if (picture.surface.pitch != 2048 || picture.surface.rows != 1088)
+    if (picture.surface.pitch != pitch || picture.surface.rows != 1088)
         fail("VideoDec2 geometry changed during presentation");
     auto &stage = *generation;
     const auto now = cb.now;
@@ -238,6 +247,17 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
 
     const auto baseline = ps5_presentation_stats();
     refresh.observe(sample.dequeue_us, baseline, stage);
+    if (hdr_check_us)
+    {
+        if (first_real)
+            hdr_check_us = sample.dequeue_us + 3000000;
+        else if (sample.dequeue_us >= hdr_check_us)
+        {
+            if (ps5_hdr_output_active() != 1)
+                fail("HDR10 output inactive");
+            hdr_check_us = sample.dequeue_us + 1000000;
+        }
+    }
     sample.measured_x100 = refresh.measured;
     receipt.refresh_x100 = selected;
     hud.stream_width = presenter.output_extent().width;

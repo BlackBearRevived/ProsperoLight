@@ -45,7 +45,7 @@ int cpuset_setaffinity(int level, int which, int64_t id, size_t setsize, const c
 
 int main(void)
 {
-    const ps5_thread_placement_t placement = {0x400, 0x1800, 0x1800};
+    const ps5_thread_placement_t placement = {0x400, 0x200, 0x1800, 0x1800};
     ps5_thread_placement_stats_t stats;
     uint64_t mask = 0;
 
@@ -70,6 +70,8 @@ int main(void)
     ps5_thread_placement_configure(&placement);
     ps5_thread_placement_apply_name("VideoRecv");
     assert(thread_mask == 0x400);
+    ps5_thread_placement_apply_name("VideoAssemble");
+    assert(thread_mask == 0x200);
     ps5_thread_placement_apply_name("AudioDec");
     assert(thread_mask == 0x1800);
     thread_mask = 0x1fff;
@@ -79,12 +81,12 @@ int main(void)
     ps5_thread_placement_apply_name(NULL);
     assert(thread_mask == 0x1800);
     stats = ps5_thread_placement_stats();
-    assert(stats.applied == 4 && stats.failed == 0 && stats.receive_verified == 0x400);
+    assert(stats.applied == 5 && stats.failed == 0 && stats.receive_verified == 0x400);
     fail_set = 1;
     ps5_thread_placement_apply_name("VideoPing");
     fail_set = 0;
     stats = ps5_thread_placement_stats();
-    assert(stats.applied == 4 && stats.failed == 1);
+    assert(stats.applied == 5 && stats.failed == 1);
 
     /* A new stream starts from clean counters; clearing stops all placement. */
     ps5_thread_placement_configure(&placement);

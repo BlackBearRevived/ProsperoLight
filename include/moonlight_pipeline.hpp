@@ -48,6 +48,7 @@ inline uint64_t decoder_cpu_mask(unsigned cores, uint64_t process_mask)
 struct ThreadLayout
 {
     uint64_t receive{}, decode{}, present{}, other{};
+    uint64_t assemble{}; // PyroWave only
 };
 
 // Keep every stream thread off the decoder's CPUs. The receive thread gets the
@@ -72,6 +73,33 @@ inline ThreadLayout plan_thread_layout(uint64_t process_mask, uint64_t decoder_m
     layout.other = rest & ~lowest;
     const uint64_t below_highest = layout.other & ~highest;
     layout.present = below_highest ? UINT64_C(1) << (63 - __builtin_clzll(below_highest)) : highest;
+    return layout;
+}
+
+// PyroWave decodes on the GPU, so no CPU is set aside for a decoder. The receive
+// thread gets a whole physical core: its SMT sibling stays idle, because another
+// thread there would slow down emptying the console's small socket buffer. Frame
+// assembly gets the next CPU, and all other stream threads share the rest.
+inline ThreadLayout plan_pyrowave_thread_layout(uint64_t process_mask)
+{
+    for (unsigned cpu = 0; cpu + 2u < 64u; cpu += 2u)
+    {
+        const uint64_t core = UINT64_C(3) << cpu;
+        if ((process_mask & core) != core)
+            continue;
+        const uint64_t rest = process_mask & ~core;
+        const uint64_t assemble = rest & (~rest + 1u);
+        if (!(rest & ~assemble))
+            break;
+        ThreadLayout layout{};
+        layout.receive = UINT64_C(1) << cpu;
+        layout.assemble = assemble;
+        layout.decode = layout.present = layout.other = rest & ~assemble;
+        return layout;
+    }
+    // Too few CPUs to leave one idle
+    ThreadLayout layout = plan_thread_layout(process_mask, 0);
+    layout.assemble = layout.other;
     return layout;
 }
 

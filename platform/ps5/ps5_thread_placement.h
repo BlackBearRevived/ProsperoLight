@@ -22,6 +22,7 @@ extern "C"
     typedef struct ps5_thread_placement
     {
         uint64_t receive;   /* moonlight-common-c VideoRecv */
+        uint64_t assemble;  /* VideoAssemble (PyroWave) */
         uint64_t audio;     /* AudioRecv / AudioDec / AudioPing */
         uint64_t other;     /* every other moonlight-common-c thread */
     } ps5_thread_placement_t;

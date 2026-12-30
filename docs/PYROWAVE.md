@@ -65,7 +65,24 @@ ProsperoLight's real libSceNet adapter rather than SDK failure stubs.
 
 ## GPU and presentation
 
-The receive callback copies a frame into a queue bounded to two frames; a worker
+Two threads take a frame from the network to the decoder
+(`patches/moonlight-common-c/0010-pyrowave-receive-ring.patch`):
+
+- `VideoRecv` only empties the socket. The console gives it a 512 KB buffer, about
+  5 ms of traffic at 800 Mbps, whatever size is asked for. The thread reads each
+  packet into one of 8192 buffers allocated when the stream starts, about 115 ms of
+  traffic at that rate, and passes it on through a ring without locks or copies. It
+  has a physical core to itself: the sibling CPU is left idle.
+- `VideoAssemble` takes packets out as they arrive, recovers lost ones, assembles the
+  frame and runs the callback below. The ring only fills while this thread is held up;
+  it never delays packets on purpose.
+
+At the end of a stream the log's `PyroWave receive ring` line has the most packets that
+waited at once (`high_water`), the longest wait (`wait_max_us`) and the packets
+discarded because the ring was full (`overflow_packets`). H.264 and HEVC still receive
+and assemble on one thread.
+
+The callback copies a frame into a queue bounded to two frames; a worker
 consumes the newest frame. The parser validates dimensions, chroma, record bounds
 and sequence identity. Every frame clears the decoder. Partial frames require
 intact coarse blocks and the Nonary 90% readiness criterion. No new FEC algorithm,

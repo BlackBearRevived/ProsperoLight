@@ -600,6 +600,24 @@ TEST(Pipeline, ThreadLayoutKeepsStreamThreadsOffDecoderCpus)
     EXPECT_EQ(plan_thread_layout(0x3u, 0x3u).other, 0u);
 }
 
+TEST(Pipeline, PyroWaveReceiveThreadHasACoreToItself)
+{
+    using namespace moonlight;
+    const ThreadLayout layout = plan_pyrowave_thread_layout(kTitleCpuMask);
+    EXPECT_EQ(layout.receive, 0x1u);
+    EXPECT_EQ(layout.assemble, 0x4u);
+    EXPECT_EQ(layout.other, 0x1ff8u);
+    // CPU 1, the receive thread's sibling, is nobody's.
+    EXPECT_EQ((layout.assemble | layout.decode | layout.present | layout.other) & 0x3u, 0u);
+    // A half-available core cannot be kept free, so the next one is used.
+    EXPECT_EQ(plan_pyrowave_thread_layout(0x1ffdu).receive, 0x4u);
+    // With too few CPUs nothing is left idle.
+    const ThreadLayout small = plan_pyrowave_thread_layout(0x7u);
+    EXPECT_EQ(small.receive, 0x1u);
+    EXPECT_EQ(small.assemble, 0x6u);
+    EXPECT_EQ(small.other, 0x6u);
+}
+
 TEST(Pipeline, DrainStartsOnlyWhenNothingIsQueued)
 {
     using namespace moonlight;

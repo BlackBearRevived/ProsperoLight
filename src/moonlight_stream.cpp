@@ -7882,7 +7882,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     {
         renderer.stream_fps = stream_fps;
         renderer.process_cpu_mask = moonlight::kTitleCpuMask;
-        renderer.layout = moonlight::plan_thread_layout(renderer.process_cpu_mask, 0);
+        renderer.layout = moonlight::plan_pyrowave_thread_layout(renderer.process_cpu_mask);
         stop_connection_loading();
         goto configure_stream;
     }
@@ -8184,6 +8184,7 @@ configure_stream:
     // creator's mask, so narrow this thread first; moonlight-common-c's thread
     // hook then gives the video receive thread a CPU of its own.
     placement.receive = renderer.layout.receive;
+    placement.assemble = renderer.layout.assemble;
     placement.audio = renderer.layout.other;
     placement.other = renderer.layout.other;
     ps5_thread_placement_configure(&placement);

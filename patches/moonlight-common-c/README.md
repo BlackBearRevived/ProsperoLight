@@ -40,6 +40,11 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   dropped frames); with `CAPABILITY_INTRA_REFRESH` decoding continues after a loss
   instead of waiting for a keyframe; and `LiSetVideoLossTest`, which discards received
   packets for tests. See docs/design/LOSS_RECOVERY.md.
+- `0010-pyrowave-receive-ring.patch`: ProsperoLight's own. PyroWave packets are received
+  on a thread that only empties the socket, into buffers allocated once per stream
+  (`VideoPacketRing.c`), and assembled on a second thread, `VideoAssemble`. A frame's
+  receive time is now when its first packet left the socket.
+  `LiGetVideoReceiveStats` reports the ring's use. See docs/PYROWAVE.md and #248.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

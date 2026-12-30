@@ -134,16 +134,16 @@
 #define PROSPEROLIGHT_AUDIO_MAX_BACKLOG_MS 0
 #endif
 #ifndef PROSPEROLIGHT_FEC_SIMD
-#define PROSPEROLIGHT_FEC_SIMD 0
+#define PROSPEROLIGHT_FEC_SIMD 1
 #endif
 #ifndef PROSPEROLIGHT_OPUS_SIMD
-#define PROSPEROLIGHT_OPUS_SIMD 0
+#define PROSPEROLIGHT_OPUS_SIMD 1
 #endif
 #ifndef PROSPEROLIGHT_PRESENT_OVERLAP
 #define PROSPEROLIGHT_PRESENT_OVERLAP 1
 #endif
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 #ifndef PROSPEROLIGHT_GPU_TIMESTAMPS
 #define PROSPEROLIGHT_GPU_TIMESTAMPS 0
@@ -924,7 +924,8 @@ static void log_performance_windows(uint32_t fps)
             "\"flip_gap_max_us\":%llu,\"present_wait_max_us\":%llu}",
             (unsigned long long)(window * 5), index - start, (unsigned long long)presented,
             (unsigned long long)superseded, (unsigned long long)bytes, (unsigned long long)gaps,
-            (unsigned long long)pending, (unsigned long long)(decode.total_us / decode.count),
+            (unsigned long long)pending,
+            (unsigned long long)(decode.count ? decode.total_us / decode.count : 0),
             (unsigned long long)decode.percentile(99), (unsigned long long)decode.max_us,
             (unsigned long long)over, (unsigned long long)budget, (unsigned long long)host.count,
             (unsigned long long)(host.count ? host.total_us / host.count : 0),

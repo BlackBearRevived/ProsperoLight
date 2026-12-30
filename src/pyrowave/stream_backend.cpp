@@ -30,7 +30,7 @@
 #include <pthread.h>
 
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <= 2000,
               "Scanout polling must match the native presentation bounds");

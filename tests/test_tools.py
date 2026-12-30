@@ -99,9 +99,7 @@ class ToolTests(unittest.TestCase):
     def test_release_enables_only_tested_presentation_overlap(self):
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("PRESENT_OVERLAP ?= 1", makefile)
-        self.assertIn("FLIP_POLL_US ?= 500", makefile)
-        for option in ("FEC_SIMD", "OPUS_SIMD", "AUDIO_MAX_BACKLOG_MS", "PERFORMANCE_DETAIL",
-                       "LAN_TELEMETRY", "STREAM_SELF_TEST_FPS",
+        for option in ("AUDIO_MAX_BACKLOG_MS", "LAN_TELEMETRY", "STREAM_SELF_TEST_FPS",
                        "STREAM_SELF_TEST_RESOLUTION", "VIDEO_OUTPUT_SELF_TEST_FPS",
                        "STOP_ACTIVE_APP_SELF_TEST"):
             self.assertIn(f"{option} ?= 0", makefile)
@@ -113,7 +111,7 @@ class ToolTests(unittest.TestCase):
         )
         restore = builder.split("# The build always recreates the folder.", 1)[1]
         self.assertIn("PRESENT_OVERLAP=1", restore)
-        self.assertIn('$out/04-presentation-overlap/$title/eboot.bin', restore)
+        self.assertIn("python3 tools/check-release-settings.py", restore)
 
     def test_stream_archives_share_one_parallel_build_recipe(self):
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
@@ -628,7 +626,7 @@ class ToolTests(unittest.TestCase):
         wait = presenter[presenter.index("static int wait_for_marker(") :]
         wait = wait[: wait.index("int native_agc_wait_source_idle(")]
         self.assertNotIn("sceVideoOutWaitVblank", wait)
-        self.assertIn("#define PROSPEROLIGHT_FLIP_POLL_US 500", presenter)
+        self.assertIn("#define PROSPEROLIGHT_FLIP_POLL_US 200", presenter)
         self.assertIn("sceKernelUsleep(PROSPEROLIGHT_FLIP_POLL_US);", presenter)
         self.assertIn("requested_fps > 60u ? VIDEO_OUT_REQUEST_120_HZ : VIDEO_OUT_REQUEST_DEFAULT", presenter)
         self.assertIn("sceVideoOutIsOutputSupported", presenter)

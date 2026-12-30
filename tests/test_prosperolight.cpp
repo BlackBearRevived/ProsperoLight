@@ -895,12 +895,14 @@ TEST(Performance, BoundedTimingPercentilesIncludeOverflow)
     EXPECT_EQ(timing.percentile(100), 3000000u);
 }
 
-TEST(Performance, ExtraTimingIsDisabledInOrdinaryBuilds)
+// tests/test_performance_options.py covers PERFORMANCE_DETAIL=0.
+TEST(Performance, ExtraTimingIsEnabledInOrdinaryBuilds)
 {
     moonlight::TimingHistogram timing;
-    EXPECT_EQ(moonlight::performance_now_us(), 0u);
-    moonlight::record_performance_elapsed(timing, 1u);
-    EXPECT_EQ(timing.count, 0u);
+    const uint64_t start_us = moonlight::performance_now_us();
+    EXPECT_GT(start_us, 0u);
+    moonlight::record_performance_elapsed(timing, start_us);
+    EXPECT_EQ(timing.count, 1u);
 }
 
 TEST(Performance, RateWindowReflectsRecentSlowdownAndCounterReset)

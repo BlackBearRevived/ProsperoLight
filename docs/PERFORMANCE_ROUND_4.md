@@ -118,7 +118,7 @@ With the [Test Lab](TEST_LAB.md), `pltest benchmark-plan --name decoder-load`
 writes these runs. By hand, build once per slice count:
 
 ```sh
-make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=16
+make app VIDEO_SLICES_PER_FRAME=16
 ```
 
 Choose the cores in **Settings → Decoder**, turn on **Diagnostic logs**, stream for a
@@ -162,8 +162,16 @@ at slice borders. That cost is not measured here.
 
 ## Build variables
 
+The defaults are the release settings, so `make app`, pull request builds and releases
+perform the same. Set a variable to change it for an experiment. Test Lab builds
+(`TEST_LAB=1`) default to `FEC_SIMD=0 OPUS_SIMD=0 FLIP_POLL_US=500`.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `FEC_SIMD` | 1 | Packet recovery with SSSE3 or AVX2. `0` uses scalar code. |
+| `OPUS_SIMD` | 1 | Opus audio decoding with SIMD. `0` uses scalar code. |
+| `FLIP_POLL_US` | 200 | Pause between checks for a finished flip, 100–2000 µs. |
+| `PERFORMANCE_DETAIL` | 1 | Detailed timings in the performance summary. |
 | `VIDEO_SLICES_PER_FRAME` | 8 | Slices requested from the host, 1–16. |
 | `DECODER_PIPELINE_DEPTH` | 3 | Depth of the Adaptive pipeline, 1–3. |
 | `INPUT_POLL_US` | 2000 | Input poll target. |
@@ -176,11 +184,9 @@ at slice borders. That cost is not measured here.
 `DECODER_CPU_AFFINITY`, `PRESENT_EVERY_N` and `FRAME_PACING` are removed; the
 first is now the cores setting, the others no longer apply.
 
-Release build:
-
-```sh
-make ffpfsc FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
-```
+`performance-last.json` shows the build's settings (`fec_simd`, `opus_simd`,
+`flip_poll_us`, `performance_detail`, `input_poll_us`, `requested_slices_per_frame`),
+and `tools/check-release-settings.py` compares a finished build with the release's.
 
 ## Fallbacks
 

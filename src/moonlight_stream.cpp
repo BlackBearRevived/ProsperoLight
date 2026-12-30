@@ -8149,7 +8149,7 @@ configure_stream:
     std::atomic_store_explicit(&video_queue_overflows, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&video_unrecoverable_frames, 0u, std::memory_order_relaxed);
     std::atomic_store_explicit(&connection_failed_stage, 0, std::memory_order_relaxed);
-    LiSetVideoLossTest(use_pyrowave ? 0u : PROSPEROLIGHT_LOSS_TEST_FRAMES);
+    LiSetVideoLossTest(PROSPEROLIGHT_LOSS_TEST_FRAMES);
     if (!use_pyrowave)
         prepare_video_callbacks(stream_slices, mode->codec_type == 1u);
 #if PROSPEROLIGHT_PYROWAVE

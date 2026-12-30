@@ -95,6 +95,7 @@ struct Session
     std::atomic<uint64_t> incoming{0}, decoded{0}, shown{0}, stale{0}, partial{0}, rejected{0},
         losses{0}, bytes{0};
     std::atomic<uint64_t> rtp_packets{0}, fec_recovered{0}, fec_failed{0}, invalid_packets{0};
+    std::atomic<uint64_t> tail_lost{0}; // frames delivered without their last packets
     // Newest host frame number seen, lost frames included; -1 before the first frame.
     std::atomic<int64_t> last_frame_number{-1};
     std::atomic<uint64_t> missing{0}; // frames that never arrived, from gaps in the numbers
@@ -1243,6 +1244,7 @@ int submit(PDECODE_UNIT unit)
              rtp.packetCountFecFailed, 0, uint32_t(frame.number)});
     session->fec_recovered.store(rtp.packetCountFecRecovered, std::memory_order_relaxed);
     session->fec_failed.store(rtp.packetCountFecFailed, std::memory_order_relaxed);
+    session->tail_lost.store(rtp.frameCountTailLost, std::memory_order_relaxed);
     session->invalid_packets.store((uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid,
                                    std::memory_order_relaxed);
     size_t offset = 0;
@@ -1314,7 +1316,8 @@ void cleanup()
         log_line(
             "PyroWave session summary: incoming=%llu decoded=%llu shown=%llu "
             "stale=%llu "
-            "partial=%llu rejected=%llu lost_packets=%llu fec_recovered=%llu fec_failed=%llu "
+            "partial=%llu rejected=%llu lost_packets=%llu tail_lost_frames=%llu "
+            "fec_recovered=%llu fec_failed=%llu "
             "invalid_packets=%llu high_water=%zu submit_mean_us=%llu submit_max_us=%llu "
             "allocation_failures=%llu",
             (unsigned long long)session->incoming.load(),
@@ -1322,6 +1325,7 @@ void cleanup()
             (unsigned long long)session->stale.load(), (unsigned long long)session->partial.load(),
             (unsigned long long)session->rejected.load(),
             (unsigned long long)session->losses.load(),
+            (unsigned long long)session->tail_lost.load(),
             (unsigned long long)session->fec_recovered.load(),
             (unsigned long long)session->fec_failed.load(),
             (unsigned long long)session->invalid_packets.load(), session->high_water,

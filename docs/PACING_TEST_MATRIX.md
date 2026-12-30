@@ -48,8 +48,9 @@ PyroWave uses the existing moonlight-common-c extension
 source-RTP-to-LiGetMicroseconds deadline, subtracting learned p95 dequeue-to-
 GPU-prepared service. The receiver reads one atomic snapshot; no locks, queue
 access or allocations. Unknown, stale, unpaced, or discontinuous RTP periods
-return 0, so the original 1ms packet-silence rule stays in force. The existing
-common-c patch still requires the final packet plus all critical data and never
+return 0, so the packet-silence rules alone apply: 1 ms, or 3 ms when the final
+packet is missing ([PYROWAVE.md](PYROWAVE.md#frames-with-lost-packets)). The
+common-c patches still require all critical data and never
 permits synthesizing missing H.264/HEVC reference chains. This is a targeted
 late-partial-frame path, NOT permission to drop packets on a clean wired LAN.
 

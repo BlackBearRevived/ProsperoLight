@@ -1,0 +1,174 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 3b9b43c..6aad5cd 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -1002,7 +1002,8 @@ typedef struct _LI_VIDEO_DELIVERY_STATS {
+ bool LiGetVideoDeliveryStats(LI_VIDEO_DELIVERY_STATS* stats);
+ 
+ // Test aid: discards every second video packet of one frame in each `frames`,
+-// more than FEC repairs. Zero, the default, discards nothing. Set it before
++// more than FEC repairs. A PyroWave frame loses its last packets instead. Zero,
++// the default, discards nothing. Set it before
+ // LiStartConnection().
+ void LiSetVideoLossTest(unsigned int frames);
+ 
+@@ -1041,6 +1042,7 @@ typedef struct _RTP_VIDEO_STATS {
+     uint32_t packetCountOOS;           // out-of-sequence packets
+     uint32_t packetCountInvalid;       // corrupted packets, etc
+     uint32_t packetCountFecInvalid;    // invalid FEC packet
++    uint32_t frameCountTailLost;       // PyroWave frames delivered without their last packets, before the next frame
+ } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
+ 
+ void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats);
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+index 3fb0a62..09f8683 100644
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -19,15 +19,19 @@
+ 
+ // After the final data packet of an unprotected PyroWave block arrives, give
+ // interior holes a short reorder interval before delivering the usable frame.
+-// An absent tail must wait for completion or a successor boundary: a gap
+-// between host send batches is not evidence that the remaining packets are lost.
+ #define PYROWAVE_PACKET_SILENCE_US 1000
+ 
+ // Once the block's final data packet has arrived and the client's on-time
+ // deadline has passed, shorten the reorder allowance for interior holes.
+-// This must never authorize completion while the final data packet is absent.
+ #define PYROWAVE_LATE_PACKET_SILENCE_US 250
+ 
++// Without the final data packet, only silence tells a lost tail from one that is
++// still on its way, so it must last longer than the pauses of about 1 ms the host
++// leaves between groups of packets. The late value applies once the client's
++// on-time deadline has passed.
++#define PYROWAVE_TAIL_SILENCE_US 3000
++#define PYROWAVE_LATE_TAIL_SILENCE_US 1200
++
+ static LiVideoReassemblyDeadlineCallback reassemblyDeadlineCallback;
+ 
+ void LiSetVideoReassemblyDeadlineCallback(LiVideoReassemblyDeadlineCallback callback) {
+@@ -749,17 +753,21 @@ bool RtpvExpirePendingFrame(PRTP_VIDEO_QUEUE queue, uint64_t nowUs) {
+     queue->pendingFrameDeadlineUs = 0;
+     if (!(NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) ||
+             queue->pendingFecBlockList.count == 0 || queue->bufferParityPackets != 0 ||
+-            queue->receivedHighestSequenceNumber != queue->bufferHighestSequenceNumber ||
+             queue->multiFecCurrentBlockNumber != queue->multiFecLastBlockNumber ||
+             !hasCompletePyroWaveCriticalData(queue)) {
+         return false;
+     }
+ 
++    bool tailLost = queue->receivedHighestSequenceNumber != queue->bufferHighestSequenceNumber;
+     reportFinalFrameFecStatus(queue);
+     if (!completeBlockWithLostPackets(queue, queue->pendingFrameDeadlinePrecise ?
+-                                      "on-time deadline" : "packet silence")) {
++                                      (tailLost ? "on-time deadline, tail lost" : "on-time deadline") :
++                                      (tailLost ? "packet silence, tail lost" : "packet silence"))) {
+         return false;
+     }
++    if (tailLost) {
++        atomic_fetch_add_explicit(&queue->stats.frameCountTailLost, 1, memory_order_relaxed);
++    }
+     submitCompletedFrame(queue);
+     queue->currentFrameNumber++;
+     queue->multiFecCurrentBlockNumber = 0;
+@@ -1019,25 +1027,28 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
+         }
+ 
+         if ((NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) && queue->bufferParityPackets == 0 &&
+-                queue->multiFecCurrentBlockNumber == queue->multiFecLastBlockNumber &&
+-                queue->receivedHighestSequenceNumber == queue->bufferHighestSequenceNumber) {
++                queue->multiFecCurrentBlockNumber == queue->multiFecLastBlockNumber) {
+             // With no parity, the highest valid sequence is the last data packet.
+-            // Require that actual packet, not just an EOF flag or a quiet socket,
+-            // before deciding that interior detail was lost. This also handles
+-            // reordering and 16-bit sequence wrap without another state flag.
++            // Once that actual packet (not just an EOF flag) has arrived, every
++            // hole is interior. Until then the tail may still be on its way and
++            // gets the longer allowance. This also handles reordering and 16-bit
++            // sequence wrap without another state flag.
+             // Only accepted unique packets extend the grace. Do not expire it
+             // here: a paused receive thread may still have reordered data in
+             // the kernel socket queue, which must be drained first.
++            bool finalArrived = queue->receivedHighestSequenceNumber == queue->bufferHighestSequenceNumber;
+             uint64_t nowUs = PltGetMicroseconds();
+-            if (!queue->onTimeDeadlineQueried) {
++            if (!queue->onTimeDeadlineQueried || packet->sequenceNumber == queue->bufferHighestSequenceNumber) {
+                 queue->onTimeDeadlineQueried = true;
+                 queue->onTimeDeadlineUs = reassemblyDeadlineCallback != NULL ?
+                     reassemblyDeadlineCallback(packet->timestamp) : 0;
+             }
+-            queue->pendingFrameDeadlineUs = nowUs + PYROWAVE_PACKET_SILENCE_US;
++            queue->pendingFrameDeadlineUs = nowUs +
++                (finalArrived ? PYROWAVE_PACKET_SILENCE_US : PYROWAVE_TAIL_SILENCE_US);
+             queue->pendingFrameDeadlinePrecise = false;
+             if (queue->onTimeDeadlineUs != 0) {
+-                uint64_t lateDeadlineUs = nowUs + PYROWAVE_LATE_PACKET_SILENCE_US;
++                uint64_t lateDeadlineUs = nowUs +
++                    (finalArrived ? PYROWAVE_LATE_PACKET_SILENCE_US : PYROWAVE_LATE_TAIL_SILENCE_US);
+                 if (lateDeadlineUs < queue->onTimeDeadlineUs) {
+                     lateDeadlineUs = queue->onTimeDeadlineUs;
+                 }
+@@ -1097,5 +1108,6 @@ void RtpvGetStats(PRTP_VIDEO_QUEUE queue, PRTP_VIDEO_STATS stats) {
+     stats->packetCountOOS = atomic_load_explicit(&queue->stats.packetCountOOS, memory_order_relaxed);
+     stats->packetCountInvalid = atomic_load_explicit(&queue->stats.packetCountInvalid, memory_order_relaxed);
+     stats->packetCountFecInvalid = atomic_load_explicit(&queue->stats.packetCountFecInvalid, memory_order_relaxed);
++    stats->frameCountTailLost = atomic_load_explicit(&queue->stats.frameCountTailLost, memory_order_relaxed);
+ }
+ 
+diff --git a/src/RtpVideoQueue.h b/src/RtpVideoQueue.h
+index 5c0bcc6..b224bec 100644
+--- a/src/RtpVideoQueue.h
++++ b/src/RtpVideoQueue.h
+@@ -31,6 +31,7 @@ typedef struct _RTP_VIDEO_QUEUE_STATS {
+     atomic_uint packetCountOOS;
+     atomic_uint packetCountInvalid;
+     atomic_uint packetCountFecInvalid;
++    atomic_uint frameCountTailLost;
+ } RTP_VIDEO_QUEUE_STATS, *PRTP_VIDEO_QUEUE_STATS;
+ 
+ typedef struct _RTP_VIDEO_QUEUE {
+@@ -38,11 +39,11 @@ typedef struct _RTP_VIDEO_QUEUE {
+     RTPV_QUEUE_LIST completedFecBlockList;
+ 
+     uint64_t bufferFirstRecvTimeUs;
+-    // Only a PyroWave final block without parity whose final data packet has
+-    // arrived may have a silence deadline; an absent tail waits for a boundary.
++    // Only a PyroWave final block without parity may have a silence deadline
+     uint64_t pendingFrameDeadlineUs;
+     // The client's on-time reassembly bound for the current frame (0 = none),
+-    // queried once per final block. A precise deadline is governed by it.
++    // queried when a final block starts and again when its final data packet
++    // arrives. A precise deadline is governed by it.
+     uint64_t onTimeDeadlineUs;
+     bool onTimeDeadlineQueried;
+     bool pendingFrameDeadlinePrecise;
+diff --git a/src/VideoStream.c b/src/VideoStream.c
+index dbe683f..a045fcc 100644
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -87,6 +87,9 @@ static void VideoPingThreadProc(void* context) {
+ 
+ static unsigned int lossTestFrames;
+ 
++// About what a network adapter that drops a whole transfer loses at once
++#define LOSS_TEST_TAIL_PACKETS 14
++
+ void LiSetVideoLossTest(unsigned int frames) {
+     lossTestFrames = frames;
+ }
+@@ -100,6 +103,15 @@ static bool isDiscardedByLossTest(PRTP_PACKET packet, int length) {
+     }
+ 
+     PNV_VIDEO_PACKET nvPacket = (PNV_VIDEO_PACKET)(((char*)packet) + dataOffset);
++    if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
++        // The end of the frame's last block, but never its first half: a small
++        // frame must keep the critical packets
++        uint32_t fecInfo = LE32(nvPacket->fecInfo);
++        uint32_t index = (fecInfo & 0x3FF000) >> 12, dataPackets = fecInfo >> 22;
++        return LE32(nvPacket->frameIndex) % lossTestFrames == lossTestFrames - 1 &&
++               ((nvPacket->multiFecBlocks >> 4) & 0x3) == ((nvPacket->multiFecBlocks >> 6) & 0x3) &&
++               index >= (dataPackets + 1) / 2 && index + LOSS_TEST_TAIL_PACKETS >= dataPackets;
++    }
+     return LE32(nvPacket->frameIndex) % lossTestFrames == lossTestFrames - 1 &&
+            (packet->sequenceNumber & 1) == 0;
+ }

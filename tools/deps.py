@@ -665,6 +665,9 @@ def bundle(manifest, output, deps):
         path = fetch(dep, manifest)
         files += bundle_files(dep, path)
         files.append(stamp_path(dep))
+    for path in files:
+        if path.name.casefold() == "lossless.dll":
+            raise DepsError(f"Cannot bundle private Lossless.dll: {path}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(output, "w:gz") as archive:
         for path in files:

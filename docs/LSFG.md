@@ -2,6 +2,19 @@
 
 [Issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189) now uses LSFG as the main post-decode experiment. It runs on the PS5 and shares the presentation path across PyroWave, H.264 and HEVC. It needs no changes to the game, host, Vibepollo or transport. Standard Vulkan builds include the [Video choices](USER_GUIDE.md#frame-generation). The saved per-PC preference starts Off.
 
+## Compatibility
+
+These are the supported inputs for the shared presenter. **Off** keeps normal codec presentation. Select **1080p60**, **4:2:0**, matching 1080p output, **Paced** and **V-Sync**. Use fixed 120 Hz for all modes except **60 Hz Control**. A per-game override can change eligibility.
+
+| Stream | Control, Hold, Redraw | Shadow, Predict | LSFG Performance, Quality |
+| --- | --- | --- | --- |
+| H.264, HEVC or PyroWave 8-bit SDR | Yes | Yes | Yes |
+| HEVC Main10 or PyroWave 10-bit SDR | Yes | No | Experimental |
+| HEVC Main10 or PyroWave HDR10 | Yes | No | Experimental |
+| 4:4:4, other resolutions, other source rates, Unpaced, Paced+VRR or V-Sync off | Inactive | Inactive | Inactive |
+
+The launcher skips unavailable selections. A stream that cannot start LSFG continues with real pictures. A 120 Hz TV signal alone cannot establish that LSFG generated pictures. Check the [console results](#hdr10-gameplay-results) for how to read the counters.
+
 ## Private resource file
 
 Use your own [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) installation. The console reads one case-sensitive path.
@@ -90,3 +103,21 @@ python3 tools/pyrowave/analyze-lsfg.py pyrowave-probe-lsfg.csv
 Each row for B records the preceding midpoint. Direct A, midpoint, B evidence requires adjacent flip arguments and consecutive observed vblanks. The analyzer keeps FIFO estimates separate. A missing poll is inconclusive. Compare total coverage, uninterrupted runs, unused refreshes, pressure drains, real-picture age and missed confirmations. The new trace separates history and interpolation work from final composition using the same four timestamp queries. Approximately once per 60 generated pictures it counts regions that accepted a translation, out of 510. A value of −1 means unsampled. A region can still reject a correction at individual pixels.
 
 Software time from client arrival to observation is an upper bound for part of the path. Input-to-photon latency needs an external measurement. Software Vulkan timings cannot establish PS5 GPU service time.
+
+## HDR10 gameplay results
+
+Two completed PS5 traces on `1c20c5a` used **LSFG Quality**, 1080p60 4:2:0, a 200 Mbps request and PS5 HDR **On When Supported**. Both reported HDR on the first VideoOut query, host HDR metadata and a median measured refresh of 119.88 Hz. The tester described both as smooth. The bitrate is the configured request. The traces cover different durations and source cadences.
+
+| Measurement | HEVC Main10 | PyroWave |
+| --- | ---: | ---: |
+| Trace duration | 45.53 s | 21.15 s |
+| Real pictures with a direct observation / recorded | 2,417 / 2,417 | 1,255 / 1,256 |
+| Observed / submitted midpoints | 2,149 / 2,149 | 1,239 / 1,239 |
+| Observed midpoints per real picture, full trace | 88.91% | 98.65% |
+| Same ratio after excluding the first 10 s | 1,989 / 2,045 (97.26%) | 667 / 669 (99.70%) |
+| Directly observed consecutive A, midpoint, B sequences | 2,114 | 1,234 |
+| Midpoint GPU time, 95th percentile | 1.058 ms | 1.070 ms |
+
+Use `analyze-lsfg.py` with no window for the full trace and with `--warmup 10` for the second ratio. Both runs confirmed every submitted midpoint. One PyroWave real picture lacked a direct observation. The HEVC source averaged about 37 FPS in the first ten seconds, so quoting only the later window overstates full-session coverage. A separate PyroWave session also showed variable input cadence and is excluded from this pair.
+
+These runs establish HDR signaling and sustained interpolation during steady gameplay. They do not measure input latency, verify HDR luminance against a reference, or compare modes under identical conditions. A matched Hold run and a Performance run would be needed for those mode comparisons. Keep 10-bit support experimental pending broader display testing.

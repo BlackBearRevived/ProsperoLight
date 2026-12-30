@@ -29,6 +29,18 @@ def sequence(count=8):
 
 
 class LsfgTest(unittest.TestCase):
+    def test_app_assets_reject_private_dll_before_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sce_sys").mkdir()
+            folder = root / "assets" / "nested"
+            folder.mkdir(parents=True)
+            (folder / "Lossless.DLL").write_bytes(b"fixture")
+            result = subprocess.run(["bash", "tools/validate-assets.sh", root / "sce_sys"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("private Lossless.dll", result.stderr)
+
     @unittest.skipUnless(CXX, "requires Clang")
     def test_video_preferences_all_modes(self):
         source = r"""
@@ -54,6 +66,25 @@ int main() {
 #endif
     static_assert(!shared_input(1920,1080,1920,1080,false,true));
     static_assert(!shared_input(1920,1080,3840,2160,false,false));
+    for (unsigned fps : {30u, 59u, 60u, 90u, 120u})
+        for (unsigned pacing : {0u, 1u, 2u})
+            for (bool vsync : {false, true})
+                assert(eligible(fps, pacing, vsync) == (fps == 60 && pacing == 1 && vsync));
+    for (unsigned value = 0; value <= 7; ++value) {
+        const auto mode = resolve(value);
+        assert(high_refresh(mode) == (value != 0 && value != 5));
+        assert(estimates_motion(mode) == (value == 2 || value == 7));
+        for (bool ten_bit : {false, true}) {
+            const bool depth_ok = !ten_bit || (value != 0 && value != 2 && value != 7);
+            assert(shared_input(1920,1080,1920,1080,ten_bit,false,mode) == depth_ok);
+            assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
+            assert(!shared_input(1920,1080,3840,2160,ten_bit,false,mode));
+            assert(!shared_input(1280,720,1280,720,ten_bit,false,mode));
+            assert(!shared_input(3840,2160,3840,2160,ten_bit,false,mode));
+        }
+        select(value,true);
+        assert(selected == Mode::Off);
+    }
     for(unsigned value : {3u,4u}) {
         prosperolight::pyrowave::probe::select(value,false);
 #if PROSPEROLIGHT_LSFG

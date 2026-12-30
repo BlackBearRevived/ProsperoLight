@@ -557,7 +557,8 @@ help:
 	  'PacBrew variables:   PACBREW_PACKAGES, PACBREW_INCLUDE_PATHS, PACBREW_STATIC_ARCHIVES' \
 	  'Build speed:         USE_CCACHE=1 compiles through ccache' \
 	  'Diagnostics:         LAN_TELEMETRY=1 enables the optional port-8767 development sink' \
-	  '                     POST_DECODE_FRAMEGEN=1 tests H.264, HEVC and PyroWave at 1080p60 SDR' \
+	  '                     POST_DECODE_FRAMEGEN=1 enables 1080p60 4:2:0 frame generation' \
+	  '                     LSFG=0 omits LSFG while keeping the other frame generation modes' \
 	  '                     PYROWAVE_PROBE=1 adds 60/120 Hz tests and predictive pans' \
 	  'Deploy variables:    FTP_PORT=2121, DEPLOY_DRY_RUN=0|1' \
 	  'Local defaults:      Copy .env.example to the ignored .env file' \

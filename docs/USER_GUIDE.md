@@ -401,6 +401,10 @@ Both LSFG modes use the same scheduler and full-size output. They need the next 
 
 **10-bit SDR and HDR10** are experimental with HEVC Main10 and PyroWave. In **Stream quality → HDR**, select **10-bit SDR** to keep the TV in SDR or **On** for HDR10. Control, Hold, Redraw and both LSFG profiles are available. H.264 uses 8-bit SDR. HDR10 needs an HDR source and a TV input that accepts 1080p HDR at the chosen refresh rate.
 
+**For HDR10**, set **PS5 Settings → Screen and Video → Video Output → HDR → On When Supported**. Enable HDR on the PC. Check the TV's signal information during playback. The detailed overlay shows `TV HDR` when the PS5 confirms HDR, `TV ?` while unconfirmed and `TV SDR` for a confirmed mismatch. If the TV stays in SDR, disconnect, turn off HDR on the PC and select **10-bit SDR**.
+
+**120 Hz but uneven motion?** The display can refresh at 120 Hz while the PC delivers fewer than 60 pictures per second. LSFG skips intervals when the source slows or pictures arrive too late. Try a game that sustains 60 FPS and compare with **Hold** on the same scene. Check the launch screen for the actual requested bitrate. Game settings take priority over the PC's bitrate for that codec, then the global setting.
+
 **Shadow or Predict grayed out?** Both need 8-bit SDR. Set **Stream quality → HDR → Off** to restore the saved mode. If only one game is affected, highlight it in **Games**, press **Triangle** and check **Game settings → HDR**. Choose **Use default** to follow the global setting. If the whole row is unavailable, check the PC selection and steps 1–2 above.
 
 **LSFG grayed out?** Both modes remain visible in the details panel. The picker skips them until the file is available. Copy your own supported Steam [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) file (version 3.2.2.0) to `/data/prosperolight/lossless/Lossless.dll` on the PS5. Reopen settings. The file is not included in ProsperoLight. The menu checks file type and size. Streaming verifies the full file and GPU support. If initialization fails, the client uses real pictures. See [LSFG setup and verification](LSFG.md).

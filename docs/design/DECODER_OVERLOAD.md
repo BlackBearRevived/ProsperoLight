@@ -1,7 +1,7 @@
 # Decoder overload recovery for H.264 and HEVC
 
 Issue: [#247](https://github.com/BlackBearRevived/ProsperoLight/issues/247).
-**Status: on by default, tested on the PC only. Not yet measured on a console.**
+**Status: on by default. Tested on a console with H.264 at 60 and 120 FPS and HEVC at 60 FPS.**
 
 Received frames wait in moonlight-common-c's queue, which holds 15, until the decode
 thread takes them. `include/decoder_overload.hpp` limits how long they may wait.
@@ -46,7 +46,8 @@ Build with `PERFORMANCE_DETAIL=1` and the release build's other options, and tur
 diagnostic logs. Use H.264 and HEVC at 60 and 120 FPS.
 
 1. `DECODER_STALL_TEST=1` for two minutes: a short hitch at most every 20 s, normal
-   latency after it. The message must not appear at 60 FPS.
+   latency after it. The message appears once, at the fourth burst or earlier: 20 s
+   between bursts is less than the 30 s that give the three recoveries back.
 2. `DECODER_STALL_TEST=1 DECODER_MAX_QUEUE_MS=0`: the same bursts without recovery.
 3. `DECODER_STALL_TEST=2`: the message appears once.
 4. Neither option, on Wi-Fi: `recoveries_growing` and `recoveries_sustained` stay 0.
@@ -64,3 +65,21 @@ diagnostic logs. Use H.264 and HEVC at 60 and 120 FPS.
 
 In the PC simulation (60 ms from the request to the keyframe) a 120 FPS stream is back
 to normal within 100 ms of the recovery.
+
+### Results
+
+Wired 4K streams on a PS5, 2026-12-29, 80-100 Mbps, no packet loss or decode errors.
+The first three used `DECODER_STALL_TEST=1`, the last one the release build's options.
+
+| Stream | Recoveries | Full queues | Longest wait | Time to recover (mean) |
+| --- | ---: | ---: | ---: | ---: |
+| H.264, 60 FPS | 3 | 2 | 238 ms | 34 ms |
+| HEVC, 60 FPS | 3 | 3 | 238 ms | 34 ms |
+| H.264, 120 FPS | 3 | 5 | 126 ms | 22 ms |
+| HEVC, 120 FPS, no test bursts | 0 | 0 | 1 ms | - |
+
+- After every burst the queue was empty again within about two seconds.
+- In the H.264 stream at 120 FPS two of the recoveries were real: frames of about 75 KB
+  took 15.5 ms each to decode while a new one arrived every 9 ms.
+- In the HEVC stream at 120 FPS the PC sent about 100-109 FPS.
+- Not tested: bursts with HEVC at 120 FPS, tests 2 and 3, and Wi-Fi.

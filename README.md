@@ -23,7 +23,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.420 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.420) for USB keyboard control, settings for each game, reconnecting after a network drop, changing the bitrate during a stream or automatically, sending text to the PC, putting the PC to sleep and VRR at 60 Hz.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.440 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.440) for steadier sound on Wi-Fi, 10-bit SDR, quick recovery when H.264 or HEVC decoding falls behind, and a switch for bitrate suggestions.
 
 ## Project foundation
 

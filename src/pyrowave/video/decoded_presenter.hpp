@@ -70,12 +70,12 @@ class DecodedPresenter
 #endif
     void update_hud(const native_agc_metrics_t *metrics, bool enabled)
     {
-        renderer_.display_signal = display_.signal();
-        renderer_.update_hud(metrics, enabled);
+        display_renderer_->display_signal = display_.signal();
+        display_renderer_->update_hud(metrics, enabled);
     }
     bool hud_visible() const
     {
-        return renderer_.hud_visible();
+        return display_renderer_->hud_visible();
     }
     double refresh_hz() const
     {
@@ -106,6 +106,10 @@ class DecodedPresenter
     VulkanContext &c_;
     std::unique_ptr<Output> output_;
     PyroWaveRenderer renderer_;
+    PyroWaveRenderer *display_renderer_ = &renderer_;
+#if PROSPEROLIGHT_UPSCALE
+    std::shared_ptr<struct OutputScaler> scaler_;
+#endif
 
   private:
     virtual void open_source(unsigned width, unsigned height, bool chroma444, bool ten_bit) = 0;

@@ -84,6 +84,27 @@ lsfg-source:
 	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
 app: lsfg-source
 endif
+# Experimental SDR output filters. Keep ordinary builds and their dependencies unchanged.
+UPSCALE ?= off
+ifneq ($(UPSCALE),off)
+ifneq ($(LSFG),1)
+$(error UPSCALE requires LSFG=1)
+endif
+UPSCALE_ID_linear := 1
+UPSCALE_ID_cas := 2
+UPSCALE_ID_fsr := 3
+UPSCALE_ID_luma := 4
+UPSCALE_ID := $(UPSCALE_ID_$(UPSCALE))
+ifeq ($(UPSCALE_ID),)
+$(error UPSCALE must be off, linear, cas, fsr or luma)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=$(UPSCALE_ID)
+.PHONY: upscale-source
+upscale-source:
+	@python3 tools/deps.py fetch --group upscale
+	@python3 tools/pyrowave/prepare-upscale.py
+app: upscale-source
+endif
 ifeq ($(POST_DECODE_FRAMEGEN),1)
 ifneq ($(PYROWAVE),1)
 $(error POST_DECODE_FRAMEGEN=1 requires the Vulkan stack built by PYROWAVE=1)

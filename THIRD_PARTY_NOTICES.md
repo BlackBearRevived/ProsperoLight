@@ -55,6 +55,10 @@ source bundle with this repository and every fetched, patched source tree.
 | [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) | — | commit `25771336e69c` | MIT (the parts linked here) | Mesa 26.2.0 with a PS5 winsys: the RADV Vulkan driver (PS5_Vulkan builds this commit) |
 | [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK) | — | commit `b83202be73e9` | GPL-3.0-or-later | Payload SDK platform fork RADV links against (must be the commit PS5_Vulkan pins) |
 | [ps5-pkgkit](https://github.com/BlackBearRevived/ps5-pkgkit) | 0.3.0 | SHA-256 `71e087cb516503c3…` | GPL-3.0-or-later | Builds the release PKG (release workflow only) |
+| [amd-fsr-ffx-a](https://github.com/GPUOpen-Effects/FidelityFX-FSR) | `a21ffb8f6c13` | SHA-256 `f60e2722fcd13989…` | MIT | FidelityFX FSR display scaler (ffx_a.h) |
+| [amd-fsr-ffx-fsr1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) | `a21ffb8f6c13` | SHA-256 `93c3922362ea7fc9…` | MIT | FidelityFX FSR display scaler (ffx_fsr1.h) |
+| [amd-cas-ffx-a](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | `9fabcc9a2c45` | SHA-256 `ab5d9fbcda3399e3…` | MIT | FidelityFX CAS display scaler (ffx_a.h) |
+| [amd-cas-ffx-cas](https://github.com/GPUOpen-Effects/FidelityFX-CAS) | `9fabcc9a2c45` | SHA-256 `3224935584202390…` | MIT | FidelityFX CAS display scaler (ffx_cas.h) |
 <!-- END deps.json -->
 
 ## Native build dependencies
@@ -231,3 +235,26 @@ app's `licenses/` folder when it is built.
 - moonlight-common-c: upstream, with a minimal protocol patch (`patches/moonlight-common-c/`) derived from Nonary revisions 927eba9639f3c9b5037ab45fc0d6486e2a19b39f and 3bbe8e818b42a8a1dc3a1381149b7e818fbd33fd and the controller speaker extension of Nonary/moonlight-common-c PR #2 (merge 8101f7114987045e3098782313d4040723b5f607), GPL-3.0-or-later, preserving its LICENSE.txt. No second transport implementation.
 
 The decoder/context/renderer are adapted from the preceding MIT-licensed PS5 PyroWave PoC. Source license headers are preserved. Local patches are documented in docs/PYROWAVE.md, `patches/pyrowave/` and `tools/pyrowave/patches/radv/`. Build caches and binaries are not source deliverables.
+
+## Optional FidelityFX display shaders
+
+FidelityFX CAS and FSR 1, Copyright (c) 2017-2019, 2021 Advanced Micro Devices, Inc. All rights reserved.
+Copyright (c) 2014 Michal Drobot (float approximations).
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

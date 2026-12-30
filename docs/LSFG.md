@@ -1,5 +1,7 @@
 # Native LSFG 2× for a 60 FPS stream
 
+See [the optional 4K120 upscaling experiment](UPSCALING.md) for developer builds combining LSFG with spatial reconstruction.
+
 [Issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189) now uses LSFG as the main post-decode experiment. It runs on the PS5 and shares the presentation path across PyroWave, H.264 and HEVC. It needs no changes to the game, host, Vibepollo or transport. Standard Vulkan builds include the [Video choices](USER_GUIDE.md#frame-generation). The saved per-PC preference starts Off.
 
 For gameplay, try **LSFG Quality** first and **LSFG Performance** second. Without the DLL, start with **Hold**. It does not generate pictures. See the [recommended order](USER_GUIDE.md#recommended-order) for the other options.

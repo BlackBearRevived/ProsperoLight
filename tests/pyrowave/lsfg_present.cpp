@@ -19,8 +19,15 @@ enum class Response
     Ahead,
     Unavailable
 };
+#if PROSPEROLIGHT_UPSCALE
+constexpr unsigned factor = 2;
+#else
+constexpr unsigned factor = 1;
+#endif
+constexpr unsigned out_w = width * factor, out_h = height * factor;
 struct Display
 {
+    FILE *reference{};
     VkImage image[3]{};
     VkDeviceMemory memory[3]{};
     VkCommandBuffer copy{};
@@ -33,9 +40,54 @@ struct Display
     const char *file{};
     Image expect, first;
 } screen;
+#if PROSPEROLIGHT_UPSCALE
+PFN_vkCreateImage create_image;
+VkImage resolved_image{};
+VkResult watch_source(VkDevice d, const VkImageCreateInfo *info, const VkAllocationCallbacks *alloc,
+                      VkImage *out)
+{
+    if (info->extent.width != width || info->extent.height != height ||
+        info->format != VK_FORMAT_R8G8B8A8_UNORM ||
+        !(info->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+        return create_image(d, info, alloc, out);
+    assert(!resolved_image);
+    auto copy = *info;
+    copy.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    auto result = create_image(d, &copy, alloc, out);
+    if (result == VK_SUCCESS)
+        resolved_image = *out;
+    return result;
+}
+#endif
 PFN_vkWaitForFences wait_fences;
 constexpr char path[] = "/data/prosperolight/lossless/Lossless.dll";
 
+// Optional paired limited-range Y planes from compressed gameplay.
+Image original;
+unsigned samples{};
+// Synthetic native 4K reference. Feed its 2x2 box reduction to the decoder fixture.
+int chart(int x, int y)
+{
+    if (!original.empty())
+        return std::clamp(int(original[y * 3840 + x]), 16, 235);
+    if (y < 720)
+        return (x + 3 * y / 5) % 97 < 43 ? 205 : 32;
+    if (y < 1440)
+        return x % 53 < 3 || y % 37 < 2 ? 224 : 48;
+    return 16 + x * 219 / 3839;
+}
+Image reduced_chart()
+{
+    Image image(pixels);
+    for (int y = 0; y < int(height); ++y)
+        for (int x = 0; x < int(width); ++x)
+        {
+            int u = x * 2, v = y * 2;
+            image[y * width + x] =
+                (chart(u, v) + chart(u + 1, v) + chart(u, v + 1) + chart(u + 1, v + 1) + 2) / 4;
+        }
+    return image;
+}
 void capture(VkQueue queue, const VkPresentInfoKHR &pi)
 {
     const unsigned slot = *pi.pImageIndices;
@@ -58,8 +110,20 @@ void capture(VkQueue queue, const VkPresentInfoKHR &pi)
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &image);
     VkBufferImageCopy region{};
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.imageExtent = {width, height, 1};
+    region.imageExtent = {out_w, out_h, 1};
     vkCmdCopyImageToBuffer(cmd, image.image, image.newLayout, f.staging, 1, &region);
+#if PROSPEROLIGHT_UPSCALE
+    // Read both pictures in the fixture's existing capture submission.
+    image.image = resolved_image;
+    image.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    image.srcAccessMask |= VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(
+        cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &image);
+    region.imageExtent = {width, height, 1};
+    region.bufferOffset = out_w * out_h * 4;
+    vkCmdCopyImageToBuffer(cmd, image.image, image.newLayout, f.staging, 1, &region);
+#endif
     VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
@@ -76,15 +140,79 @@ void capture(VkQueue queue, const VkPresentInfoKHR &pi)
     VK_OK(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
     VK_OK(vkQueueWaitIdle(queue));
     assert(screen.expect.size() == pixels * 4);
+    if (screen.reference)
+    {
+#if PROSPEROLIGHT_UPSCALE
+        Image ref(pixels * 4);
+        assert(fread(ref.data(), 1, ref.size(), screen.reference) == ref.size());
+        auto *rgba = f.data + out_w * out_h * 4;
+        for (unsigned i = 0; i < ref.size(); i += 4)
+            std::swap(rgba[i], rgba[i + 2]);
+        assert(!memcmp(ref.data(), rgba, ref.size()));
+        if (screen.calls)
+            assert(ref == screen.expect);
+        else
+            assert(ref != screen.expect);
+        uint64_t error = 0, native[3]{};
+        bool pattern = screen.submitted == 0 || !original.empty();
+        int peak = 0;
+        // Independent clamp-to-edge bilinear oracle, including the generated picture.
+        for (int y = 0; y < int(out_h); ++y)
+        {
+            int y0 = y / 2, y1 = std::clamp(y0 + (y % 2 ? 1 : -1), 0, int(height) - 1);
+            for (int x = 0; x < int(out_w); ++x)
+            {
+                int x0 = x / 2, x1 = std::clamp(x0 + (x % 2 ? 1 : -1), 0, int(width) - 1);
+                auto dst = f.data + 4 * (y * out_w + x);
+                assert(dst[3] == 255);
+                if (pattern)
+                {
+                    int target = ((chart(x, y) - 16) * 255 + 109) / 219;
+                    native[y / 720] += std::abs(int(dst[1]) - target);
+                }
+                for (int k = 0; k < 3; ++k)
+                {
+                    auto at = [&](int u, int v) { return ref[4 * (v * width + u) + k]; };
+                    int value =
+                        (9 * at(x0, y0) + 3 * (at(x1, y0) + at(x0, y1)) + at(x1, y1) + 8) / 16;
+                    int diff = std::abs(value - int(dst[k]));
+                    error += diff;
+                    peak = std::max(peak, diff);
+                }
+            }
+        }
+        if (pattern)
+        {
+            const double area = out_w * 720.;
+            if (!original.empty())
+                printf("gameplay %u MAE %.4f\n", samples,
+                       (native[0] + native[1] + native[2]) / (3. * area));
+            else
+            {
+                printf("native 4K MAE slants=%.4f strokes=%.4f ramp=%.4f\n", native[0] / area,
+                       native[1] / area, native[2] / area);
+                assert(native[0] / area < 6 && native[1] / area < 20 && native[2] / area < 1);
+            }
+        }
+        double mae = double(error) / (out_w * out_h * 3);
+        printf("filter=%d %s vs CPU bilinear MAE %.4f max %d\n", PROSPEROLIGHT_UPSCALE,
+               screen.calls ? "real" : "midpoint", mae, peak);
+        assert(PROSPEROLIGHT_UPSCALE == 1 ? peak <= 1 : (mae > 0.01 && mae < 18.0));
+#else
+        assert(fwrite(f.data, 1, pixels * 4, screen.reference) == pixels * 4);
+#endif
+    }
     if (screen.calls)
     {
-        assert(screen.calls == 1 && !memcmp(screen.expect.data(), f.data, pixels * 4));
+        assert(screen.calls == 1);
+        if (factor == 1)
+            assert(!memcmp(screen.expect.data(), f.data, pixels * 4));
         ++screen.real;
     }
     else
     {
         assert(screen.first.empty());
-        screen.first.assign(f.data, f.data + pixels * 4);
+        screen.first.assign(f.data, f.data + out_w * out_h * 4);
         ++screen.generated;
     }
     ++screen.submitted;
@@ -119,7 +247,7 @@ void intercept(Fixture &f)
     {
         *n = 1;
         if (p)
-            *p = {reinterpret_cast<VkDisplayModeKHR>(2), {{width, height}, 119880}};
+            *p = {reinterpret_cast<VkDisplayModeKHR>(2), {{out_w, out_h}, 119880}};
         return VK_SUCCESS;
     };
     vkCreateDisplayPlaneSurfaceKHR = [](VkInstance, const VkDisplaySurfaceCreateInfoKHR *,
@@ -162,7 +290,7 @@ void intercept(Fixture &f)
             VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
             ii.imageType = VK_IMAGE_TYPE_2D;
             ii.format = i->imageFormat;
-            ii.extent = {width, height, 1};
+            ii.extent = {out_w, out_h, 1};
             ii.mipLevels = ii.arrayLayers = 1;
             ii.samples = VK_SAMPLE_COUNT_1_BIT;
             ii.usage = i->imageUsage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -398,6 +526,13 @@ int main(int argc, char **argv)
 {
     assert((argc == 2 || argc == 3) && std::strcmp(path, post::lsfg::dll) == 0);
     screen.hdr = argc == 3 && std::strcmp(argv[2], "--hdr") == 0;
+    if (argc == 3 && !screen.hdr)
+    {
+        screen.reference = fopen(argv[2], factor == 1 ? "wb" : "rb");
+        assert(screen.reference);
+    }
+    if (screen.reference && getenv("PL_TEST_PERFORMANCE"))
+        prosperolight::pyrowave::probe::flow_percent = 50;
     selected = Mode::Lsfg;
     screen.file = argv[1];
     VulkanContext c;
@@ -416,8 +551,15 @@ int main(int argc, char **argv)
     HardwarePresenter p(c);
     p.preflight({base, P::bytes, P::stride, width, height});
     vkCreateRenderPass = offscreen_pass;
-    p.initialize(width, height, 60, false, false, false, true, false, 1, width, height, false,
-                 true);
+#if PROSPEROLIGHT_UPSCALE
+    create_image = vkCreateImage;
+    vkCreateImage = watch_source;
+#endif
+    p.initialize(width, height, 60, false, false, false, true, false, 1, out_w, out_h, false, true);
+#if PROSPEROLIGHT_UPSCALE
+    vkCreateImage = create_image;
+    assert(resolved_image);
+#endif
     vkCreateRenderPass = create_pass;
     screen.vrr = true;
     assert(!p.enable_lsfg() && !screen.opens);
@@ -443,11 +585,13 @@ int main(int argc, char **argv)
             for (unsigned x = 0; x < width; x += 2)
             {
                 auto *uv = dst + (P::rows + i) * P::pitch + x;
-                uv[0] = 103;
-                uv[1] = 148;
+                uv[0] = screen.reference && (number == 1 || !original.empty()) ? 128 : 103;
+                uv[1] = screen.reference && (number == 1 || !original.empty()) ? 128 : 148;
             }
         y.resize(pixels * 3 / 2, 103);
         std::fill(y.begin() + pixels * 5 / 4, y.end(), 148);
+        if (screen.reference && (number == 1 || !original.empty()))
+            std::fill(y.begin() + pixels, y.end(), 128);
         ref.upload(y, true);
         screen.expect = ref.draw(nullptr, false, true);
         for (size_t k = 0; k < screen.expect.size(); k += 4)
@@ -497,12 +641,35 @@ int main(int argc, char **argv)
             assert(screen.polls == 5);
     };
     auto pan = [&]() { return scene(number * 12, 0); };
-    one("warmup", pan()); // Ordinary Hold after a failed private file load.
+    one("warmup", screen.reference ? reduced_chart()
+                                   : pan()); // Ordinary Hold after a failed private file load.
+    if (screen.reference && getenv("PL_TEST_LUMA_PAIRS"))
+    {
+        auto *file = fopen(getenv("PL_TEST_LUMA_PAIRS"), "rb");
+        assert(file);
+        original.resize(4 * pixels);
+        Image decoded(pixels);
+        while (size_t n = fread(original.data(), 1, original.size(), file))
+        {
+            assert(n == original.size() && fread(decoded.data(), 1, pixels, file) == pixels);
+            ++samples;
+            one("warmup", decoded);
+        }
+        assert(feof(file) && samples && fclose(file) == 0);
+        original.clear();
+    }
     assert(p.enable_lsfg() && screen.opens == 2);
     one("restart", pan());
     one("warmup", pan());
     one("interpolated", pan());
     assert(screen.first != screen.expect);
+    if (screen.reference)
+    {
+        assert(screen.submitted == 5 + samples && screen.generated == 1 &&
+               screen.waits == 5 + samples);
+        assert(fclose(screen.reference) == 0);
+        return 0;
+    }
     verify_recovery(p);
     one("interpolated", pan(), Response::Normal, false, false, 29167);
     one("backlog", pan(), Response::Normal, false, true);

@@ -18,10 +18,13 @@ CRYPTO = Path("build/tests/host-mbedtls/library/libmbedcrypto.a")
 CHECKS = ["lsfg_modules", "lsfg", "lsfg_display", "lsfg_present"]
 
 
-def build(name, cxx):
+def build(name, cxx, upscale=None):
     exe = ROOT / "build/tests" / name
     flags = ["-O2", "-std=c++20", "-Ithird_party/mbedtls/include", "-Iinclude", "-Isrc",
              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
+    if upscale is not None:
+        flags.append(f"-DPROSPEROLIGHT_UPSCALE={upscale}")
+        exe = exe.with_name(f"{name}-{upscale}")
     sources = [f"tests/pyrowave/{name}.cpp"]
     libs = [CRYPTO]
     if name == "lsfg_modules":
@@ -76,6 +79,8 @@ def run(exe, args, env):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--luma-pairs", type=Path, help="optional file of 2160p reference and 1080p decoded Y pairs")
+    cli.add_argument("--upscale", action="store_true", help="compare 4K SDR filters with the 1080p presenter")
     cli.add_argument("--dll", required=True, type=Path, help="path to your own Steam Lossless.dll")
     cli.add_argument("--archive", type=Path, help="local pinned Eden archive for offline builds")
     cli.add_argument("--validation", action="store_true", help="require Vulkan validation and sync checks")
@@ -97,6 +102,23 @@ def main():
     env = os.environ.copy()
     if args.validation:
         env.update(VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_LAYER_VALIDATE_SYNC="1")
+    if args.luma_pairs:
+        if not args.upscale:
+            cli.error("--luma-pairs requires --upscale")
+        env["PL_TEST_LUMA_PAIRS"] = str(args.luma_pairs.resolve(strict=True))
+    if args.upscale:
+        subprocess.run(["make", "UPSCALE=fsr", "upscale-source"], cwd=ROOT, check=True)
+        with tempfile.TemporaryDirectory(prefix="pl-4k-") as work:
+            ref = Path(work) / "frames.bgra"
+            programs = [build("lsfg_present", cxx, mode) for mode in range(5)]
+            for flow in (100, 50):
+                print(f"LSFG flow {flow}%", flush=True)
+                env.pop("PL_TEST_PERFORMANCE", None)
+                if flow == 50:
+                    env["PL_TEST_PERFORMANCE"] = "1"
+                for exe in programs:
+                    run(exe, [dll, ref], env)
+        return
     for name in CHECKS:
         exe = build(name, cxx)
         if name == "lsfg_modules":

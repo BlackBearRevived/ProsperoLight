@@ -56,7 +56,8 @@ VkResult offscreen_pass(VkDevice device, const VkRenderPassCreateInfo *info,
 {
     assert(info->attachmentCount == 1);
     auto target = info->pAttachments[0];
-    target.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    if (target.finalLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
+        target.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     auto copy = *info;
     copy.pAttachments = &target;
     return create_pass(device, &copy, alloc, pass);
@@ -143,6 +144,9 @@ struct Fixture
         VK_OK(vkCreateImageView(d, &vi, nullptr, &view));
         VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.size = pixels * 4;
+#if PROSPEROLIGHT_UPSCALE
+        bi.size *= 5; // 2160p scanout plus the 1080p image before filtering.
+#endif
         bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         VK_OK(vkCreateBuffer(d, &bi, nullptr, &staging));
         vkGetBufferMemoryRequirements(d, staging, &req);

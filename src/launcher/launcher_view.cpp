@@ -1518,9 +1518,14 @@ void View::sync_settings_from_config()
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     namespace fg = prosperolight::pyrowave::probe;
     auto &generation = *form_.row(kFrameGeneration);
+    bool upscale = false;
+#if PROSPEROLIGHT_UPSCALE
+    upscale = config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_2160P &&
+              config.hdr_enabled == MOONLIGHT_HDR_OFF;
+#endif
     const bool compatible =
         config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
-        (config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
+        (upscale || config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
          config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P) &&
         config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
         fg::eligible(config.stream_fps, moonlight::presentation_mode(), config.vsync_enabled);
@@ -1537,7 +1542,10 @@ void View::sync_settings_from_config()
     const auto count = std::size(frame_choices) - (available ? 0 : 2);
     for (size_t i = 0; i < count; ++i)
     {
-        if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(frame_choices[i].preference))
+        const auto id = frame_choices[i].preference;
+        if (upscale && id != 0 && id != 1 && id != 3 && id != 4)
+            continue;
+        if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(id))
             continue;
         menu_.frame_enabled[i] = true;
         menu_.frame_indices[modes.size()] = i;

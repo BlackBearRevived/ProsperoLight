@@ -78,9 +78,14 @@ class PyroWaveRenderer
     PlaneConversion conversion;
 
   private:
+    friend struct OutputScaler;
+    void draw(VkCommandBuffer cmd, unsigned target, VkDescriptorSet source,
+              const PyroWaveProjection *projection);
     void initialize_target(VulkanContext &context, const Output &planes, VkFormat format,
                            const std::vector<VkImageView> &targets, unsigned out_width,
-                           unsigned out_height, bool history);
+                           unsigned out_height, bool history, bool intermediate = false,
+                           VkImageView rgb = VK_NULL_HANDLE, const uint32_t *fragment = nullptr,
+                           size_t bytes = 0);
     void create_pipeline(VkPipelineLayout layout, VkPipeline &pipeline, const uint32_t *fragment,
                          size_t fragment_bytes);
 #if PROSPEROLIGHT_PYROWAVE_PROBE

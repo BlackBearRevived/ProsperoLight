@@ -3798,7 +3798,7 @@ post::OpenResult open_post_decode(post::NativeSession &session,
                               mode.visible_width, mode.visible_height,     bool(mode.ten_bit),
                               bool(mode.hdr)};
     return session.open(pool, decoded_surface(item), mode.video_format != VIDEO_FORMAT_H264,
-                        state.tv_safe, framegen::selected);
+                        state.tv_safe, framegen::selected, state.output_width, state.output_height);
 }
 
 struct NativeFrameWait

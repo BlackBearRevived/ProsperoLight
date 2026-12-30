@@ -78,7 +78,14 @@ int main() {
             const bool depth_ok = !ten_bit || (value != 0 && value != 2 && value != 5 && value != 7);
             assert(shared_input(1920,1080,1920,1080,ten_bit,false,mode) == depth_ok);
             assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
-            assert(!shared_input(1920,1080,3840,2160,ten_bit,false,mode));
+            bool scale = false;
+#if PROSPEROLIGHT_UPSCALE
+            scale = !ten_bit && (value == 1 || value == 3 || value == 4);
+#endif
+            assert(shared_input(1920,1080,3840,2160,ten_bit,false,mode) == scale);
+            assert(!shared_input(1920,1080,3840,2160,ten_bit,true,mode));
+            assert(!shared_input(1920,1080,2560,1440,ten_bit,false,mode));
+            assert(!shared_input(1280,720,3840,2160,ten_bit,false,mode));
             assert(!shared_input(1280,720,1280,720,ten_bit,false,mode));
             assert(!shared_input(3840,2160,3840,2160,ten_bit,false,mode));
         }
@@ -99,9 +106,10 @@ int main() {
 """
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "selection"
-            for enabled in (0, 1):
+            for enabled, upscale in ((0, 0), (1, 0), (1, 1)):
                 subprocess.run([CXX, "-std=c++20", "-Iinclude", "-x", "c++", "-",
-                                f"-DPROSPEROLIGHT_LSFG={enabled}", "-o", exe],
+                                f"-DPROSPEROLIGHT_LSFG={enabled}",
+                                f"-DPROSPEROLIGHT_UPSCALE={upscale}", "-o", exe],
                                input=source, text=True, cwd=ROOT, check=True)
                 subprocess.run([exe], check=True)
 

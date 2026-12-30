@@ -31,7 +31,9 @@ void PyroWaveRenderer::initialize_history(VulkanContext &c, const Output &output
 #endif
 void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output, VkFormat format,
                                          const std::vector<VkImageView> &targets,
-                                         unsigned out_width, unsigned out_height, bool history)
+                                         unsigned out_width, unsigned out_height, bool history,
+                                         bool intermediate, VkImageView rgb,
+                                         const uint32_t *fragment, size_t bytes)
 {
     shutdown();
     c_ = &c;
@@ -47,7 +49,7 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     bindings[3] = {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     dl.bindingCount = 4;
 #if PROSPEROLIGHT_LSFG
-    if (c.lsfg_supported && !history)
+    if (c.lsfg_supported && !history && !rgb)
     {
         for (unsigned i = 0; i < 3; ++i)
             bindings[i].stageFlags |= VK_SHADER_STAGE_COMPUTE_BIT;
@@ -70,7 +72,7 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 1;
 #if PROSPEROLIGHT_LSFG
-    if (c.lsfg_supported && !history)
+    if (c.lsfg_supported && !history && !rgb)
     {
         dpi.maxSets = 3;
         ps[0].descriptorCount = 9;
@@ -100,13 +102,16 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     VkWriteDescriptorSet writes[3] = {};
     for (unsigned p = 0; p < 3; ++p)
     {
-        VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        vi.image = output.planes[p].image;
-        vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        vi.format = output.views.planes[p].view_format;
-        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        VK_OK(vkCreateImageView(c.device, &vi, nullptr, &planes_[p]));
-        infos[p] = {sampler_, planes_[p], VK_IMAGE_LAYOUT_GENERAL};
+        if (!rgb)
+        {
+            VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi.image = output.planes[p].image;
+            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vi.format = output.views.planes[p].view_format;
+            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            VK_OK(vkCreateImageView(c.device, &vi, nullptr, &planes_[p]));
+        }
+        infos[p] = {sampler_, rgb ? rgb : planes_[p], VK_IMAGE_LAYOUT_GENERAL};
         writes[p].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[p].dstSet = set_;
         writes[p].dstBinding = p;
@@ -140,7 +145,7 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     hud_write.pBufferInfo = &buffer_descriptor;
     vkUpdateDescriptorSets(c.device, 1, &hud_write, 0, nullptr);
     stream_overlay::graph = {};
-    if (!history)
+    if (!history && !intermediate)
         update_hud(nullptr, false);
     else if (!hud_coherent_)
     {
@@ -157,7 +162,8 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    attachment.finalLayout = history ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    attachment.finalLayout =
+        history || intermediate ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     VkAttachmentReference ref = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription sub = {};
     sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -168,6 +174,11 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     dependency.dstSubpass = 0;
     dependency.srcStageMask = dependency.dstStageMask =
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    if (intermediate)
+    {
+        dependency.srcStageMask |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        dependency.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    }
     dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo ri = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     ri.attachmentCount = 1;
@@ -177,7 +188,10 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     ri.dependencyCount = 1;
     ri.pDependencies = &dependency;
     VK_OK(vkCreateRenderPass(c.device, &ri, nullptr, &pass_));
-    create_pipeline(layout_, pipeline_, yuv_frag, sizeof(yuv_frag));
+    if (fragment)
+        create_pipeline(layout_, pipeline_, fragment, bytes);
+    else
+        create_pipeline(layout_, pipeline_, yuv_frag, sizeof(yuv_frag));
     for (auto view : targets)
     {
         VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
@@ -394,6 +408,11 @@ void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigne
                              1, &choice, 0, nullptr, 0, nullptr);
     }
 #endif
+    draw(cmd, target, source, projection);
+}
+void PyroWaveRenderer::draw(VkCommandBuffer cmd, unsigned target, VkDescriptorSet source,
+                            [[maybe_unused]] const PyroWaveProjection *projection)
+{
     VkRenderPassBeginInfo begin = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     begin.renderPass = pass_;
     begin.framebuffer = framebuffers_.at(target);

@@ -22,6 +22,9 @@ static double clock_ms()
 }
 #if PROSPEROLIGHT_LSFG
 #include "pyrowave_probe.hpp"
+#if PROSPEROLIGHT_UPSCALE
+#include "output_scaler.hpp"
+#endif
 #include "../lsfg/engine.hpp"
 #include "../lsfg/cadence.hpp"
 #include <thread>
@@ -49,8 +52,12 @@ struct DecodedPresenter::Interpolator
 bool DecodedPresenter::enable_lsfg()
 {
     namespace install = prosperolight::postdecode::lsfg;
-    if (!c_.lsfg_supported || extent_.width != 1920 || extent_.height != 1080 || refresh_ < 119 ||
-        refresh_ > 121 || ps5_vrr_output_active())
+    bool source_size = extent_.width == 1920 && extent_.height == 1080;
+#if PROSPEROLIGHT_UPSCALE
+    source_size |= bool(scaler_);
+#endif
+    if (!c_.lsfg_supported || !source_size || refresh_ < 119 || refresh_ > 121 ||
+        ps5_vrr_output_active())
     {
         log_line("LSFG unavailable: requires FP16 and fixed 1080p120");
         return false;
@@ -167,6 +174,11 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
             }
         }
     };
+#if PROSPEROLIGHT_UPSCALE
+    const bool upscale = probe_high_refresh && fps == 60 && pacing == 1 && vsync && !hdr &&
+                         !ten_bit && !chroma444 && width == 1920 && height == 1080 &&
+                         out_width == 3840 && out_height == 2160;
+#endif
     pick(out_width, out_height);
     if (!selected && (out_width != 3840 || out_height != 2160))
     {
@@ -270,7 +282,25 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
         conversion.adjust[2] = t.gain[2];
         conversion.adjust[3] = t.bias;
     }
-    renderer_.initialize(c_, *output_, sc.imageFormat, views_, out_width, out_height);
+#if PROSPEROLIGHT_UPSCALE
+    if (upscale && refresh_ >= 119 && refresh_ <= 121 && !ps5_vrr_output_active())
+    {
+        try
+        {
+            scaler_ = std::make_shared<OutputScaler>();
+            scaler_->initialize(c_, renderer_, *output_, sc.imageFormat, views_);
+            display_renderer_ = &scaler_->display;
+        }
+        catch (const std::exception &error)
+        {
+            log_line("upscale unavailable, using standard output: %s", error.what());
+            renderer_.shutdown();
+            scaler_.reset();
+        }
+    }
+    if (!scaler_)
+#endif
+        renderer_.initialize(c_, *output_, sc.imageFormat, views_, out_width, out_height);
     extent_ = sc.imageExtent;
 #if PROSPEROLIGHT_TEST_LAB
     if (prosperolight::test_lab::active())
@@ -417,8 +447,16 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
         renderer_.conversion.tone[1] = tone.inverse;
         renderer_.conversion.tone[2] = tone.third;
     }
-    renderer_.render(c_.cmd, *output_, index, repeat ? projection : nullptr,
-                     repeat && spatial_draw);
+#if PROSPEROLIGHT_UPSCALE
+    if (scaler_)
+    {
+        renderer_.render(c_.cmd, *output_, 0);
+        scaler_->record(c_.cmd, index);
+    }
+    else
+#endif
+        renderer_.render(c_.cmd, *output_, index, repeat ? projection : nullptr,
+                         repeat && spatial_draw);
     vkCmdWriteTimestamp(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, c_.queries, 3);
     VK_OK(vkEndCommandBuffer(c_.cmd));
     VK_OK(vkResetFences(c_.device, 1, &c_.fence));
@@ -498,6 +536,10 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
                                 VK_QUERY_RESULT_64_BIT));
     uint64_t mask = c_.timestamp_bits == 64 ? ~uint64_t(0) : (uint64_t(1) << c_.timestamp_bits) - 1;
     double scale = c_.props.limits.timestampPeriod / 1e6;
+#if PROSPEROLIGHT_UPSCALE
+    if (scaler_)
+        scaler_->measure(generated, t[3], mask, scale);
+#endif
 #if PROSPEROLIGHT_LSFG
     if (generated)
     {
@@ -588,6 +630,10 @@ void DecodedPresenter::shutdown()
     (void)vkDeviceWaitIdle(c_.device);
     close_source();
     renderer_.shutdown();
+#if PROSPEROLIGHT_UPSCALE
+    display_renderer_ = &renderer_;
+    scaler_.reset();
+#endif
 #if PROSPEROLIGHT_LSFG
     lsfg_.reset();
     midpoint = {};

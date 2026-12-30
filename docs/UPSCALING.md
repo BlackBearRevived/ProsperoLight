@@ -1,0 +1,61 @@
+# 1080p60 streaming on a 4K120 display
+
+[Issue #187](https://github.com/BlackBearRevived/ProsperoLight/issues/187) explores local reconstruction for a bandwidth-limited connection. The PC still sends 1920 × 1080 at 60 FPS. ProsperoLight decodes once, runs the existing [LSFG](LSFG.md) history, flow and midpoint correction at 1080p, then scales each displayed picture to 3840 × 2160. A generated picture can smooth motion but cannot supply a newer game response. Scaling cannot recover all the detail missing from the stream.
+
+## Developer builds
+
+The normal build uses `UPSCALE=off`. The experiment requires the Vulkan LSFG build, glslangValidator and spirv-val. Run `make app UPSCALE=fsr` or substitute one of the following filters. The four small AMD headers are pinned in the `upscale` dependency group. Use `make UPSCALE=fsr upscale-source` to prepare the shaders separately.
+
+| Build option | Log ID | Processing after 1080p composition | Extra RGBA8 targets |
+| --- | --- | --- | --- |
+| linear | 1 | Bilinear control | 1080p |
+| cas | 2 | AMD CAS resize and sharpen, strength 0.4, approximate gamma 2.0 | 1080p |
+| fsr | 3 | AMD FSR 1 EASU and RCAS, attenuation 1 stop | 1080p and 2160p |
+| luma | 4 | Bilinear chroma with bounded directional luma enhancement | 1080p |
+
+The one-pass filters use about 7.9 MiB of extra image storage. FSR uses about 39.6 MiB, before alignment and driver overhead. FSR uses explicit clamped texel reads in gather order. The initial textureGather variant crashed the software Vulkan driver. The luma experiment reduces gain on weak gradients, alternating strokes, saturated colors and high contrast. It caps the correction at 0.045 per channel and the local luma range. All variants apply the local overlay only at output size.
+
+Use **1080p60**, **8-bit SDR**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and **LSFG Quality** or **Performance**. **Hold** is the same display path without interpolation. The existing private DLL location is unchanged. Auto output maps 1080p streams to 1080p. Off retains the ordinary codec path. The experiment requires fixed 119–121 Hz. It excludes 10-bit SDR, HDR, VRR, Shadow, Redraw and Predict at 4K. A scaler startup failure falls back to ordinary output without 4K interpolation. Existing presenter checks still govern display mode refusal.
+
+## Offline checks
+
+After preparing the standard build and host tests, supply your own DLL. No DLL is included in the build.
+
+```sh
+python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation
+python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation --upscale
+```
+
+The Vulkan fixture substitutes scripted display feedback at 119.88 Hz. It records ordinary 1080p output and compares the source-sized real and corrected midpoint images before filtering, accounting for RGBA/BGRA channel order. Each sequence has four real pictures and one midpoint, with the same five production submissions and five fence waits. Readbacks and queue-idle calls belong to the test harness only. The first picture is a 2×2 box reduction of a synthetic native 4K grayscale chart. The remaining pictures use a colored moving pattern.
+
+Mean absolute error against the original chart, in 8-bit code values. Lower is better.
+
+| Filter | Slanted edges | Thin strokes | Ramp |
+| --- | ---: | ---: | ---: |
+| Bilinear | 3.886 | 12.956 | 0.068 |
+| CAS | 3.150 | 13.580 | 0.063 |
+| FSR 1 | 2.263 | 10.427 | 0.056 |
+| Luma | 3.074 | 11.901 | 0.057 |
+
+FSR 1 leads this chart. Luma improves both edge tests over bilinear with one pass. CAS loses detail on the stroke test. These synthetic results cannot rank subjective gameplay quality, compression artifacts or temporal stability. Compare representative compressed gameplay and UI before selecting a default.
+
+## Compressed gameplay spot check
+
+The optional `--luma-pairs FILE` argument to the upscale check inserts extra real pictures during Hold. Each record concatenates a packed 3840 × 2160 reference Y plane and its decoded 1920 × 1080 Y plane, both 8-bit limited range. The fixture supplies neutral chroma. It checks these pictures against the original 1080p presentation before filtering, then starts the same colored LSFG motion sequence.
+
+For this check, take the 1, 2 and 3 second frames of the four earlier 1080p120 recordings (aggressor, oa_dm3, oa_dm5 and slow). Convert to limited Rec.709 luma and tile the four frames at each timestamp into a single 4K reference. Reduce by area to 1080p and encode each picture independently with libx264 at QP 24 and 36. The following mean absolute errors average the three mosaics per setting. The tiling exercises the 2× scale ratio on real content. It cannot substitute for native 4K video or a network test. QP is a compression setting, not a measured bitrate.
+
+| Filter | QP 24 | QP 36 |
+| --- | ---: | ---: |
+| Bilinear | 3.023 | 4.661 |
+| CAS | 2.848 | 4.622 |
+| FSR 1 | 2.787 | 4.563 |
+| Luma | 2.851 | 4.571 |
+
+FSR 1 reduced mean error over bilinear by 7.8% at QP 24 and 2.1% at QP 36. Luma was within 0.008 code values of FSR at QP 36. Compare these two on hardware before trading another 4K surface for a small quality gain. The six extra pictures brought each test sequence to eleven draws and eleven waits. Both LSFG presets and every filter matched the original 1080p picture bytes before scaling, including the generated midpoint. Bilinear stayed within one code value of the CPU reference after scaling.
+
+## Latency and hardware gates
+
+The display filter operates within the existing submission. It adds GPU work without another frame of lookahead, another submission, or a CPU wait. LSFG retains its own interpolation delay. A timestamp after 1080p composition and the existing end timestamp measure the filter and final overlay. The session log reports real and generated draws separately in microseconds, rounded down to 10 µs bins with overflow at 20 ms. Existing total render timing includes the source pass. Compare total GPU time to the 1080p build as well as to the 4K bilinear control.
+
+PS5 timing, 4K120 HDMI mode negotiation and physical latency remain unverified. Proposed limits versus 4K bilinear are ≤0.5 ms added GPU time at p95 and <1 ms at p99 for each picture type. Check actual flips, dropped midpoints and refresh misses across repeated identical runs. Confirm input-to-photon latency independently. Software Vulkan timings do not qualify a PS5 candidate.

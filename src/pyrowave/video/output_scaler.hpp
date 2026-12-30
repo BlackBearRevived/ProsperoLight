@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "pyrowave_renderer.hpp"
+#include <algorithm>
+
+// The existing submission fence protects both single-slot render targets.
+// Never retain a picture for the next pair or sample the scanout image.
+struct OutputScaler
+{
+    enum Filter
+    {
+        Linear = 1,
+        Cas,
+        Fsr,
+        Luma
+    };
+    static constexpr auto format = VK_FORMAT_R8G8B8A8_UNORM;
+    struct Target
+    {
+        VkDevice device{};
+        VkImage image{};
+        VkDeviceMemory memory{};
+        VkImageView view{};
+        void create(VulkanContext &c, unsigned w, unsigned h)
+        {
+            device = c.device;
+            VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ii.imageType = VK_IMAGE_TYPE_2D;
+            ii.extent = {w, h, 1};
+            ii.format = format;
+            ii.mipLevels = ii.arrayLayers = 1;
+            ii.samples = VK_SAMPLE_COUNT_1_BIT;
+            ii.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            VK_OK(vkCreateImage(device, &ii, nullptr, &image));
+            VkMemoryRequirements req;
+            vkGetImageMemoryRequirements(device, image, &req);
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            ai.allocationSize = req.size;
+            ai.memoryTypeIndex =
+                c.memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            VK_OK(vkAllocateMemory(device, &ai, nullptr, &memory));
+            VK_OK(vkBindImageMemory(device, image, memory, 0));
+            VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi.image = image;
+            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vi.format = format;
+            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            VK_OK(vkCreateImageView(device, &vi, nullptr, &view));
+        }
+        ~Target()
+        {
+            if (view)
+                vkDestroyImageView(device, view, nullptr);
+            if (image)
+                vkDestroyImage(device, image, nullptr);
+            if (memory)
+                vkFreeMemory(device, memory, nullptr);
+        }
+    } resolved, enlarged;
+    PyroWaveRenderer easu, display;
+    VkQueryPool timestamp{};
+    struct Distribution
+    {
+        // 10 us bins, with a final overflow bin. No per-draw logging or allocations.
+        unsigned bins[2001]{}, count{};
+        void add(double us)
+        {
+            ++bins[unsigned(std::min(us / 10., 2000.))];
+            ++count;
+        }
+        unsigned percentile(unsigned p) const
+        {
+            uint64_t sum = 0;
+            for (unsigned i = 0; i < 2001; ++i)
+            {
+                sum += bins[i];
+                if (sum * 100 >= uint64_t(count) * p)
+                    return i * 10;
+            }
+            return 20000;
+        }
+    } times[2];
+    void initialize(VulkanContext &c, PyroWaveRenderer &source, const Output &planes, VkFormat swap,
+                    const std::vector<VkImageView> &views)
+    {
+#include "../../../build/upscale/linear.inc"
+#include "../../../build/upscale/cas.inc"
+#include "../../../build/upscale/easu.inc"
+#include "../../../build/upscale/rcas.inc"
+#include "../../../build/upscale/luma.inc"
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(c.physical, format, &props);
+        constexpr auto required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((props.optimalTilingFeatures & required) != required)
+            fail("RGB scaling unsupported");
+        resolved.create(c, 1920, 1080);
+        source.initialize_target(c, planes, format, {resolved.view}, 1920, 1080, false, true);
+        auto input = resolved.view;
+        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+        {
+            enlarged.create(c, 3840, 2160);
+            easu.initialize_target(c, planes, format, {enlarged.view}, 3840, 2160, false, true,
+                                   input, easu_frag, sizeof(easu_frag));
+            input = enlarged.view;
+        }
+        display.conversion = source.conversion;
+        auto final = [&](const auto &code)
+        {
+            display.initialize_target(c, planes, swap, views, 3840, 2160, false, false, input, code,
+                                      sizeof(code));
+        };
+        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+            final(rcas_frag);
+        else if constexpr (PROSPEROLIGHT_UPSCALE == Cas)
+            final(cas_frag);
+        else if constexpr (PROSPEROLIGHT_UPSCALE == Luma)
+            final(luma_frag);
+        else
+            final(linear_frag);
+        VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        qi.queryCount = 1;
+        VK_OK(vkCreateQueryPool(c.device, &qi, nullptr, &timestamp));
+        log_line("upscale: filter=%d 1920x1080 SDR to 3840x2160", PROSPEROLIGHT_UPSCALE);
+    }
+    void record(VkCommandBuffer cmd, unsigned index)
+    {
+        vkCmdResetQueryPool(cmd, timestamp, 0, 1);
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, timestamp, 0);
+        auto pass = [&](PyroWaveRenderer &r, unsigned target)
+        {
+            VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &b, 0, nullptr, 0,
+                                 nullptr);
+            r.draw(cmd, target, r.set_, nullptr);
+        };
+        if constexpr (PROSPEROLIGHT_UPSCALE == Fsr)
+            pass(easu, 0);
+        pass(display, index);
+    }
+    void measure(bool midpoint, uint64_t end, uint64_t mask, double ms)
+    {
+        uint64_t start;
+        if (vkGetQueryPoolResults(resolved.device, timestamp, 0, 1, sizeof(start), &start,
+                                  sizeof(start), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+            times[midpoint].add(double((end - start) & mask) * ms * 1000.);
+    }
+    ~OutputScaler()
+    {
+        if (timestamp)
+            vkDestroyQueryPool(resolved.device, timestamp, nullptr);
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            auto &d = times[i];
+            if (d.count)
+                log_line("upscale: filter=%d %s n=%u GPU us p50=%u p95=%u p99=%u overflow=%u",
+                         PROSPEROLIGHT_UPSCALE, i ? "midpoint" : "real", d.count, d.percentile(50),
+                         d.percentile(95), d.percentile(99), d.bins[2000]);
+        }
+    }
+};

@@ -516,6 +516,56 @@ static void native_cadence(bool hevc, framegen::Mode mode, Fault fault = Fault::
     assert(!session.active() && screen.detached == 1 && screen.wsi_release == 1);
 }
 
+// A display stall after startup must not end the stream before the native
+// presenter would. Only the first picture keeps the short fallback deadline.
+static void late_flip(bool first, uint64_t late, bool survives)
+{
+    screen = {};
+    screen.simulate = true;
+    screen.time = 1000000;
+    std::vector<uint8_t> pool(2 * fixture::stride);
+    const post::Nv12Pool source{pool.data(), pool.size(), fixture::stride, 1920, 1080};
+    const post::Nv12Frame surface{pool.data(), fixture::stride, 0, 2048, 1088};
+    post::NativeSession session;
+    assert(session.open(source, surface, true, false, framegen::Mode::Hold) ==
+           post::OpenResult::Ready);
+    native_agc_metrics_t hud{};
+    hud.vsync_enabled = 1;
+    const post::NativeSession::Callbacks cb{nullptr,
+                                            [] { return screen.time += 100; },
+                                            [](void *, unsigned, bool) { return screen.time; },
+                                            [](void *)
+                                            {
+                                                screen.leased = false;
+                                                if (screen.late)
+                                                    screen.due = screen.time + screen.late;
+                                            },
+                                            [](void *, unsigned us)
+                                            {
+                                                screen.time += us;
+                                                return true;
+                                            },
+                                            200};
+    const auto show = [&](int frame)
+    {
+        screen.leased = true;
+        post::NativeSession::Receipt real{};
+        const post::NativeSession::Picture picture{
+            surface, frame, uint64_t(frame) * 16667, screen.time, screen.time, 0, false};
+        const bool shown = session.present(picture, hud, cb, real);
+        assert(shown == (real.shown_us != 0) && !screen.leased);
+        return shown;
+    };
+    if (!first)
+        assert(show(1));
+    screen.late = late;
+    assert(show(first ? 1 : 2) == survives && session.active() == survives);
+    screen.late = 0;
+    if (survives)
+        assert(show(first ? 2 : 3));
+    assert(session.close());
+}
+
 static void invalid_surfaces()
 {
     constexpr auto stride = fixture::stride;
@@ -628,6 +678,13 @@ static void native_dispatch()
 {
     invalid_surfaces();
     regional_motion();
+    // Keep these short runs out of the traces checked by test_post_decode.py.
+    strcpy(storage::g_paths.performance, "unsaved");
+    late_flip(true, 60000, true);
+    late_flip(true, 200000, false);
+    late_flip(false, 200000, true);
+    late_flip(false, 450000, true);
+    late_flip(false, 600000, false);
     strcpy(storage::g_paths.performance, ".");
     native_route(6, Fault::None);  // HEVC HDR10
     native_route(12, Fault::None); // HEVC Main10 SDR

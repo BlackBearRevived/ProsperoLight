@@ -4,8 +4,9 @@
 
 ### Streaming
 
-- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **120 Hz Shadow** for 8-bit SDR or **Hold** for ten-bit video. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
+- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **Hold**, which shows real frames only. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
 - **HDR10 with frame generation.** HEVC Main10 and PyroWave support experimental HDR10 and 10-bit SDR with LSFG. For HDR10, set PS5 HDR to **On When Supported**. If the TV stays in SDR, use 10-bit SDR with host HDR off. H.264, Shadow and Predict require 8-bit SDR.
+- **PyroWave HDR10 keeps playing when the PS5 output stays in SDR**, with or without frame generation. The stream used to stop with an error. ProsperoLight now asks the PS5 for HDR once more and continues. The statistics overlay shows `TV SDR` while the output is not HDR. Colors can look wrong until you set PS5 HDR to **On When Supported** or choose 10-bit SDR.
 
 ## 1.000.440
 

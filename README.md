@@ -37,7 +37,7 @@ Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. Se
 
 - **Native PS5 video:** hardware-accelerated H.264 and HEVC (including HDR10) through VideoDec2 and AGC, with 1080p, 1440p and 4K stream options.
 - **High-refresh streaming:** 30, 60, 90 and 120 FPS presets, plus Custom 30–120 FPS. Actual performance depends on codec, bitrate and hardware.
-- **[Frame generation](docs/USER_GUIDE.md#frame-generation)** is optional and starts Off. For 1080p60 on a fixed 120 Hz screen, try **LSFG Quality** first, then **LSFG Performance**. Both require your own compatible `Lossless.dll`. Without it, try **120 Hz Shadow** for 8-bit SDR or **Hold** for 10-bit SDR and HDR10. Both display real frames only.
+- **[Frame generation](docs/USER_GUIDE.md#frame-generation)** is optional and starts Off. For 1080p60 on a fixed 120 Hz screen, try **LSFG Quality** first, then **LSFG Performance**. Both require your own compatible `Lossless.dll`. Without it, try **Hold**, which displays real frames only.
 - **Frame pacing and VRR:** Unpaced, fixed-refresh Paced and adaptive Paced+VRR modes. Current source builds include Low Latency, Balanced and Smooth VRR timing profiles and low-FPS frame repetition.
 - **PyroWave:** an optional Vulkan GPU decoder with SDR/HDR and 4:2:0/4:4:4 profiles, requiring a compatible Vibepollo/Vibeshine host.
 - **Controllers and input:** up to four DualSense controllers, supported haptics/adaptive triggers, USB keyboard and mouse, plus on-screen keyboard and controller-driven mouse mode.

@@ -394,8 +394,8 @@ Start with **LSFG Quality** for a game that sustains 60 FPS. Try the choices bel
 | --- | --- | --- |
 | 1 | **LSFG Quality** | First choice for smooth motion. Interpolates a full-size midpoint with full-resolution motion tracking. Requires your own compatible `Lossless.dll`. |
 | 2 | **LSFG Performance** | Try this if Quality struggles to keep up. It uses half-resolution motion tracking and still renders full-size pictures. Requires the same file. |
-| 3 | **120 Hz Shadow** | First choice without the DLL for 8-bit SDR. Displays real frames only while estimating motion in the background. |
-| 4 | **Hold** | Use for 10-bit SDR or HDR10 without the DLL, or to minimize extra GPU work. Holds each real frame until the next arrives. |
+| 3 | **Hold** | First choice without the DLL, for 8-bit SDR, 10-bit SDR and HDR10. Holds each real frame until the next arrives, with the least extra GPU work. |
+| 4 | **120 Hz Shadow** | Shows the same real frames as Hold on 8-bit SDR while estimating motion in the background. Use it to compare with Predict. |
 | 5 | **Predict (experimental)** | Try generated motion without a DLL on 8-bit SDR. Uses past pictures and skips uncertain predictions. Abrupt motion can look uneven. |
 | 6 | **120 Hz Redraw** | Troubleshooting option. Draws the same picture twice to check how the second draw affects pacing. |
 
@@ -432,7 +432,7 @@ The shared presenter runs after PyroWave, H.264 or HEVC decoding. See the [PS5 g
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Bitrate suggestions** | On by default. After a stream, ProsperoLight may [suggest another bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions). Turn it off to stop these questions |
-| **Frame generation** | [LSFG Quality, LSFG Performance, Shadow, Hold, Predict, Redraw or Off](#frame-generation), saved per PC |
+| **Frame generation** | [LSFG Quality, LSFG Performance, Hold, Shadow, Predict, Redraw or Off](#frame-generation), saved per PC |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR at 60 Hz** | Off by default, Paced+VRR only. Streams up to 60 FPS use VRR at 60 Hz instead of 120 Hz. Turn it on when the TV switches to 1440p for a 4K stream, because it has 4K at 60 Hz but not at 120 Hz. On a 4K120 TV leave it off: 120 Hz has lower latency |

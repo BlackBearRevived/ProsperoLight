@@ -354,6 +354,10 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
     // A new mailbox entry interrupts all optional work. The existing native
     // accounting still needs the real flip's own confirmation. A redraw
     // is never counted as a decoder completion or used as a pacing anchor.
+    // A failed first picture can still fall back to standard playback, so give
+    // up on it early. Later a failure ends the stream: allow the same 500 ms
+    // stall as native presentation at 60 FPS (native_agc_present.cpp).
+    const uint64_t budget_us = first_real ? 100000 : 500000;
     while (!receipt.shown_us)
     {
         const auto out = poll();
@@ -361,7 +365,7 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
             break;
         const auto at = now();
         const bool skipped = out.available && out.shown > receipt.argument;
-        if (out.failed || skipped || at - receipt.submitted_us >= 100000)
+        if (out.failed || skipped || at - receipt.submitted_us >= budget_us)
         {
             report(out.failed ? "submit-error" : skipped ? "skipped" : "timeout", last, at);
             fail("real flip was not confirmed");

@@ -187,7 +187,9 @@ The compact style keeps one line for the couch: displayed frame rate, resolution
 
 ## Comparing 4K upscaling
 
-Follow the [1080p60 to 4K120 setup](USER_GUIDE.md#4k-upscaling). Compare Hold with bilinear first, then switch to LSFG while keeping bilinear. Finally compare AMD FSR 1 and Adaptive luma in the same scene with split preview disabled. Keep bitrate, decoder, LSFG mode and overlay constant.
+Follow the [1080p60 to 4K setup](USER_GUIDE.md#4k-upscaling). At 60 Hz leave frame generation Off. Compare upscaling Off with Bilinear, then compare the enhanced filters against Bilinear. At 120 Hz compare Hold with LSFG Quality using the same filter. Keep bitrate, decoder, scene and overlay constant. Disable split preview for timing comparisons.
+
+For a stable 60 FPS source on a constrained network, try LSFG Quality with LS1 Quality at 4K120. If scaling costs too much, try LS1 Performance or Adaptive luma. If interpolation is the bottleneck, try LSFG Performance. For quick input response, use Hold or turn frame generation off. See the [PS5 timing sample](UPSCALING.md#ps5-comparison).
 
 At 120 Hz each refresh lasts about 8.33 ms. Check **Detailed** statistics for the effective filter, real and generated rates, and their average scaling GPU times in microseconds. A low average can hide missed deadlines. Check the [session timings](UPSCALING.md#latency-and-hardware-gates) and missed refreshes before increasing sharpness. FSR at zero skips a full 4K sharpening pass. Adaptive luma and bilinear use one scaling pass.
 

@@ -131,7 +131,7 @@ const UpscaleProfile *DecodedPresenter::active_upscale_profile() const
 void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps, bool chroma444,
                                   bool hdr, bool ten_bit, bool vsync, bool tv_safe, unsigned pacing,
                                   unsigned out_width, unsigned out_height, bool immediate_vrr_flips,
-                                  bool probe_high_refresh)
+                                  bool probe_high_refresh, [[maybe_unused]] bool source_composition)
 {
     display_ = {};
     ps5_stream_output_policy(pacing);
@@ -183,9 +183,8 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
         }
     };
 #if PROSPEROLIGHT_UPSCALE
-    const bool upscale = probe_high_refresh && fps == 60 && pacing == 1 && vsync &&
-                         (!hdr || ten_bit) && !chroma444 && width == 1920 && height == 1080 &&
-                         out_width == 3840 && out_height == 2160;
+    const bool upscale = fps == 60 && pacing == 1 && vsync && (!hdr || ten_bit) && !chroma444 &&
+                         width == 1920 && height == 1080 && out_width == 3840 && out_height == 2160;
 #endif
     pick(out_width, out_height);
     if (!selected && (out_width != 3840 || out_height != 2160))
@@ -291,15 +290,20 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
         conversion.adjust[3] = t.bias;
     }
 #if PROSPEROLIGHT_UPSCALE
-    if (upscale && refresh_ >= 119 && refresh_ <= 121 && !ps5_vrr_output_active())
+    const bool high = refresh_ >= 119 && refresh_ <= 121;
+    if (upscale && (high || (refresh_ >= 59 && refresh_ <= 61)) && !ps5_vrr_output_active())
     {
         if (!profile_override_)
             profile_ = prosperolight::upscaling::load();
         auto settings = profile_.effective(ten_bit, hdr);
-        if (settings.filter != profile_.filter)
+        // LSFG composes both endpoints at 1080p. Even with enhancement off,
+        // that pair still needs a plain size conversion to fill a 4K target.
+        if (settings.filter == UpscaleProfile::Off && high && source_composition)
+            settings = {UpscaleProfile::Linear, 0, false};
+        else if (settings.filter != profile_.filter)
             log_line("upscale: filter %d unsupported for this signal, using bilinear",
                      int(profile_.filter));
-        for (;;)
+        while (settings.filter != UpscaleProfile::Off)
         {
             try
             {

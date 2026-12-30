@@ -1145,9 +1145,7 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         {
             const auto &method = *form_.row(kUpscale);
             caption(i18n::tr("Next stream"));
-            heading(!method.disabled      ? form_.choice_text(kUpscale)
-                    : menu_.upscale_ready ? i18n::tr("Bilinear")
-                                          : i18n::tr("Off"));
+            heading(method.disabled ? i18n::tr("Off") : form_.choice_text(kUpscale));
             if (form_.focus_id() != kUpscale || !method.disabled)
                 note(124.f, method.description, 3);
             if (!form_.row(kSharpness)->disabled)

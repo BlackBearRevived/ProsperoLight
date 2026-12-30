@@ -174,7 +174,7 @@ void post::Nv12Source::record(VkCommandBuffer, const Nv12Frame &frame) const
 }
 void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps, bool full,
                                   bool hdr, bool ten_bit, bool vsync, bool, unsigned pacing,
-                                  unsigned w, unsigned h, bool immediate, bool high)
+                                  unsigned w, unsigned h, bool immediate, bool high, bool)
 {
     assert(screen.agc_shutdown == 1 && vsync && !immediate && pacing == 1 && fps == 60);
     assert(!hdr || ten_bit);
@@ -314,7 +314,7 @@ bool framegen::PanGpu::collect(Estimate &e)
     return true;
 }
 
-static void native_route(unsigned index, Fault fault, bool upscale = false)
+static void native_route(unsigned index, Fault fault, bool upscale = false, bool standalone = false)
 {
     screen = {fault};
     screen.time = 1000000;
@@ -372,7 +372,16 @@ static void native_route(unsigned index, Fault fault, bool upscale = false)
     {
         state->output_width = 3840;
         state->output_height = 2160;
-        framegen::selected = framegen::Mode::Lsfg;
+        if (standalone)
+        {
+            framegen::selected = framegen::Mode::Off;
+            assert(prosperolight::upscaling::save({UpscaleProfile::Off}));
+            assert(open_post_decode(unused, *state, item) == post::OpenResult::Unavailable);
+            assert(!screen.imports);
+            assert(prosperolight::upscaling::save({UpscaleProfile::Fsr}));
+        }
+        screen.control = standalone;
+        framegen::selected = standalone ? framegen::Mode::Off : framegen::Mode::Lsfg;
     }
 #endif
     publish_ready_frame(state, item);
@@ -397,6 +406,11 @@ static void native_route(unsigned index, Fault fault, bool upscale = false)
         assert(screen.polls >= 4 && !screen.projected);
     if (fault == Fault::Supersede)
         assert(state->not_displayed == 1);
+#if PROSPEROLIGHT_UPSCALE
+    if (standalone)
+        assert(!screen.lsfg && framegen::selected == framegen::Mode::Off &&
+               state->post_decode_refresh_x100 == 6000);
+#endif
     assert(screen.detached == 1 && screen.imports == 1);
     assert(screen.agc_shutdown == unsigned(fault != Fault::Import));
     assert(screen.wsi_release == unsigned(fault != Fault::Import && fault != Fault::Agc));
@@ -410,7 +424,7 @@ static void native_route(unsigned index, Fault fault, bool upscale = false)
     assert(state->post_decode_handoff_failed ==
            (fault == Fault::Release || fault == Fault::UnsafeRelease || fault == Fault::Agc));
     assert(state->presented == unsigned(fallback || recovered || presented));
-    assert(state->post_decode_refresh_x100 == (presented ? 12000u : 0u));
+    assert(state->post_decode_refresh_x100 == (presented ? (standalone ? 6000u : 12000u) : 0u));
     assert(state->latency_calls == state->presented);
     assert(bool(connection_terminated) == !state->presented);
     renderer_sync_destroy(state);
@@ -695,8 +709,12 @@ static void native_dispatch()
     // Keep these short runs out of the traces checked by test_post_decode.py.
     strcpy(storage::g_paths.performance, "unsaved");
 #if PROSPEROLIGHT_UPSCALE
+    strcpy(storage::g_paths.config, "./config.bin");
     for (unsigned codec : {0u, 3u, 6u, 12u})
+    {
         native_route(codec, Fault::None, true);
+        native_route(codec, Fault::None, true, true);
+    }
     for (bool hevc : {false, true})
     {
         native_cadence(hevc, framegen::Mode::Lsfg, Fault::None, true);

@@ -380,23 +380,35 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 ### 4K upscaling
 
-For a 4K120 TV on a bandwidth-limited connection, stream 1080p60 from the PC and let the PS5 scale the picture locally. This experimental mode needs a fixed 120 Hz output. Keep VRR off.
+**Upscaling** and **Frame generation** both start **Off**. Upscaling changes picture detail. Frame generation changes motion. You can use either one alone or combine them. The PC still sends the resolution and FPS selected in **Stream quality**.
 
-1. Select your PC. In **PC settings**, turn **Match PS5 display** off. In **Stream quality**, choose **1080p**, **60 FPS**, **4:2:0** and **HDR Off**.
-2. In **Video**, select **4K** explicitly for TV output, **Paced** and **V-Sync On**. Set **Frame generation** to **Hold** for real pictures only or [LSFG Quality or Performance](#frame-generation) for interpolated pictures. LSFG requires your own compatible DLL and retains its interpolation delay.
-3. Open **Picture calibration → Upscaling**. Compare **Bilinear** (default), **AMD FSR 1** and **Adaptive luma**. Try sharpness 50 first. Enable **Debanding** for visible steps in gradients or **Split preview** to compare bilinear on the left with the filter on the right. Turn preview off again for normal play.
-4. Reconnect to apply changes. Check **Detailed** statistics for the actual filter and real and generated FPS. A 120 Hz signal alone does not confirm 120 unique pictures per second.
+1. Select a PC and turn **PC settings → Match PS5 display** off. Choose **1080p**, **60 FPS**, **4:2:0** and **HDR Off** under **Stream quality**.
+2. In **Video**, choose **4K** explicitly for **TV output**, **Paced** and **V-Sync On**. Keep VRR off. **Match stream** would send 1080p to the TV. Choose **Frame generation** from the table below.
+3. Open **Picture calibration → Upscaling**. Start at **Sharpness 50**, with **Debanding** and **Split preview** off. Reconnect to apply changes.
+4. Check **Detailed** statistics for the actual filter, resolution, refresh rate and generated FPS. A 120 Hz signal can include repeated pictures.
 
-With your own compatible Lossless.dll and a [prepared LS1 cache](UPSCALING.md#optional-ls1-setup), **LS1 Quality** and **LS1 Performance** also appear in 8-bit SDR. These controls are independent of LSFG. Start at sharpness 50. The LS1 choices use increments of 25.
+| Goal with a 1080p60 stream | TV output | Frame generation | Upscaling |
+| --- | --- | --- | --- |
+| Leave scaling to the display chain | Match stream | Off | Off |
+| Sharper picture on a 4K60 TV or avoid interpolation delay | 4K | Off | LS1 Quality or AMD FSR 1 |
+| Bandwidth limits the PC to 1080p60 and the TV supports 4K120 | 4K | LSFG Quality | LS1 Quality, then LS1 Performance if needed |
+| Fixed 4K120 without private files or interpolation | 4K | Hold | AMD FSR 1 or Adaptive luma |
+| Smoother motion at matching 1080p120 | 1080p | LSFG Quality | Off |
 
-The filter is saved across PCs for your profile. Unavailable controls are locked. HEVC and PyroWave also support the filters in 10-bit SDR. HDR10 uses bilinear and keeps the SDR preference. Frame generation **Off** uses ordinary output. Redraw, Shadow and Predict require matching 1080p output. See [compatibility and fallback](UPSCALING.md).
+For **8-bit SDR**, try **LS1 Quality**, **LS1 Performance**, then **AMD FSR 1** in that order. The first two were the favorites in a [PS5 comparison](UPSCALING.md#ps5-comparison). Both need your own supported `Lossless.dll` and a [prepared LS1 cache](UPSCALING.md#optional-ls1-setup). **AMD FSR 1** is the first choice without those files. Try **Adaptive luma** for lower GPU cost, or **Bilinear** as a comparison. **Off** skips the optional filter. A 1080p picture still has to fill a 4K output. With LSFG at 4K that final resize uses bilinear sampling.
+
+**LSFG** needs the DLL alone and adds interpolation delay. Try LSFG Performance if motion processing falls behind. **Hold** keeps real pictures on screen at 120 Hz without creating intermediate pictures. **Redraw**, **Shadow** and **Predict** require 1080p output. See [frame generation](#frame-generation) for the trade-offs.
+
+**Sharpness** changes in steps of 25 for LS1 and five for FSR 1 and Adaptive luma. At zero, FSR 1 still reconstructs edges. Turn **Debanding** on for visible steps in gradients. **Split preview** shows bilinear on the left and your filter on the right. Turn it off for normal play. These adjustments are unavailable with Off and Bilinear.
+
+The upscaling profile applies across PCs for your user. A grayed-out row means you should check steps 1 and 2. HEVC and PyroWave **10-bit SDR** support FSR 1, Adaptive luma and Bilinear. **HDR10** offers Off and Bilinear. An unavailable saved enhancement falls back to Bilinear until you restore a compatible signal or select another filter. See [compatibility and fallback](UPSCALING.md#processing-and-fallback).
 
 ### Frame generation
 
 Select the PC you want to play on, then open **Settings → Video → Frame generation**. The default is **Off**. The choice is saved for that PC and takes effect at the next connection. **Reset PC settings** clears it. The Video page also contains the settings previously under Display & VRR.
 
 1. In **Stream quality**, choose 1080p, 60 FPS and 4:2:0. For the first test, use HDR Off (8-bit SDR). The PC still sends 60 FPS.
-2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
+2. In **Video**, set output to 1080p or Match stream (or [explicit 4K](#4k-upscaling) for Hold and LSFG), frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
 3. Choose a mode below. If a game overrides a required stream setting or the negotiated format is incompatible, generation stays inactive. Your saved preference remains available for other games.
 
 #### Recommended order
@@ -412,7 +424,7 @@ Start with **LSFG Quality** for a game that sustains 60 FPS. Try the choices bel
 | 5 | **Predict (experimental)** | Try generated motion without a DLL on 8-bit SDR. Uses past pictures and skips uncertain predictions. Abrupt motion can look uneven. |
 | 6 | **120 Hz Redraw** | Troubleshooting option. Draws the same picture twice to check how the second draw affects pacing. |
 
-**Off** is the default. Choose it to return to standard playback, including for VRR, 4:4:4 or higher resolutions. Only LSFG and Predict generate new pictures.
+**Off** is the default. It disables generation while leaving [upscaling](#4k-upscaling) available at 4K60. Turn both settings off for standard playback. Only LSFG and Predict generate new pictures.
 
 Both LSFG modes use the same scheduler and full-size output. They need the next decoded picture to generate the midpoint. Expect roughly one extra 120 Hz refresh (8.3 ms) plus processing compared with Hold. Performance uses the current interpolation and recovery code with a smaller motion field.
 

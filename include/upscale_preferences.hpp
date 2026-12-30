@@ -10,7 +10,8 @@ namespace prosperolight::upscaling
 {
 using Profile = UpscaleProfile;
 inline constexpr const char *file = "prosperolight-upscaling.bin";
-inline constexpr Profile::Filter choices[] = {Profile::Linear, Profile::Fsr, Profile::Luma,
+inline constexpr Profile::Filter choices[] = {Profile::Off,        Profile::Linear,
+                                              Profile::Fsr,        Profile::Luma,
                                               Profile::Ls1Quality, Profile::Ls1Performance};
 inline constexpr unsigned index(Profile::Filter filter)
 {
@@ -27,10 +28,11 @@ inline Profile load()
         return {};
     auto n = std::fread(b, 1, sizeof(b), f);
     std::fclose(f);
-    if (n != 8 || b[0] != 'P' || b[1] != 'L' || b[2] != 'U' || b[3] != 1 ||
-        b[4] >= std::size(choices) || b[5] > 100 || b[6] > 1 || b[7] > 1)
+    if (n != 8 || b[0] != 'P' || b[1] != 'L' || b[2] != 'U' || (b[3] != 1 && b[3] != 2) ||
+        b[4] >= std::size(choices) - unsigned(b[3] == 1) || b[5] > 100 || b[6] > 1 || b[7] > 1)
         return {};
-    return {choices[b[4]], b[5], bool(b[6]), bool(b[7])};
+    // Version 1 started at Bilinear. Preserve all five saved choices.
+    return {choices[b[4] + unsigned(b[3] == 1)], b[5], bool(b[6]), bool(b[7])};
 }
 inline bool save(Profile p)
 {
@@ -39,7 +41,7 @@ inline bool save(Profile p)
     const unsigned char bytes[] = {'P',
                                    'L',
                                    'U',
-                                   1,
+                                   2,
                                    static_cast<unsigned char>(index(p.filter)),
                                    static_cast<unsigned char>(p.sharpness),
                                    p.deband,

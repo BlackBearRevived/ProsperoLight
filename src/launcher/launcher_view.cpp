@@ -760,8 +760,9 @@ void View::build()
                                     "highlights still look wrong.");
     }
 #if PROSPEROLIGHT_UPSCALE
-    form_.add_choice(kUpscale, i18n::tr("Upscaling"),
-                     {i18n::tr("Bilinear"), "AMD FSR 1", i18n::tr("Adaptive luma")}, 0);
+    form_.add_choice(
+        kUpscale, i18n::tr("Upscaling"),
+        {i18n::tr("Off"), i18n::tr("Bilinear"), "AMD FSR 1", i18n::tr("Adaptive luma")}, 0);
     form_.add_slider(kSharpness, i18n::tr("Sharpness"), 50.f, 0.f, 100.f, 5.f);
     form_.add_toggle(kDeband, i18n::tr("Debanding"), false).description =
         i18n::tr("Smooths bands in gradients.");
@@ -1573,23 +1574,24 @@ void View::sync_settings_from_config()
         namespace scaling = prosperolight::upscaling;
         const auto saved_filter = scaling::load();
         const bool hdr = config.hdr_enabled == MOONLIGHT_HDR_ON;
-        const bool ready =
-            upscale && !generation.disabled && index != 0 && !host_settings.match_ps5_display;
-        menu_.upscale_ready = ready;
+        const bool ready = upscale && host && compatible && !host_settings.match_ps5_display;
         auto &method = *form_.row(kUpscale);
-        method.disabled = !ready || hdr;
+        method.disabled = !ready;
         method.description =
             !host ? i18n::tr("Select a PC first")
             : host_settings.match_ps5_display
                 ? std::string(i18n::tr("Match PS5 display")) + " · " + i18n::tr("Off")
-            : !ready ? requires_text + "1080p60 4:2:0 → 4K120 · " + i18n::tr("Paced") +
-                           " · V-Sync · " + i18n::tr("Hold frame") + " / LSFG"
-            : hdr ? std::string("HDR10 · ") + i18n::tr("Bilinear")
-                  : "1080p60 → 4K120 · SDR";
+            : !ready ? requires_text + "1080p60 4:2:0 → 4K · " + i18n::tr("Paced") + " · V-Sync"
+                     : std::string(index ? "1080p60 → 4K120" : "1080p60 → 4K60") +
+                           (hdr ? " · HDR10" : " · SDR");
         const bool eight_bit = config.hdr_enabled == MOONLIGHT_HDR_OFF;
         const bool ls1 = eight_bit && prosperolight::postdecode::lsfg::ls1_installed();
-        std::vector<std::string> filters{i18n::tr("Bilinear"), "AMD FSR 1",
-                                         i18n::tr("Adaptive luma")};
+        std::vector<std::string> filters{i18n::tr("Off"), i18n::tr("Bilinear")};
+        if (!hdr)
+        {
+            filters.emplace_back("AMD FSR 1");
+            filters.emplace_back(i18n::tr("Adaptive luma"));
+        }
         if (ls1)
         {
             filters.emplace_back(i18n::tr("LS1 Quality"));
@@ -1602,7 +1604,9 @@ void View::sync_settings_from_config()
         }
         if (method.choice.options() != filters)
             method.choice.set_options(std::move(filters));
-        const auto choice = saved_filter.ls1() && !ls1 ? 0u : scaling::index(saved_filter.filter);
+        const auto choice = saved_filter.ls1() && !ls1
+                                ? 1u
+                                : scaling::index(saved_filter.effective(!eight_bit, hdr).filter);
         form_.set_choice(kUpscale, choice);
         form_.row(kSharpness)->step = saved_filter.ls1() && ls1 ? 25.f : 5.f;
         form_.set_slider(kSharpness, float(saved_filter.ls1() && ls1
@@ -1611,7 +1615,7 @@ void View::sync_settings_from_config()
         form_.set_toggle(kDeband, saved_filter.deband);
         form_.set_toggle(kSplitPreview, saved_filter.preview);
         for (auto id : {kSharpness, kDeband, kSplitPreview})
-            form_.row(id)->disabled = method.disabled || choice == 0;
+            form_.row(id)->disabled = method.disabled || choice <= 1;
     }
 #endif
     if (!host)

@@ -177,7 +177,7 @@ class PostDecodeTest(unittest.TestCase):
                 "-fsanitize=address,undefined", "-mllvm", "-asan-globals=0",
                 "-fno-sanitize-recover=all", "-DPROSPEROLIGHT_PYROWAVE_PROBE=1",
                 f"-DPROSPEROLIGHT_LSFG={int(lsfg)}",
-                f"-DPROSPEROLIGHT_UPSCALE={3 if upscale else 0}",
+                f"-DPROSPEROLIGHT_UPSCALE={int(upscale)}",
                 "-DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1", "-Iinclude", "-Isrc", "-Iplatform/ps5",
                 "-Ithird_party/opus/include", "-Ithird_party/mbedtls/include",
                 "-Ithird_party/moonlight-common-c/src", "-Ithird_party/ps5-homebrew-ui/src",

@@ -23,7 +23,8 @@ class DecodedPresenter
     void initialize(unsigned width, unsigned height, unsigned fps, bool chroma444, bool hdr,
                     bool ten_bit, bool vsync, bool tv_safe, unsigned pacing,
                     unsigned out_width = 3840, unsigned out_height = 2160,
-                    bool immediate_vrr_flips = false, bool probe_high_refresh = false);
+                    bool immediate_vrr_flips = false, bool probe_high_refresh = false,
+                    bool source_composition = false);
     VideoFrameTiming present(void (*before_present)(void *) = nullptr, void *context = nullptr,
                              bool wait_for_prepared = true, bool repeat = false,
                              bool (*admit_repeat)(void *) = nullptr,

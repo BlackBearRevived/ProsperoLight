@@ -56,11 +56,12 @@ using namespace prosperolight::upscaling;
 int main() {
     std::strcpy(storage::g_paths.config, "./config.bin");
     assert(load() == Profile{});
+    assert(load().filter == Profile::Off);
     for (auto mode : choices) {
         const Profile p{mode, 75, true, true};
         assert(save(p) && load() == p);
         assert(!save({mode, 101}) && load() == p);
-        assert(load().effective(true, true).filter == Profile::Linear);
+        assert(load().effective(true, true).filter == (mode == Profile::Off ? Profile::Off : Profile::Linear));
         assert(!load().effective(true, true).preview);
         if (p.ls1()) {
             assert(p.effective(true,false).filter == Profile::Linear);
@@ -73,6 +74,15 @@ int main() {
         assert(f && std::fwrite(data,1,size,f)==size && !std::fclose(f));
         assert(load() == Profile{});
     };
+    for (unsigned i = 0; i < 5; ++i) {
+        data[4] = i;
+        auto *f = std::fopen(file, "wb");
+        assert(f && std::fwrite(data,1,8,f)==8 && !std::fclose(f));
+        assert(load().filter == choices[i+1]);
+    }
+    data[4] = 5;
+    invalid(8);
+    data[4] = 2;
     invalid(7);
     invalid(9);
     for (auto &byte : data) {
@@ -128,6 +138,7 @@ int main() {
             assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
             bool scale = false;
 #if PROSPEROLIGHT_UPSCALE
+            assert(shared_input(1920,1080,3840,2160,ten_bit,false,Mode::Control));
             scale = value == 1 || value == 3 || value == 4;
 #endif
             assert(shared_input(1920,1080,3840,2160,ten_bit,false,mode) == scale);

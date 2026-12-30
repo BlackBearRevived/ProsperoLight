@@ -84,23 +84,24 @@ lsfg-source:
 	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
 app: lsfg-source
 endif
-# Standard bilinear by default. Builds without LSFG omit the 4K experiment.
-UPSCALE ?= $(if $(filter 1,$(LSFG)),linear,off)
+# Include the picker with filters off by default. Explicit profiles are for developer builds.
+UPSCALE ?= $(if $(filter 1,$(LSFG)),auto,off)
 ifneq ($(UPSCALE),off)
 ifneq ($(LSFG),1)
 $(error UPSCALE requires LSFG=1)
 endif
+UPSCALE_ID_auto := 0
 UPSCALE_ID_linear := 1
 UPSCALE_ID_cas := 2
 UPSCALE_ID_fsr := 3
 UPSCALE_ID_luma := 4
 UPSCALE_ID := $(UPSCALE_ID_$(UPSCALE))
 ifeq ($(UPSCALE_ID),)
-$(error UPSCALE must be off, linear, cas, fsr or luma)
+$(error UPSCALE must be off, auto, linear, cas, fsr or luma)
 endif
 UPSCALE_SHARPNESS ?= 50
 UPSCALE_DEBAND ?= 0
-APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=$(UPSCALE_ID) \
+APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=1 PROSPEROLIGHT_UPSCALE_DEFAULT=$(UPSCALE_ID) \
                    PROSPEROLIGHT_UPSCALE_SHARPNESS=$(UPSCALE_SHARPNESS) \
                    PROSPEROLIGHT_UPSCALE_DEBAND=$(UPSCALE_DEBAND)
 .PHONY: upscale-source

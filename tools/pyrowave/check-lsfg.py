@@ -23,7 +23,8 @@ def build(name, cxx, upscale=None):
     flags = ["-O2", "-std=c++20", "-Ithird_party/mbedtls/include", "-Iinclude", "-Isrc",
              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
     if upscale is not None:
-        flags.append(f"-DPROSPEROLIGHT_UPSCALE={upscale}")
+        flags.extend([f"-DPROSPEROLIGHT_UPSCALE={int(bool(upscale))}",
+                      f"-DPROSPEROLIGHT_UPSCALE_DEFAULT={upscale}"])
         exe = exe.with_name(f"{name}-{upscale}")
     sources = [f"tests/pyrowave/{name}.cpp"]
     libs = [CRYPTO]
@@ -117,6 +118,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="pl-4k-") as work:
             ref = Path(work) / "frames.bgra"
             programs = [build("lsfg_present", cxx, mode) for mode in range(7 if args.ls1_cache else 5)]
+            run(programs[3], [dll, "--standalone"], env)
             for flow in (100, 50):
                 print(f"LSFG flow {flow}%", flush=True)
                 env.pop("PL_TEST_PERFORMANCE", None)

@@ -31,6 +31,7 @@ constexpr unsigned out_w = width * factor, out_h = height * factor;
 struct Display
 {
     unsigned refresh = 119880;
+    bool high = true;
     std::vector<Image> *frames{};
     FILE *reference{};
     VkImage image[3]{};
@@ -209,9 +210,9 @@ void capture(VkQueue queue, const VkPresentInfoKHR &pi)
             }
         }
         double mae = double(error) / (out_w * out_h * 3);
-        printf("filter=%d %s vs CPU bilinear MAE %.4f max %d\n", PROSPEROLIGHT_UPSCALE,
+        printf("filter=%d %s vs CPU bilinear MAE %.4f max %d\n", PROSPEROLIGHT_UPSCALE_DEFAULT,
                screen.calls ? "real" : "midpoint", mae, peak);
-        assert(PROSPEROLIGHT_UPSCALE == 1 ? peak <= 1 : (mae > 0.01 && mae < 18.0));
+        assert(PROSPEROLIGHT_UPSCALE_DEFAULT == 1 ? peak <= 1 : (mae > 0.01 && mae < 18.0));
 #else
         assert(fwrite(f.data, 1, pixels * 4, screen.reference) == pixels * 4);
 #endif
@@ -390,7 +391,7 @@ extern "C" int prosperolight_logs_enabled()
 }
 extern "C" int wsi_ps5_configure_output(int hdr, int sync, int flags)
 {
-    assert(bool(hdr) == screen.hdr && sync && flags == 1);
+    assert(bool(hdr) == screen.hdr && sync && flags == int(screen.high));
     return 0;
 }
 void ps5_stream_output_policy(unsigned mode)
@@ -551,6 +552,18 @@ int main(int argc, char **argv)
     assert((argc == 2 || argc == 3) && std::strcmp(path, post::lsfg::dll) == 0);
     screen.hdr = argc == 3 && std::strcmp(argv[2], "--hdr") == 0;
 #if PROSPEROLIGHT_UPSCALE
+    if (argc == 3 && std::strcmp(argv[2], "--standalone") == 0)
+    {
+        selected = Mode::Off;
+        screen.file = argv[1];
+        VulkanContext context;
+        context.init(false, true);
+        assert(!context.lsfg_supported);
+        Fixture ref(context);
+        intercept(ref);
+        check_standalone(context);
+        return 0;
+    }
     const bool profiles = argc == 3 && std::strcmp(argv[2], "--profiles") == 0;
 #else
     constexpr bool profiles = false;

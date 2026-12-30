@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class I18nTests(unittest.TestCase):
     def test_upscaling_settings_and_statistics(self):
-        keys = ["LS1 Quality", "LS1 Performance", "Upscaling", "Bilinear", "Adaptive luma", "Sharpness", "Debanding",
+        keys = ["Off", "LS1 Quality", "LS1 Performance", "Upscaling", "Bilinear", "Adaptive luma", "Sharpness", "Debanding",
                 "Split preview", "Bilinear on the left, selected filter on the right.",
                 "Smooths bands in gradients.", "Next stream", "Real", "Generated"]
         for directory in ("assets/locales", "assets/locales/rendered"):

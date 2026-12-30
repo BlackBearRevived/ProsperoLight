@@ -140,11 +140,12 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
         s.source_width = pool.width;
         s.source_height = pool.height;
         s.presenter.initialize(pool.width, pool.height, 60, false, pool.hdr, pool.ten_bit, true,
-                               tv_safe, 1, out_width, out_height, false, probe::high_refresh(mode));
+                               tv_safe, 1, out_width, out_height, false, probe::high_refresh(mode),
+                               probe::source_composition(mode));
         s.selected = unsigned(s.presenter.refresh_hz() * 100 + .5);
         const auto extent = s.presenter.output_extent();
 #if PROSPEROLIGHT_UPSCALE
-        if (out_width == 3840 && out_height == 2160 &&
+        if (probe::high_refresh(mode) && out_width == 3840 && out_height == 2160 &&
             probe::matches(probe::Mode::Control, s.selected))
         {
             log_line("4K120 unavailable, continuing with real frames at 4K60");

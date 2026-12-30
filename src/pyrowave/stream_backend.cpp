@@ -1294,7 +1294,7 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context = std::make_unique<VulkanContext>();
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
-        bool probe_high_refresh = false;
+        bool probe_high_refresh = false, source_composition = false;
 #if PROSPEROLIGHT_PYROWAVE_PROBE
         if (probe::eligible(s.fps, selected_pacing, selected_vsync))
             s.probe_mode = probe::selected;
@@ -1310,12 +1310,13 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         }
 #endif
         probe_high_refresh = probe::high_refresh(s.probe_mode);
+        source_composition = probe::source_composition(s.probe_mode);
 #endif
         s.backend->initialize(
             width, height, fps, s.chroma444, s.hdr, s.ten_bit, selected_vsync, selected_tv_safe,
             selected_pacing, selected_output_width, selected_output_height,
             selected_pacing == 2 && moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips),
-            probe_high_refresh);
+            probe_high_refresh, source_composition);
 #if PROSPEROLIGHT_PYROWAVE_PROBE
 #if PROSPEROLIGHT_LSFG
 #if PROSPEROLIGHT_UPSCALE

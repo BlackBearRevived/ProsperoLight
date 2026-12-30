@@ -169,7 +169,6 @@ struct SettingsMenu
     };
 
     std::array<Page, count> pages{};
-    bool upscale_ready = false;
     int tile = stream;
     bool detail = false;
     bool direct = false;

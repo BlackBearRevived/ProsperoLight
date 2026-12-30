@@ -64,6 +64,15 @@ constexpr bool eligible(unsigned fps, unsigned pacing, bool vsync)
     return fps == 60 && pacing == 1 && vsync;
 }
 
+constexpr bool source_composition([[maybe_unused]] Mode mode)
+{
+#if PROSPEROLIGHT_LSFG
+    return mode == Mode::Lsfg;
+#else
+    return false;
+#endif
+}
+
 // The motion estimators for Shadow and Predict consume 8-bit luma.
 // Check the negotiated surface again after applying game overrides.
 constexpr bool shared_input(unsigned width, unsigned height, unsigned out_width,
@@ -73,7 +82,7 @@ constexpr bool shared_input(unsigned width, unsigned height, unsigned out_width,
 #if PROSPEROLIGHT_UPSCALE && PROSPEROLIGHT_LSFG
     if (out_width == 3840 && out_height == 2160)
         return width == 1920 && height == 1080 && !chroma444 &&
-               (mode == Mode::Lsfg || mode == Mode::Hold);
+               (mode == Mode::Control || source_composition(mode) || mode == Mode::Hold);
 #endif
     return width == 1920 && height == 1080 && width == out_width && height == out_height &&
            !chroma444 &&

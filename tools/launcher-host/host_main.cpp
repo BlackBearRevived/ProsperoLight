@@ -3586,35 +3586,23 @@ int main(int argc, char **argv)
         expect(prosperolight::hdr::save({}) && filters::save({}), "reset filter fixture");
         video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
         video.hdr_enabled = MOONLIGHT_HDR_OFF;
-        session("upscale",
-                {settings,
-                 right,
-                 right,
-                 enter,
-                 down,
-                 down,
-                 down,
-                 down,
-                 down,
-                 down,
-                 right,
-                 picture("fsr"),
-                 down,
-                 right,
-                 down,
-                 enter,
-                 down,
-                 enter,
-                 picture("preview"),
-                 leave,
-                 leave},
+        auto standalone = prosperolight::host_preferences(&pc);
+        standalone.frame_generation = 0;
+        expect(prosperolight::host_preferences_save(pc, standalone), "disable frame generation");
+        session("upscale", {settings, right, right,          enter, down,
+                            down,     down,  down,           down,  down,
+                            right,    right, picture("fsr"), down,  right,
+                            down,     enter, down,           enter, picture("preview"),
+                            leave,    leave},
                 "", &video);
         const UpscaleProfile selected{UpscaleProfile::Fsr, 55, true, true};
         expect(filters::load() == selected, "save FSR, sharpness, debanding and preview");
+        expect(!prosperolight::host_preferences(&pc).frame_generation,
+               "standalone upscaling keeps frame generation off");
         video.hdr_enabled = MOONLIGHT_HDR_ON;
         session("upscale-hdr",
                 {settings, right, right, enter, down, down, down, down, down, down,
-                 picture("locked"), right, leave, leave},
+                 picture("bilinear"), leave, leave},
                 "", &video);
         expect(filters::load() == selected, "HDR preserves the SDR filter");
         video.hdr_enabled = MOONLIGHT_HDR_OFF;

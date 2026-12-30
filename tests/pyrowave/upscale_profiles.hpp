@@ -72,7 +72,8 @@ static VkResult refuse_target(VkDevice d, const VkImageCreateInfo *info,
 
 static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool ten, bool hdr,
                                       bool planar, bool fallback = false, unsigned hz = 119880,
-                                      bool missing_cache = false)
+                                      bool missing_cache = false, bool high = true,
+                                      bool lsfg = true)
 {
     auto *ref = screen.ref;
     auto copy = screen.copy;
@@ -82,6 +83,7 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
     screen.copy = copy;
     screen.file = file;
     screen.refresh = hz;
+    screen.high = high;
     screen.hdr = hdr;
     namespace tone = prosperolight::hdr;
     tone::stream_source = 0;
@@ -103,20 +105,24 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
     refuse_enlarged = fallback;
     create_image = vkCreateImage;
     vkCreateImage = refuse_target;
-    p.initialize(width, height, 60, false, hdr, ten, true, false, 1, out_w, out_h, false, true);
+    p.initialize(width, height, 60, false, hdr, ten, true, false, 1, out_w, out_h, false, high,
+                 lsfg);
     vkCreateImage = create_image;
     vkCreateRenderPass = create_pass;
     assert(!refuse_enlarged && !p.set_upscale_profile({Profile::Linear}));
     auto *active = p.active_upscale_profile();
-    if (hz == 59940)
-    {
-        assert(!active && !p.enable_lsfg() && !screen.opens);
-        return frames;
-    }
-    assert(active &&
-           active->filter == ((fallback || missing_cache) ? Profile::Linear
-                                                          : profile.effective(ten, hdr).filter));
-    assert(p.enable_lsfg());
+    const bool pairs = lsfg && hz == 119880;
+    if (profile.filter == Profile::Off && !pairs)
+        assert(!active);
+    else
+        assert(active &&
+               active->filter == ((fallback || missing_cache || profile.filter == Profile::Off)
+                                      ? Profile::Linear
+                                      : profile.effective(ten, hdr).filter));
+    if (lsfg)
+        assert(p.enable_lsfg() == pairs);
+    if (!pairs && !profile.ls1())
+        assert(!screen.opens);
     for (unsigned n = 0; n < 3; n++)
     {
         auto store = [&](unsigned pos, unsigned index, unsigned code)
@@ -163,8 +169,9 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
         screen.presenting = false;
         assert(screen.calls == 1);
     }
-    assert(frames.size() == 4 && screen.generated == 1 && screen.waits == 4 &&
-           screen.acquired == 4);
+    const unsigned draws = 3 + unsigned(pairs);
+    assert(frames.size() == draws && screen.generated == unsigned(pairs) && screen.waits == draws &&
+           screen.acquired == draws);
     for (unsigned draw = 0; draw < frames.size(); ++draw)
     {
         auto &frame = frames[draw];
@@ -274,6 +281,31 @@ static void check_profiles(VulkanContext &c)
     assert(raw != sharp);
     assert(sharp != profile_run(c, {Profile::Fsr, 90, true}, true, false, false));
     assert(profile_run(c, {Profile::Luma, 75, true}, true, false, false) != raw);
+    assert(control == profile_run(c, {Profile::Off}, false, false, false));
+    profile_run(c, {Profile::Off}, false, false, false, false, 119880, false, true, false);
     profile_run(c, {Profile::Fsr}, false, false, false, false, 59940);
     puts("HDR control, sharpness, deband, profile switches, allocation and 60 Hz fallbacks passed");
+}
+
+// Open a fresh device without enabling LSFG's optional Vulkan features.
+static void check_standalone(VulkanContext &c)
+{
+    std::vector<Profile::Filter> filters{Profile::Off, Profile::Linear, Profile::Fsr,
+                                         Profile::Luma};
+    if (getenv("PL_TEST_LS1"))
+    {
+        filters.push_back(Profile::Ls1Performance);
+        filters.push_back(Profile::Ls1Quality);
+    }
+    for (auto filter : filters)
+    {
+        auto real =
+            profile_run(c, {filter}, false, false, false, false, 59940, false, false, false);
+        assert(real ==
+               profile_run(c, {filter}, false, false, true, false, 59940, false, false, false));
+        printf("4K60 standalone filter %d: native and planar exact, three real draws\n",
+               int(filter));
+    }
+    profile_run(c, {Profile::Fsr}, true, true, false, false, 59940, false, false, false);
+    profile_run(c, {Profile::Luma}, true, false, true, false, 59940, false, false, false);
 }

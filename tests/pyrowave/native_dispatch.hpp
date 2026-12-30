@@ -24,6 +24,11 @@ enum class Fault
     Motion,
     Submit,
     Scanout,
+    Stale,
+    Alias,
+    NoSubmit,
+    Timeout,
+    UnsafeRelease,
     Release,
     Supersede,
     Regional
@@ -32,7 +37,7 @@ struct OutputState
 {
     Fault fault{};
     unsigned agc_shutdown{}, wsi_release{}, imports{}, detached{}, real{}, projected{};
-    unsigned releases{}, paced{};
+    unsigned releases{}, paced{}, polls{};
 #if PROSPEROLIGHT_LSFG
     post::lsfg::Cadence cadence;
     unsigned history{}, midpoints{};
@@ -81,13 +86,24 @@ extern "C" int wsi_ps5_release_videoout()
 {
     assert(screen.detached == screen.imports);
     ++screen.wsi_release;
-    return screen.fault == Fault::Release ? -1 : 0;
+    return (screen.fault == Fault::Release || screen.fault == Fault::UnsafeRelease) ? -1 : 0;
 }
 PresentationStats ps5_presentation_stats()
 {
     if (!screen.simulate || screen.time >= screen.due)
         screen.argument = screen.pending;
-    const bool failed = screen.fault == Fault::Scanout && screen.pending;
+    if (screen.pending)
+        ++screen.polls;
+    // Retained feedback can be numerically ahead of the new WSI, or
+    // coincidentally equal to its first argument, even after submission.
+    if (screen.fault == Fault::Timeout || (screen.polls <= 3 && screen.fault == Fault::Stale))
+        return {999, 77, screen.pending, 0, 100, true, true};
+    if (screen.polls <= 3 && screen.fault == Fault::Alias)
+        return {1, 77, screen.pending, 0, 100, true, true};
+    if (screen.polls <= 3 && screen.fault == Fault::NoSubmit)
+        return {screen.pending, screen.pending, 0, 0, 100, true, true};
+    const bool failed =
+        (screen.fault == Fault::Scanout || screen.fault == Fault::UnsafeRelease) && screen.pending;
     return {screen.argument,
             screen.argument,
             screen.pending,
@@ -112,6 +128,19 @@ Output::Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth, bool 
 Output::~Output()
 {
 }
+static void queue_successor(const post::Nv12Pool &pool)
+{
+    stream_ready_frame_t newer{};
+    newer.slot = 3;
+    newer.buffer = static_cast<uint8_t *>(pool.base) + 3 * pool.stride;
+    newer.buffer_size = pool.stride;
+    newer.pitch = 2048;
+    newer.height = 1088;
+    newer.frame = 2;
+    newer.ready_us = newer.enqueue_us = newer.arrival_us = monotonic_us();
+    newer.recovery_epoch = video_recovery_epoch.load();
+    publish_ready_frame(mock_state, newer);
+}
 void post::Nv12Source::initialize(const Nv12Pool &pool, const Output &)
 {
     assert(pool.valid() && pool.width == 1920 && pool.height == 1080);
@@ -120,18 +149,7 @@ void post::Nv12Source::initialize(const Nv12Pool &pool, const Output &)
         fail("unsupported decoder allocation");
     pool_ = pool;
     if (screen.fault == Fault::Supersede)
-    {
-        stream_ready_frame_t newer{};
-        newer.slot = 3;
-        newer.buffer = static_cast<uint8_t *>(pool.base) + 3 * pool.stride;
-        newer.buffer_size = pool.stride;
-        newer.pitch = 2048;
-        newer.height = 1088;
-        newer.frame = 2;
-        newer.ready_us = newer.enqueue_us = newer.arrival_us = monotonic_us();
-        newer.recovery_epoch = video_recovery_epoch.load();
-        publish_ready_frame(mock_state, newer);
-    }
+        queue_successor(pool);
 }
 post::Nv12Source::~Nv12Source()
 {
@@ -147,6 +165,9 @@ void post::Nv12Source::record(VkCommandBuffer, const Nv12Frame &frame) const
     if (screen.fault == Fault::Supersede)
         assert(frame.slot == 3);
     ++screen.real;
+    if (screen.fault == Fault::Submit || screen.fault == Fault::Scanout ||
+        screen.fault == Fault::Timeout)
+        queue_successor(pool_);
     if (screen.fault == Fault::Submit)
         fail("draw failed");
 }
@@ -330,6 +351,11 @@ static void native_route(unsigned index, Fault fault)
         assert(!unused.active() && !screen.imports);
     }
     framegen::selected = framegen::Mode::Predict;
+#if PROSPEROLIGHT_LSFG
+    if (fault == Fault::Stale || fault == Fault::Alias || fault == Fault::NoSubmit ||
+        fault == Fault::Timeout)
+        framegen::selected = framegen::Mode::Lsfg;
+#endif
     publish_ready_frame(state, item);
     const auto released_before = state->frames.sequence;
     std::thread worker([&] { video_present_thread(state); });
@@ -341,7 +367,15 @@ static void native_route(unsigned index, Fault fault)
     pthread_mutex_unlock(&state->lock);
     worker.join();
     assert(state->frames.count(Pool::Free) == FRAME_SLOT_COUNT);
-    assert(state->frames.sequence == released_before + 1 + unsigned(fault == Fault::Supersede));
+    const bool recovered =
+        fault == Fault::Submit || fault == Fault::Scanout || fault == Fault::Timeout;
+    assert(state->frames.sequence ==
+           released_before + 1 + unsigned(fault == Fault::Supersede || recovered));
+    if (recovered)
+        assert(state->not_displayed == 1 && state->present_errors == 1 &&
+               !state->present_result.load());
+    if (fault == Fault::Stale || fault == Fault::Alias || fault == Fault::NoSubmit)
+        assert(screen.polls >= 4 && !screen.projected);
     if (fault == Fault::Supersede)
         assert(state->not_displayed == 1);
     assert(screen.detached == 1 && screen.imports == 1);
@@ -349,12 +383,14 @@ static void native_route(unsigned index, Fault fault)
     assert(screen.wsi_release == unsigned(fault != Fault::Import && fault != Fault::Agc));
     const bool fallback =
         fault == Fault::Refresh || fault == Fault::Import || fault == Fault::Motion;
-    assert(submits == unsigned(fallback));
+    assert(submits == unsigned(fallback || recovered));
     assert(screen.real == unsigned(!fallback && fault != Fault::Agc));
-    const bool presented =
-        fault == Fault::None || fault == Fault::Supersede || fault == Fault::Release;
-    assert(state->post_decode_handoff_failed == (fault == Fault::Release || fault == Fault::Agc));
-    assert(state->presented == unsigned(fallback || presented));
+    const bool presented = fault == Fault::None || fault == Fault::Supersede ||
+                           fault == Fault::Release || fault == Fault::Stale ||
+                           fault == Fault::Alias || fault == Fault::NoSubmit;
+    assert(state->post_decode_handoff_failed ==
+           (fault == Fault::Release || fault == Fault::UnsafeRelease || fault == Fault::Agc));
+    assert(state->presented == unsigned(fallback || recovered || presented));
     assert(state->post_decode_refresh_x100 == (presented ? 12000u : 0u));
     assert(state->latency_calls == state->presented);
     assert(bool(connection_terminated) == !state->presented);
@@ -578,8 +614,10 @@ static void native_dispatch()
     regional_motion();
     strcpy(storage::g_paths.performance, ".");
     for (auto codec : {0u, 3u})
-        for (auto fault : {Fault::None, Fault::Import, Fault::Agc, Fault::Refresh, Fault::Motion,
-                           Fault::Submit, Fault::Scanout, Fault::Supersede, Fault::Release})
+        for (auto fault :
+             {Fault::None, Fault::Import, Fault::Agc, Fault::Refresh, Fault::Motion, Fault::Submit,
+              Fault::Scanout, Fault::Supersede, Fault::Release, Fault::Stale, Fault::Alias,
+              Fault::NoSubmit, Fault::Timeout, Fault::UnsafeRelease})
             native_route(codec, fault);
     for (bool hevc : {false, true})
         for (auto mode : {framegen::Mode::Control, framegen::Mode::Hold, framegen::Mode::Redraw})

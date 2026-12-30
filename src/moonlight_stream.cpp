@@ -3917,6 +3917,7 @@ static void *video_present_thread(void *context)
     } owner{state};
     auto &generation = owner.session;
     bool checked = false;
+    bool post_decode_started = false;
 #endif
     unsigned failures = 0;
     uint64_t last_scanout_us = 0, repeated = 0;
@@ -4184,14 +4185,27 @@ static void *video_present_thread(void *context)
         {
             NativeFrameWait wait{state, current, vrr_repeats, decisions};
             if (show_post_decode(generation, wait, scanout_trace))
+            {
+                post_decode_started = true;
                 continue;
-            // The failed presenter is now drained and closed.
+            }
             ++state->present_errors;
-            state->present_result.store(-1, std::memory_order_relaxed);
             if (current.trace)
                 current.trace->outcome = 3;
             ++state->not_displayed;
             NativeFrameWait::release(&wait);
+            // present() drained Vulkan and closed the imported pool. Never
+            // reuse the failed lease or retry Vulkan in this worker. AGC
+            // opens lazily on the next decoded picture after a clean release.
+            if (!post_decode_started && generation.close())
+            {
+                LOGI("Post-decode first picture failed, resuming standard native playback");
+                stream_pacer.resume(monotonic_us());
+                decisions.record(current.frame, current.pts_us, monotonic_us(), 0,
+                                 "startup-fallback");
+                continue;
+            }
+            state->present_result.store(-1, std::memory_order_relaxed);
             fail_stream(-1);
             return nullptr;
         }

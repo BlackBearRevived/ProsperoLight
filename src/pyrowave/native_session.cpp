@@ -105,6 +105,7 @@ struct NativeSession::Impl
     uint32_t epoch{};
     bool owns_output{};
     bool motion_available{};
+    bool first_real{true};
 
     void show(const Picture &picture, native_agc_metrics_t hud, const Callbacks &cb,
               Receipt &receipt);
@@ -235,7 +236,8 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
     sample.jitter_us = stage.arrivals.jitter_us;
     sample.cap_us = probe::ArrivalWindow::source_cap_us;
 
-    refresh.observe(sample.dequeue_us, ps5_presentation_stats(), stage);
+    const auto baseline = ps5_presentation_stats();
+    refresh.observe(sample.dequeue_us, baseline, stage);
     sample.measured_x100 = refresh.measured;
     receipt.refresh_x100 = selected;
     hud.stream_width = presenter.output_extent().width;
@@ -292,16 +294,50 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
     sample.planned_real =
         stage.phase.first_possible(sample.target_us, probe::display_period(selected));
 
+    // VideoOut can still report the connecting screen's last flip. The new
+    // WSI starts numbering at one, so even an equal argument can be stale.
+    unsigned ignored = 0;
+    PresentationStats last{};
+    const auto report = [&](const char *reason, const PresentationStats &out, uint64_t at)
+    {
+        log_line("Native VideoOut %s first=%u frame=%d mode=%s want=%llu shown=%llu "
+                 "count=%llu submitted=%llu failures=%llu available=%u vblank=%llu "
+                 "base_valid=%u base_arg=%llu base_count=%llu base_submitted=%llu "
+                 "ignored=%u elapsed_us=%llu",
+                 reason, unsigned(first_real), picture.frame, probe::name(mode),
+                 (unsigned long long)receipt.argument, (unsigned long long)out.shown,
+                 (unsigned long long)out.flip_count, (unsigned long long)out.submitted,
+                 (unsigned long long)out.failed, unsigned(out.available),
+                 (unsigned long long)out.vblanks, unsigned(baseline.available),
+                 (unsigned long long)baseline.shown, (unsigned long long)baseline.flip_count,
+                 (unsigned long long)baseline.submitted, ignored,
+                 (unsigned long long)(at - receipt.submitted_us));
+    };
     const auto poll = [&]
     {
         const auto before = now();
-        const auto out = ps5_probe_stats();
+        auto out = ps5_probe_stats();
+        last = out;
         const auto after = now();
+        if (first_real && !receipt.shown_us && out.available && !out.failed &&
+            out.shown >= receipt.argument &&
+            (out.submitted <= baseline.submitted || out.shown > receipt.argument ||
+             (baseline.available && out.shown == baseline.shown &&
+              out.flip_count == baseline.flip_count)))
+        {
+            // Hide old status from both the trace and optional-draw scheduler.
+            // Only the native first flip gets this bounded handoff grace.
+            ++ignored;
+            out.available = false;
+            return out;
+        }
         stage.trace.observe_previous(out, before, after);
         if (!receipt.shown_us && out.available && !out.failed && out.shown == receipt.argument)
         {
             receipt.shown_us = after;
             receipt.flip_count = out.flip_count;
+            if (first_real)
+                report("confirmed", out, after);
         }
         return out;
     };
@@ -316,11 +352,16 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
         const auto out = poll();
         if (receipt.shown_us)
             break;
-        if (out.failed || (out.available && out.shown > receipt.argument) ||
-            now() - receipt.submitted_us >= 100000)
+        const auto at = now();
+        const bool skipped = out.available && out.shown > receipt.argument;
+        if (out.failed || skipped || at - receipt.submitted_us >= 100000)
+        {
+            report(out.failed ? "submit-error" : skipped ? "skipped" : "timeout", last, at);
             fail("real flip was not confirmed");
+        }
         std::this_thread::sleep_for(std::chrono::microseconds(cb.poll_us));
     }
+    first_real = false;
 }
 } // namespace prosperolight::postdecode
 #endif

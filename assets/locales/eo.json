@@ -650,20 +650,18 @@
   "Predict (experimental)": "Antaŭdiro (eks.)",
   "LSFG Performance": "LSFG Rendimento",
   "LSFG Quality": "LSFG Kvalito",
-  "Frame generation test": "Testo de kadrogenerado",
   "60 Hz Control": "60 Hz Kontrolo",
   "120 Hz Redraw": "120 Hz Redesegno",
   "120 Hz Shadow": "120 Hz Simulado",
-  "Overrides Video until restart. Requires diagnostic logs.": "Anstataŭas la videoelekton ĝis restartigo. Postulas diagnozajn protokolojn.",
   "Repeat the last real frame at 120 Hz.": "Ripetas la lastan veran kadron je 120 Hz.",
   "Predict from past frames only when motion is clear.": "Antaŭdiras el pasintaj kadroj nur ĉe klara movo.",
   "Half-resolution motion tracking reduces GPU load.": "Spurado je duona distingivo malŝarĝas la GPU.",
   "Full-resolution motion tracking preserves detail.": "Spurado je plena distingivo konservas detalojn.",
   "Normal playback without frame generation.": "Normala ludado sen generado de kadroj.",
-  "Repeat frames or measure motion without showing predictions.": "Ripetas kadrojn aŭ mezuras movon sen montri antaŭdirojn.",
-  "Change this setting to stop the diagnostic test.": "Ŝanĝu la agordon por ĉesigi la teston.",
   "Requires": "Postulas",
   "Unavailable in this build": "Nedisponebla en ĉi tiu versio",
   "Extra delay": "Plia prokrasto",
-  "The picture Sunshine encodes. Set the TV output in Video.": "La bildo kodata de Sunshine. Agordu la eliron al la televidilo en Video."
+  "The picture Sunshine encodes. Set the TV output in Video.": "La bildo kodata de Sunshine. Agordu la eliron al la televidilo en Video.",
+  "Draw the same frame twice.": "Desegnas la saman kadron dufoje.",
+  "Measure motion without showing predictions.": "Mezuras movon sen montri antaŭdirojn."
 }

@@ -650,20 +650,18 @@
   "Predict (experimental)": "अनुमान (प्रयोग)",
   "LSFG Performance": "LSFG प्रदर्शन",
   "LSFG Quality": "LSFG गुणवत्ता",
-  "Frame generation test": "फ़्रेम निर्माण जाँच",
   "60 Hz Control": "60 Hz नियंत्रण",
   "120 Hz Redraw": "120 Hz फिर बनाएँ",
   "120 Hz Shadow": "120 Hz अनुकरण",
-  "Overrides Video until restart. Requires diagnostic logs.": "रीस्टार्ट तक वीडियो सेटिंग की जगह लागू होगा। डायग्नोस्टिक लॉग ज़रूरी हैं।",
   "Repeat the last real frame at 120 Hz.": "अंतिम असली फ़्रेम को 120 Hz पर दोहराएँ।",
   "Predict from past frames only when motion is clear.": "गति साफ़ होने पर ही पिछले फ़्रेम से अनुमान लगाएँ।",
   "Half-resolution motion tracking reduces GPU load.": "आधे रिज़ॉल्यूशन पर गति मापने से GPU का भार घटता है।",
   "Full-resolution motion tracking preserves detail.": "पूरे रिज़ॉल्यूशन पर गति मापने से बारीकियाँ बनी रहती हैं।",
   "Normal playback without frame generation.": "बिना नए फ़्रेम बनाए सामान्य प्लेबैक।",
-  "Repeat frames or measure motion without showing predictions.": "फ़्रेम दोहराएँ या अनुमान दिखाए बिना गति मापें।",
-  "Change this setting to stop the diagnostic test.": "जाँच रोकने के लिए यह सेटिंग बदलें।",
   "Requires": "आवश्यक",
   "Unavailable in this build": "इस संस्करण में उपलब्ध नहीं",
   "Extra delay": "अतिरिक्त देरी",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine द्वारा एन्कोड की गई तस्वीर। टीवी आउटपुट वीडियो में सेट करें।"
+  "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine द्वारा एन्कोड की गई तस्वीर। टीवी आउटपुट वीडियो में सेट करें।",
+  "Draw the same frame twice.": "एक ही फ़्रेम दो बार बनाएँ।",
+  "Measure motion without showing predictions.": "अनुमान दिखाए बिना गति मापें।"
 }

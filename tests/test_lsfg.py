@@ -30,33 +30,32 @@ def sequence(count=8):
 
 class LsfgTest(unittest.TestCase):
     @unittest.skipUnless(CXX, "requires Clang")
-    def test_video_preferences_and_temporary_tests(self):
+    def test_video_preferences_all_modes(self):
         source = r"""
 #include "pyrowave_probe.hpp"
 #include <cassert>
 #include <initializer_list>
 using namespace prosperolight::pyrowave::probe;
 int main() {
-    static_assert(resolve(0,0,false)==Mode::Off);
-    static_assert(resolve(1,0,false)==Mode::Hold);
-    static_assert(resolve(2,0,false)==Mode::Predict);
-    static_assert(resolve(99,0,true)==Mode::Off);
-    static_assert(resolve(2,1,true)==Mode::Control);
-    static_assert(resolve(2,2,true)==Mode::Redraw);
-    static_assert(resolve(2,3,true)==Mode::Shadow);
-    static_assert(resolve(2,3,false)==Mode::Predict);
+    static_assert(resolve(0)==Mode::Off);
+    static_assert(resolve(1)==Mode::Hold);
+    static_assert(resolve(2)==Mode::Predict);
+    static_assert(resolve(5)==Mode::Control);
+    static_assert(resolve(6)==Mode::Redraw);
+    static_assert(resolve(7)==Mode::Shadow);
+    static_assert(resolve(8)==Mode::Off);
     static_assert(eligible(60,1,true) && !eligible(60,2,true) && !eligible(60,1,false));
     static_assert(!shared_input(1920,1080,1920,1080,true,false));
     static_assert(!shared_input(1920,1080,1920,1080,false,true));
     static_assert(!shared_input(1920,1080,3840,2160,false,false));
     for(unsigned value : {3u,4u}) {
-        prosperolight::pyrowave::probe::select(value,false,false);
+        prosperolight::pyrowave::probe::select(value,false);
 #if PROSPEROLIGHT_LSFG
         assert(selected==Mode::Lsfg && flow_percent==(value==3?50:100));
 #else
         assert(selected==Mode::Hold);
 #endif
-        prosperolight::pyrowave::probe::select(value,true,true);
+        prosperolight::pyrowave::probe::select(value,true);
         assert(selected==Mode::Off);
     }
 }

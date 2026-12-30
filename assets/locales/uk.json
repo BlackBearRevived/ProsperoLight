@@ -650,20 +650,18 @@
   "Predict (experimental)": "Прогноз (експ.)",
   "LSFG Performance": "LSFG Швидкість",
   "LSFG Quality": "LSFG Якість",
-  "Frame generation test": "Тест генерації кадрів",
   "60 Hz Control": "60 Hz Контроль",
   "120 Hz Redraw": "120 Hz Повтор",
   "120 Hz Shadow": "120 Hz Симуляція",
-  "Overrides Video until restart. Requires diagnostic logs.": "Замінює параметр відео до перезапуску. Потрібні журнали діагностики.",
   "Repeat the last real frame at 120 Hz.": "Повтор останнього справжнього кадру при 120 Гц.",
   "Predict from past frames only when motion is clear.": "Прогноз за минулими кадрами лише за чіткого руху.",
   "Half-resolution motion tracking reduces GPU load.": "Пошук руху в половинній роздільності розвантажує GPU.",
   "Full-resolution motion tracking preserves detail.": "Пошук руху в повній роздільності зберігає деталі.",
   "Normal playback without frame generation.": "Звичайне відтворення без генерації кадрів.",
-  "Repeat frames or measure motion without showing predictions.": "Повтор кадрів або вимірювання руху без показу прогнозу.",
-  "Change this setting to stop the diagnostic test.": "Змініть параметр, щоб завершити тест.",
   "Requires": "Потрібно",
   "Unavailable in this build": "Недоступно в цій збірці",
   "Extra delay": "Додаткова затримка",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Зображення, яке кодує Sunshine. Вихід на ТБ налаштуйте в розділі «Відео»."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Зображення, яке кодує Sunshine. Вихід на ТБ налаштуйте в розділі «Відео».",
+  "Draw the same frame twice.": "Двічі відтворює той самий кадр.",
+  "Measure motion without showing predictions.": "Вимірює рух без показу прогнозу."
 }

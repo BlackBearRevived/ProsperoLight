@@ -41,7 +41,7 @@ struct HostPreferences
     bool reconnect = true;
     // Lowers and raises the bitrate of a running stream (auto_bitrate.hpp).
     bool auto_bitrate = false;
-    // Stable Video menu indices. Diagnostics are never persisted.
+    // Stable frame generation IDs, independent of picker order.
     unsigned frame_generation = 0;
 };
 constexpr unsigned kHostBitrateMax = 1000;
@@ -103,7 +103,7 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
     if (!ok || b[0] != 'P' || b[1] != 'L' || b[2] != 'H' || b[4] > 1 || b[5] > 2 || b[6] > 2 ||
         b[7] < 50 || b[7] > 100 || b[8] > 1 || b[9] > 1 || b[10] > 1 || b[11] > 2 || b[12] > 1 ||
         b[13] > 2 || b[14] > 1 || b[15] > 2 || b[16] > 1 || b[23] >= idle::kTimeoutCount ||
-        b[24] > 1 || b[25] > 1 || b[26] > 1 || b[27] > 4)
+        b[24] > 1 || b[25] > 1 || b[26] > 1 || b[27] > 7)
         return false;
     std::array<unsigned, 3> bitrates{};
     for (std::size_t i = 0; i < bitrates.size(); ++i)
@@ -150,7 +150,7 @@ inline bool host_preferences_save(const moonlight_config_host_t &host, const Hos
 {
     if (p.network_mode > NetworkMode::Remote || p.vrr > 2 || p.display > 2 || p.scale < 50 ||
         p.scale > 100 || p.fractional_refresh > 2 || p.commands_confirm > 2 ||
-        p.idle_timeout >= idle::kTimeoutCount || p.frame_generation > 4)
+        p.idle_timeout >= idle::kTimeoutCount || p.frame_generation > 7)
         return false;
     for (const unsigned bitrate : p.bitrate_mbps)
         if (bitrate > kHostBitrateMax)

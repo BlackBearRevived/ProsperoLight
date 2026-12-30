@@ -1761,7 +1761,7 @@ int main(int argc, char **argv)
 #else
             script.insert(script.end(), {right, down});
 #endif
-            visit(5); // Diagnostics
+            visit(4); // Diagnostics
             script.insert(script.end(), {right, enter, picture("general"), enter,
                                          picture("languages"), leave, down, picture("row-detail"),
                                          enter, picture("console-name"), leave, leave});
@@ -3491,12 +3491,25 @@ int main(int argc, char **argv)
         video.hdr_enabled = MOONLIGHT_HDR_OFF;
         video.chroma_sampling = MOONLIGHT_CHROMA_420;
         expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
-        session("framegen",
-                {settings, right, enter, down, down, down, down, picture("off"), right,
-                 picture("hold"), right, picture("predict"), right, leave, leave},
+        session("framegen", {settings, right,
+                             enter,    down,
+                             down,     down,
+                             down,     picture("off"),
+                             right,    picture("control"),
+                             right,    picture("hold"),
+                             right,    picture("redraw"),
+                             right,    picture("shadow"),
+                             right,    picture("predict"),
+                             right,    leave,
+                             leave},
                 "", &video);
         expect(prosperolight::host_preferences(&pc).frame_generation == 0,
                "Without the DLL, stepping past Predict skips both LSFG modes and wraps to Off");
+        session("framegen-shadow",
+                {settings, right, enter, down, down, down, down, left, left, leave, leave}, "",
+                &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 7,
+               "Video saves Shadow without logging or the DLL");
         expect(prosperolight::host_preferences_save(pc, saved) &&
                    moonlight::save_presentation_mode(pacing),
                "restore video preferences");

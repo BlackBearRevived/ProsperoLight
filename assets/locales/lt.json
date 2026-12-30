@@ -650,20 +650,18 @@
   "Predict (experimental)": "Prognozė (eksp.)",
   "LSFG Performance": "LSFG Našumas",
   "LSFG Quality": "LSFG Kokybė",
-  "Frame generation test": "Kadrų kūrimo bandymas",
   "60 Hz Control": "60 Hz Kontrolė",
   "120 Hz Redraw": "120 Hz Kartojimas",
   "120 Hz Shadow": "120 Hz Imitacija",
-  "Overrides Video until restart. Requires diagnostic logs.": "Pakeičia vaizdo nuostatą iki paleidimo iš naujo. Reikia diagnostikos žurnalų.",
   "Repeat the last real frame at 120 Hz.": "Kartoja paskutinį tikrą kadrą 120 Hz dažniu.",
   "Predict from past frames only when motion is clear.": "Prognozuoja iš ankstesnių kadrų tik esant aiškiam judesiui.",
   "Half-resolution motion tracking reduces GPU load.": "Sekimas perpus mažesne raiška tausoja GPU.",
   "Full-resolution motion tracking preserves detail.": "Sekimas visa raiška išsaugo detales.",
   "Normal playback without frame generation.": "Įprastas atkūrimas be kadrų kūrimo.",
-  "Repeat frames or measure motion without showing predictions.": "Kartoja kadrus arba matuoja judesį nerodydamas prognozių.",
-  "Change this setting to stop the diagnostic test.": "Pakeiskite nuostatą, kad sustabdytumėte bandymą.",
   "Requires": "Reikia",
   "Unavailable in this build": "Šioje versijoje nėra",
   "Extra delay": "Papildoma delsa",
-  "The picture Sunshine encodes. Set the TV output in Video.": "„Sunshine“ koduojamas vaizdas. TV išvestį nustatykite skiltyje „Vaizdas“."
+  "The picture Sunshine encodes. Set the TV output in Video.": "„Sunshine“ koduojamas vaizdas. TV išvestį nustatykite skiltyje „Vaizdas“.",
+  "Draw the same frame twice.": "Tą patį kadrą piešia du kartus.",
+  "Measure motion without showing predictions.": "Matuoja judesį nerodydamas prognozių."
 }

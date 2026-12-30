@@ -650,20 +650,18 @@
   "Predict (experimental)": "Dự đoán (thử)",
   "LSFG Performance": "LSFG Hiệu năng",
   "LSFG Quality": "LSFG Chất lượng",
-  "Frame generation test": "Thử tạo khung hình",
   "60 Hz Control": "60 Hz Đối chứng",
   "120 Hz Redraw": "120 Hz Vẽ lại",
   "120 Hz Shadow": "120 Hz Mô phỏng",
-  "Overrides Video until restart. Requires diagnostic logs.": "Ghi đè cài đặt video đến khi khởi động lại. Cần bật nhật ký chẩn đoán.",
   "Repeat the last real frame at 120 Hz.": "Lặp lại khung hình thật cuối cùng ở 120 Hz.",
   "Predict from past frames only when motion is clear.": "Dự đoán từ khung hình trước khi chuyển động rõ ràng.",
   "Half-resolution motion tracking reduces GPU load.": "Theo dõi ở nửa độ phân giải để giảm tải GPU.",
   "Full-resolution motion tracking preserves detail.": "Theo dõi ở độ phân giải đầy đủ để giữ chi tiết.",
   "Normal playback without frame generation.": "Phát bình thường, không tạo khung hình.",
-  "Repeat frames or measure motion without showing predictions.": "Lặp khung hình hoặc đo chuyển động mà không hiển thị dự đoán.",
-  "Change this setting to stop the diagnostic test.": "Đổi cài đặt này để dừng thử nghiệm.",
   "Requires": "Yêu cầu",
   "Unavailable in this build": "Không có trong bản này",
   "Extra delay": "Độ trễ tăng thêm",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Hình ảnh do Sunshine mã hóa. Đặt đầu ra TV trong Video."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Hình ảnh do Sunshine mã hóa. Đặt đầu ra TV trong Video.",
+  "Draw the same frame twice.": "Vẽ cùng một khung hình hai lần.",
+  "Measure motion without showing predictions.": "Đo chuyển động mà không hiển thị dự đoán."
 }

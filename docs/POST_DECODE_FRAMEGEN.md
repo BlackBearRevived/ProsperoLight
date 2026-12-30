@@ -49,6 +49,8 @@ An unsupported configuration or failed import leaves standard native presentatio
 
 ### Timing and fallback
 
+All modes are per-PC settings under **Video → Frame generation**. Logging only controls whether measurements are saved.
+
 * Off preserves the usual codec path. Control uses the shared renderer at 60 Hz. Hold uses it at 120 Hz. Redraw measures a second identical draw. Shadow runs the estimator and records opportunities. Predict can spend one eligible refresh on a forecast.
 * Presentation uses the existing real-frame pacer. The prototype adds no frame queue, fixed lookahead or wait for a successor. GPU work, conversion, display handoff and contention still have costs.
 * Eligibility requires a fixed measured refresh. On native video, a full one-second sample is required before predictions can start. Input release or reversal can veto a draw. Stops, recovery epochs, incomplete pictures, missing confirmations and stale analysis prevent unsafe reuse.
@@ -93,7 +95,7 @@ Two older pictures supplied to an ordinary midpoint interpolator yield an image 
 
 ## Build and verification
 
-See the [Video and Diagnostics settings](USER_GUIDE.md#frame-generation) for setup. Standard Vulkan builds include all modes. Use `make app LSFG=0` to build without the private-resource adapter, or `make app POST_DECODE_FRAMEGEN=0` for the standard codec paths alone. The per-PC setting is local. No host changes are required. Enable diagnostic logs to retain traces.
+See the [Video settings](USER_GUIDE.md#frame-generation) for setup. Standard Vulkan builds include all modes. Use `make app LSFG=0` to build without the private-resource adapter, or `make app POST_DECODE_FRAMEGEN=0` for the standard codec paths alone. The per-PC setting is local. No host changes are required. Enable diagnostic logs to retain traces.
 
 ### Host tests
 

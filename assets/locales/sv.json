@@ -650,20 +650,18 @@
   "Predict (experimental)": "Förutsägelse (exp.)",
   "LSFG Performance": "LSFG Prestanda",
   "LSFG Quality": "LSFG Kvalitet",
-  "Frame generation test": "Testa bildgenerering",
   "60 Hz Control": "60 Hz Kontroll",
   "120 Hz Redraw": "120 Hz Rita om",
   "120 Hz Shadow": "120 Hz Simulering",
-  "Overrides Video until restart. Requires diagnostic logs.": "Ersätter videovalet tills du startar om. Kräver diagnostikloggar.",
   "Repeat the last real frame at 120 Hz.": "Upprepar senaste riktiga bilden vid 120 Hz.",
   "Predict from past frames only when motion is clear.": "Förutsäger utifrån tidigare bilder vid tydlig rörelse.",
   "Half-resolution motion tracking reduces GPU load.": "Spårning med halv upplösning avlastar grafikkortet.",
   "Full-resolution motion tracking preserves detail.": "Spårning med full upplösning bevarar detaljer.",
   "Normal playback without frame generation.": "Normal uppspelning utan bildgenerering.",
-  "Repeat frames or measure motion without showing predictions.": "Upprepar bilder eller mäter rörelse utan att visa förutsägelser.",
-  "Change this setting to stop the diagnostic test.": "Ändra valet för att avsluta testet.",
   "Requires": "Kräver",
   "Unavailable in this build": "Saknas i den här versionen",
   "Extra delay": "Extra fördröjning",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Bilden som Sunshine kodar. Ange TV-utgång under Video."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Bilden som Sunshine kodar. Ange TV-utgång under Video.",
+  "Draw the same frame twice.": "Ritar samma bild två gånger.",
+  "Measure motion without showing predictions.": "Mäter rörelse utan att visa förutsägelser."
 }

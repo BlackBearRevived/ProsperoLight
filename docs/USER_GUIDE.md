@@ -370,7 +370,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 | --- | --- | --- |
 | **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
 | **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
-| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs, logs and frame generation tests | **General** · Language, console name and profiles (when available) |
+| **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
 Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross** toggles switches and selects actions. Changes save automatically. Open **General → Language** to follow the console language or select one of 31 languages. A check mark shows the saved choice. Press **Cross** to apply a change or **Circle** to return to General without changing it.
 
@@ -383,13 +383,16 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 Select the PC you want to play on, then open **Settings → Video → Frame generation**. The default is **Off**. The choice is saved for that PC and takes effect at the next connection. **Reset PC settings** clears it. The Video page also contains the settings previously under Display & VRR.
 
 1. In **Stream quality**, choose 1080p, 60 FPS, HDR Off (8-bit SDR) and 4:2:0. The PC still sends 60 FPS.
-2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
+2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV for the 120 Hz modes. Control uses 60 Hz. Leave VRR off.
 3. Choose a mode below. If a game overrides a required stream setting or the negotiated format is incompatible, generation stays inactive. Your saved preference remains available for other games.
 
 | Video choice | What you see | When to use it |
 | --- | --- | --- |
 | **Off** | The standard presentation path for the codec | Default, including HDR, 10-bit SDR, 4:4:4, VRR and higher resolutions |
+| **60 Hz Control** | Real frames through the shared presenter at 60 Hz | Compare the shared presenter with Off on the same stream |
 | **Hold** | The latest real picture stays visible until another arrives, normally two refreshes | Compare responsiveness at 120 Hz without generating pictures |
+| **120 Hz Redraw** | The same picture drawn twice | Check how a second draw affects pacing without introducing new motion |
+| **120 Hz Shadow** | Real frames while the motion estimator runs in the background | Compare with Predict to isolate the effect of displaying predictions |
 | **Predict (experimental)** | The client estimates motion from earlier real pictures and projects it into an available refresh | Try lower delay without an extra file. The client skips uncertain predictions. Fast changes can look uneven. |
 | **LSFG Performance** | Interpolation with 50% flow resolution | Reduce GPU work while targeting 120 FPS |
 | **LSFG Quality** | Interpolation with 100% flow resolution | Prefer finer motion detail when GPU time permits |
@@ -402,16 +405,7 @@ Both LSFG modes use the same scheduler and full-size output. They need the next 
 
 Both show only real frames at 120 Hz. **Hold** skips motion estimation. **Shadow** runs the estimator and records when Predict would have generated a frame. Use Shadow to check whether a hitch also occurs when predictions stay off screen. For everyday playback with the same real-frame cadence and less GPU work, choose Hold.
 
-Enable diagnostic logs and open **Settings → Diagnostics → Frame generation test** to temporarily override Video.
-
-| Test | What you see |
-| --- | --- |
-| **Off** | The saved Video choice for this PC |
-| **60 Hz Control** | The shared presenter showing real frames at 60 Hz |
-| **120 Hz Redraw** | A second draw of the same picture to measure rendering cost |
-| **120 Hz Shadow** | Real frames at 120 Hz while prediction decisions are logged |
-
-Changing the Video choice, disabling logs or restarting clears the override. Normal frame generation works with logs off.
+All eight choices are saved under **Video**. Recording logs is optional. Enable **Settings → Diagnostics → Diagnostic logs** to save measurements. Changing logging or restarting the app leaves your Video choice intact.
 
 The shared presenter runs after PyroWave, H.264 or HEVC decoding. PyroWave has prior PS5 results. The integrated menu and native hardware decoder paths still need console validation. See [how prediction and fallback work](POST_DECODE_FRAMEGEN.md).
 
@@ -426,7 +420,7 @@ The shared presenter runs after PyroWave, H.264 or HEVC decoding. PyroWave has p
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Bitrate suggestions** | On by default. After a stream, ProsperoLight may [suggest another bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions). Turn it off to stop these questions |
-| **Frame generation** | [Off, Hold, Predict, LSFG Performance or LSFG Quality](#frame-generation), saved per PC |
+| **Frame generation** | [Off, Control, Hold, Redraw, Shadow, Predict, LSFG Performance or LSFG Quality](#frame-generation), saved per PC |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR at 60 Hz** | Off by default, Paced+VRR only. Streams up to 60 FPS use VRR at 60 Hz instead of 120 Hz. Turn it on when the TV switches to 1440p for a 4K stream, because it has 4K at 60 Hz but not at 120 Hz. On a 4K120 TV leave it off: 120 Hz has lower latency |

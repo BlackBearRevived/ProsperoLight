@@ -22,12 +22,6 @@ using namespace hui;
 using gfx::Color;
 using gfx::Rect;
 
-std::array<const char *, 5> frame_generation_labels()
-{
-    return {i18n::tr("Off"), i18n::tr("Hold frame"), i18n::tr("Predict (experimental)"),
-            i18n::tr("LSFG Performance"), i18n::tr("LSFG Quality")};
-}
-
 void SettingsMenu::finish(Topic topic, const char *title, const ui::Form &form)
 {
     auto &page = pages[topic];
@@ -1088,26 +1082,21 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         if (form_.focus_id() == kFrameGeneration)
         {
             const auto &row = *form_.row(kFrameGeneration);
-            const auto labels = frame_generation_labels();
             const auto selected = static_cast<size_t>(row.choice.index());
             caption(row.label.c_str());
-            for (size_t i = 0; i < labels.size(); ++i)
+            for (size_t i = 0; i < std::size(frame_choices); ++i)
             {
                 const bool locked = row.disabled || i >= row.choice.options().size();
                 const auto ink = locked          ? t.text_muted.with_alpha(0.65f)
                                  : i == selected ? t.primary
                                                  : t.text;
-                const float y = top + 73.0f + 43.0f * float(i);
+                const float y = top + 62.0f + 32.0f * float(i);
                 if (i == selected)
                     list.line(left, y - 9.0f, left, y + 9.0f, 4.0f, ink);
-                paint.bounded_label(labels[i], left + 18.0f, y, 25.0f, ink, width - 18.0f);
+                paint.bounded_label(i18n::tr(frame_choices[i].label), left + 18.0f, y, 24.0f, ink,
+                                    width - 18.0f);
             }
-            const char *const details[] = {"Normal playback without frame generation.",
-                                           "Repeat the last real frame at 120 Hz.",
-                                           "Predict from past frames only when motion is clear.",
-                                           "Half-resolution motion tracking reduces GPU load.",
-                                           "Full-resolution motion tracking preserves detail."};
-            note(294.0f, i18n::tr(details[selected]), 3);
+            note(312.0f, i18n::tr(frame_choices[selected].help), 3);
             break;
         }
         caption(i18n::tr("TV output"));
@@ -1218,12 +1207,6 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         heading(i18n::tr("Performance statistics"));
         shortcut(146.0f, ui::Button::r1, i18n::tr("Statistics"));
         shortcut(218.0f, ui::Button::options, i18n::tr("Stream menu"));
-        if (form_.focus_id() == kFrameTest)
-        {
-            note(300.0f, i18n::tr("Repeat frames or measure motion without showing predictions."),
-                 3);
-            break;
-        }
         if (form_.focus_id() == kStatisticsGraphs || form_.focus_id() == kGraphWindow)
         {
             divider(353.0f);

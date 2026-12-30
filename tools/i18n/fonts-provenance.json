@@ -1,16 +1,16 @@
 {
   "fonts": {
-    "NotoSans": "6705ac3a807c23ffa176bdc7117a481e8045ab48751eb618006799c29686de01",
-    "NotoSansArabic": "b886e03c0253f2c5f9ddd071352392d698c4b33eef495d2ab4343bc49acae11a",
-    "NotoSansHebrew": "d00a81e07c0520aad6a096ebc554818db7327a40f274fff6e02c9e9f22859941",
-    "NotoSansDevanagari": "b17558ae6ea6edcc31fb8c20e296ec4f159da5b58112fe29a1efb23e1a623b67",
-    "NotoSansTamil": "de1766596be80c440e2f42830b9c69a03bf1475500966c25b9064a6a728b43a1",
-    "NotoSansThai": "6eaf579999a2678abe9213bf78f8bd7cf0d6197dabbfa48d0d7d4ef0ccc3f6e8",
-    "NotoSansSC": "9f3cf01b6f356d1f7833722de441768429ef868353a6d9c85538194b4309c3eb",
-    "NotoSansTC": "8975c641dfa6c6bde2d43933a4c284e4d71889e17f3bbcfe727ef886c0129afc",
-    "NotoSansJP": "8036cd4cb2a45946c3b7fd6192bfecb70256fbca46ff6824a5c6d608089ee695",
-    "NotoSansKR": "a5098cdf1ada8e43b5f5fd1c8ed3b595f94cee31738f2a1ebe601762d9a198d6"
+    "NotoSans": "3575d165990919f1d9e327f3c5bfd356226239046865e8db48c2218538801268",
+    "NotoSansArabic": "1c0ccba2a5823e4cce336a87ed9d93f92d3425533d51dd6ab19560a58fabc855",
+    "NotoSansHebrew": "99070fdd2c039037196032dbc4effcb9316b3eaead2acad4da5a5855ec4b5267",
+    "NotoSansDevanagari": "bb39366e87ae974fd10125eee348d52a773b7f31c5e3201d6e70a62b0dd2b178",
+    "NotoSansTamil": "267d0936e89155b8c544465bd5936a939075e3e218c25bc144bd119d695ddc71",
+    "NotoSansThai": "17a9cc4648e04a71bc06da65a87cede3527196faee086c0d13ebdf263ee54580",
+    "NotoSansSC": "75bdc7202a645e8f748a9009ccf4101e6b106fb478f471ec34e54bda89597daf",
+    "NotoSansTC": "1d8b266f03477c58248865359299de95506ad0e0c663203e23fdb22496f17e00",
+    "NotoSansJP": "9ac516f337481fc353e48d4af22934230c9fc7fb4f8986db2ee6999657e2ae1f",
+    "NotoSansKR": "60ba2f471736506ae65c26b6cea28bc56ede3e9568d987f399f30b775c3c642a"
   },
   "shaped_glyphs": 1240,
-  "codepoints": 3163
+  "codepoints": 3157
 }

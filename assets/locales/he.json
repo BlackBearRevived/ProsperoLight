@@ -650,20 +650,18 @@
   "Predict (experimental)": "חיזוי (ניסיוני)",
   "LSFG Performance": "LSFG ביצועים",
   "LSFG Quality": "LSFG איכות",
-  "Frame generation test": "בדיקת יצירת פריימים",
   "60 Hz Control": "60 Hz בקרה",
   "120 Hz Redraw": "120 Hz ציור מחדש",
   "120 Hz Shadow": "120 Hz הדמיה",
-  "Overrides Video until restart. Requires diagnostic logs.": "מחליף את הגדרת הווידאו עד להפעלה מחדש. נדרשים יומני אבחון.",
   "Repeat the last real frame at 120 Hz.": "הצגה חוזרת של הפריים האמיתי האחרון בקצב 120 הרץ.",
   "Predict from past frames only when motion is clear.": "חיזוי לפי פריימים קודמים רק כשהתנועה ברורה.",
   "Half-resolution motion tracking reduces GPU load.": "מעקב בחצי רזולוציה מפחית עומס גרפי.",
   "Full-resolution motion tracking preserves detail.": "מעקב ברזולוציה מלאה שומר על הפרטים.",
   "Normal playback without frame generation.": "נגינה רגילה ללא יצירת פריימים.",
-  "Repeat frames or measure motion without showing predictions.": "חזרה על פריימים או מדידת תנועה ללא הצגת תחזיות.",
-  "Change this setting to stop the diagnostic test.": "שינוי ההגדרה יפסיק את הבדיקה.",
   "Requires": "נדרש",
   "Unavailable in this build": "לא זמין בגרסה זו",
   "Extra delay": "השהיה נוספת",
-  "The picture Sunshine encodes. Set the TV output in Video.": "התמונה המקודדת על ידי Sunshine. פלט הטלוויזיה מוגדר בוידאו."
+  "The picture Sunshine encodes. Set the TV output in Video.": "התמונה המקודדת על ידי Sunshine. פלט הטלוויזיה מוגדר בוידאו.",
+  "Draw the same frame twice.": "ציור אותו פריים פעמיים.",
+  "Measure motion without showing predictions.": "מדידת תנועה ללא הצגת תחזיות."
 }

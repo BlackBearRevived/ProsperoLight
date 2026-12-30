@@ -650,20 +650,18 @@
   "Predict (experimental)": "Vorhersage (exp.)",
   "LSFG Performance": "LSFG Leistung",
   "LSFG Quality": "LSFG Qualität",
-  "Frame generation test": "Bilderzeugung testen",
   "60 Hz Control": "60 Hz Referenz",
   "120 Hz Redraw": "120 Hz Wiederholung",
   "120 Hz Shadow": "120 Hz Simulation",
-  "Overrides Video until restart. Requires diagnostic logs.": "Ersetzt die Videoeinstellung bis zum Neustart. Diagnoseprotokolle nötig.",
   "Repeat the last real frame at 120 Hz.": "Wiederholt das letzte echte Bild bei 120 Hz.",
   "Predict from past frames only when motion is clear.": "Nutzt frühere Bilder zur Vorhersage bei eindeutiger Bewegung.",
   "Half-resolution motion tracking reduces GPU load.": "Halbe Auflösung bei der Bewegungssuche entlastet die GPU.",
   "Full-resolution motion tracking preserves detail.": "Volle Auflösung bei der Bewegungssuche erhält Details.",
   "Normal playback without frame generation.": "Normale Wiedergabe ohne Bilderzeugung.",
-  "Repeat frames or measure motion without showing predictions.": "Bilder wiederholen oder Bewegung messen, ohne Vorhersagen anzuzeigen.",
-  "Change this setting to stop the diagnostic test.": "Ändern beendet den Diagnosetest.",
   "Requires": "Erforderlich",
   "Unavailable in this build": "In dieser Version nicht verfügbar",
   "Extra delay": "Zusatzverzögerung",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Das Bild, das Sunshine kodiert. Den TV-Ausgang unter „Video“ einstellen."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Das Bild, das Sunshine kodiert. Den TV-Ausgang unter „Video“ einstellen.",
+  "Draw the same frame twice.": "Zeichnet dasselbe Bild zweimal.",
+  "Measure motion without showing predictions.": "Misst Bewegung, ohne Vorhersagen anzuzeigen."
 }

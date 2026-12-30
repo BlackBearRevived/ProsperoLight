@@ -24,18 +24,11 @@ enum class Mode
 };
 
 // Resolve the saved PC preference once before starting the video callbacks.
-// The diagnostic override lasts until the launcher clears it or exits.
-inline unsigned diagnostic = 0;
 inline Mode selected = Mode::Off;
 inline unsigned flow_percent = 100;
 
-constexpr Mode resolve(unsigned video, unsigned test, bool logs)
+constexpr Mode resolve(unsigned video)
 {
-    if (test && logs)
-    {
-        constexpr Mode tests[] = {Mode::Off, Mode::Control, Mode::Redraw, Mode::Shadow};
-        return test <= 3 ? tests[test] : Mode::Off;
-    }
     switch (video)
     {
     case 1:
@@ -49,14 +42,20 @@ constexpr Mode resolve(unsigned video, unsigned test, bool logs)
 #else
         return Mode::Hold;
 #endif
+    case 5:
+        return Mode::Control;
+    case 6:
+        return Mode::Redraw;
+    case 7:
+        return Mode::Shadow;
     default:
         return Mode::Off;
     }
 }
 
-inline void select(unsigned preference, bool logs, bool automated)
+inline void select(unsigned preference, bool automated)
 {
-    selected = automated ? Mode::Off : resolve(preference, diagnostic, logs);
+    selected = automated ? Mode::Off : resolve(preference);
     flow_percent = preference == 3 ? 50 : 100;
 }
 

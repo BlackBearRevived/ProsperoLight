@@ -24,7 +24,7 @@ make lint
 make app POST_DECODE_FRAMEGEN=1
 ```
 
-Use `LSFG=0` to keep Hold, [Predict](POST_DECODE_FRAMEGEN.md) and diagnostics without Eden. Set `POST_DECODE_FRAMEGEN=0` to omit the feature. Use a prepared Linux checkout with a Vulkan 1.3 FP16 implementation, the Vulkan validation layer and the host test dependencies to check the native path.
+Use `LSFG=0` to keep Control, Hold, Redraw, Shadow and [Predict](POST_DECODE_FRAMEGEN.md) under Video without Eden. Set `POST_DECODE_FRAMEGEN=0` to omit the feature. Use a prepared Linux checkout with a Vulkan 1.3 FP16 implementation, the Vulkan validation layer and the host test dependencies to check the native path.
 
 ```sh
 python3 tools/pyrowave/check-lsfg.py --dll "/path/to/Lossless.dll" --validation --build-replay

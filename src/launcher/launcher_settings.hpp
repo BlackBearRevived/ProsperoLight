@@ -15,8 +15,24 @@
 namespace launcher
 {
 
-// The detail panel shows every mode. Only available entries enter the picker.
-std::array<const char *, 5> frame_generation_labels();
+// Stable profile IDs preserve the original choices even when the picker changes order.
+// Keep the two DLL-dependent entries last so the picker can omit them together.
+struct FrameChoice
+{
+    unsigned preference;
+    const char *label;
+    const char *help;
+};
+inline constexpr FrameChoice frame_choices[] = {
+    {0, "Off", "Normal playback without frame generation."},
+    {5, "60 Hz Control", "Normal playback without frame generation."},
+    {1, "Hold frame", "Repeat the last real frame at 120 Hz."},
+    {6, "120 Hz Redraw", "Draw the same frame twice."},
+    {7, "120 Hz Shadow", "Measure motion without showing predictions."},
+    {2, "Predict (experimental)", "Predict from past frames only when motion is clear."},
+    {3, "LSFG Performance", "Half-resolution motion tracking reduces GPU load."},
+    {4, "LSFG Quality", "Full-resolution motion tracking preserves detail."},
+};
 
 enum FormId
 {
@@ -86,7 +102,6 @@ enum FormId
     kHostReconnect,
     kHostAutoBitrate,
     kFrameGeneration,
-    kFrameTest,
     // The rows of one game's settings, in a form of their own.
     kGameResolution,
     kGameFrameRate,

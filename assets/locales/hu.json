@@ -650,20 +650,18 @@
   "Predict (experimental)": "Becslés (kísérleti)",
   "LSFG Performance": "LSFG Sebesség",
   "LSFG Quality": "LSFG Minőség",
-  "Frame generation test": "Képkockagenerálás tesztje",
   "60 Hz Control": "60 Hz Kontroll",
   "120 Hz Redraw": "120 Hz Újrarajzolás",
   "120 Hz Shadow": "120 Hz Szimuláció",
-  "Overrides Video until restart. Requires diagnostic logs.": "Újraindításig felülírja a videobeállítást. Naplózás szükséges.",
   "Repeat the last real frame at 120 Hz.": "120 Hz-en ismétli az utolsó valódi képkockát.",
   "Predict from past frames only when motion is clear.": "Csak egyértelmű mozgásnál becsül a korábbi képekből.",
   "Half-resolution motion tracking reduces GPU load.": "A fél felbontású követés kíméli a GPU-t.",
   "Full-resolution motion tracking preserves detail.": "A teljes felbontású követés megőrzi a részleteket.",
   "Normal playback without frame generation.": "Normál lejátszás képkockagenerálás nélkül.",
-  "Repeat frames or measure motion without showing predictions.": "Képet ismétel vagy mozgást mér a becslés megjelenítése nélkül.",
-  "Change this setting to stop the diagnostic test.": "A beállítás módosítása leállítja a tesztet.",
   "Requires": "Szükséges",
   "Unavailable in this build": "Ebben a verzióban nem érhető el",
   "Extra delay": "Többletkésés",
-  "The picture Sunshine encodes. Set the TV output in Video.": "A Sunshine által kódolt kép. A TV-kimenetet a Videó alatt állíthatja be."
+  "The picture Sunshine encodes. Set the TV output in Video.": "A Sunshine által kódolt kép. A TV-kimenetet a Videó alatt állíthatja be.",
+  "Draw the same frame twice.": "Kétszer rajzolja ki ugyanazt a képet.",
+  "Measure motion without showing predictions.": "Mozgást mér a becslés megjelenítése nélkül."
 }

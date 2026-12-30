@@ -170,13 +170,13 @@ int main(int argc,char **argv) {
  assert(p.auto_bitrate && !p.reconnect && p.idle_timeout==2 && p.idle_quit && (p.bitrate_mbps==Bitrates{40,300,0}));
  assert(!prosperolight::host_preferences(&b).auto_bitrate);
  assert(!p.frame_generation);
- for(unsigned mode=0;mode<=4;++mode){
+ for(unsigned mode=0;mode<=7;++mode){
     p.frame_generation=mode;
     assert(prosperolight::host_preferences_save(a,p));
     assert(prosperolight::host_preferences(&a).frame_generation==mode);
     assert(!prosperolight::host_preferences(&b).frame_generation);
  }
- p.frame_generation=5;
+ p.frame_generation=8;
  assert(!prosperolight::host_preferences_save(a,p));
  // A v9 file ends after the auto-bitrate byte. Upgrades must leave generation off.
  unsigned char v9[27]{};

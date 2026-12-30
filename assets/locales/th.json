@@ -650,20 +650,18 @@
   "Predict (experimental)": "คาดการณ์ (ทดลอง)",
   "LSFG Performance": "LSFG ประสิทธิภาพ",
   "LSFG Quality": "LSFG คุณภาพ",
-  "Frame generation test": "ทดสอบการสร้างเฟรม",
   "60 Hz Control": "60 Hz อ้างอิง",
   "120 Hz Redraw": "120 Hz วาดซ้ำ",
   "120 Hz Shadow": "120 Hz จำลอง",
-  "Overrides Video until restart. Requires diagnostic logs.": "ใช้แทนการตั้งค่าวิดีโอจนกว่าจะเริ่มใหม่ ต้องเปิดบันทึกการวินิจฉัย",
   "Repeat the last real frame at 120 Hz.": "แสดงเฟรมจริงล่าสุดซ้ำที่ 120 Hz",
   "Predict from past frames only when motion is clear.": "คาดการณ์จากเฟรมก่อนหน้าเมื่อการเคลื่อนไหวชัดเจนเท่านั้น",
   "Half-resolution motion tracking reduces GPU load.": "ติดตามที่ความละเอียดครึ่งหนึ่งเพื่อลดภาระ GPU",
   "Full-resolution motion tracking preserves detail.": "ติดตามที่ความละเอียดเต็มเพื่อรักษารายละเอียด",
   "Normal playback without frame generation.": "เล่นตามปกติโดยไม่สร้างเฟรม",
-  "Repeat frames or measure motion without showing predictions.": "แสดงเฟรมซ้ำหรือวัดการเคลื่อนไหวโดยไม่แสดงผลคาดการณ์",
-  "Change this setting to stop the diagnostic test.": "เปลี่ยนการตั้งค่านี้เพื่อหยุดการทดสอบ",
   "Requires": "ต้องใช้",
   "Unavailable in this build": "ไม่มีในรุ่นนี้",
   "Extra delay": "ความหน่วงเพิ่ม",
-  "The picture Sunshine encodes. Set the TV output in Video.": "ภาพที่ Sunshine เข้ารหัส ตั้งค่าสัญญาณทีวีในวิดีโอ"
+  "The picture Sunshine encodes. Set the TV output in Video.": "ภาพที่ Sunshine เข้ารหัส ตั้งค่าสัญญาณทีวีในวิดีโอ",
+  "Draw the same frame twice.": "วาดเฟรมเดิมสองครั้ง",
+  "Measure motion without showing predictions.": "วัดการเคลื่อนไหวโดยไม่แสดงผลคาดการณ์"
 }

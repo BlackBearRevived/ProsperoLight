@@ -8373,7 +8373,7 @@ configure_stream:
     if (result != GS_OK)
         goto done;
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
-    framegen::select(session_preferences.frame_generation, prosperolight_logs_enabled(),
+    framegen::select(session_preferences.frame_generation,
                      options && options->session_overrides.enabled);
 #endif
     panel_set_commands(gs_server, session_preferences);

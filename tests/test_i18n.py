@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class I18nTests(unittest.TestCase):
     def test_frame_generation_choices(self):
         keys = ["Frame generation", "Hold frame", "Predict (experimental)",
-                "LSFG Performance", "LSFG Quality", "Frame generation test",
+                "LSFG Performance", "LSFG Quality", "Draw the same frame twice.", "Measure motion without showing predictions.",
                 "60 Hz Control", "120 Hz Redraw", "120 Hz Shadow"]
         for path in (ROOT / "assets/locales").glob("*.json"):
             catalog = json.loads(path.read_text())

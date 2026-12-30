@@ -650,20 +650,18 @@
   "Predict (experimental)": "Ennustus (katse)",
   "LSFG Performance": "LSFG Jõudlus",
   "LSFG Quality": "LSFG Kvaliteet",
-  "Frame generation test": "Kaadrite loomise test",
   "60 Hz Control": "60 Hz Kontroll",
   "120 Hz Redraw": "120 Hz Kordus",
   "120 Hz Shadow": "120 Hz Simulatsioon",
-  "Overrides Video until restart. Requires diagnostic logs.": "Asendab videovaliku taaskäivituseni. Vajab diagnostikaloge.",
   "Repeat the last real frame at 120 Hz.": "Kordab viimast päris kaadrit sagedusel 120 Hz.",
   "Predict from past frames only when motion is clear.": "Ennustab varasemate kaadrite põhjal selge liikumise korral.",
   "Half-resolution motion tracking reduces GPU load.": "Poole eraldusvõimega jälgimine säästab GPU-d.",
   "Full-resolution motion tracking preserves detail.": "Täiseraldusvõimega jälgimine säilitab detailid.",
   "Normal playback without frame generation.": "Tavaline esitus kaadreid loomata.",
-  "Repeat frames or measure motion without showing predictions.": "Kordab kaadreid või mõõdab liikumist ennustusi näitamata.",
-  "Change this setting to stop the diagnostic test.": "Testi lõpetamiseks muuda seda sätet.",
   "Requires": "Vajalik",
   "Unavailable in this build": "Selles versioonis puudub",
   "Extra delay": "Lisaviivitus",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine'i kodeeritav pilt. Teleri väljundit muuda jaotises Video."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine'i kodeeritav pilt. Teleri väljundit muuda jaotises Video.",
+  "Draw the same frame twice.": "Joonistab sama kaadri kaks korda.",
+  "Measure motion without showing predictions.": "Mõõdab liikumist ennustusi näitamata."
 }

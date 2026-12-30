@@ -650,20 +650,18 @@
   "Predict (experimental)": "Voorspellen (exp.)",
   "LSFG Performance": "LSFG Prestaties",
   "LSFG Quality": "LSFG Kwaliteit",
-  "Frame generation test": "Beeldgeneratie testen",
   "60 Hz Control": "60 Hz Referentie",
   "120 Hz Redraw": "120 Hz Hertekenen",
   "120 Hz Shadow": "120 Hz Simulatie",
-  "Overrides Video until restart. Requires diagnostic logs.": "Vervangt de videokeuze tot de herstart. Diagnoselogboeken vereist.",
   "Repeat the last real frame at 120 Hz.": "Herhaalt het laatste echte beeld op 120 Hz.",
   "Predict from past frames only when motion is clear.": "Voorspelt bij duidelijke beweging op basis van eerdere beelden.",
   "Half-resolution motion tracking reduces GPU load.": "Volgen op halve resolutie ontlast de GPU.",
   "Full-resolution motion tracking preserves detail.": "Volgen op volledige resolutie behoudt details.",
   "Normal playback without frame generation.": "Normaal afspelen zonder beeldgeneratie.",
-  "Repeat frames or measure motion without showing predictions.": "Herhaalt beelden of meet beweging zonder voorspellingen te tonen.",
-  "Change this setting to stop the diagnostic test.": "Wijzig deze optie om de test te stoppen.",
   "Requires": "Vereist",
   "Unavailable in this build": "Niet beschikbaar in deze versie",
   "Extra delay": "Extra vertraging",
-  "The picture Sunshine encodes. Set the TV output in Video.": "Het beeld dat Sunshine codeert. Stel de tv-uitgang in onder Video."
+  "The picture Sunshine encodes. Set the TV output in Video.": "Het beeld dat Sunshine codeert. Stel de tv-uitgang in onder Video.",
+  "Draw the same frame twice.": "Tekent hetzelfde beeld twee keer.",
+  "Measure motion without showing predictions.": "Meet beweging zonder voorspellingen te tonen."
 }

@@ -644,5 +644,21 @@
   "Automatic bitrate": "Automatisk bithastighet",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Sänker bithastigheten när bildrutor går förlorade eller avkodningen halkar efter och höjer den sedan långsamt, aldrig över den du valt. Kräver Vibepollo på datorn.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Efter en sänkning stannar en ström över 500 Mbps på 500 eller lägre till nästa ström.",
-  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Datorn skickar varje bildruta som en enda slice, som är långsam att avkoda. Prova en lägre bithastighet eller en annan kodare på datorn, till exempel NVENC."
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "Datorn skickar varje bildruta som en enda slice, som är långsam att avkoda. Prova en lägre bithastighet eller en annan kodare på datorn, till exempel NVENC.",
+  "Test network": "Testa nätverket",
+  "Testing the network": "Testar nätverket",
+  "Trying %u Mbps": "Provar %u Mbps",
+  "Confirming %u Mbps": "Bekräftar %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Det tar ungefär 30 sekunder och ändrar ingenting.",
+  "The network test did not finish": "Nätverkstestet slutfördes inte",
+  "%u Mbps is reliable on this network": "%u Mbps är tillförlitligt i det här nätverket",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 kanske inte avkodar så mycket jämnt i 4K.",
+  "No reliable bitrate was found": "Ingen tillförlitlig bithastighet hittades",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Paket försvann eller blev sena vid alla bithastigheter. Använd en kabelanslutning och försök igen.",
+  "Network test cancelled": "Nätverkstestet avbröts",
+  "Nothing was changed.": "Ingenting ändrades.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Datorn svarar, men dess testpaket kommer inte fram. En brandvägg eller router kan blockera UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "Datorn strömmar eller testas. Försök igen när den är ledig.",
+  "This PC does not offer the network test.": "Den här datorn erbjuder inte nätverkstestet.",
+  "The PC stopped answering. Check its connection and try again.": "Datorn slutade svara. Kontrollera dess anslutning och försök igen."
 }

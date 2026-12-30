@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Test the network for PyroWave (#252).** **PCs → Test network** measures packet loss and delay at several bitrates, repeats the best with the packet bursts of a real stream, and shows the highest reliable one after about 30 seconds. **Use for this PC** saves it as that PC's PyroWave bitrate; nothing else changes. The PC needs Vibepollo 2.0.1 or newer with PyroWave available. See [USER_GUIDE.md](docs/USER_GUIDE.md#test-the-network-for-pyrowave).
+
 ## 1.000.440
 
 ### Upgrading from 1.000.420

@@ -20,6 +20,7 @@
 #include "stream_panel.hpp"
 #include "host_commands.hpp"
 #include "bitrate_suggestion.hpp"
+#include "network_test.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "mdns_packet.h"
@@ -6699,4 +6700,130 @@ TEST(ConnectingScreen, OnlyTheRowsThatChangeAreKeptForReconnecting)
     EXPECT_EQ(from, to);
     to.pop_back();
     EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
+}
+
+namespace network_test = moonlight::network_test;
+
+TEST(NetworkTest, PacketsAreExpectedWhenThePcSendsThem)
+{
+    // Vibepollo's sending loop (src/pyrowave_udp_probe.h), as the reference.
+    for (const unsigned kbps : {10000u, 150000u, 500000u, 950000u})
+        for (const unsigned fps : {0u, 60u, 119u, 120u})
+        {
+            network_test::Shape shape;
+            shape.kbps = kbps;
+            shape.fps = fps;
+            shape.pace_kbps = std::max(800000u, kbps);
+            const uint64_t expected = uint64_t(kbps) * 2000u / (8u * (1392u + 134u));
+            ASSERT_EQ(shape.packets(), expected);
+            uint32_t seq = 0;
+            const auto send_until = [&](uint64_t end, uint64_t at)
+            {
+                for (; seq < end; ++seq)
+                    ASSERT_EQ(shape.sent_us(seq), at) << kbps << " " << fps << " " << seq;
+            };
+            if (!fps)
+                for (unsigned tick = 0; tick < 2000; ++tick)
+                    send_until(expected * (tick + 1u) / 2000u, tick * 1000u);
+            const uint64_t frames = fps * 2u;
+            const uint64_t group = shape.pace_kbps / 8u / (1440u + 8u + 20u + 38u);
+            for (uint64_t frame = 0; frame < frames; ++frame)
+            {
+                const uint64_t end = expected * (frame + 1u) / frames;
+                for (uint64_t quantum = 0; seq < end; ++quantum)
+                    send_until(std::min(end, seq + group),
+                               2000000u * frame / frames + quantum * 1000u);
+            }
+            EXPECT_EQ(seq, expected);
+        }
+}
+
+TEST(NetworkTest, LossAndGrowingDelayFailAProbe)
+{
+    using network_test::Verdict;
+    network_test::Shape shape;
+    shape.kbps = 200000;
+    std::vector<uint32_t> clean(shape.packets());
+    for (uint32_t i = 0; i < clean.size(); ++i)
+        clean[i] = static_cast<uint32_t>(shape.sent_us(i)) + 70000u + i % 7u * 100u;
+    const auto verdict = [&](const std::vector<uint32_t> &arrivals, double elapsed = 2001.0)
+    { return judge(shape, network_test::score(shape, arrivals), shape.packets(), elapsed); };
+    // How far apart the two clocks are does not matter.
+    EXPECT_EQ(verdict(clean), Verdict::Pass);
+    EXPECT_NEAR(network_test::score(shape, clean).late_ms, 0.6, 0.01);
+
+    // A few packets lost together: under 0.1% of all, over 1% of their 100 ms.
+    auto gap = clean;
+    std::fill_n(gap.begin() + 5000, 25, network_test::kMissing);
+    EXPECT_LT(network_test::score(shape, gap).loss_percent, 0.1);
+    EXPECT_EQ(verdict(gap), Verdict::Doubtful);
+    // The last packets count too, although nothing comes after them.
+    auto tail = clean;
+    std::fill_n(tail.end() - 2000, 2000, network_test::kMissing);
+    EXPECT_EQ(verdict(tail), Verdict::Fail);
+    // A queue that grows while nothing is lost yet.
+    auto queue = clean;
+    for (uint32_t i = 0; i < queue.size(); ++i)
+        queue[i] += i;
+    EXPECT_EQ(verdict(queue), Verdict::Fail);
+    // The PC could not send it in time, or not all of it.
+    EXPECT_EQ(verdict(clean, 2100.0), Verdict::Doubtful);
+    EXPECT_NE(judge(shape, network_test::score(shape, clean), shape.packets() - 1u, 2000.0),
+              Verdict::Pass);
+    const std::vector<uint32_t> none(shape.packets(), network_test::kMissing);
+    EXPECT_EQ(verdict(none), Verdict::Fail);
+}
+
+TEST(NetworkTest, TheSearchEndsNearTheLimitOfTheNetwork)
+{
+    using network_test::Verdict;
+    unsigned probes = 0;
+    // spread and bursts: the most the network carries of each.
+    const auto search = [&](unsigned start, unsigned spread, unsigned bursts, unsigned link)
+    {
+        network_test::Search search(start, network_test::highest_mbps(link));
+        for (probes = 0; search.mbps(); ++probes)
+        {
+            EXPECT_EQ(search.mbps() % 10u, 0u);
+            EXPECT_LE(search.mbps(), network_test::highest_mbps(link));
+            search.report(search.mbps() <= (search.bursts() ? bursts : spread) ? Verdict::Pass
+                                                                               : Verdict::Fail);
+        }
+        EXPECT_LE(probes, network_test::Search::kProbes);
+        return search.result();
+    };
+    EXPECT_EQ(network_test::highest_mbps(0), 950u);
+    EXPECT_EQ(network_test::highest_mbps(2500), 950u);
+    EXPECT_EQ(network_test::highest_mbps(100), 90u);
+    // A clear network: straight to the top, from any setting.
+    for (const unsigned start : {1u, 20u, 150u, 500u, 1000u})
+    {
+        EXPECT_EQ(search(start, 1000, 1000, 1000), 900u) << start;
+        EXPECT_LE(probes, 9u);
+    }
+    // A limited one: at or under its limit and never far below, whatever the start.
+    for (unsigned limit = 30; limit <= 900; limit += 10)
+        for (const unsigned start : {20u, 150u, 500u, 1000u})
+        {
+            const unsigned found = search(start, limit, limit, 0);
+            EXPECT_LE(found, limit) << start;
+            EXPECT_GE(found + std::max(20u, limit / 5u), limit) << start;
+        }
+    // Bursts can fail where evenly spread packets pass: the bitrate goes down for them.
+    const unsigned found = search(150, 900, 400, 0);
+    EXPECT_GE(found, 300u);
+    EXPECT_LE(found, 400u);
+    EXPECT_EQ(search(500, 0, 0, 0), 0u);
+    EXPECT_EQ(search(500, 1000, 0, 0), 0u);
+
+    // One disturbance is asked about again and does not lower the result.
+    network_test::Search disturbed(150, 950);
+    for (unsigned i = 0; disturbed.mbps(); ++i)
+        disturbed.report(i == 1 ? Verdict::Doubtful : Verdict::Pass);
+    EXPECT_EQ(disturbed.result(), 900u);
+    // A stream sends a frame at 80% of the slower link, or as fast as its bitrate needs.
+    EXPECT_EQ(network_test::pace_kbps(300, 2500), 800000u);
+    EXPECT_EQ(network_test::pace_kbps(300, 0), 800000u);
+    EXPECT_EQ(network_test::pace_kbps(60, 100), 80000u);
+    EXPECT_EQ(network_test::pace_kbps(900, 1000), 900000u);
 }

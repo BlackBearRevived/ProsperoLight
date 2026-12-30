@@ -43,6 +43,8 @@ extern "C"
 #define GS_HOST_SLEEP_KNOWN (1u << 6)
 #define GS_HOST_SLEEP_SUPPORTED (1u << 7)
 #define GS_HOST_SLEEP_ALLOWED (1u << 8)
+// From the same reply: every part of the UDP network probe that network_probe.c uses.
+#define GS_HOST_NETWORK_TEST (1u << 9)
 
     typedef struct
     {
@@ -59,6 +61,7 @@ extern "C"
         int server_codec_mode_support;
         bool is_nvidia_software;
         unsigned host_capabilities;
+        unsigned host_link_mbps; // the PC's network link, 0 when it does not say
         gs_host_mode_t requested_mode;
         uint8_t mac[MOONLIGHT_WOL_MAC_BYTES];
         bool mac_valid;

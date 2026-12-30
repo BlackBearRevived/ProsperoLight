@@ -644,5 +644,21 @@
   "Automatic bitrate": "Automatic bitrate",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.",
-  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC."
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.",
+  "Test network": "Test network",
+  "Testing the network": "Testing the network",
+  "Trying %u Mbps": "Trying %u Mbps",
+  "Confirming %u Mbps": "Confirming %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "This takes about 30 seconds and changes nothing.",
+  "The network test did not finish": "The network test did not finish",
+  "%u Mbps is reliable on this network": "%u Mbps is reliable on this network",
+  "The PS5 may not decode this much smoothly at 4K.": "The PS5 may not decode this much smoothly at 4K.",
+  "No reliable bitrate was found": "No reliable bitrate was found",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Packets were lost or late at every bitrate. Use a wired connection and try again.",
+  "Network test cancelled": "Network test cancelled",
+  "Nothing was changed.": "Nothing was changed.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "The PC is streaming or being tested. Try again when it is free.",
+  "This PC does not offer the network test.": "This PC does not offer the network test.",
+  "The PC stopped answering. Check its connection and try again.": "The PC stopped answering. Check its connection and try again."
 }

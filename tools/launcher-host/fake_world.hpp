@@ -10,6 +10,7 @@
 #pragma once
 
 #include "host_sleep.h"
+#include "moonlight_backend.hpp"
 #include "moonlight_wol.hpp"
 
 #include <cstdint>
@@ -53,6 +54,10 @@ struct Pc
     bool sleep_allowed = true;
     host_sleep_result_t sleep_answer = HOST_SLEEP_ACCEPTED;
     bool stays_awake = false; // accepts the request and goes on answering
+    // A Vibepollo PC with PyroWave: what a network test of it finds.
+    bool network_test = false;
+    moonlight_network_outcome_t network_answer = MOONLIGHT_NETWORK_DONE;
+    unsigned network_mbps = 0;
     // What the last pairing request sent; empty when the PIN is typed on the PC.
     std::string sent_one_time_pin;
     std::string sent_passphrase;
@@ -73,6 +78,9 @@ void set_wake_failure(bool fails);
 int wake_sends();
 int wake_last_mac_valid();
 int sleep_requests(); // since reset_wake()
+int network_tests();
+// A network test waits at each stage until told to go on: trying, confirming, done.
+void advance_network_test();
 int refresh_calls();
 int library_calls();
 void set_library_failure(bool fails);

@@ -125,7 +125,28 @@ A PC saved by IPv6 address keeps it when a search finds the PC's IPv4 address. P
 - whether it still accepts this PS5's pairing;
 - the average response time of ten requests, with the fastest and slowest. A wide range points to an unsteady network, often Wi-Fi.
 
-It starts no stream and starts or closes no app. It does not measure speed or packet loss: play for a minute or more, and the launcher [suggests a bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions) when the stream gives a reason to.
+It starts no stream and starts or closes no app. It does not measure speed or packet loss: for PyroWave, [test the network](#test-the-network-for-pyrowave). For any codec, play for a minute or more, and the launcher [suggests a bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions) when the stream gives a reason to.
+
+### Test the network for PyroWave
+
+**PCs → Test network** finds the highest PyroWave bitrate that the network between the PC and this PS5 carries reliably. It takes about 30 seconds:
+
+1. The PC sends test packets for two seconds at a time, at several bitrates. The PS5 measures how many are lost and how late they arrive.
+2. The best bitrate, a little lowered, is repeated with the packet bursts of a real stream at your frame rate. It has to pass twice in a row.
+3. The result is shown with the bitrate you use now. **Use for this PC** saves it as this PC's PyroWave bitrate. **Not now** or **Circle** changes nothing.
+
+**Cancel** or **Circle** stops the test at any time. The test starts no stream and no app. Other codecs, other PCs and the main settings are never changed.
+
+The action appears for an online, paired PC that runs Vibepollo 2.0.1 or newer and can encode PyroWave. Sunshine and Apollo have no such test.
+
+| Message | What to do |
+|---|---|
+| **The PC answers, but its test packets do not arrive** | Allow Vibepollo's UDP traffic in the PC's firewall. Between networks, the router must let the PS5 and the PC exchange UDP packets. |
+| **The PC is streaming or being tested** | Close the stream on the other device, or wait a few seconds, and try again. |
+| **No reliable bitrate was found** | Use wired Ethernet and stop large downloads, then try again. |
+| **The PC stopped answering** | Use **Check connection**. |
+
+The test measures the network only. PyroWave above 500 Mbps can also be more than the PS5 decodes smoothly at 4K, so the result says so when it is that high. With **Diagnostic logs** on, the session log has a `network-test` line for each measurement.
 
 ### Naming your console
 

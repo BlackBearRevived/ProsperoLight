@@ -644,5 +644,21 @@
   "Automatic bitrate": "Bitrate tự động",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Giảm bitrate khi mất khung hình hoặc giải mã bị chậm, sau đó tăng dần lại, không bao giờ vượt mức bạn đã đặt. Cần Vibepollo trên PC.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Sau khi giảm, luồng trên 500 Mbps sẽ giữ ở mức 500 trở xuống cho đến luồng tiếp theo.",
-  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC gửi mỗi khung hình thành một lát duy nhất nên giải mã chậm. Hãy thử bitrate thấp hơn hoặc bộ mã hóa khác trên PC, chẳng hạn như NVENC."
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "PC gửi mỗi khung hình thành một lát duy nhất nên giải mã chậm. Hãy thử bitrate thấp hơn hoặc bộ mã hóa khác trên PC, chẳng hạn như NVENC.",
+  "Test network": "Kiểm tra mạng",
+  "Testing the network": "Đang kiểm tra mạng",
+  "Trying %u Mbps": "Đang thử %u Mbps",
+  "Confirming %u Mbps": "Đang xác nhận %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Mất khoảng 30 giây và không thay đổi gì.",
+  "The network test did not finish": "Kiểm tra mạng chưa hoàn tất",
+  "%u Mbps is reliable on this network": "%u Mbps ổn định trên mạng này",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 có thể không giải mã mượt chừng này ở 4K.",
+  "No reliable bitrate was found": "Không tìm thấy bitrate ổn định",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Gói tin bị mất hoặc trễ ở mọi bitrate. Hãy dùng kết nối có dây rồi thử lại.",
+  "Network test cancelled": "Đã hủy kiểm tra mạng",
+  "Nothing was changed.": "Không có gì thay đổi.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC có trả lời nhưng gói tin thử không đến. Tường lửa hoặc bộ định tuyến có thể chặn UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "PC đang phát hoặc đang được kiểm tra. Hãy thử lại khi PC rảnh.",
+  "This PC does not offer the network test.": "PC này không hỗ trợ kiểm tra mạng.",
+  "The PC stopped answering. Check its connection and try again.": "PC đã ngừng trả lời. Hãy kiểm tra kết nối của PC rồi thử lại."
 }

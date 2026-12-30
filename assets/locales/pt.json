@@ -644,5 +644,21 @@
   "Automatic bitrate": "Bitrate automático",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Reduz o bitrate quando se perdem fotogramas ou a descodificação se atrasa e depois aumenta-o devagar, nunca acima do que definiu. Requer o Vibepollo no PC.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Depois de reduzida, uma transmissão acima de 500 Mbps fica em 500 ou menos até à próxima transmissão.",
-  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "O PC envia cada fotograma como uma única fatia, lenta de descodificar. Experimente uma taxa de bits mais baixa ou outro codificador no PC, como o NVENC."
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "O PC envia cada fotograma como uma única fatia, lenta de descodificar. Experimente uma taxa de bits mais baixa ou outro codificador no PC, como o NVENC.",
+  "Test network": "Testar a rede",
+  "Testing the network": "A testar a rede",
+  "Trying %u Mbps": "A tentar %u Mbps",
+  "Confirming %u Mbps": "A confirmar %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Demora cerca de 30 segundos e não altera nada.",
+  "The network test did not finish": "O teste de rede não terminou",
+  "%u Mbps is reliable on this network": "%u Mbps é fiável nesta rede",
+  "The PS5 may not decode this much smoothly at 4K.": "A PS5 pode não descodificar tanto com fluidez em 4K.",
+  "No reliable bitrate was found": "Não foi encontrado um débito fiável",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Perderam-se ou atrasaram-se pacotes em todos os débitos. Utilize uma ligação com fios e tente novamente.",
+  "Network test cancelled": "Teste de rede cancelado",
+  "Nothing was changed.": "Nada foi alterado.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "O PC responde, mas os pacotes de teste não chegam. Uma firewall ou o router pode estar a bloquear UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "O PC está a transmitir ou em teste. Tente novamente quando estiver livre.",
+  "This PC does not offer the network test.": "Este PC não oferece o teste de rede.",
+  "The PC stopped answering. Check its connection and try again.": "O PC deixou de responder. Verifique a ligação e tente novamente."
 }

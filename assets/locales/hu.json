@@ -644,5 +644,21 @@
   "Automatic bitrate": "Automatikus bitráta",
   "Lowers the bitrate when frames are lost or decoding falls behind, then raises it slowly, never above the one you set. Needs Vibepollo on the PC.": "Csökkenti a bitrátát, ha képkockák vesznek el vagy a dekódolás lemarad, majd lassan növeli, de soha nem a beállított fölé. Vibepollo szükséges a számítógépen.",
   "Once lowered, a stream above 500 Mbps stays at 500 or less until the next stream.": "Csökkentés után az 500 Mbps feletti közvetítés a következő közvetítésig legfeljebb 500 marad.",
-  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "A PC minden képkockát egyetlen szeletként küld, amelynek dekódolása lassú. Próbálj alacsonyabb bitrátát vagy másik kódolót a PC-n, például az NVENC-et."
+  "The PC sends each frame as one slice, which is slow to decode. Try a lower bitrate or another encoder on the PC, such as NVENC.": "A PC minden képkockát egyetlen szeletként küld, amelynek dekódolása lassú. Próbálj alacsonyabb bitrátát vagy másik kódolót a PC-n, például az NVENC-et.",
+  "Test network": "Hálózat tesztelése",
+  "Testing the network": "A hálózat tesztelése",
+  "Trying %u Mbps": "%u Mbps kipróbálása",
+  "Confirming %u Mbps": "%u Mbps megerősítése",
+  "This takes about 30 seconds and changes nothing.": "Körülbelül 30 másodpercig tart, és semmit sem módosít.",
+  "The network test did not finish": "A hálózati teszt nem fejeződött be",
+  "%u Mbps is reliable on this network": "A(z) %u Mbps megbízható ezen a hálózaton",
+  "The PS5 may not decode this much smoothly at 4K.": "A PS5 4K-ban ennyit talán nem dekódol folyamatosan.",
+  "No reliable bitrate was found": "Nem található megbízható bitráta",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Minden bitrátánál elvesztek vagy késtek csomagok. Használj vezetékes kapcsolatot, és próbáld újra.",
+  "Network test cancelled": "Hálózati teszt megszakítva",
+  "Nothing was changed.": "Semmi sem változott.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "A PC válaszol, de a tesztcsomagjai nem érkeznek meg. Lehet, hogy tűzfal vagy router blokkolja az UDP-t.",
+  "The PC is streaming or being tested. Try again when it is free.": "A PC közvetít vagy tesztelés alatt áll. Próbáld újra, amikor szabad.",
+  "This PC does not offer the network test.": "Ez a PC nem kínál hálózati tesztet.",
+  "The PC stopped answering. Check its connection and try again.": "A PC már nem válaszol. Ellenőrizd a kapcsolatát, és próbáld újra."
 }

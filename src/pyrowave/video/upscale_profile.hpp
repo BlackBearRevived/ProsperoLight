@@ -20,6 +20,8 @@ struct UpscaleProfile
     Filter filter{Filter(PROSPEROLIGHT_UPSCALE)};
     unsigned sharpness{PROSPEROLIGHT_UPSCALE_SHARPNESS};
     bool deband{PROSPEROLIGHT_UPSCALE_DEBAND};
+    bool preview{};
+    bool operator==(const UpscaleProfile &) const = default;
     constexpr UpscaleProfile effective(bool ten_bit, bool hdr) const
     {
         if (hdr || (filter == Cas && ten_bit) || filter == Linear || sharpness > 100)

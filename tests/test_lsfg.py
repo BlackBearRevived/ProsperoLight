@@ -42,6 +42,45 @@ class LsfgTest(unittest.TestCase):
             self.assertIn("private Lossless.dll", result.stderr)
 
     @unittest.skipUnless(CXX, "requires Clang")
+    def test_upscale_preferences(self):
+        source = r"""
+#include "upscale_preferences.hpp"
+#include <cassert>
+#include <cstring>
+using namespace prosperolight::upscaling;
+int main() {
+    std::strcpy(storage::g_paths.config, "./config.bin");
+    assert(load() == Profile{});
+    for (auto mode : choices) {
+        const Profile p{mode, 75, true, true};
+        assert(save(p) && load() == p);
+        assert(!save({mode, 101}) && load() == p);
+        assert(load().effective(true, true).filter == Profile::Linear);
+        assert(!load().effective(true, true).preview);
+    }
+    unsigned char data[] = {'P','L','U',1,2,50,1,1,0};
+    auto invalid = [&](unsigned size) {
+        auto *f = std::fopen(file, "wb");
+        assert(f && std::fwrite(data,1,size,f)==size && !std::fclose(f));
+        assert(load() == Profile{});
+    };
+    invalid(7);
+    invalid(9);
+    for (auto &byte : data) {
+        auto old = byte;
+        byte = 255;
+        if (&byte != data+8) invalid(8);
+        byte = old;
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([CXX, "-std=c++20", "-DPROSPEROLIGHT_UPSCALE=1",
+                            "-I", ROOT / "src", "-I", ROOT / "include", "-x", "c++",
+                            "-", "-o", "prefs"], cwd=tmp, input=source, text=True, check=True)
+            subprocess.run(["./prefs"], cwd=tmp, check=True)
+
+    @unittest.skipUnless(CXX, "requires Clang")
     def test_video_preferences_all_modes(self):
         source = r"""
 #include "pyrowave_probe.hpp"

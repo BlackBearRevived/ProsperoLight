@@ -74,6 +74,24 @@ struct OutputScaler
             return 20000;
         }
     } times[2];
+    moonlight::RateWindow generated_rate;
+    uint64_t confirmed{};
+    double sum_us[2]{};
+    unsigned draws[2]{};
+    void report(uint64_t now)
+    {
+        if (!generated_rate.update(now, confirmed))
+            return;
+        auto &stats = display.upscale;
+        stats.generated_fps_x100 = generated_rate.fps_x100;
+        stats.real_us = draws[0] ? unsigned(sum_us[0] / draws[0] + .5) : 0;
+        stats.midpoint_us = draws[1] ? unsigned(sum_us[1] / draws[1] + .5) : 0;
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            sum_us[i] = 0;
+            draws[i] = 0;
+        }
+    }
     void initialize(VulkanContext &c, PyroWaveRenderer &source, const Output &planes, VkFormat swap,
                     const std::vector<VkImageView> &views, UpscaleProfile settings)
     {
@@ -104,14 +122,22 @@ struct OutputScaler
                                    input, easu_frag, sizeof(easu_frag));
             input = enlarged.view;
         }
+        display.upscale = {unsigned(profile.filter),
+                           profile.sharpness,
+                           unsigned(profile.deband),
+                           unsigned(profile.preview),
+                           0,
+                           0,
+                           0};
         display.conversion = source.conversion;
         // RGB passes no longer need the calibration slots used by YUV conversion.
         display.conversion.adjust[0] = float(profile.sharpness) / 100.f;
         display.conversion.adjust[1] = float(profile.deband);
+        display.conversion.adjust[2] = float(profile.preview);
         auto final = [&](const auto &code)
         {
             display.initialize_target(c, planes, swap, views, 3840, 2160, false, false, input, code,
-                                      sizeof(code));
+                                      sizeof(code), resolved.view);
         };
         if (profile.two_pass())
             final(rcas_frag);
@@ -127,9 +153,11 @@ struct OutputScaler
         qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
         qi.queryCount = 1;
         VK_OK(vkCreateQueryPool(c.device, &qi, nullptr, &timestamp));
-        log_line("upscale: filter=%d sharpness=%u deband=%u 1920x1080 %u-bit %s to 3840x2160",
-                 int(profile.filter), profile.sharpness, unsigned(profile.deband),
-                 unsigned(planes.bit_depth), source.conversion.blue_extent[3] ? "HDR10" : "SDR");
+        log_line(
+            "upscale: filter=%d sharpness=%u deband=%u preview=%u 1920x1080 %u-bit %s to 3840x2160",
+            int(profile.filter), profile.sharpness, unsigned(profile.deband),
+            unsigned(profile.preview), unsigned(planes.bit_depth),
+            source.conversion.blue_extent[3] ? "HDR10" : "SDR");
     }
     void record(VkCommandBuffer cmd, unsigned index)
     {
@@ -154,7 +182,12 @@ struct OutputScaler
         uint64_t start;
         if (vkGetQueryPoolResults(resolved.device, timestamp, 0, 1, sizeof(start), &start,
                                   sizeof(start), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
-            times[midpoint].add(double((end - start) & mask) * ms * 1000.);
+        {
+            const double us = double((end - start) & mask) * ms * 1000.;
+            times[midpoint].add(us);
+            sum_us[midpoint] += us;
+            ++draws[midpoint];
+        }
     }
     ~OutputScaler()
     {

@@ -750,6 +750,10 @@ std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bo
     }
     case SettingsMenu::picture:
     {
+#if PROSPEROLIGHT_UPSCALE
+        if (!form.row(kUpscale)->disabled)
+            return "4K" + sep + form.choice_text(kUpscale);
+#endif
         const bool custom =
             form.slider_value(kBrightness) != 0 || form.slider_value(kContrast) != 0 ||
             form.slider_value(kSaturation) != 0 || form.slider_value(kTemperature) != 0;
@@ -1136,6 +1140,27 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
     }
     case SettingsMenu::picture: // The SDR rows show the test pattern instead.
     {
+#if PROSPEROLIGHT_UPSCALE
+        if (form_.focus_id() >= kUpscale && form_.focus_id() <= kSplitPreview)
+        {
+            const auto &method = *form_.row(kUpscale);
+            caption(i18n::tr("Next stream"));
+            heading(!method.disabled      ? form_.choice_text(kUpscale)
+                    : menu_.upscale_ready ? i18n::tr("Bilinear")
+                                          : i18n::tr("Off"));
+            if (form_.focus_id() != kUpscale || !method.disabled)
+                note(124.f, method.description, 3);
+            if (!form_.row(kSharpness)->disabled)
+            {
+                fact(kSharpness, 212.f, std::to_string(int(form_.slider_value(kSharpness))));
+                fact(kDeband, 258.f, on_off(form_.toggle_value(kDeband)));
+                fact(kSplitPreview, 304.f, on_off(form_.toggle_value(kSplitPreview)));
+                if (form_.focus_id() != kSplitPreview && form_.toggle_value(kSplitPreview))
+                    note(354.f, form_.row(kSplitPreview)->description, 3);
+            }
+            break;
+        }
+#endif
         const auto nits = [](float value, int decimals)
         {
             char text[32];

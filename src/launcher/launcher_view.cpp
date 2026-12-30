@@ -30,6 +30,7 @@
 #include "ui_sound_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
+#include "upscale_preferences.hpp"
 #include "user_profiles.hpp"
 
 #include <algorithm>
@@ -758,6 +759,15 @@ void View::build()
         peak.description = i18n::tr("Auto uses the PS5's HDR calibration. Set a value by hand if "
                                     "highlights still look wrong.");
     }
+#if PROSPEROLIGHT_UPSCALE
+    form_.add_choice(kUpscale, i18n::tr("Upscaling"),
+                     {i18n::tr("Bilinear"), "AMD FSR 1", i18n::tr("Adaptive luma")}, 0);
+    form_.add_slider(kSharpness, i18n::tr("Sharpness"), 50.f, 0.f, 100.f, 5.f);
+    form_.add_toggle(kDeband, i18n::tr("Debanding"), false).description =
+        i18n::tr("Smooths bands in gradients.");
+    form_.add_toggle(kSplitPreview, i18n::tr("Split preview"), false).description =
+        i18n::tr("Bilinear on the left, selected filter on the right.");
+#endif
     menu_.finish(SettingsMenu::picture, i18n::tr("Picture calibration"), form_);
 
     form_
@@ -1558,11 +1568,43 @@ void View::sync_settings_from_config()
     generation.disabled = !host || !compatible;
     form_.set_choice(kFrameGeneration, generation.disabled ? 0 : index);
     const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
+#if PROSPEROLIGHT_UPSCALE
+    {
+        namespace scaling = prosperolight::upscaling;
+        const auto saved_filter = scaling::load();
+        const bool hdr = config.hdr_enabled == MOONLIGHT_HDR_ON;
+        const bool ready =
+            upscale && !generation.disabled && index != 0 && !host_settings.match_ps5_display;
+        menu_.upscale_ready = ready;
+        auto &method = *form_.row(kUpscale);
+        method.disabled = !ready || hdr;
+        method.description =
+            !host ? i18n::tr("Select a PC first")
+            : host_settings.match_ps5_display
+                ? std::string(i18n::tr("Match PS5 display")) + " · " + i18n::tr("Off")
+            : !ready ? requires_text + "1080p60 4:2:0 → 4K120 · " + i18n::tr("Paced") +
+                           " · V-Sync · " + i18n::tr("Hold frame") + " / LSFG"
+            : hdr ? std::string("HDR10 · ") + i18n::tr("Bilinear")
+                  : "1080p60 → 4K120 · SDR";
+        const auto choice = scaling::index(saved_filter.filter);
+        form_.set_choice(kUpscale, choice);
+        form_.set_slider(kSharpness, float(saved_filter.sharpness));
+        form_.set_toggle(kDeband, saved_filter.deband);
+        form_.set_toggle(kSplitPreview, saved_filter.preview);
+        for (auto id : {kSharpness, kDeband, kSplitPreview})
+            form_.row(id)->disabled = method.disabled || choice == 0;
+    }
+#endif
     if (!host)
         generation.description = i18n::tr("Select a PC first");
     else if (!compatible)
         generation.description = requires_text + "1080p60 4:2:0 · " + i18n::tr("TV output") +
-                                 " 1080p · " + i18n::tr("Paced") + " · V-Sync";
+#if PROSPEROLIGHT_UPSCALE
+                                 " 1080p / 4K · " + i18n::tr("Paced")
+#else
+                                 " 1080p · " + i18n::tr("Paced")
+#endif
+                                 + " · V-Sync";
     else if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(saved))
         generation.description = framegen_depth_notice();
     else if (!available)
@@ -1935,6 +1977,23 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+#if PROSPEROLIGHT_UPSCALE
+    case kUpscale:
+    case kSharpness:
+    case kDeband:
+    case kSplitPreview:
+    {
+        namespace scaling = prosperolight::upscaling;
+        const auto choice = form_.choice_index(kUpscale);
+        if (!scaling::save({scaling::choices[choice],
+                            unsigned(std::lround(form_.slider_value(kSharpness))),
+                            form_.toggle_value(kDeband), form_.toggle_value(kSplitPreview)}))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
+#endif
     case kBrightness:
     case kContrast:
     case kSaturation:
@@ -3894,7 +3953,8 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
     if (menu_.tile == SettingsMenu::picture && form_.focus_id() != kToneMapping &&
-        form_.focus_id() != kPeakBrightness)
+        form_.focus_id() != kPeakBrightness &&
+        (form_.focus_id() < kUpscale || form_.focus_id() > kSplitPreview))
         draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
     else if (menu_.tile == SettingsMenu::stream)
     {

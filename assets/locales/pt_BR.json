@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Imagem codificada pelo Sunshine. Configure a saída da TV em Vídeo.",
   "Draw the same frame twice.": "Desenha o mesmo quadro duas vezes.",
   "Measure motion without showing predictions.": "Mede o movimento sem exibir previsões.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Para HDR10, na saída de vídeo do PS5, defina HDR como “Ativado quando compatível”."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Para HDR10, na saída de vídeo do PS5, defina HDR como “Ativado quando compatível”.",
+  "Upscaling": "Aumento de resolução",
+  "Bilinear": "Bilinear",
+  "Adaptive luma": "Luma adaptativa",
+  "Sharpness": "Nitidez",
+  "Debanding": "Redução de faixas",
+  "Split preview": "Prévia dividida",
+  "Bilinear on the left, selected filter on the right.": "Bilinear à esquerda e filtro escolhido à direita.",
+  "Smooths bands in gradients.": "Suaviza as faixas nos degradês.",
+  "Next stream": "Próxima transmissão",
+  "Real": "Reais",
+  "Generated": "Gerados"
 }

@@ -236,7 +236,9 @@ app's `licenses/` folder when it is built.
 
 The decoder/context/renderer are adapted from the preceding MIT-licensed PS5 PyroWave PoC. Source license headers are preserved. Local patches are documented in docs/PYROWAVE.md, `patches/pyrowave/` and `tools/pyrowave/patches/radv/`. Build caches and binaries are not source deliverables.
 
-## Optional FidelityFX display shaders
+## FidelityFX display shaders
+
+Vulkan LSFG builds include the AMD FSR 1 display shaders by default. CAS is a developer reference. See [upscaling](docs/UPSCALING.md) for build options.
 
 FidelityFX CAS and FSR 1, Copyright (c) 2017-2019, 2021 Advanced Micro Devices, Inc. All rights reserved.
 Copyright (c) 2014 Michal Drobot (float approximations).

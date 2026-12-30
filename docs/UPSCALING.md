@@ -2,9 +2,25 @@
 
 [Issue #187](https://github.com/BlackBearRevived/ProsperoLight/issues/187) explores local reconstruction for a bandwidth-limited connection. The PC still sends 1920 × 1080 at 60 FPS. ProsperoLight decodes once, runs the existing [LSFG](LSFG.md) history, flow and midpoint correction at 1080p, then scales each displayed picture to 3840 × 2160. A generated picture can smooth motion but cannot supply a newer game response. Scaling cannot recover all the detail missing from the stream.
 
+## Choosing a filter
+
+See [setup instructions](USER_GUIDE.md#4k-upscaling) for the TV and stream settings. In **Settings → Picture calibration**, choose **Upscaling**. The saved choice applies across PCs for the current user. The **Next stream** panel shows what the current settings allow. A game override, negotiated signal, display mode or allocation failure can still change the result.
+
+- **Bilinear** is the default and comparison baseline. It disables all three adjustments below.
+- **AMD FSR 1** reconstructs edges and optionally sharpens the result. Start at 50. Set sharpness to 0 to keep edge reconstruction while skipping the sharpening pass.
+- **Adaptive luma** enhances brightness detail in a single pass. Try this if FSR misses refresh deadlines. It uses the same 0–100 slider in steps of five.
+- **Debanding** gently smooths small steps in gradients. Leave it off when comparing fine textures.
+- **Split preview** displays bilinear on the left and the selected filter on the right of each real and generated picture. This samples the same resolved frame inside the final pass. The overlay stays at output resolution. Turn preview off before comparing GPU cost. Both switches default off and persist until changed.
+
+## Diagnostics
+
+Open **Detailed** statistics during playback. Check the actual output resolution and refresh alongside the incoming stream. The upscaling section appears only when the 4K path is running. It shows the active filter, applicable sharpness and enabled options. **Real** shows the real-picture rate and **Generated** counts confirmed midpoint flips. Hold should show zero generated FPS. Repeated refreshes do not count as new pictures.
+
+GPU values are average microseconds per draw for scaling and final overlay work, split by picture type. They update about once a second. Zero can mean no measurement yet. These numbers exclude decoding and LSFG motion processing. Use the session log for percentiles. Compare against bilinear at the same resolution, with identical overlay settings and the same scene.
+
 ## Developer builds
 
-The normal build uses `UPSCALE=off`. The experiment requires the Vulkan LSFG build, glslangValidator and spirv-val. Run `make app UPSCALE=fsr` or substitute one of the following filters. The four small AMD headers are pinned in the `upscale` dependency group. Use `make UPSCALE=fsr upscale-source` to prepare the shaders separately.
+Standard Vulkan LSFG builds include the picker and default to `UPSCALE=linear`. Use `make app UPSCALE=off` to omit the 4K path. Shader preparation needs glslangValidator and spirv-val. Run `make app UPSCALE=fsr` to change the initial selection when no profile is saved. CAS is a build-only reference. The four small AMD headers are pinned in the `upscale` dependency group. Use `make UPSCALE=fsr upscale-source` to prepare the shaders separately.
 
 | Build option | Log ID | Processing after 1080p composition | Extra targets |
 | --- | --- | --- | --- |
@@ -17,7 +33,7 @@ At 8 bits, the one-pass filters use about 7.9 MiB of extra image storage. Two-pa
 
 Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and **LSFG Quality** or **Performance**. Hold displays the real pictures without interpolation. Auto maps 1080p to 1080p. Off retains ordinary codec presentation. The 4K120 experiment excludes VRR, Shadow, Redraw and Predict.
 
-## Phase 3 processing and fallback
+## Processing and fallback
 
 | Decoded signal | 4K display filter | Final processing |
 | --- | --- | --- |
@@ -27,7 +43,7 @@ Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on
 
 The SDR filters are bypassed on HDR10. CAS remains an 8-bit reference. The optional LS1 models use a separate shader translation path in MAKO. The existing LSFG adapter has no LS1 implementation. This experiment uses no new proprietary resources.
 
-The settings below are developer build options. The public picker is unchanged.
+The build flags below supply defaults. A valid saved profile takes priority.
 
 - `UPSCALE_SHARPNESS=0..100` defaults to 50. At zero, FSR runs EASU directly to the display, skipping RCAS and the 4K scratch image. Luma at zero matches bilinear with debanding off.
 - `UPSCALE_DEBAND=1` enables a spatial correction in the final SDR pass of FSR or luma. It defaults to 0. It fades out at transitions of three 8-bit steps, limits each correction to half a step and leaves the control unchanged.
@@ -45,7 +61,7 @@ python3 tools/pyrowave/check-lsfg.py --dll /path/to/Lossless.dll --validation --
 
 The Vulkan fixture substitutes scripted display feedback at 119.88 Hz. It records ordinary 1080p output and compares the source-sized real and corrected midpoint images before filtering, accounting for RGBA/BGRA channel order. Each sequence has four real pictures and one midpoint, with the same five production submissions and five fence waits. Readbacks and queue-idle calls belong to the test harness only. The first picture is a 2×2 box reduction of a synthetic native 4K grayscale chart. The remaining pictures use a colored moving pattern.
 
-The profile checks compare entire 4K readbacks from pitched native surfaces and normalized planar replay, including generated frames. They use poisoned row padding, a neutral ramp, asymmetric chroma and a moving bar. They also check a late HDR metadata update against the CPU tone curve and simulate a 59.94 Hz display and a failed 4K intermediate allocation. The native worker tests exercise H.264 and HEVC mode selection, pacing and fallback. These fixtures start at the decoder output or use mocked hardware. They do not test PS5 decoder firmware or physical HDMI timing.
+The profile checks verify each half of the split preview against its standalone render for both filters and compare entire 4K readbacks from pitched native surfaces and normalized planar replay, including generated frames. They use poisoned row padding, a neutral ramp, asymmetric chroma and a moving bar. They also check a late HDR metadata update against the CPU tone curve and simulate a 59.94 Hz display and a failed 4K intermediate allocation. The native worker tests exercise H.264 and HEVC mode selection, pacing and fallback. These fixtures start at the decoder output or use mocked hardware. They do not test PS5 decoder firmware or physical HDMI timing.
 
 Mean absolute error against the original chart, in 8-bit code values. Lower is better.
 

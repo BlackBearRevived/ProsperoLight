@@ -368,7 +368,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 
 | Left | Center | Right |
 | --- | --- | --- |
-| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, test pattern, HDR tone mapping and upscaling |
 | **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
 | **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
@@ -377,6 +377,17 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 ![Stream quality with settings on the left and decoder load and help on the right](images/settings-stream.png)
 
 **Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture**, **Reset PC settings** and **Reset PC command options** all start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
+
+### 4K upscaling
+
+For a 4K120 TV on a bandwidth-limited connection, stream 1080p60 from the PC and let the PS5 scale the picture locally. This experimental mode needs a fixed 120 Hz output. Keep VRR off.
+
+1. Select your PC. In **PC settings**, turn **Match PS5 display** off. In **Stream quality**, choose **1080p**, **60 FPS**, **4:2:0** and **HDR Off**.
+2. In **Video**, select **4K** explicitly for TV output, **Paced** and **V-Sync On**. Set **Frame generation** to **Hold** for real pictures only or [LSFG Quality or Performance](#frame-generation) for interpolated pictures. LSFG requires your own compatible DLL and retains its interpolation delay.
+3. Open **Picture calibration → Upscaling**. Compare **Bilinear** (default), **AMD FSR 1** and **Adaptive luma**. Try sharpness 50 first. Enable **Debanding** for visible steps in gradients or **Split preview** to compare bilinear on the left with the filter on the right. Turn preview off again for normal play.
+4. Reconnect to apply changes. Check **Detailed** statistics for the actual filter and real and generated FPS. A 120 Hz signal alone does not confirm 120 unique pictures per second.
+
+The filter is saved across PCs for your profile. Unavailable controls are locked. HEVC and PyroWave also support the filters in 10-bit SDR. HDR10 uses bilinear and keeps the SDR preference. Frame generation **Off** uses ordinary output. Redraw, Shadow and Predict require matching 1080p output. See [compatibility and fallback](UPSCALING.md).
 
 ### Frame generation
 

@@ -84,8 +84,8 @@ lsfg-source:
 	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
 app: lsfg-source
 endif
-# Experimental output filters. Keep ordinary builds and their dependencies unchanged.
-UPSCALE ?= off
+# Standard bilinear by default. Builds without LSFG omit the 4K experiment.
+UPSCALE ?= $(if $(filter 1,$(LSFG)),linear,off)
 ifneq ($(UPSCALE),off)
 ifneq ($(LSFG),1)
 $(error UPSCALE requires LSFG=1)

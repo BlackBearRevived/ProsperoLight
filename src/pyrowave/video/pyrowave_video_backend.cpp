@@ -24,6 +24,7 @@ static double clock_ms()
 #include "pyrowave_probe.hpp"
 #if PROSPEROLIGHT_UPSCALE
 #include "output_scaler.hpp"
+#include "upscale_preferences.hpp"
 #endif
 #include "../lsfg/engine.hpp"
 #include "../lsfg/cadence.hpp"
@@ -291,6 +292,8 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
 #if PROSPEROLIGHT_UPSCALE
     if (upscale && refresh_ >= 119 && refresh_ <= 121 && !ps5_vrr_output_active())
     {
+        if (!profile_override_)
+            profile_ = prosperolight::upscaling::load();
         auto settings = profile_.effective(ten_bit, hdr);
         if (settings.filter != profile_.filter)
             log_line("upscale: filter %d unsupported for this signal, using bilinear",
@@ -559,7 +562,11 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
     double scale = c_.props.limits.timestampPeriod / 1e6;
 #if PROSPEROLIGHT_UPSCALE
     if (scaler_)
+    {
         scaler_->measure(generated, t[3], mask, scale);
+        if (!generated)
+            scaler_->report(uint64_t(presented_at * 1000.));
+    }
 #endif
 #if PROSPEROLIGHT_LSFG
     if (generated)
@@ -595,6 +602,10 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
             midpoint.after = before;
             std::this_thread::sleep_for(std::chrono::microseconds(200));
         }
+#if PROSPEROLIGHT_UPSCALE
+        if (scaler_ && midpoint.by)
+            ++scaler_->confirmed;
+#endif
         lsfg_->cadence.confirmed(midpoint.by);
         if (midpoint.by)
             lsfg_->missed = 0;

@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Картината, кодирана от Sunshine. Настройте изхода за телевизора в „Видео“.",
   "Draw the same frame twice.": "Рисува един и същ кадър два пъти.",
   "Measure motion without showing predictions.": "Измерва движението без показване на прогнози.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "За HDR10 задайте HDR на „Вкл. при поддръжка“ във видеоизхода на PS5."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "За HDR10 задайте HDR на „Вкл. при поддръжка“ във видеоизхода на PS5.",
+  "Upscaling": "Мащабиране",
+  "Bilinear": "Билинейно",
+  "Adaptive luma": "Адаптивна яркост",
+  "Sharpness": "Острота",
+  "Debanding": "Премахване на ивици",
+  "Split preview": "Разделен преглед",
+  "Bilinear on the left, selected filter on the right.": "Билинейно вляво, избраният филтър вдясно.",
+  "Smooths bands in gradients.": "Изглажда ивиците в градиентите.",
+  "Next stream": "Следващ поток",
+  "Real": "Реални",
+  "Generated": "Генерирани"
 }

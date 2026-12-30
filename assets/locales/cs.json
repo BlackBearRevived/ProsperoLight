@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Obraz kódovaný aplikací Sunshine. Výstup TV nastavíte v části Video.",
   "Draw the same frame twice.": "Vykreslí stejný snímek dvakrát.",
   "Measure motion without showing predictions.": "Měří pohyb bez zobrazení předpovědí.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Pro HDR10 nastavte ve výstupu videa PS5 HDR na „Zapnuto, pokud je podporováno“."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Pro HDR10 nastavte ve výstupu videa PS5 HDR na „Zapnuto, pokud je podporováno“.",
+  "Upscaling": "Zvětšení obrazu",
+  "Bilinear": "Bilineární",
+  "Adaptive luma": "Adaptivní jas",
+  "Sharpness": "Ostrost",
+  "Debanding": "Odstranění pruhů",
+  "Split preview": "Rozdělený náhled",
+  "Bilinear on the left, selected filter on the right.": "Vlevo bilineární filtr, vpravo vybraný filtr.",
+  "Smooths bands in gradients.": "Vyhlazuje pruhy v přechodech.",
+  "Next stream": "Příští stream",
+  "Real": "Skutečné",
+  "Generated": "Generované"
 }

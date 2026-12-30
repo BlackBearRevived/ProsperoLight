@@ -109,6 +109,10 @@ enum FormId
     kHostReconnect,
     kHostAutoBitrate,
     kFrameGeneration,
+    kUpscale,
+    kSharpness,
+    kDeband,
+    kSplitPreview,
     // The rows of one game's settings, in a form of their own.
     kGameResolution,
     kGameFrameRate,
@@ -165,6 +169,7 @@ struct SettingsMenu
     };
 
     std::array<Page, count> pages{};
+    bool upscale_ready = false;
     int tile = stream;
     bool detail = false;
     bool direct = false;

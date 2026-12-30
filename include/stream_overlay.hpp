@@ -14,6 +14,9 @@
 #pragma once
 #include "auto_bitrate.hpp"
 #include "native_agc_present.hpp"
+#if PROSPEROLIGHT_UPSCALE
+#include "pyrowave/video/upscale_profile.hpp"
+#endif
 #include "moonlight_stream_keyboard.hpp"
 #include "stream_canvas.hpp"
 #include "stream_panel.hpp"
@@ -679,6 +682,34 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
         canvas->fill_rect(pad, y, inner, std::max(1.0f, k), palette::divider);
     y += 10.0f * k;
     section("Stream", kHudStreamRows, std::size(kHudStreamRows));
+#if PROSPEROLIGHT_UPSCALE
+    const auto &s = metrics->upscale;
+    if (s.filter)
+    {
+        const char *filter = s.filter == UpscaleProfile::Fsr    ? "AMD FSR 1"
+                             : s.filter == UpscaleProfile::Luma ? i18n::tr("Adaptive luma")
+                             : s.filter == UpscaleProfile::Cas  ? "AMD CAS"
+                                                                : i18n::tr("Bilinear");
+        draw_row(i18n::tr("Upscaling"), filter);
+        if (s.filter == UpscaleProfile::Fsr || s.filter == UpscaleProfile::Luma)
+        {
+            char level[8];
+            snprintf(level, sizeof(level), "%u", s.sharpness);
+            draw_row(i18n::tr("Sharpness"), level);
+            if (s.deband)
+                draw_row(i18n::tr("Debanding"), i18n::tr("On"));
+        }
+        if (s.preview)
+            draw_row(i18n::tr("Split preview"), i18n::tr("On"));
+        char value[80];
+        snprintf(value, sizeof(value), "%u.%02u fps | GPU %u us", metrics->rendering_fps_x100 / 100,
+                 metrics->rendering_fps_x100 % 100, s.real_us);
+        draw_row(i18n::tr("Real"), value);
+        snprintf(value, sizeof(value), "%u.%02u fps | GPU %u us", s.generated_fps_x100 / 100,
+                 s.generated_fps_x100 % 100, s.midpoint_us);
+        draw_row(i18n::tr("Generated"), value);
+    }
+#endif
 
     if (host_mode.matched)
     {

@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "ภาพที่ Sunshine เข้ารหัส ตั้งค่าสัญญาณทีวีในวิดีโอ",
   "Draw the same frame twice.": "วาดเฟรมเดิมสองครั้ง",
   "Measure motion without showing predictions.": "วัดการเคลื่อนไหวโดยไม่แสดงผลคาดการณ์",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "สำหรับ HDR10 ให้ตั้งค่า HDR เป็น “เปิดเมื่อรองรับ” ในการตั้งค่าเอาต์พุตวิดีโอของ PS5"
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "สำหรับ HDR10 ให้ตั้งค่า HDR เป็น “เปิดเมื่อรองรับ” ในการตั้งค่าเอาต์พุตวิดีโอของ PS5",
+  "Upscaling": "เพิ่มความละเอียด",
+  "Bilinear": "ไบลิเนียร์",
+  "Adaptive luma": "ความสว่างแบบปรับได้",
+  "Sharpness": "ความคมชัด",
+  "Debanding": "ลดแถบสี",
+  "Split preview": "ตัวอย่างแบบแบ่งจอ",
+  "Bilinear on the left, selected filter on the right.": "ซ้ายเป็นไบลิเนียร์ ขวาเป็นตัวกรองที่เลือก",
+  "Smooths bands in gradients.": "ลดแถบสีในการไล่ระดับสี",
+  "Next stream": "สตรีมถัดไป",
+  "Real": "จริง",
+  "Generated": "สร้างขึ้น"
 }

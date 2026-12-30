@@ -75,6 +75,7 @@ class DecodedPresenter
     {
         if (swapchain_ || profile.sharpness > 100)
             return false;
+        profile_override_ = true;
         profile_ = profile;
         return true;
     }
@@ -120,6 +121,7 @@ class DecodedPresenter
     PyroWaveRenderer renderer_;
     PyroWaveRenderer *display_renderer_ = &renderer_;
 #if PROSPEROLIGHT_UPSCALE
+    bool profile_override_{};
     UpscaleProfile profile_{};
     std::shared_ptr<struct OutputScaler> scaler_;
 #endif

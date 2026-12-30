@@ -97,5 +97,10 @@ void main() {
         result+=strength*clamp(diff,vec3(-.5/255.),vec3(.5/255.));
     }
 #endif
+#if defined(RCAS) || defined(LUMA) || defined(EASU_FINAL)
+    // Both halves share the same corrected source picture and output transform.
+    if (conversion.adjust.z>0. && gl_FragCoord.x<conversion.blueExtent.y*.5)
+        result=textureLod(cbPlane,gl_FragCoord.xy/conversion.blueExtent.yz,0.).rgb;
+#endif
     bool outside=false;
     rgb=vec4(clamp(result,0.0,1.0),1.0);

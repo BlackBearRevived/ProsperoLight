@@ -192,6 +192,25 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
 }
 static void check_profiles(VulkanContext &c)
 {
+    // Confirmed midpoints can be fewer than rendered midpoints. Hold must clear
+    // the previous window without reporting stale GPU cost or generated FPS.
+    {
+        OutputScaler scaler;
+        scaler.report(1000000);
+        scaler.confirmed = 48;
+        scaler.sum_us[0] = 6000;
+        scaler.draws[0] = 60;
+        scaler.sum_us[1] = 12500;
+        scaler.draws[1] = 50;
+        auto &stats = scaler.display.upscale;
+        scaler.report(1999999);
+        assert(!stats.generated_fps_x100 && !stats.real_us);
+        scaler.report(2000000);
+        assert(stats.generated_fps_x100 == 4800 && stats.real_us == 100 &&
+               stats.midpoint_us == 250);
+        scaler.report(3000000);
+        assert(!stats.generated_fps_x100 && !stats.midpoint_us && !stats.real_us);
+    }
     for (auto mode : {Profile::Linear, Profile::Fsr, Profile::Luma})
         for (bool ten : {false, true})
         {
@@ -203,6 +222,19 @@ static void check_profiles(VulkanContext &c)
     auto hdr = profile_run(c, {Profile::Fsr}, true, true, false);
     assert(hdr == profile_run(c, {Profile::Luma}, true, true, true));
     auto control = profile_run(c, {Profile::Linear}, false, false, false);
+    for (auto filter : {Profile::Fsr, Profile::Luma})
+    {
+        auto filtered = profile_run(c, {filter, 50, true, false}, false, false, false);
+        auto split = profile_run(c, {filter, 50, true, true}, false, false, false);
+        assert(control != filtered);
+        for (size_t i = 0; i < split.size(); ++i)
+            for (size_t y = 0; y < out_h; ++y)
+            {
+                size_t at = y * out_w * 4, half = out_w * 2;
+                assert(!memcmp(split[i].data() + at, control[i].data() + at, half));
+                assert(!memcmp(split[i].data() + at + half, filtered[i].data() + at + half, half));
+            }
+    }
     assert(control == profile_run(c, {Profile::Fsr}, false, false, false, true));
     assert(control == profile_run(c, {Profile::Luma, 0, false}, false, false, false));
     auto raw = profile_run(c, {Profile::Fsr, 0, false}, true, false, false);

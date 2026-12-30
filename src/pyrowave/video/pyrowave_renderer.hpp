@@ -76,6 +76,9 @@ class PyroWaveRenderer
     }
     prosperolight::hdr::Signal display_signal{};
     PlaneConversion conversion;
+#if PROSPEROLIGHT_UPSCALE
+    UpscaleStats upscale{};
+#endif
 
   private:
     friend struct OutputScaler;
@@ -85,7 +88,7 @@ class PyroWaveRenderer
                            const std::vector<VkImageView> &targets, unsigned out_width,
                            unsigned out_height, bool history, bool intermediate = false,
                            VkImageView rgb = VK_NULL_HANDLE, const uint32_t *fragment = nullptr,
-                           size_t bytes = 0);
+                           size_t bytes = 0, VkImageView reference = VK_NULL_HANDLE);
     void create_pipeline(VkPipelineLayout layout, VkPipeline &pipeline, const uint32_t *fragment,
                          size_t fragment_bytes);
 #if PROSPEROLIGHT_PYROWAVE_PROBE

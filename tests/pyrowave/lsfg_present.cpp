@@ -5,6 +5,9 @@
 #include "pan_vulkan.cpp"
 #include "pyrowave/native_session.cpp"
 #include "lsfg_install.hpp"
+#if PROSPEROLIGHT_UPSCALE
+#include "output_scaler.hpp"
+#endif
 #include <array>
 
 namespace
@@ -577,6 +580,7 @@ int main(int argc, char **argv)
     vkCreateRenderPass = offscreen_pass;
 #if PROSPEROLIGHT_UPSCALE
     create_image = vkCreateImage;
+    assert(p.set_upscale_profile({})); // Independent of saved launcher settings.
     vkCreateImage = watch_source;
 #endif
     p.initialize(width, height, 60, false, false, false, true, false, 1, out_w, out_h, false, true);

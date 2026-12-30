@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine குறியாக்கும் படம். டிவி வெளியீட்டை காணொளி இல் அமைக்கவும்.",
   "Draw the same frame twice.": "ஒரே சட்டகத்தை இருமுறை வரையும்.",
   "Measure motion without showing predictions.": "கணிப்பைக் காட்டாமல் இயக்கத்தை அளக்கும்.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 பெற PS5 வீடியோ வெளியீட்டு அமைப்பில் HDR ஐ “ஆதரவு இருந்தால் இயக்கு” என அமைக்கவும்."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 பெற PS5 வீடியோ வெளியீட்டு அமைப்பில் HDR ஐ “ஆதரவு இருந்தால் இயக்கு” என அமைக்கவும்.",
+  "Upscaling": "தெளிவுத்திறன் உயர்வு",
+  "Bilinear": "இருநேரியல்",
+  "Adaptive luma": "தகவமைப்பு ஒளிர்வு",
+  "Sharpness": "கூர்மை",
+  "Debanding": "பட்டைகளைக் குறை",
+  "Split preview": "பிரித்த முன்னோட்டம்",
+  "Bilinear on the left, selected filter on the right.": "இடப்புறம் இருநேரியல், வலப்புறம் தேர்ந்த வடிகட்டி.",
+  "Smooths bands in gradients.": "நிற மாற்றங்களில் பட்டைகளை மென்மையாக்கும்.",
+  "Next stream": "அடுத்த ஒளிபரப்பு",
+  "Real": "உண்மை",
+  "Generated": "உருவாக்கியவை"
 }

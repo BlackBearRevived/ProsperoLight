@@ -33,7 +33,8 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
                                          const std::vector<VkImageView> &targets,
                                          unsigned out_width, unsigned out_height, bool history,
                                          bool intermediate, VkImageView rgb,
-                                         const uint32_t *fragment, size_t bytes)
+                                         const uint32_t *fragment, size_t bytes,
+                                         VkImageView reference)
 {
     shutdown();
     c_ = &c;
@@ -114,7 +115,11 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
             vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             VK_OK(vkCreateImageView(c.device, &vi, nullptr, &planes_[p]));
         }
-        infos[p] = {sampler_, rgb ? rgb : planes_[p], VK_IMAGE_LAYOUT_GENERAL};
+        infos[p] = {sampler_,
+                    p == 1 && reference ? reference
+                    : rgb               ? rgb
+                                        : planes_[p],
+                    VK_IMAGE_LAYOUT_GENERAL};
         writes[p].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[p].dstSet = set_;
         writes[p].dstBinding = p;
@@ -460,6 +465,9 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
     if (metrics)
         hud_metrics_ = *metrics;
     hud_metrics_.display_signal = display_signal;
+#if PROSPEROLIGHT_UPSCALE
+    hud_metrics_.upscale = upscale;
+#endif
     const int keyboard = stream_panel::visible();
     const uint32_t panel_generation = stream_panel::generation();
     const unsigned kind = keyboard ? 2u : enabled ? 1u : 0u;

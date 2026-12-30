@@ -664,5 +664,16 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "התמונה המקודדת על ידי Sunshine. פלט הטלוויזיה מוגדר בוידאו.",
   "Draw the same frame twice.": "ציור אותו פריים פעמיים.",
   "Measure motion without showing predictions.": "מדידת תנועה ללא הצגת תחזיות.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "עבור HDR10, בהגדרות פלט הווידאו של PS5 הגדירו את HDR ל״פעיל כשנתמך״."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "עבור HDR10, בהגדרות פלט הווידאו של PS5 הגדירו את HDR ל״פעיל כשנתמך״.",
+  "Upscaling": "הגדלת תמונה",
+  "Bilinear": "דו־ליניארי",
+  "Adaptive luma": "בהירות מסתגלת",
+  "Sharpness": "חדות",
+  "Debanding": "הפחתת פסים",
+  "Split preview": "תצוגה מפוצלת",
+  "Bilinear on the left, selected filter on the right.": "משמאל מסנן דו־ליניארי ומימין המסנן שנבחר.",
+  "Smooths bands in gradients.": "מחליק פסים במעברי צבע.",
+  "Next stream": "השידור הבא",
+  "Real": "מקוריות",
+  "Generated": "שנוצרו"
 }

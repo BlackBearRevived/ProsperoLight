@@ -1102,13 +1102,14 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
                 const auto ink = locked          ? t.text_muted.with_alpha(0.65f)
                                  : i == selected ? t.primary
                                                  : t.text;
-                const float y = top + 62.0f + 32.0f * float(i);
+                constexpr float size = 24.0f;
+                const float cy = top + 53.0f + 32.0f * float(i);
                 if (i == selected)
-                    list.line(left, y - 9.0f, left, y + 9.0f, 4.0f, ink);
-                paint.bounded_label(i18n::tr(frame_choices[i].label), left + 18.0f, y, 24.0f, ink,
-                                    width - 18.0f);
+                    list.line(left, cy - 9.0f, left, cy + 9.0f, 4.0f, ink);
+                paint.bounded_label(i18n::tr(frame_choices[i].label), left + 18.0f,
+                                    cy + size * 0.36f, size, ink, width - 18.0f);
             }
-            note(312.0f, i18n::tr(frame_choices[selected].help), 3);
+            note(324.0f, i18n::tr(frame_choices[selected].help), 3);
             break;
         }
         caption(i18n::tr("TV output"));

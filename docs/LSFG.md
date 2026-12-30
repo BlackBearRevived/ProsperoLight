@@ -66,6 +66,11 @@ Start with **PyroWave at 200 Mbps** to compare with the earlier console run. Kee
 
 For ten-bit testing, start with HEVC Main10 **10-bit SDR**, then HEVC **On** and PyroWave **On** using known HDR content. Also check PyroWave **10-bit SDR**. Compare Hold and LSFG on each signal. Confirm 120 Hz, TV HDR only for **On**, neutral blacks, highlight detail, stable gradients and no alternating brightness. Check the trace fields `bit_depth`, `hdr`, `codec` and `selected_x100`. An SDR webpage alone cannot establish HDR highlight fidelity.
 
+Keep each HDR test running for at least 15 seconds. Compare the detailed overlay
+(`TV ?` for unconfirmed, `TV SDR` or `TV HDR`) with the TV's own signal information.
+If the TV stays in SDR, disconnect and use 10-bit SDR with host HDR off.
+Continuing playback alone does not confirm correct HDR output.
+
 Copy traces out after disconnect. Each codec uses its own rotation. Both LSFG profiles share the LSFG trace names. Check `flow_percent` in the trace header to distinguish them. Analyze a full trace first, then use `--warmup SECONDS --duration 60` if the scene onset is known.
 
 ```sh

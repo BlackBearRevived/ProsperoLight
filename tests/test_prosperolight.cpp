@@ -125,6 +125,89 @@ TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
     stream_overlay::host_mode = {};
 }
 
+TEST(VideoOut, HdrStatusNeedsSuccessfulEvidence)
+{
+    using namespace prosperolight::hdr;
+    OutputStatus sample{7, 0, 2, 1, 13, 0xb00000000ULL};
+    EXPECT_EQ(sample.signal(), Signal::Sdr);
+    sample.range = 0;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+    sample.flags |= 1;
+    EXPECT_EQ(sample.signal(), Signal::Hdr);
+    sample.flags = 0;
+    sample.range = 2;
+    EXPECT_EQ(sample.signal(), Signal::Hdr);
+    sample.rc = -1;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+    sample.rc = 0;
+    sample.handle = -1;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+}
+
+TEST(VideoOut, PersistentSdrRetriesOnceAndContinues)
+{
+    using namespace prosperolight::hdr;
+    using Action = OutputMonitor::Action;
+    OutputMonitor monitor;
+    OutputStatus sample{7, 0, 2, 1, 13};
+    for (uint64_t i = 0; i < 4; i++)
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+    EXPECT_FALSE(monitor.due(3999999));
+    EXPECT_EQ(monitor.observe(4000000, sample), Action::Retry);
+    EXPECT_EQ(monitor.signal(), Signal::Sdr);
+    EXPECT_EQ(monitor.observe(5000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(6000000, sample), Action::Continue);
+    EXPECT_EQ(monitor.signal(), Signal::Sdr);
+    for (uint64_t i = 7; i < 60; i++)
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+    sample.range = 2;
+    EXPECT_EQ(monitor.observe(60000000, sample), Action::Recovered);
+    EXPECT_EQ(monitor.signal(), Signal::Hdr);
+    sample.range = 1;
+    EXPECT_EQ(monitor.observe(61000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(62000000, sample), Action::Continue);
+}
+
+TEST(VideoOut, MissingQueriesAndModeChangesBreakSdrStreak)
+{
+    using namespace prosperolight::hdr;
+    using Action = OutputMonitor::Action;
+    OutputMonitor monitor;
+    OutputStatus sample{7, 0, 2, 1, 3};
+    for (uint64_t i = 0; i < 60; i++)
+    {
+        sample.rc = i % 2 == 0 ? -1 : 0;
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+        EXPECT_EQ(monitor.signal(), Signal::Unknown);
+    }
+    sample.refresh = 13;
+    EXPECT_EQ(monitor.observe(60000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(63000000, sample), Action::None);
+    sample.handle = 8;
+    EXPECT_EQ(monitor.observe(64000000, sample), Action::None);
+    sample.range = 2;
+    EXPECT_EQ(monitor.observe(65000000, sample), Action::None);
+    EXPECT_EQ(monitor.signal(), Signal::Hdr);
+}
+
+TEST(Performance, HdrStreamAndOutputAreSeparate)
+{
+    native_agc_metrics_t metrics{};
+    metrics.display_signal = prosperolight::hdr::Signal::Sdr;
+    metrics.bit_depth = 10;
+    metrics.video_codec = 1;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[0], "10-bit HDR"), nullptr);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV SDR"), nullptr);
+    metrics.display_signal = prosperolight::hdr::Signal::Unknown;
+    metrics.video_codec = 2;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV ?"), nullptr);
+    metrics.display_signal = prosperolight::hdr::Signal::Hdr;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV HDR"), nullptr);
+}
+
 TEST(Performance, HudShowsTheAddressFamily)
 {
     native_agc_metrics_t metrics{};

@@ -1050,15 +1050,6 @@ void *worker(void *)
                                  observed_refresh_hz);
                     refresh_reported = true;
                 }
-                if (s.hdr && windows >= 3 && ps5_hdr_output_active() != 1)
-                {
-                    record_error("HDR10 output unavailable: enable HDR in PS5 settings and use an "
-                                 "HDR display");
-                    log_line("PyroWave HDR10 stopped: physical VideoOut is not HDR");
-                    if (error_callback)
-                        error_callback(-1);
-                    return nullptr;
-                }
                 if (s.shown.load() == shown && counters.failed && samples)
                 {
                     record_error("VideoOut stopped presenting frames; reconnect or "

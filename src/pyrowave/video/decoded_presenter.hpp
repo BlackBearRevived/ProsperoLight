@@ -70,6 +70,7 @@ class DecodedPresenter
 #endif
     void update_hud(const native_agc_metrics_t *metrics, bool enabled)
     {
+        renderer_.display_signal = display_.signal();
         renderer_.update_hud(metrics, enabled);
     }
     bool hud_visible() const
@@ -114,6 +115,8 @@ class DecodedPresenter
     struct Interpolator;
     std::shared_ptr<Interpolator> lsfg_;
 #endif
+    prosperolight::hdr::OutputMonitor display_;
+    void check_hdr_output(uint64_t now);
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     VkSemaphore acquired_ = VK_NULL_HANDLE;

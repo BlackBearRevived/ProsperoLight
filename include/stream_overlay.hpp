@@ -249,6 +249,22 @@ inline const char *hud_ms_short(char (&text)[16], uint64_t us)
     return text;
 }
 
+inline const char *output_signal(const native_agc_metrics_t *metrics)
+{
+    using prosperolight::hdr::Signal;
+    switch (metrics->display_signal)
+    {
+    case Signal::Unknown:
+        return " TV ?";
+    case Signal::Sdr:
+        return " TV SDR";
+    case Signal::Hdr:
+        return " TV HDR";
+    default:
+        return "";
+    }
+}
+
 /* One line: what a player glances at from the couch. The total is the detailed
  * view's latency estimate; enc is the host's processing time and dec the decode
  * average, so the line names the stages that usually dominate. Kept within about
@@ -270,9 +286,13 @@ inline void format_compact_line(char *line, size_t capacity, const native_agc_me
              metrics->video_codec == 2 ? "PyroWave"
              : metrics->video_codec    ? "HEVC"
                                        : "H.264",
-             hdr ? " HDR" : "", metrics->bitrate_kbps / 1000u,
-             (metrics->bitrate_kbps % 1000u) / 100u, total, host, decode, rtt,
-             metrics->network_drop_percent_x100 / 100u, metrics->network_drop_percent_x100 % 100u);
+             hdr && metrics->display_signal == prosperolight::hdr::Signal::Sdr       ? " HDR/TV SDR"
+             : hdr && metrics->display_signal == prosperolight::hdr::Signal::Unknown ? " HDR/TV ?"
+             : hdr                                                                   ? " HDR"
+                                                                                     : "",
+             metrics->bitrate_kbps / 1000u, (metrics->bitrate_kbps % 1000u) / 100u, total, host,
+             decode, rtt, metrics->network_drop_percent_x100 / 100u,
+             metrics->network_drop_percent_x100 % 100u);
 }
 
 typedef char HudLines[HUD_LINE_COUNT][112];
@@ -317,8 +337,9 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
     if (vrr && metrics->vrr_repeat_factor && metrics->vrr_target_x100)
         snprintf(cadence, sizeof(cadence), " | %ux %u.%02u Hz", metrics->vrr_repeat_factor,
                  metrics->vrr_target_x100 / 100u, metrics->vrr_target_x100 % 100u);
-    snprintf(lines[1], sizeof(lines[1]), "Output  %u.%02u Hz%s | %s%s%s%s",
+    snprintf(lines[1], sizeof(lines[1]), "Output  %u.%02u Hz%s%s | %s%s%s%s",
              output_refresh_x100 / 100u, output_refresh_x100 % 100u, mode,
+             hdr ? output_signal(metrics) : "",
              moonlight::effective_pacing_name(metrics->pacing_mode, metrics->vrr_api_active != 0),
              metrics->pacing_mode == 2u && vrr ? vrr_profile_name(metrics->vrr_profile)
              : metrics->pacing_mode == 2u      ? " (VRR refused)"

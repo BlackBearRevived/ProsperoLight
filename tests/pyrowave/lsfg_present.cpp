@@ -27,7 +27,8 @@ struct Display
     Fixture *ref{};
     Response response{};
     unsigned opens{}, acquired{}, submitted{}, waits{}, calls{}, polls{}, real{}, generated{};
-    bool vrr{}, missing{}, presenting{}, acquired_image{};
+    bool vrr{}, missing{}, presenting{}, acquired_image{}, hdr{};
+    unsigned queries{}, retries{};
     uint64_t time{};
     const char *file{};
     Image expect, first;
@@ -145,7 +146,10 @@ void intercept(Fixture &f)
     {
         *n = 1;
         if (p)
-            *p = {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+            *p = screen.hdr ? VkSurfaceFormatKHR{VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+                                                 VK_COLOR_SPACE_HDR10_ST2084_EXT}
+                            : VkSurfaceFormatKHR{VK_FORMAT_B8G8R8A8_UNORM,
+                                                 VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
         return VK_SUCCESS;
     };
     vkCreateSwapchainKHR = [](VkDevice d, const VkSwapchainCreateInfoKHR *i,
@@ -237,7 +241,7 @@ extern "C" int prosperolight_logs_enabled()
 }
 extern "C" int wsi_ps5_configure_output(int hdr, int sync, int flags)
 {
-    assert(!hdr && sync && flags == 1);
+    assert(bool(hdr) == screen.hdr && sync && flags == 1);
     return 0;
 }
 void ps5_stream_output_policy(unsigned mode)
@@ -247,6 +251,18 @@ void ps5_stream_output_policy(unsigned mode)
 void native_agc_calibration(int values[4])
 {
     std::fill_n(values, 4, 0);
+}
+prosperolight::hdr::OutputStatus ps5_hdr_output_status()
+{
+    assert(screen.hdr && !screen.acquired_image);
+    const unsigned n = screen.queries++;
+    return {9, n == 1 ? -1 : 0, 2, n == 0 ? 0u : n >= 9 ? 2u : 1u, 13, 0xb00000000ULL};
+}
+int ps5_reassert_hdr(int handle)
+{
+    assert(handle == 9 && screen.hdr && !screen.acquired_image);
+    ++screen.retries;
+    return -1; // A refused retag must not abort playback.
 }
 bool ps5_vrr_output_active()
 {
@@ -341,9 +357,47 @@ void verify_recovery(HardwarePresenter &p)
     puts("Late prior-flip recovery, rejection and unique real counts passed");
 }
 
+static void hdr_playback(VulkanContext &c)
+{
+    constexpr unsigned stride = 1920 * 1088 * 3, bytes = 2 * stride;
+    Image storage(bytes + 16384);
+    auto *base = storage.data() + ((-uintptr_t(storage.data())) & 16383);
+    auto *dst = reinterpret_cast<uint16_t *>(base);
+    std::fill_n(dst, width * 1088, 64);
+    std::fill_n(dst + width * 1088, width * 544, 512);
+    screen.expect.resize(pixels * 4);
+    for (unsigned i = 0; i < pixels; i++)
+        screen.expect[4 * i + 3] = 192;
+    HardwarePresenter p(c);
+    p.preflight({base, bytes, stride, width, height, true, true});
+    vkCreateRenderPass = offscreen_pass;
+    p.initialize(width, height, 60, false, true, true, true, false, 1, width, height, false, true);
+    vkCreateRenderPass = create_pass;
+    assert(p.enable_lsfg());
+    // Three adjacent frames in each one-second window keep the test
+    // short while exercising actual 2x pairs before and after recovery.
+    for (unsigned n = 0; n < 11; n++)
+        for (unsigned j = 0; j < 3; j++)
+        {
+            const auto arrival = 1000000ULL + n * 1100000ULL + j * 16667ULL;
+            screen.time = arrival + 2500;
+            screen.calls = screen.polls = 0;
+            screen.first.clear();
+            screen.presenting = true;
+            p.begin_pair(3 * n + j + 1, arrival, arrival, false, false, arrival + 2400);
+            p.real({base, stride, 0, width, 1088}, [](void *) { ++screen.calls; }, nullptr);
+            screen.presenting = false;
+        }
+    assert(screen.queries == 11 && screen.retries == 1);
+    assert(screen.real == 33 && screen.generated == 11 && p.requested() == 44);
+    puts("HDR status unavailable, sustained SDR, refused retry and late HDR passed with 33 exact "
+         "real frames and 11 midpoints");
+}
+
 int main(int argc, char **argv)
 {
-    assert(argc == 2 && std::strcmp(path, post::lsfg::dll) == 0);
+    assert((argc == 2 || argc == 3) && std::strcmp(path, post::lsfg::dll) == 0);
+    screen.hdr = argc == 3 && std::strcmp(argv[2], "--hdr") == 0;
     selected = Mode::Lsfg;
     screen.file = argv[1];
     VulkanContext c;
@@ -351,6 +405,11 @@ int main(int argc, char **argv)
     assert(c.lsfg_supported);
     Fixture ref(c);
     intercept(ref);
+    if (screen.hdr)
+    {
+        hdr_playback(c);
+        return 0;
+    }
     using P = TestPool;
     Image storage(P::bytes + 16384, 0x88);
     auto *base = storage.data() + ((-uintptr_t(storage.data())) & 16383);

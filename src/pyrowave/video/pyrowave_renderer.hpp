@@ -74,6 +74,7 @@ class PyroWaveRenderer
     {
         shutdown();
     }
+    prosperolight::hdr::Signal display_signal{};
     PlaneConversion conversion;
 
   private:

@@ -102,7 +102,6 @@ struct NativeSession::Impl
     Refresh refresh;
     probe::Mode mode{probe::Mode::Off};
     unsigned selected{}, pitch{};
-    uint64_t hdr_check_us{};
     uint32_t epoch{};
     bool owns_output{};
     bool motion_available{};
@@ -137,7 +136,6 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
         s.owns_output = true;
         s.mode = mode;
         s.pitch = first.pitch;
-        s.hdr_check_us = pool.hdr ? 1 : 0;
         s.presenter.initialize(pool.width, pool.height, 60, false, pool.hdr, pool.ten_bit, true,
                                tv_safe, 1, pool.width, pool.height, false,
                                probe::high_refresh(mode));
@@ -247,17 +245,6 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
 
     const auto baseline = ps5_presentation_stats();
     refresh.observe(sample.dequeue_us, baseline, stage);
-    if (hdr_check_us)
-    {
-        if (first_real)
-            hdr_check_us = sample.dequeue_us + 3000000;
-        else if (sample.dequeue_us >= hdr_check_us)
-        {
-            if (ps5_hdr_output_active() != 1)
-                fail("HDR10 output inactive");
-            hdr_check_us = sample.dequeue_us + 1000000;
-        }
-    }
     sample.measured_x100 = refresh.measured;
     receipt.refresh_x100 = selected;
     hud.stream_width = presenter.output_extent().width;

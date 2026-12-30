@@ -431,6 +431,7 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
         return;
     if (metrics)
         hud_metrics_ = *metrics;
+    hud_metrics_.display_signal = display_signal;
     const int keyboard = stream_panel::visible();
     const uint32_t panel_generation = stream_panel::generation();
     const unsigned kind = keyboard ? 2u : enabled ? 1u : 0u;

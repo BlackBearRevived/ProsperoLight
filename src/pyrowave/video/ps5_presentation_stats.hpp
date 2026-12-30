@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <cstdint>
+#include "hdr_output.hpp"
 struct PresentationStats
 {
     uint64_t shown = 0, flip_count = 0, submitted = 0, failed = 0, vblanks = 0;
@@ -13,7 +14,8 @@ inline PresentationStats ps5_probe_stats()
 }
 void ps5_drain_presents(uint64_t expected);
 
-int ps5_hdr_output_active();
+prosperolight::hdr::OutputStatus ps5_hdr_output_status();
+int ps5_reassert_hdr(int handle);
 
 // Apply fixed launcher output to the actual SDL-created VideoOut handle.
 void ps5_launcher_output_policy(bool enabled);

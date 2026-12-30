@@ -68,10 +68,6 @@ void log_line(const char *, ...)
 {
     throw std::runtime_error(why);
 }
-int ps5_hdr_output_active()
-{
-    return 1;
-}
 bool ps5_vrr_output_active()
 {
     return false;

@@ -118,6 +118,7 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
                                   unsigned out_width, unsigned out_height, bool immediate_vrr_flips,
                                   bool probe_high_refresh)
 {
+    display_ = {};
     ps5_stream_output_policy(pacing);
     const bool request_vrr = pacing == 2;
     // Only the fixed-output probe decouples a 60 FPS source from the display.
@@ -312,6 +313,48 @@ bool PyroWaveVideoBackend::ingest(const uint8_t *data,
                                                                     0, 0.9f, nullptr, 0)
                    : decoder_.frame_ready();
 }
+// Observe only real draws. A midpoint and its paired real draw must see
+// the same output policy. No query during acquisition or on the flip thread.
+void DecodedPresenter::check_hdr_output(uint64_t now)
+{
+    using namespace prosperolight::hdr;
+    if (!display_.due(now))
+        return;
+    const auto sample = ps5_hdr_output_status();
+    const bool changed = display_.signal() == Signal::Unchecked || display_.last() != sample;
+    const auto action = display_.observe(now, sample);
+    if (changed || action != OutputMonitor::Action::None)
+        log_line("HDR VideoOut handle=%08x rc=%08x resolution=%u range=%u refresh=%llu "
+                 "flags=%016llx mode=%08x selected_x100=%u status=%s",
+                 unsigned(sample.handle), unsigned(sample.rc), sample.resolution, sample.range,
+                 (unsigned long long)sample.refresh, (unsigned long long)sample.flags, sample.mode,
+                 unsigned(refresh_ * 100 + .5),
+                 sample.signal() == Signal::Hdr   ? "HDR"
+                 : sample.signal() == Signal::Sdr ? "SDR"
+                                                  : "unknown");
+    switch (action)
+    {
+    case OutputMonitor::Action::Retry:
+    {
+        const int rc = ps5_reassert_hdr(sample.handle);
+        log_line(
+            "HDR VideoOut persistent SDR, reassert PQ once rc=%08x, awaiting output confirmation",
+            unsigned(rc));
+        break;
+    }
+    case OutputMonitor::Action::Continue:
+        // HDMI policy belongs to the console. Never feed SDR codes into
+        // PQ-tagged buffers or tear down a live stream over this reading.
+        log_line("HDR VideoOut still SDR, continuing PQ presentation and monitoring HDMI");
+        break;
+    case OutputMonitor::Action::Recovered:
+        log_line("HDR VideoOut recovered, HDR output confirmed");
+        break;
+    case OutputMonitor::Action::None:
+        break;
+    }
+}
+
 VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void *context,
                                            bool wait_for_prepared, bool repeat,
                                            bool (*admit_repeat)(void *), uint64_t repeat_timeout_ns,
@@ -326,6 +369,8 @@ VideoFrameTiming DecodedPresenter::present(void (*before_present)(void *), void 
         return skipped;
     }
     double start = clock_ms();
+    if (!repeat && renderer_.conversion.blue_extent[3] != 0.f)
+        check_hdr_output(uint64_t(start * 1000));
     unsigned index = 0;
     const VkResult acquire =
         vkAcquireNextImageKHR(c_.device, swapchain_, repeat ? repeat_timeout_ns : UINT64_MAX,

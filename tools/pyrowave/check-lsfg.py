@@ -105,6 +105,8 @@ def main():
             run(exe, [dll, "1080p"] if name == "lsfg" else [dll], env)
             if name == "lsfg":
                 run(exe, [dll, "1080p", "performance"], env)
+            if name == "lsfg_present":
+                run(exe, [dll, "--hdr"], env)
     if args.build_replay:
         print(build("lsfg_replay", cxx))
 

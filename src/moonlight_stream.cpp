@@ -1343,7 +1343,8 @@ static void save_performance_summary(const native_renderer_state_t &state,
              "\"audio_catchup_packets\":%u,\"audio_catchup_frames\":%llu,"
              "\"audio_decode_errors\":%u,\"audio_output_errors\":%u,"
              "\"audio_ring_overruns\":%u,\"audio_underruns\":%u,"
-             "\"audio_silent_ms\":%llu,\"audio_trims\":%u,\"audio_trimmed_ms\":%llu,"
+             "\"audio_silent_ms\":%llu,\"audio_pauses\":%u,\"audio_paused_ms\":%llu,"
+             "\"audio_trims\":%u,\"audio_trimmed_ms\":%llu,"
              "\"audio_reserve_ms\":%u,\"audio_reserve_ms_high_water\":%u,"
              "\"udp_packets\":%llu,\"udp_bytes\":%llu,\"udp_receive_errors\":%llu,"
              "\"socket_poll_calls\":%llu,\"socket_heap_polls\":%llu,"
@@ -1353,6 +1354,7 @@ static void save_performance_summary(const native_renderer_state_t &state,
              audio_state.catchup_packets, (unsigned long long)audio_state.catchup_frames,
              audio_state.decode_errors, audio_state.output_errors, audio_state.overruns,
              audio_stats.underruns, (unsigned long long)audio_stats.silent_frames / 48u,
+             audio_stats.pauses, (unsigned long long)audio_stats.paused_frames / 48u,
              audio_stats.trims, (unsigned long long)audio_stats.trimmed_frames / 48u,
              audio_playout.buffer.reserve() / 48u, audio_stats.reserve_high_water / 48u,
              (unsigned long long)network.packets, (unsigned long long)network.bytes,
@@ -8548,7 +8550,8 @@ done:
         "packets=%u plc=%u packet_samples=%u-%u mismatches=%u callback_span_us=%llu "
         "callback_hz_x100=%llu interval_avg_us=%llu interval_min_us=%llu interval_max_us=%llu "
         "decode_errors=%u decoded_frames=%llu nonzero_samples=%llu peak=%u ring=%u overruns=%u "
-        "dropped=%llu underruns=%u silent_ms=%llu trims=%u reserve_ms=%u/%u output_calls=%u "
+        "dropped=%llu underruns=%u silent_ms=%llu pauses=%u paused_ms=%llu trims=%u "
+        "reserve_ms=%u/%u output_calls=%u "
         "output_errors=%u decode_avg_us=%llu decode_max_us=%llu "
         "output_avg_us=%llu output_max_us=%llu rtp_audio=%u rtp_fec=%u recovered=%u failed=%u "
         "oos=%u invalid=%u fec_invalid=%u drain=%08x close=%08x",
@@ -8575,6 +8578,8 @@ done:
         audio_playout.buffer.depth(), audio_state.overruns,
         (unsigned long long)audio_state.dropped_frames, audio_playout.buffer.stats().underruns,
         (unsigned long long)audio_playout.buffer.stats().silent_frames / 48u,
+        audio_playout.buffer.stats().pauses,
+        (unsigned long long)audio_playout.buffer.stats().paused_frames / 48u,
         audio_playout.buffer.stats().trims, audio_playout.buffer.reserve() / 48u,
         audio_playout.buffer.stats().reserve_high_water / 48u, audio_state.output_calls,
         audio_state.output_errors,

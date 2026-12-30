@@ -160,8 +160,11 @@ output thread that always gives AudioOut a full grain, so a late network never b
 decoder or stops the port. The buffer keeps about 13 ms on a clean link. Dropouts less
 than ten seconds apart grow it, up to 150 ms, and it shrinks again after 30 quiet
 seconds. What a Wi-Fi stall leaves behind is skipped once, with a crossfade, instead of
-staying as delay. `performance-last.json` reports `audio_underruns`, `audio_silent_ms`,
-`audio_trimmed_ms` and `audio_reserve_ms_high_water`.
+staying as delay. Hosts stop sending while nothing plays on the PC; a gap whose audio never
+arrives counts as a pause and does not grow the buffer. `performance-last.json` reports
+`audio_underruns`, `audio_silent_ms`, `audio_trimmed_ms` and `audio_reserve_ms_high_water`.
+`audio_pauses` and `audio_paused_ms` are the part of the first two that were pauses; silence
+that lasts until the stream ends is not among them.
 
 ## Where files are kept
 

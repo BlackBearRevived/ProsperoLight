@@ -20,6 +20,9 @@ namespace moonlight
 // it is latency nobody needs: a stall's leftovers are skipped once, inside the dropout the
 // player already heard, and slower build-up is trimmed a few milliseconds at a time.
 //
+// Hosts also stop sending while nothing plays on the PC. That empties the buffer too, but
+// no reserve could have filled the gap: a gap grows it only if its audio arrived late.
+//
 // Not thread-safe: the caller locks around push() and take().
 class AudioBuffer
 {
@@ -32,6 +35,7 @@ class AudioBuffer
     static constexpr uint32_t kBurst = 480;                  // hosts send 10 ms at a time
     static constexpr uint32_t kFade = 128;                   // 2.7 ms
     static constexpr uint32_t kSettle = 1200;                // a stall's late packets land in this
+    static constexpr uint32_t kMissing = 960;                // 20 ms: the coarsest host packet
     static constexpr uint32_t kTrimWindow = 24000;           // look for unused PCM every 500 ms
     static constexpr uint32_t kTrimSlack = 120;              // leave this much alone
     static constexpr uint32_t kTrimMax = 480;                // most removed per window
@@ -43,7 +47,8 @@ class AudioBuffer
     {
         uint64_t silent_frames{};  // played as silence after the first sound
         uint64_t trimmed_frames{}; // skipped to remove latency
-        uint32_t underruns{}, trims{}, overruns{};
+        uint64_t paused_frames{};  // the part of silent_frames that was never sent, or lost
+        uint32_t underruns{}, pauses{}, trims{}, overruns{};
         uint32_t depth_high_water{}, reserve_high_water{kMinReserve};
     };
 
@@ -55,7 +60,7 @@ class AudioBuffer
         channels_ = std::clamp<uint32_t>(channels, 1, kMaxChannels);
         head_ = count_ = gap_ = settle_ = 0;
         reserve_ = kMinReserve;
-        playing_ = started_ = false;
+        playing_ = started_ = judging_ = false;
         blend_in_ = true; // the first sound fades in from silence
         stats_ = Stats{};
         restart_window();
@@ -114,6 +119,7 @@ class AudioBuffer
             // Leave room to fade out inside this grain.
             const uint32_t available = std::min(count_, frames - std::min(frames, kFade));
             copy_out(out, available);
+            judge_gap(); // it ran dry again before the last gap was judged
             playing_ = false;
             gap_ = 0;
             ++stats_.underruns;
@@ -125,6 +131,7 @@ class AudioBuffer
             settle_ -= std::min(settle_, frames);
             if (settle_ == 0)
             {
+                judge_gap();
                 const uint32_t wanted = std::max(reserve_ + kBurst, frames + kFade);
                 if (count_ > wanted + kTrimSlack)
                     skip(count_ - wanted);
@@ -211,17 +218,29 @@ class AudioBuffer
         playing_ = true;
         settle_ = kSettle;
         restart_window();
-        if (started_)
-        {
-            // One dropout says nothing about the next; two close together do.
-            if (last_gap_ != 0 && clock_ - last_gap_ <= kRepeatWindow)
-                reserve_ = std::min(kMaxReserve,
-                                    reserve_ + std::clamp(gap_, kMinReserve, kMaxGrowth));
-            stats_.reserve_high_water = std::max(stats_.reserve_high_water, reserve_);
-            last_gap_ = clock_;
-        }
+        judging_ = started_; // the wait for the first sound is not a gap
         started_ = true;
-        gap_ = 0;
+    }
+
+    // Late audio lands together after the gap, so about as much is queued as the gap lasted.
+    // After a pause, or when the packets were lost, only new audio is.
+    void judge_gap()
+    {
+        if (!judging_)
+            return;
+        judging_ = false;
+        if (std::min(gap_, kCapacity) > count_ + kMissing)
+        {
+            ++stats_.pauses;
+            stats_.paused_frames += gap_;
+            return;
+        }
+        // One dropout says nothing about the next; two close together do.
+        if (last_gap_ != 0 && clock_ - last_gap_ <= kRepeatWindow)
+            reserve_ = std::min(kMaxReserve,
+                                reserve_ + std::clamp(gap_, kMinReserve, kMaxGrowth));
+        stats_.reserve_high_water = std::max(stats_.reserve_high_water, reserve_);
+        last_gap_ = clock_;
     }
 
     void relax()
@@ -256,7 +275,7 @@ class AudioBuffer
     uint64_t clock_{}, last_gap_{}, last_relax_{};
     uint32_t channels_{2}, head_{}, count_{}, reserve_{kMinReserve};
     uint32_t gap_{}, settle_{}, window_left_{kTrimWindow}, window_low_{kCapacity};
-    bool playing_{}, started_{}, blend_in_{};
+    bool playing_{}, started_{}, judging_{}, blend_in_{};
     Stats stats_{};
 };
 } // namespace moonlight

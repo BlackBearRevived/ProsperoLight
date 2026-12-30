@@ -1709,12 +1709,19 @@ int main(int argc, char **argv)
             moonlight_config_t layout{};
             expect(moonlight_config_load(&layout) && layout.host_count, "layout has a PC");
             layout.stream_fps = 60;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            layout.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+            layout.hdr_enabled = MOONLIGHT_HDR_ON;
+#endif
             auto layout_preferences = prosperolight::client_preferences();
             layout_preferences.custom_fps = true;
             expect(prosperolight::client_preferences_save(layout_preferences),
                    "layout Custom selection");
             expect(moonlight::save_presentation_mode(2), "layout Paced+VRR selection");
             auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            host.frame_generation = 7; // Also audit the blocked-mode notice on Games.
+#endif
             host.extensions = true;
             host.match_ps5_display = false;
             host.commands = true;
@@ -1740,7 +1747,7 @@ int main(int argc, char **argv)
             };
             visit(8); // Stream, with custom FPS
             script.push_back(right);
-            visit(10); // Display, with VRR
+            visit(11); // Video, with VRR and frame generation
             script.push_back(right);
             visit(5, true); // Picture
             script.push_back(down);
@@ -3475,6 +3482,62 @@ int main(int argc, char **argv)
         (void)moonlight_config_save(&saved);
         prosperolight::keyboard::last_used = false;
     }
+
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // A real player choice, even with logs disabled and no private file.
+    {
+        moonlight_config_t video{};
+        expect(moonlight_config_load(&video) && video.host_count, "video settings have a PC");
+        auto &pc = video.hosts[video.selected_host];
+        auto saved = prosperolight::host_preferences(&pc);
+        const unsigned pacing = moonlight::presentation_mode();
+        video.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+        video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_AUTO;
+        video.stream_fps = 60;
+        video.vsync_enabled = 1;
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        video.chroma_sampling = MOONLIGHT_CHROMA_420;
+        expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
+        session("framegen",
+                {settings, right, enter, down, down, down, down, picture("off"), right,
+                 picture("hold"), right, picture("redraw"), right, picture("shadow"), right,
+                 picture("predict"), right, leave, leave},
+                "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 0,
+               "Without the DLL, stepping past Predict skips both LSFG modes and wraps to Off");
+        session("framegen-shadow",
+                {settings, right, enter, down, down, down, down, left, left, leave, leave}, "",
+                &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 7,
+               "Video saves Shadow without logging or the DLL");
+        video.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+        for (const auto hdr : {MOONLIGHT_HDR_ON, MOONLIGHT_HDR_SDR10})
+        {
+            video.hdr_enabled = hdr;
+            session(
+                hdr == MOONLIGHT_HDR_ON ? "framegen-hdr" : "framegen-sdr10",
+                {settings, right, enter, down, down, down, down, picture("filtered"), leave, leave},
+                "", &video);
+            expect(prosperolight::host_preferences(&pc).frame_generation == 7,
+                   "Filtering Shadow preserves the saved mode");
+        }
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        session("framegen-sdr",
+                {settings, right, enter, down, down, down, down, picture("restored"), right, leave,
+                 leave},
+                "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 2,
+               "Restoring SDR re-enables the saved Shadow choice and stepping to Predict");
+        video.hdr_enabled = MOONLIGHT_HDR_ON;
+        session("framegen-hdr-hold",
+                {settings, right, enter, down, down, down, down, right, leave, leave}, "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 1,
+               "HDR keeps 120 Hz Hold selectable");
+        expect(prosperolight::host_preferences_save(pc, saved) &&
+                   moonlight::save_presentation_mode(pacing),
+               "restore video preferences");
+    }
+#endif
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");

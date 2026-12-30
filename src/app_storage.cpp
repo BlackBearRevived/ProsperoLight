@@ -8,6 +8,9 @@
 #include "app_storage.hpp"
 #include "console_name_preferences.hpp"
 #include "profile_storage.hpp"
+#if PROSPEROLIGHT_LSFG
+#include "lsfg_install.hpp"
+#endif
 #include "core/version.hpp"
 #include "lan_http_report.hpp"
 
@@ -286,6 +289,10 @@ void storage::Initialize()
                       : is_file(probe) ? kInstallDir
                                        : kSandboxApp);
         data_ready = make_data_folders();
+#if PROSPEROLIGHT_LSFG
+        // This optional directory must never change where config and pairing live.
+        mkdir(prosperolight::postdecode::lsfg::directory, 0777);
+#endif
         // Without its folders the app keeps the sandbox's storage, by the
         // name it has outside the sandbox.
         const char *base = data_ready ? kDataDir : sandboxed ? "/download0" : kSandboxData;

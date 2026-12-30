@@ -1,0 +1,88 @@
+#version 450
+// SPDX-License-Identifier: MIT
+// One group per 30 x 30 region. The 8 x 8 patch and its search window
+// fit in shared memory. All 256 displacements are tested without depending
+// on a particular wave size, packed-dot instruction or optional extension.
+layout(local_size_x=128) in;
+layout(set=0,binding=1) uniform sampler2D previous;
+layout(set=0,binding=3) uniform sampler2D current;
+struct Tile {
+    vec2 motion;
+    float best, alternative, stationary, contrast;
+    float holdError, forecastError;
+};
+layout(set=0,binding=4,std430) writeonly buffer Grid { Tile tiles[]; };
+
+shared float window[24*24];
+shared vec4 block[64];
+shared float costs[256];
+shared uint winner;
+shared uint runner;
+
+ivec2 offset(uint i) {
+    return ivec2(i % 16u, i / 16u) - 8;
+}
+float comparePatch(uint index) {
+    uint start = (index / 16u) * 24u + index % 16u;
+    float cost = 0.0;
+    for (uint y = 0; y < 8; ++y)
+        for (uint x = 0; x < 8; ++x) {
+            float d = block[y*8+x].r - window[start+y*24+x];
+            cost += d*d;
+        }
+    costs[index] = cost;
+    return cost;
+}
+float refine(float left, float center, float right) {
+    float curve = left + right - 2.0*center;
+    return clamp(0.5*(left-right) / max(curve, 1e-6), -0.5, 0.5);
+}
+void main() {
+    uint lane = gl_LocalInvocationIndex;
+    ivec2 base = ivec2(gl_WorkGroupID.xy)*30 + 11;
+    if (lane == 0u) winner = runner = 0xffffffffu;
+    if (lane < 64u)
+        block[lane] = texelFetch(current, base + ivec2(lane%8u,lane/8u), 0);
+    for (uint i = lane; i < 24u*24u; i += 128u)
+        window[i] = texelFetch(previous, base - 8 + ivec2(i%24u,i/24u), 0).r;
+    barrier();
+
+    float a = comparePatch(lane);
+    float b = comparePatch(lane + 128u);
+    // Nonnegative IEEE floats sort as unsigned integers. Use the low
+    // mantissa bits as a deterministic index for near-equal minima.
+    uint index = a <= b ? lane : lane + 128u;
+    atomicMin(winner, (floatBitsToUint(min(a,b)) & 0xffffff00u) | index);
+    barrier();
+
+    uint best = winner & 255u;
+    ivec2 pos = offset(best);
+    float other = 100.0;
+    if (any(greaterThan(abs(offset(lane) - pos), ivec2(1)))) other = a;
+    if (any(greaterThan(abs(offset(lane+128u) - pos), ivec2(1)))) other = min(other, b);
+    atomicMin(runner, floatBitsToUint(other));
+    barrier();
+
+    if (lane != 0u) return;
+    float center = costs[best];
+    vec2 backward = vec2(pos);
+    if (all(greaterThan(pos,ivec2(-8))) && all(lessThan(pos,ivec2(7)))) {
+        backward.x += refine(costs[best-1u], center, costs[best+1u]);
+        backward.y += refine(costs[best-16u], center, costs[best+16u]);
+    } else {
+        backward = vec2(99.0);
+    }
+    vec4 means = vec4(0.0);
+    for (uint i = 0; i < 64; ++i)
+        means += vec4(block[i].r, block[i].r*block[i].r, block[i].ba);
+    means /= 64.0;
+    Tile t;
+    t.motion = -backward;
+    t.best = sqrt(center/64.0);
+    t.alternative = sqrt(uintBitsToFloat(runner)/64.0);
+    t.stationary = sqrt(costs[136]/64.0);
+    t.contrast = sqrt(max(0.0, means.y - means.x*means.x));
+    t.holdError = means.z;
+    t.forecastError = means.w;
+    tiles[gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x] = t;
+}

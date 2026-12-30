@@ -14,6 +14,10 @@
 #include "console_name.h"
 #include "host_commands.hpp"
 #include "host_preferences.hpp"
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "pyrowave_probe.hpp"
+#include "lsfg_install.hpp"
+#endif
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
@@ -650,8 +654,7 @@ void View::build()
             kResolution, i18n::tr("Stream resolution"),
             {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"},
             1)
-        .description =
-        i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR.");
+        .description = i18n::tr("The picture Sunshine encodes. Set the TV output in Video.");
     form_
         .add_choice(kFrameRate, i18n::tr("Frame rate"),
                     {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
@@ -666,9 +669,7 @@ void View::build()
     bitrate.unit = " Mbps";
     bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
     form_.add_choice(kHdr, "HDR", {i18n::tr("Off"), i18n::tr("10-bit SDR"), i18n::tr("On")}, 0)
-        .description =
-        i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
-                 "Both need HEVC or PyroWave.");
+        .description = hdr_description(MOONLIGHT_HDR_OFF);
     form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
         i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
     form_.add_toggle(kBitrateSuggestions, i18n::tr("Bitrate suggestions"), true).description =
@@ -707,7 +708,10 @@ void View::build()
         i18n::tr("PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
         i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
-    menu_.finish(SettingsMenu::display, i18n::tr("Display & VRR"), form_);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    form_.add_choice(kFrameGeneration, i18n::tr("Frame generation"), {i18n::tr("Off")}, 0);
+#endif
+    menu_.finish(SettingsMenu::display, i18n::tr("Video"), form_);
 
     {
         using namespace prosperolight::calibration;
@@ -1490,6 +1494,7 @@ void View::sync_settings_from_config()
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.set_choice(kHdr, hdr_choice_index(config.hdr_enabled));
+    form_.row(kHdr)->description = hdr_description(config.hdr_enabled);
     const unsigned codec = model_.stream_codec();
     const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
     const float bitrate_max =
@@ -1510,6 +1515,60 @@ void View::sync_settings_from_config()
         form_.row(kHostAutoBitrate)->description +=
             std::string(" ") + i18n::tr("Once lowered, a stream above 500 Mbps stays at 500 or "
                                         "less until the next stream.");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    namespace fg = prosperolight::pyrowave::probe;
+    auto &generation = *form_.row(kFrameGeneration);
+    const bool compatible =
+        config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
+        (config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
+         config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P) &&
+        config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
+        fg::eligible(config.stream_fps, moonlight::presentation_mode(), config.vsync_enabled);
+#if PROSPEROLIGHT_LSFG
+    const bool available = prosperolight::postdecode::lsfg::installed();
+#else
+    const bool available = false;
+#endif
+    const auto saved = host_settings.frame_generation;
+    const unsigned effective = !available && (saved == 3 || saved == 4) ? 1 : saved;
+    std::vector<std::string> modes;
+    int index = 0;
+    menu_.frame_enabled.fill(false);
+    const auto count = std::size(frame_choices) - (available ? 0 : 2);
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(frame_choices[i].preference))
+            continue;
+        menu_.frame_enabled[i] = true;
+        menu_.frame_indices[modes.size()] = i;
+        if (frame_choices[i].preference == effective)
+            index = static_cast<int>(modes.size());
+        modes.emplace_back(i18n::tr(frame_choices[i].label));
+    }
+    if (generation.choice.options() != modes)
+        generation.choice.set_options(std::move(modes));
+    // Keep the per-PC preference intact while the global profile cannot use it.
+    generation.disabled = !host || !compatible;
+    form_.set_choice(kFrameGeneration, generation.disabled ? 0 : index);
+    const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
+    if (!host)
+        generation.description = i18n::tr("Select a PC first");
+    else if (!compatible)
+        generation.description = requires_text + "1080p60 4:2:0 · " + i18n::tr("TV output") +
+                                 " 1080p · " + i18n::tr("Paced") + " · V-Sync";
+    else if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(saved))
+        generation.description = framegen_depth_notice();
+    else if (!available)
+#if PROSPEROLIGHT_LSFG
+        generation.description = "LSFG · " + requires_text + "Lossless.dll 3.2.2.0\n" +
+                                 prosperolight::postdecode::lsfg::directory + "/";
+#else
+        generation.description = std::string("LSFG · ") + i18n::tr("Unavailable in this build");
+#endif
+    else
+        generation.description =
+            std::string("LSFG · ") + i18n::tr("Extra delay") + " ~8.3 ms (120 Hz)";
+#endif
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
@@ -1639,6 +1698,12 @@ void View::apply_setting(int id)
         config.stream_fps =
             static_cast<unsigned>(std::clamp(form_.slider_value(kCustomFps), 30.0f, 120.0f));
         break;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    case kFrameGeneration:
+        if (!menu_.matches(model_.selected_host()))
+            return;
+        [[fallthrough]];
+#endif
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
@@ -1663,7 +1728,10 @@ void View::apply_setting(int id)
         if (!host)
             return;
         auto preferences = prosperolight::host_preferences(host, !model_.session_only());
-        if (id == kHostReset)
+        if (id == kFrameGeneration)
+            preferences.frame_generation =
+                frame_choices[menu_.frame_indices[form_.choice_index(id)]].preference;
+        else if (id == kHostReset)
             preferences = prosperolight::HostPreferences{};
         else if (id == kMuteHost)
             preferences.mute_host = form_.toggle_value(id);
@@ -3237,6 +3305,15 @@ void View::begin_stream(ui::Feedback &feedback)
     {
         const auto host_settings =
             prosperolight::host_preferences(model_.selected_host(), !model_.session_only());
+        const unsigned codec =
+            moonlight::streamed_codec(stream.video_codec, stream.hdr_enabled != 0);
+        const unsigned pc_mbps =
+            codec < host_settings.bitrate_mbps.size() ? host_settings.bitrate_mbps[codec] : 0;
+        prosperolight_debug_line("launch",
+                                 "bitrate_mbps global=%u pc=%u game_override=%u effective=%u",
+                                 model_.config().bitrate_mbps, pc_mbps,
+                                 unsigned((stream.game.own & MOONLIGHT_GAME_OWN_BITRATE) != 0),
+                                 stream.bitrate_kbps / 1000u);
         prosperolight_debug_line(
             "launch",
             "pc=\"%s\" server=%s app=\"%s\" id=%d running=%d | %s %u FPS codec=%s hdr=%u chroma=%u "
@@ -3386,7 +3463,14 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
     tabs_.draw(canvas);
     ui::draw_button(list, canvas.fonts, keys, ui::Button::r1, last.x + last.w + gap, 88.0f, turn);
 
+    // The localized 10-bit SDR label can otherwise overlap the R1 hint.
+    const float chip_right = profile_.bounds().x + profile_.bounds().w;
+    const float hint_right = last.x + last.w + gap + ui::button_width(ui::Button::r1, turn);
+    const float room = chip_right - hint_right - 12.0f;
+    const float scale = std::min(1.0f, room / profile_.width(paint));
+    list.push_transform(scale, chip_right, profile_.bounds().cy(), 0.0f, 0.0f);
     profile_.draw(canvas);
+    list.pop_transform();
     if (!user_name_.empty())
     {
         const float x = kRight - 196.0f;
@@ -3768,6 +3852,10 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
                   resolution_name(stream.stream_resolution), stream.stream_fps, codec_name(stream),
                   stream.bitrate_kbps / 1000u);
     paint.body(text, kMargin + 26.0f + word + 30.0f, 325.0f, 24.0f, quiet);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (!framegen_notice_.empty())
+        paint.bounded_label(framegen_notice_, kMargin, 357.0f, 22.0f, t.warning, kRight - kMargin);
+#endif
     start_.draw(canvas);
     stop_.draw(canvas);
 
@@ -3867,6 +3955,11 @@ void View::draw_game_page(ui::Canvas &canvas, ui::Painter &paint) const
     fact(i18n::tr("Chroma sampling"),
          stream.chroma_sampling == MOONLIGHT_CHROMA_444 ? "4:4:4" : "4:2:0");
     fact(i18n::tr("Bitrate"), std::to_string(stream.bitrate_kbps / 1000u) + " Mbps");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (!framegen_notice_.empty())
+        ui::paragraph(list, canvas.fonts.regular, framegen_notice_.c_str(), inside.x,
+                      inside.y + 310.0f, 23.0f, inside.w, 32.0f, t.warning, 3);
+#endif
 
     list.line(inside.x, inside.y + 414.0f, right, inside.y + 414.0f, 1.0f,
               t.text_muted.with_alpha(0.36f));

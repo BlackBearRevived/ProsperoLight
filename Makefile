@@ -14,6 +14,11 @@ export PATH := $(CURDIR)/.deps/python/bin:$(PATH)
 endif
 
 PYROWAVE ?= 1
+# Native 2x on Vulkan builds. The runtime preference defaults to Off.
+POST_DECODE_FRAMEGEN ?= $(PYROWAVE)
+LSFG ?= $(POST_DECODE_FRAMEGEN)
+EDEN_ARCHIVE ?=
+PYROWAVE_PROBE ?= 0
 LAN_TELEMETRY ?= 0
 STREAM_SELF_TEST_FPS ?= 0
 STREAM_SELF_TEST_RESOLUTION ?= 0
@@ -69,6 +74,28 @@ HFR_SETTLE_MS ?= 100
 APP_DEFINITIONS ?= GL_GLEXT_PROTOTYPES=1
 APP_DEFINITIONS += PROSPEROLIGHT_HFR_SETTLE_MS=$(HFR_SETTLE_MS)
 APP_DEFINITIONS += PROSPEROLIGHT_PYROWAVE=$(PYROWAVE)
+ifeq ($(LSFG),1)
+ifneq ($(POST_DECODE_FRAMEGEN),1)
+$(error LSFG=1 needs POST_DECODE_FRAMEGEN=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_LSFG=1
+.PHONY: lsfg-source
+lsfg-source:
+	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
+app: lsfg-source
+endif
+ifeq ($(POST_DECODE_FRAMEGEN),1)
+ifneq ($(PYROWAVE),1)
+$(error POST_DECODE_FRAMEGEN=1 requires the Vulkan stack built by PYROWAVE=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_POST_DECODE_FRAMEGEN=1
+endif
+ifneq ($(filter 1,$(PYROWAVE_PROBE) $(POST_DECODE_FRAMEGEN)),)
+ifneq ($(PYROWAVE),1)
+$(error PYROWAVE_PROBE=1 requires PYROWAVE=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_PYROWAVE_PROBE=1
+endif
 APP_DEFINITIONS += PROSPEROLIGHT_LAN_TELEMETRY=$(LAN_TELEMETRY)
 APP_DEFINITIONS += PROSPEROLIGHT_STREAM_SELF_TEST_FPS=$(STREAM_SELF_TEST_FPS)
 APP_DEFINITIONS += PROSPEROLIGHT_STREAM_SELF_TEST_RESOLUTION=$(STREAM_SELF_TEST_RESOLUTION)
@@ -530,6 +557,9 @@ help:
 	  'PacBrew variables:   PACBREW_PACKAGES, PACBREW_INCLUDE_PATHS, PACBREW_STATIC_ARCHIVES' \
 	  'Build speed:         USE_CCACHE=1 compiles through ccache' \
 	  'Diagnostics:         LAN_TELEMETRY=1 enables the optional port-8767 development sink' \
+	  '                     POST_DECODE_FRAMEGEN=1 enables 1080p60 4:2:0 frame generation' \
+	  '                     LSFG=0 omits LSFG while keeping the other frame generation modes' \
+	  '                     PYROWAVE_PROBE=1 adds 60/120 Hz tests and predictive pans' \
 	  'Deploy variables:    FTP_PORT=2121, DEPLOY_DRY_RUN=0|1' \
 	  'Local defaults:      Copy .env.example to the ignored .env file' \
 	  'make clean           Remove build/, dist/, and generated libc.prx' \

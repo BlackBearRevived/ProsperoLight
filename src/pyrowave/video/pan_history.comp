@@ -1,0 +1,84 @@
+#version 450
+// SPDX-License-Identifier: MIT
+layout(local_size_x=8, local_size_y=8) in;
+layout(set=0,binding=0) uniform sampler2D decodedY;
+layout(set=0,binding=1) uniform sampler2D previous;
+layout(set=0,binding=2,rgba8) writeonly uniform image2D current;
+layout(push_constant) uniform Pair {
+    vec2 forecast;
+    uint paired;
+    uint tested;
+} pair;
+
+#ifdef FLOW_LEVELS
+layout(set=0,binding=5,rgba8) uniform writeonly image2D halfImage;
+layout(set=0,binding=6,rgba8) uniform writeonly image2D quarterImage;
+layout(set=0,binding=7,rgba8) uniform writeonly image2D eighthImage;
+
+shared float baseY[8*8];
+shared float halfY[4*4];
+shared float quarterY[2*2];
+// All levels are generated per 8x8 workgroup. Discard the partial
+// final row at each reduction just as the corresponding mip does.
+void levels(float y) {
+    int i=int(gl_LocalInvocationIndex);
+    baseY[i]=y;
+    barrier();
+    if (i<16) {
+        int offset=(i>>2)*16+(i&3)*2;
+        float m=(baseY[offset]+baseY[offset+1]+baseY[offset+8]+baseY[offset+9])*0.25;
+        halfY[i]=m;
+        ivec2 p=ivec2(gl_WorkGroupID.xy)*4+ivec2(i&3,i>>2);
+        if (all(lessThan(p,imageSize(halfImage))))
+            imageStore(halfImage,p,vec4(m));
+    }
+    barrier();
+    if (i<4) {
+        int offset=(i>>1)*8+(i&1)*2;
+        float m=(halfY[offset]+halfY[offset+1]+halfY[offset+4]+halfY[offset+5])*0.25;
+        quarterY[i]=m;
+        ivec2 p=ivec2(gl_WorkGroupID.xy)*2+ivec2(i&1,i>>1);
+        if (all(lessThan(p,imageSize(quarterImage))))
+            imageStore(quarterImage,p,vec4(m));
+    }
+    barrier();
+    if (i==0) {
+        float m=(quarterY[0]+quarterY[1]+quarterY[2]+quarterY[3])*0.25;
+        ivec2 p=ivec2(gl_WorkGroupID.xy);
+        if (all(lessThan(p,imageSize(eighthImage))))
+            imageStore(eighthImage,p,vec4(m));
+    }
+}
+#endif
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(current);
+#ifndef FLOW_LEVELS
+    if (any(greaterThanEqual(at, size))) return;
+#endif
+    vec2 uv = (vec2(at) + 0.5) / vec2(size);
+    // Four bilinear taps cover a 4 x 4 source footprint at 1080p.
+    vec2 d = vec2(0.25) / vec2(size);
+    float y = 0.25 * (textureLod(decodedY, uv + d, 0).r +
+                      textureLod(decodedY, uv - d, 0).r +
+                      textureLod(decodedY, uv + vec2(d.x, -d.y), 0).r +
+                      textureLod(decodedY, uv - vec2(d.x, -d.y), 0).r);
+#ifdef FLOW_LEVELS
+    levels(y);
+    if (any(greaterThanEqual(at, size))) return;
+#endif
+    float hold = 0.0, error = 0.0, risk = 0.0;
+    if (pair.paired != 0u) {
+        hold = abs(y - texelFetch(previous, at, 0).r);
+        if (pair.tested != 0u) {
+            vec2 from = uv - pair.forecast / vec2(size);
+            error = abs(y - textureLod(previous, from, 0).r);
+            // A stationary edge explaining this sample better than the pan
+            // is often game UI. Also protect disocclusions and local motion.
+            risk = max(smoothstep(0.018, 0.075, error - hold),
+                       smoothstep(0.075, 0.17, error));
+        }
+    }
+    imageStore(current, at, vec4(y, risk, hold, error));
+}

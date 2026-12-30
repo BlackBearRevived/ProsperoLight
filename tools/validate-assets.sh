@@ -26,6 +26,10 @@ import struct
 import sys
 
 root = Path(sys.argv[1])
+# build.sh copies the entire assets tree, including untracked files.
+for path in (root.parent / "assets").rglob("*"):
+    if path.name.casefold() == "lossless.dll":
+        raise SystemExit(f"Keep the private Lossless.dll outside app assets: {path}")
 icon_path = root / "icon0.png"
 if not icon_path.is_file():
     raise SystemExit(f"required launcher icon not found: {icon_path}")

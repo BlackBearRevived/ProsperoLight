@@ -368,7 +368,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 
 | Left | Center | Right |
 | --- | --- | --- |
-| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Display & VRR** · TV output, picture size, pacing, V-Sync and VRR | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
 | **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
 | **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
@@ -378,17 +378,61 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 **Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture**, **Reset PC settings** and **Reset PC command options** all start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
 
+### Frame generation
+
+Select the PC you want to play on, then open **Settings → Video → Frame generation**. The default is **Off**. The choice is saved for that PC and takes effect at the next connection. **Reset PC settings** clears it. The Video page also contains the settings previously under Display & VRR.
+
+1. In **Stream quality**, choose 1080p, 60 FPS and 4:2:0. For the first test, use HDR Off (8-bit SDR). The PC still sends 60 FPS.
+2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
+3. Choose a mode below. If a game overrides a required stream setting or the negotiated format is incompatible, generation stays inactive. Your saved preference remains available for other games.
+
+#### Recommended order
+
+Start with **LSFG Quality** for a game that sustains 60 FPS. Try the choices below in order, skipping ones that are unavailable. This is a setup recommendation. The options in the menu keep their original order.
+
+| Priority | Video choice | When to use it |
+| --- | --- | --- |
+| 1 | **LSFG Quality** | First choice for smooth motion. Interpolates a full-size midpoint with full-resolution motion tracking. Requires your own compatible `Lossless.dll`. |
+| 2 | **LSFG Performance** | Try this if Quality struggles to keep up. It uses half-resolution motion tracking and still renders full-size pictures. Requires the same file. |
+| 3 | **Hold** | First choice without the DLL, for 8-bit SDR, 10-bit SDR and HDR10. Holds each real frame until the next arrives, with the least extra GPU work. |
+| 4 | **120 Hz Shadow** | Shows the same real frames as Hold on 8-bit SDR while estimating motion in the background. Use it to compare with Predict. |
+| 5 | **Predict (experimental)** | Try generated motion without a DLL on 8-bit SDR. Uses past pictures and skips uncertain predictions. Abrupt motion can look uneven. |
+| 6 | **120 Hz Redraw** | Troubleshooting option. Draws the same picture twice to check how the second draw affects pacing. |
+
+**Off** is the default. Choose it to return to standard playback, including for VRR, 4:4:4 or higher resolutions. Only LSFG and Predict generate new pictures.
+
+Both LSFG modes use the same scheduler and full-size output. They need the next decoded picture to generate the midpoint. Expect roughly one extra 120 Hz refresh (8.3 ms) plus processing compared with Hold. Performance uses the current interpolation and recovery code with a smaller motion field.
+
+**10-bit SDR and HDR10** are experimental with HEVC Main10 and PyroWave. In **Stream quality → HDR**, select **10-bit SDR** to keep the TV in SDR or **On** for HDR10. Both LSFG profiles, Hold and Redraw are available. H.264 uses 8-bit SDR. HDR10 needs an HDR source and a TV input that accepts 1080p HDR at the chosen refresh rate.
+
+**For HDR10**, set **PS5 Settings → Screen and Video → Video Output → HDR → On When Supported**. Enable HDR on the PC. Check the TV's signal information during playback. The detailed overlay shows `TV HDR` when the PS5 confirms HDR, `TV ?` while unconfirmed and `TV SDR` for a confirmed mismatch. If the TV stays in SDR, disconnect, turn off HDR on the PC and select **10-bit SDR**.
+
+**120 Hz but uneven motion?** The display can refresh at 120 Hz while the PC delivers fewer than 60 pictures per second. LSFG skips intervals when the source slows or pictures arrive too late. Try a game that sustains 60 FPS and compare with **Hold** on the same scene. Check the launch screen for the actual requested bitrate. Game settings take priority over the PC's bitrate for that codec, then the global setting.
+
+**Shadow or Predict grayed out?** Both need 8-bit SDR. Set **Stream quality → HDR → Off** to restore the saved mode. If only one game is affected, highlight it in **Games**, press **Triangle** and check **Game settings → HDR**. Choose **Use default** to follow the global setting. If the whole row is unavailable, check the PC selection and steps 1–2 above.
+
+**LSFG grayed out?** Both modes remain visible in the details panel. The picker skips them until the file is available. Copy your own supported Steam [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) file (version 3.2.2.0) to `/data/prosperolight/lossless/Lossless.dll` on the PS5. Reopen settings. The file is not included in ProsperoLight. The menu checks file type and size. Streaming verifies the full file and GPU support. If initialization fails, the client uses real pictures. See [LSFG setup and verification](LSFG.md).
+
+#### Comparing Hold and Shadow
+
+Both show only real frames at 120 Hz. **Hold** skips motion estimation. **Shadow** runs the estimator and records when Predict would have generated a frame. Use Shadow to check whether a hitch also occurs when predictions stay off screen. Choose Hold if you want the same real-frame cadence with less GPU work.
+
+All seven choices are saved under **Video**. Recording logs is optional. Enable **Settings → Diagnostics → Diagnostic logs** to save measurements. Changing logging or restarting the app leaves your Video choice intact.
+
+The shared presenter runs after PyroWave, H.264 or HEVC decoding. See the [PS5 gameplay measurements](LSFG.md#hdr10-gameplay-results) for HEVC Main10 and PyroWave. See [how prediction and fallback work](POST_DECODE_FRAMEGEN.md).
+
 ### Setting details
 
 | Setting | Meaning |
 | --- | --- |
 | **Console name** | The name sent when pairing with any PC. See [Naming your console](#naming-your-console). |
 | **Stream resolution / Frame rate** | Choose 720p, 1080p, 1440p or 4K and 30, 60, 90 or 120 FPS. Select Custom to reveal a 30–120 FPS slider |
-| **Output resolution** | Choose the TV signal independently in Display & VRR. Match stream uses 1080p for a 720p stream |
+| **Output resolution** | Choose the TV signal independently in Video. Match stream uses 1080p for a 720p stream |
 | **HDR / Chroma sampling** | **Off**, **10-bit SDR** or **On** (HDR10); see [10-bit SDR](#10-bit-sdr). Choosing 10-bit SDR or On with H.264 switches to HEVC. Choosing H.264 turns HDR off. Only PyroWave supports 4:4:4 |
 | **Codec** | Native H.264/HEVC or optional PyroWave (requires compatible host). For PyroWave above about 600 Mbps, set the PC's network adapter to Transmit Buffers 2048 and Energy Efficient Ethernet off; see [PyroWave network guidance](PERFORMANCE_GUIDE.md#pyrowave-network-guidance) |
 | **Bitrate** | Encoder target ceiling, not a promise of actual on-wire bitrate; see [performance](PERFORMANCE_GUIDE.md). A PC or a game can have its own value; see [Settings for each PC](#settings-for-each-pc) and [Settings for each game](#settings-for-each-game) |
 | **Bitrate suggestions** | On by default. After a stream, ProsperoLight may [suggest another bitrate](PERFORMANCE_GUIDE.md#bitrate-suggestions). Turn it off to stop these questions |
+| **Frame generation** | [LSFG Quality, LSFG Performance, Hold, Shadow, Predict, Redraw or Off](#frame-generation), saved per PC |
 | **Frame pacing** | Unpaced, fixed-refresh Paced or adaptive Paced+VRR |
 | **VRR timing** | Low Latency / Balanced / Smooth; applies when variable output is actually active |
 | **VRR at 60 Hz** | Off by default, Paced+VRR only. Streams up to 60 FPS use VRR at 60 Hz instead of 120 Hz. Turn it on when the TV switches to 1440p for a 4K stream, because it has 4K at 60 Hz but not at 120 Hz. On a 4K120 TV leave it off: 120 Hz has lower latency |
@@ -456,7 +500,7 @@ On the **Games** page, press **Triangle** on an app and choose **Game settings**
 | --- | --- |
 | **Stream resolution**, **Frame rate**, **Video codec**, **HDR**, **Chroma sampling** | The value in Stream quality |
 | **Bitrate** | The PC's bitrate for the codec, or else the one in Stream quality |
-| **Frame pacing** | The value in Display & VRR |
+| **Frame pacing** | The value in Video |
 | **Start in mouse mode** | Off: the controller plays the game. **On** starts with the controller moving the pointer; Touchpad + Square switches back |
 | **Gyro aiming** | The mode last chosen in the stream menu |
 

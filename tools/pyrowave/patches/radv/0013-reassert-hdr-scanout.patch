@@ -1,0 +1,49 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -466,4 +466,6 @@
+             ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL)
+             : -1;
++      fprintf(stderr, "wsi/videoout: HFR handle=%08x hdr=%u support=%08x configure=%08x\n",
++              (unsigned)out->handle, out->hdr, (unsigned)supported, (unsigned)configured);
+       out->high_frame_rate = ps5_videoout_hfr_accepted(supported, configured);
+       if (out->high_frame_rate && !out->prefer_vrr) {
+@@ -595,4 +597,7 @@
+       result = sceVideoOutRegisterBuffers2(out->handle, (int32_t)index, (int32_t)(index * VIDEOOUT_BUFFERS),
+                                            registered, VIDEOOUT_BUFFERS, attribute, 0, NULL);
++   if (out->hdr)
++      fprintf(stderr, "wsi/videoout: HDR handle=%08x set=%u format=%016llx register=%08x\n",
++              (unsigned)out->handle, index, (unsigned long long)VIDEO_OUT_PIXEL_FORMAT_HDR, (unsigned)result);
+    if (result != 0) {
+       fprintf(stderr, "wsi/videoout: the %ux%u framebuffers were not registered as set %u: 0x%08x\n",
+@@ -1565,4 +1570,31 @@
+ }
+ 
++/* Reassert only the existing PQ format on the live scanout set. This
++ * does not request another HDMI mode or change buffer ownership. The
++ * application supplies the optional import after checking availability. */
++typedef int (*videoout_change_attribute_fn)(int32_t, int32_t, const void *, int32_t, void *);
++int wsi_ps5_reassert_hdr(int handle, videoout_change_attribute_fn submit);
++int
++wsi_ps5_reassert_hdr(int handle, videoout_change_attribute_fn submit)
++{
++   call_once(&videoout_once, videoout_output_init_once);
++   struct wsi_videoout_output *out = &videoout_output;
++   mtx_lock(&out->lock);
++   int result = -1;
++   if (submit && handle >= 0 && out->handle == handle && out->hdr && out->opened &&
++       !out->stopping && out->current && !out->current->retired && out->flip_argument > 0) {
++      const uint32_t index = out->current->first / VIDEOOUT_BUFFERS;
++      if (index < out->set_count && out->current->set == &out->sets[index]) {
++         const VkExtent2D extent = out->sets[index].size->extent;
++         uint8_t attribute[PS5_VIDEO_OUT_ATTRIBUTE_BYTES] = {0};
++         sceVideoOutSetBufferAttribute2(attribute, VIDEO_OUT_PIXEL_FORMAT_HDR,
++                                        PS5_VIDEO_OUT_TILING_64KB_R_X, extent.width, extent.height, 0, 0, 0);
++         result = submit(handle, (int32_t)index, attribute, 0, NULL);
++      }
++   }
++   mtx_unlock(&out->lock);
++   return result;
++}
++
+ /* Flips the buffer of the latest flip again, without rendering it again: a
+  * cheap repeat for a variable-refresh output, which would otherwise fall to

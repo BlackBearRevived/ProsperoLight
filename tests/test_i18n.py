@@ -14,6 +14,18 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 class I18nTests(unittest.TestCase):
+    def test_frame_generation_choices(self):
+        keys = ["Frame generation", "Hold frame", "Predict (experimental)",
+                "LSFG Performance", "LSFG Quality", "Draw the same frame twice.", "Measure motion without showing predictions.",
+                "120 Hz Redraw", "120 Hz Shadow"]
+        for path in (ROOT / "assets/locales").glob("*.json"):
+            catalog = json.loads(path.read_text())
+            labels = [catalog[key] for key in keys]
+            self.assertEqual(len(set(labels)), len(labels), path.name)
+            for key in keys:
+                if key.startswith("LSFG"):
+                    self.assertIn("LSFG", catalog[key], path.name)
+
     def test_rendered_language_labels(self):
         language_array=(ROOT/'include/i18n.hpp').read_text().split('languages[] = {',1)[1].split('};',1)[0]
         labels=[name for _,name in re.findall(r'\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}',language_array)]

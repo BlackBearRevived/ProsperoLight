@@ -1,16 +1,16 @@
 {
   "fonts": {
-    "NotoSans": "08f1418ea04849c0323146e9539e4489ced94871e510182efd101efba19a7b97",
-    "NotoSansArabic": "9af448963e620ce4dce1c2a1edfaf16229d52383bbdb035b85749f977e3d9853",
-    "NotoSansHebrew": "37b9747cf150e61ae6249afaf9488074e98bd1518c881e055e22056f5ae40f0c",
-    "NotoSansDevanagari": "e185dc5e9a2757853a236754fca4e7bdb65a01358be76524cb36ee5f0bf0fc45",
-    "NotoSansTamil": "9ef8a1b5cc12d6d2f575089fbab9864dca630949ce5ca58524e9c0baf86b2c33",
-    "NotoSansThai": "1616008a9ad8cc2cf7b9baf966650e480ada8eb0017625ad86d3e6aec48adef8",
-    "NotoSansSC": "885cf09b22847be5e0c0338cd8944f30c7ab7dc5594077bfd5590723f30f2e72",
-    "NotoSansTC": "66887597d26843767bb1ad129c7892ec731b09926c55a9a7888e73de983c66df",
-    "NotoSansJP": "01837b67d7c04e6c1ca8eb6047f3b56b5be2cb7a786c1b90f94e8fba4ea4ff27",
-    "NotoSansKR": "9c28e9ed081411ef2e0310867f69911112c734dd2a4349c466e7b2c90c5be1b7"
+    "NotoSans": "5d8f980d43fb7c7e4c35008c400cbd99dfb373d8e53df7c9791a5c3ffc02740c",
+    "NotoSansArabic": "ef962eed8a09e7da91a222e84839cdbb985eb4c269d35a5b236bbd9ac2b957d7",
+    "NotoSansHebrew": "b08554d2f706ddf94fb7cee6cb4e10b7fa564e35fc2ea26114195c61e9bcf927",
+    "NotoSansDevanagari": "76a66c09c10ddd0f13a581f904ba31dbccaa6efd7a85693c66b13d72c250dd2b",
+    "NotoSansTamil": "cd0f92dbb8e5872c65458328051301361145e844056b4ca22f739449e223c77d",
+    "NotoSansThai": "94cf2300ebe3a214e3b00b80f39413a0f8d1b98e86e2b8213fd71d42d35cefad",
+    "NotoSansSC": "c839888d0f1105bb127a4b89b1972ddb9e5708d98b58a9c582ac1b1b7f6b0903",
+    "NotoSansTC": "24911c25902af939bf835f07fec1eb45058a68ecf5e4ad3b9852abedc5b1ed54",
+    "NotoSansJP": "049f06f2329cf3524265064c810e3f7b5d6ef0c1ce99c04b9b7d1fe76d1ea8f3",
+    "NotoSansKR": "e948aef86d66846bf91fafbd818f0d9ca838b7ed34ceff3ff601ae9d0b523ee7"
   },
-  "shaped_glyphs": 1229,
-  "codepoints": 3118
+  "shaped_glyphs": 1248,
+  "codepoints": 3166
 }

@@ -22,6 +22,20 @@ using namespace hui;
 using gfx::Color;
 using gfx::Rect;
 
+const char *hdr_description(unsigned mode)
+{
+    if (mode == MOONLIGHT_HDR_ON)
+        return i18n::tr("For HDR10, set HDR to “On When Supported” in PS5 video output settings.");
+    return i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
+                    "Both need HEVC or PyroWave.");
+}
+
+std::string framegen_depth_notice()
+{
+    return std::string(i18n::tr("120 Hz Shadow")) + " / " + i18n::tr("Predict (experimental)") +
+           " · " + i18n::tr("Requires") + " 8-bit SDR";
+}
+
 void SettingsMenu::finish(Topic topic, const char *title, const ui::Form &form)
 {
     auto &page = pages[topic];
@@ -316,7 +330,7 @@ void View::build_game_form()
     const auto choice = [this](int id, const char *label, const char *description)
     { game_form_.add_choice(id, label, {""}, 0).description = description; };
     choice(kGameResolution, i18n::tr("Stream resolution"),
-           i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR."));
+           i18n::tr("The picture Sunshine encodes. Set the TV output in Video."));
     choice(kGameFrameRate, i18n::tr("Frame rate"),
            i18n::tr("30–120 FPS. Custom adjusts one frame at a time."));
     ui::FormRow &custom = game_form_.add_slider(kGameCustomFps, i18n::tr("Custom frame rate"),
@@ -325,9 +339,7 @@ void View::build_game_form()
     custom.description = i18n::tr("30–120 FPS. Custom adjusts one frame at a time.");
     choice(kGameCodec, i18n::tr("Video codec"),
            i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN."));
-    choice(kGameHdr, "HDR",
-           i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
-                    "Both need HEVC or PyroWave."));
+    choice(kGameHdr, "HDR", hdr_description(MOONLIGHT_HDR_OFF));
     choice(kGameChroma, i18n::tr("Chroma sampling"),
            i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0."));
     // One step below the lowest bitrate is the default.
@@ -358,6 +370,19 @@ void View::sync_selected_stream()
     std::string error;
     if (!model_.ResolveStreamOptions(selected_stream_, error))
         selected_stream_ = moonlight::saved_stream_options(model_.config());
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // A game can override global SDR. Explain the effective choice on its
+    // card without locking the PC setting for other games.
+    framegen_notice_.clear();
+    if (selected_stream_.hdr_enabled != MOONLIGHT_HDR_OFF &&
+        needs_eight_bit(
+            prosperolight::host_preferences(model_.selected_host(), false).frame_generation))
+    {
+        const auto *source =
+            model_.GameSettings().hdr ? i18n::tr("Game settings") : i18n::tr("Stream quality");
+        framegen_notice_ = std::string(source) + " · " + framegen_depth_notice();
+    }
+#endif
 }
 
 void View::open_game_page(ui::Feedback &feedback)
@@ -435,6 +460,7 @@ void View::sync_game_page()
            hdr_modes, own.hdr ? hdr_choice_index(*own.hdr) + 1 : 0);
 
     const moonlight_stream_options_t final_options = model_.StreamOptionsWith(own);
+    game_form_.row(kGameHdr)->description = hdr_description(final_options.hdr_enabled);
     const std::vector<std::string> samplings{"4:2:0", "4:4:4"};
     choose(
         kGameChroma,
@@ -824,7 +850,7 @@ void View::draw_page_title(ui::Canvas &canvas, ui::Painter &paint, const char *p
 
 void View::draw_topic_title(ui::Canvas &canvas, ui::Painter &paint) const
 {
-    const bool per_pc = menu_.tile == SettingsMenu::pc;
+    const bool per_pc = menu_.tile == SettingsMenu::pc || form_.focus_id() == kFrameGeneration;
     const bool language = menu_.language_picker;
     const bool local = menu_.tile == SettingsMenu::general ||
                        menu_.tile == SettingsMenu::controller ||
@@ -1079,6 +1105,27 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
         return;
     case SettingsMenu::display:
     {
+        if (form_.focus_id() == kFrameGeneration)
+        {
+            const auto &row = *form_.row(kFrameGeneration);
+            const auto selected = menu_.frame_indices[row.choice.index()];
+            caption(row.label.c_str());
+            for (size_t i = 0; i < std::size(frame_choices); ++i)
+            {
+                const bool locked = row.disabled || !menu_.frame_enabled[i];
+                const auto ink = locked          ? t.text_muted.with_alpha(0.65f)
+                                 : i == selected ? t.primary
+                                                 : t.text;
+                constexpr float size = 24.0f;
+                const float cy = top + 53.0f + 32.0f * float(i);
+                if (i == selected)
+                    list.line(left, cy - 9.0f, left, cy + 9.0f, 4.0f, ink);
+                paint.bounded_label(i18n::tr(frame_choices[i].label), left + 18.0f,
+                                    cy + size * 0.36f, size, ink, width - 18.0f);
+            }
+            note(324.0f, i18n::tr(frame_choices[selected].help), 3);
+            break;
+        }
         caption(i18n::tr("TV output"));
         heading(tv_output_);
         fact(kResolution, 135.0f, profile_.label);
@@ -1205,6 +1252,19 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
     const auto &row = form_.row_at(form_.focus());
     divider(414.0f);
     paint.bounded_label(row.label, left, top + 465.0f, 27.0f, t.text, width);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (row.id == kHdr && model_.config().hdr_enabled != MOONLIGHT_HDR_OFF)
+    {
+        float y = top + 512.0f;
+        if (model_.config().hdr_enabled == MOONLIGHT_HDR_ON)
+            y = ui::paragraph(list, canvas.fonts.regular, form_.help_text(), left, y, 22.0f, width,
+                              28.0f, t.text, 3) +
+                6.0f;
+        ui::paragraph(list, canvas.fonts.regular, framegen_depth_notice(), left, y, 21.0f, width,
+                      28.0f, t.warning, 2);
+        return;
+    }
+#endif
     note(512.0f, form_.help_text(), 4);
 }
 

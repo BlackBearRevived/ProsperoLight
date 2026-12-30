@@ -4,7 +4,7 @@
 
 ### Streaming
 
-- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **Hold** for real frames, **Predict** for experimental extrapolation or **LSFG Quality** and **Performance** for interpolation. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
+- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **120 Hz Shadow** for 8-bit SDR or **Hold** for ten-bit video. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
 - **HDR10 with frame generation.** HEVC Main10 and PyroWave support experimental HDR10 and 10-bit SDR with LSFG. For HDR10, set PS5 HDR to **On When Supported**. If the TV stays in SDR, use 10-bit SDR with host HDR off. H.264, Shadow and Predict require 8-bit SDR.
 
 ## 1.000.440

@@ -42,8 +42,8 @@ constexpr Mode resolve(unsigned video)
 #else
         return Mode::Hold;
 #endif
-    case 5:
-        return Mode::Control;
+    case 5: // Retired Control preference.
+        return Mode::Off;
     case 6:
         return Mode::Redraw;
     case 7:

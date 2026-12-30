@@ -2,11 +2,13 @@
 
 [Issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189) now uses LSFG as the main post-decode experiment. It runs on the PS5 and shares the presentation path across PyroWave, H.264 and HEVC. It needs no changes to the game, host, Vibepollo or transport. Standard Vulkan builds include the [Video choices](USER_GUIDE.md#frame-generation). The saved per-PC preference starts Off.
 
+For gameplay, try **LSFG Quality** first and **LSFG Performance** second. Without the DLL, start with **120 Hz Shadow** for 8-bit SDR or **Hold** for ten-bit video. Neither fallback generates pictures. See the [recommended order](USER_GUIDE.md#recommended-order) for the other options.
+
 ## Compatibility
 
-These are the supported inputs for the shared presenter. **Off** keeps normal codec presentation. Select **1080p60**, **4:2:0**, matching 1080p output, **Paced** and **V-Sync**. Use fixed 120 Hz for all modes except **60 Hz Control**. A per-game override can change eligibility.
+These are the supported inputs for the shared presenter. **Off** keeps normal codec presentation. Select **1080p60**, **4:2:0**, matching 1080p output, **Paced** and **V-Sync**. Use fixed 120 Hz for all active modes. A per-game override can change eligibility.
 
-| Stream | Control, Hold, Redraw | Shadow, Predict | LSFG Performance, Quality |
+| Stream | Hold, Redraw | Shadow, Predict | LSFG Performance, Quality |
 | --- | --- | --- | --- |
 | H.264, HEVC or PyroWave 8-bit SDR | Yes | Yes | Yes |
 | HEVC Main10 or PyroWave 10-bit SDR | Yes | No | Experimental |
@@ -37,7 +39,7 @@ make lint
 make app POST_DECODE_FRAMEGEN=1
 ```
 
-Use `LSFG=0` to keep Control, Hold, Redraw, Shadow and [Predict](POST_DECODE_FRAMEGEN.md) under Video without Eden. Set `POST_DECODE_FRAMEGEN=0` to omit the feature. Use a prepared Linux checkout with a Vulkan 1.3 FP16 implementation, the Vulkan validation layer and the host test dependencies to check the native path.
+Use `LSFG=0` to keep Hold, Redraw, Shadow and [Predict](POST_DECODE_FRAMEGEN.md) under Video without Eden. Set `POST_DECODE_FRAMEGEN=0` to omit the feature. Use a prepared Linux checkout with a Vulkan 1.3 FP16 implementation, the Vulkan validation layer and the host test dependencies to check the native path.
 
 ```sh
 python3 tools/pyrowave/check-lsfg.py --dll "/path/to/Lossless.dll" --validation --build-replay

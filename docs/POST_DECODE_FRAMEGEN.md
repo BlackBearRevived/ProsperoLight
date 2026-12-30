@@ -1,10 +1,10 @@
 # Post-decode frame generation for Moonlight streams
 
-**[Native LSFG 2×](LSFG.md) is the primary experimental path for [issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189).** It interpolates between decoded pictures before presenting the newest real image. This improves continuity at the cost of some delay. It uses a private copy of Lossless.dll on the PS5. Hold remains the real-picture control.
+**[Native LSFG 2×](LSFG.md) is the primary experimental path for [issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189).** It interpolates between decoded pictures before presenting the newest real image. This improves continuity at the cost of some delay. It uses a private copy of Lossless.dll on the PS5. Try **LSFG Quality**, then **LSFG Performance**. Without the DLL, start with **120 Hz Shadow** on 8-bit SDR or **Hold** on ten-bit video. See the [recommended order](USER_GUIDE.md#recommended-order).
 
 The sections below document the earlier **P2 Predict** experiment and its shared decoder adapters. Predict extrapolates into a free refresh without waiting for another input picture. Its image scores and timing model describe that experiment only. Both modes start disabled. Hardware decoder import, GPU time and the transition between the two PS5 display owners require console measurements.
 
-Shadow and Predict require 8-bit SDR. Control, Hold, Redraw and both LSFG profiles also accept HEVC Main10 and PyroWave 10-bit SDR or HDR10. See [ten-bit presentation](LSFG.md#ten-bit-presentation) for color processing and hardware checks.
+Shadow and Predict require 8-bit SDR. Hold, Redraw and both LSFG profiles also accept HEVC Main10 and PyroWave 10-bit SDR or HDR10. See [ten-bit presentation](LSFG.md#ten-bit-presentation) for color processing and hardware checks.
 
 ## P2 presentation policy
 
@@ -59,7 +59,7 @@ With diagnostics enabled, check `debug-trace.txt` for `Native VideoOut confirmed
 
 All modes are per-PC settings under **Video → Frame generation**. Logging only controls whether measurements are saved.
 
-* Off preserves the usual codec path. Control uses the shared renderer at 60 Hz. Hold uses it at 120 Hz. Redraw measures a second identical draw. Shadow runs the estimator and records opportunities. Predict can spend one eligible refresh on a forecast.
+* Off preserves the usual codec path. Hold uses the shared renderer at 120 Hz. Redraw measures a second identical draw. Shadow runs the estimator and records opportunities. Predict can spend one eligible refresh on a forecast.
 * Presentation uses the existing real-frame pacer. The prototype adds no frame queue, fixed lookahead or wait for a successor. GPU work, conversion, display handoff and contention still have costs.
 * Eligibility requires a fixed measured refresh. On native video, a full one-second sample is required before predictions can start. Input release or reversal can veto a draw. Stops, recovery epochs, incomplete pictures, missing confirmations and stale analysis prevent unsafe reuse.
 * The stage admits optional work only while the source queue is idle. It reserves 2.5 ms for the draw and submission margin, bounds motion work to 1.5 ms, rechecks the real flip argument, refresh counter, input and mailbox, and uses a zero-timeout swapchain acquisition. Once acquired, the GPU submission must retire. A new frame can still arrive during that interval.
@@ -179,4 +179,4 @@ On 17 source clips a separate offline CPU tracker compared two-sided optical flo
 
 ## Original P2 hardware plan
 
-A first hardware qualification should isolate the new adapter. Compare ordinary native playback to Control, then 120 Hz Hold and Shadow at identical stream settings. Check visual colour, crop, HUD, stable decoding, source-slot reuse, disconnect, reconnect, refresh mode and decoder recovery before enabling Predict. Compare Predict with Shadow for the same codec using matched footage and bitrate. Preserve every real flip, inspect p95 and p99 real-frame age and require improved sustained cadence without visible edge or HUD defects. A camera or other external measurement is required for input-to-display latency. No benchmark here deploys anything.
+A first hardware qualification should isolate the new adapter. Compare Off, 120 Hz Hold and Shadow at identical stream settings. Check visual colour, crop, HUD, stable decoding, source-slot reuse, disconnect, reconnect, refresh mode and decoder recovery before enabling Predict. Compare Predict with Shadow for the same codec using matched footage and bitrate. Preserve every real flip, inspect p95 and p99 real-frame age and require improved sustained cadence without visible edge or HUD defects. A camera or other external measurement is required for input-to-display latency. No benchmark here deploys anything.

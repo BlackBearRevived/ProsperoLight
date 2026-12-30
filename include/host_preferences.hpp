@@ -130,7 +130,7 @@ inline bool read_host_preferences(const std::string &path, HostPreferences &p)
          b[24] != 0,
          b[3] < 8 || b[25] != 0, // on for files from before the setting
          b[26] != 0,
-         b[27]};
+         b[27] == 5 ? 0u : b[27]}; // Retired 60 Hz Control. Keep the other saved IDs stable.
     return true;
 }
 inline bool host_preferences_save(const moonlight_config_host_t &host, const HostPreferences &p);

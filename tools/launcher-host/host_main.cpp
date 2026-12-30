@@ -3498,17 +3498,10 @@ int main(int argc, char **argv)
         video.hdr_enabled = MOONLIGHT_HDR_OFF;
         video.chroma_sampling = MOONLIGHT_CHROMA_420;
         expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
-        session("framegen", {settings, right,
-                             enter,    down,
-                             down,     down,
-                             down,     picture("off"),
-                             right,    picture("control"),
-                             right,    picture("hold"),
-                             right,    picture("redraw"),
-                             right,    picture("shadow"),
-                             right,    picture("predict"),
-                             right,    leave,
-                             leave},
+        session("framegen",
+                {settings, right, enter, down, down, down, down, picture("off"), right,
+                 picture("hold"), right, picture("redraw"), right, picture("shadow"), right,
+                 picture("predict"), right, leave, leave},
                 "", &video);
         expect(prosperolight::host_preferences(&pc).frame_generation == 0,
                "Without the DLL, stepping past Predict skips both LSFG modes and wraps to Off");
@@ -3537,8 +3530,7 @@ int main(int argc, char **argv)
                "Restoring SDR re-enables the saved Shadow choice and stepping to Predict");
         video.hdr_enabled = MOONLIGHT_HDR_ON;
         session("framegen-hdr-hold",
-                {settings, right, enter, down, down, down, down, right, right, leave, leave}, "",
-                &video);
+                {settings, right, enter, down, down, down, down, right, leave, leave}, "", &video);
         expect(prosperolight::host_preferences(&pc).frame_generation == 1,
                "HDR keeps 120 Hz Hold selectable");
         expect(prosperolight::host_preferences_save(pc, saved) &&

@@ -33,7 +33,6 @@ struct FrameChoice
 };
 inline constexpr FrameChoice frame_choices[] = {
     {0, "Off", "Normal playback without frame generation."},
-    {5, "60 Hz Control", "Normal playback without frame generation."},
     {1, "Hold frame", "Repeat the last real frame at 120 Hz."},
     {6, "120 Hz Redraw", "Draw the same frame twice."},
     {7, "120 Hz Shadow", "Measure motion without showing predictions."},

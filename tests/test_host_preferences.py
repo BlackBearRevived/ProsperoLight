@@ -173,7 +173,9 @@ int main(int argc,char **argv) {
  for(unsigned mode=0;mode<=7;++mode){
     p.frame_generation=mode;
     assert(prosperolight::host_preferences_save(a,p));
-    assert(prosperolight::host_preferences(&a).frame_generation==mode);
+    const auto restored=prosperolight::host_preferences(&a);
+    assert(restored.frame_generation==(mode==5 ? 0 : mode));
+    assert(restored.auto_bitrate && restored.bitrate_mbps==p.bitrate_mbps);
     assert(!prosperolight::host_preferences(&b).frame_generation);
  }
  p.frame_generation=8;

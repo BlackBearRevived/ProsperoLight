@@ -52,7 +52,7 @@ int main() {
     static_assert(resolve(0)==Mode::Off);
     static_assert(resolve(1)==Mode::Hold);
     static_assert(resolve(2)==Mode::Predict);
-    static_assert(resolve(5)==Mode::Control);
+    static_assert(resolve(5)==Mode::Off);
     static_assert(resolve(6)==Mode::Redraw);
     static_assert(resolve(7)==Mode::Shadow);
     static_assert(resolve(8)==Mode::Off);
@@ -75,7 +75,7 @@ int main() {
         assert(high_refresh(mode) == (value != 0 && value != 5));
         assert(estimates_motion(mode) == (value == 2 || value == 7));
         for (bool ten_bit : {false, true}) {
-            const bool depth_ok = !ten_bit || (value != 0 && value != 2 && value != 7);
+            const bool depth_ok = !ten_bit || (value != 0 && value != 2 && value != 5 && value != 7);
             assert(shared_input(1920,1080,1920,1080,ten_bit,false,mode) == depth_ok);
             assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
             assert(!shared_input(1920,1080,3840,2160,ten_bit,false,mode));

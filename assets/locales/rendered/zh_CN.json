@@ -664,6 +664,7 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine 编码的画面。请在“视频”中设置电视输出。",
   "Draw the same frame twice.": "将同一帧绘制两次。",
   "Measure motion without showing predictions.": "测量运动，但不显示预测帧。",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "要使用帧生成，请将 HDR 设为关闭（8 位 SDR）。",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

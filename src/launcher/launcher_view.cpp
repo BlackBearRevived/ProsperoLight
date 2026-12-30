@@ -1543,11 +1543,15 @@ void View::sync_settings_from_config()
     }
     if (generation.choice.options() != modes)
         generation.choice.set_options(std::move(modes));
-    form_.set_choice(kFrameGeneration, index);
-    generation.disabled = !host || (!compatible && !saved);
+    // Keep the per-PC preference intact while the global profile cannot use it.
+    generation.disabled = !host || !compatible;
+    form_.set_choice(kFrameGeneration, generation.disabled ? 0 : index);
     const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
     if (!host)
         generation.description = i18n::tr("Select a PC first");
+    else if (config.hdr_enabled != MOONLIGHT_HDR_OFF)
+        generation.description = std::string(i18n::tr("Stream quality")) + " · HDR · " +
+                                 form_.choice_text(kHdr) + "\n" + i18n::tr(kFramegenHdrNotice);
     else if (!compatible)
         generation.description = requires_text + "1080p60 SDR 4:2:0 · " + i18n::tr("TV output") +
                                  " 1080p · " + i18n::tr("Paced") + " · V-Sync";
@@ -3446,7 +3450,14 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
     tabs_.draw(canvas);
     ui::draw_button(list, canvas.fonts, keys, ui::Button::r1, last.x + last.w + gap, 88.0f, turn);
 
+    // The localized 10-bit SDR label can otherwise overlap the R1 hint.
+    const float chip_right = profile_.bounds().x + profile_.bounds().w;
+    const float hint_right = last.x + last.w + gap + ui::button_width(ui::Button::r1, turn);
+    const float room = chip_right - hint_right - 12.0f;
+    const float scale = std::min(1.0f, room / profile_.width(paint));
+    list.push_transform(scale, chip_right, profile_.bounds().cy(), 0.0f, 0.0f);
     profile_.draw(canvas);
+    list.pop_transform();
     if (!user_name_.empty())
     {
         const float x = kRight - 196.0f;
@@ -3828,6 +3839,10 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
                   resolution_name(stream.stream_resolution), stream.stream_fps, codec_name(stream),
                   stream.bitrate_kbps / 1000u);
     paint.body(text, kMargin + 26.0f + word + 30.0f, 325.0f, 24.0f, quiet);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (!framegen_notice_.empty())
+        paint.bounded_label(framegen_notice_, kMargin, 357.0f, 22.0f, t.warning, kRight - kMargin);
+#endif
     start_.draw(canvas);
     stop_.draw(canvas);
 
@@ -3927,6 +3942,11 @@ void View::draw_game_page(ui::Canvas &canvas, ui::Painter &paint) const
     fact(i18n::tr("Chroma sampling"),
          stream.chroma_sampling == MOONLIGHT_CHROMA_444 ? "4:4:4" : "4:2:0");
     fact(i18n::tr("Bitrate"), std::to_string(stream.bitrate_kbps / 1000u) + " Mbps");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (stream.hdr_enabled != MOONLIGHT_HDR_OFF)
+        ui::paragraph(list, canvas.fonts.regular, i18n::tr(kFramegenHdrNotice), inside.x,
+                      inside.y + 310.0f, 23.0f, inside.w, 32.0f, t.warning, 3);
+#endif
 
     list.line(inside.x, inside.y + 414.0f, right, inside.y + 414.0f, 1.0f,
               t.text_muted.with_alpha(0.36f));

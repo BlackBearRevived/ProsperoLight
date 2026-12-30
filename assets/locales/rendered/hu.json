@@ -664,6 +664,7 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "A Sunshine által kódolt kép. A TV-kimenetet a Videó alatt állíthatja be.",
   "Draw the same frame twice.": "Kétszer rajzolja ki ugyanazt a képet.",
   "Measure motion without showing predictions.": "Mozgást mér a becslés megjelenítése nélkül.",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "A képkockageneráláshoz kapcsold ki a HDR-t (8 bites SDR).",
   "English": "English",
   "Български": "Български",
   "کوردی": "󰀀󰀁󰀂󰀃󰀄",

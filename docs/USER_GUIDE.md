@@ -399,6 +399,8 @@ Select the PC you want to play on, then open **Settings → Video → Frame gene
 
 Both LSFG modes use the same scheduler and full-size output. They need the next decoded picture to generate the midpoint. Expect roughly one extra 120 Hz refresh (8.3 ms) plus processing compared with Hold. Performance uses the current interpolation and recovery code with a smaller motion field.
 
+**Entire row grayed out?** HDR On and 10-bit SDR both disable frame generation. Select **Settings → Stream quality → HDR → Off** for 8-bit SDR. The launcher remembers the mode you chose for this PC. If only one app is affected, highlight it under **Games**, press **Triangle** and open **Game settings → HDR**. Choose **Use default** to follow the global setting, or **Off** for just that app.
+
 **LSFG grayed out?** Both modes remain visible in the details panel. The picker skips them until the file is available. Copy your own supported Steam [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) file (version 3.2.2.0) to `/data/prosperolight/lossless/Lossless.dll` on the PS5. Reopen settings. The file is not included in ProsperoLight. The menu checks file type and size. Streaming verifies the full file and GPU support. If initialization fails, the client uses real pictures. See [LSFG setup and verification](LSFG.md).
 
 #### Comparing Hold and Shadow

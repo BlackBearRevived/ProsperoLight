@@ -358,6 +358,18 @@ void View::sync_selected_stream()
     std::string error;
     if (!model_.ResolveStreamOptions(selected_stream_, error))
         selected_stream_ = moonlight::saved_stream_options(model_.config());
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // A game can override global SDR. Explain the effective choice on its
+    // card without locking the PC setting for other games.
+    framegen_notice_.clear();
+    if (selected_stream_.hdr_enabled != MOONLIGHT_HDR_OFF &&
+        prosperolight::host_preferences(model_.selected_host(), false).frame_generation)
+    {
+        const auto *source =
+            model_.GameSettings().hdr ? i18n::tr("Game settings") : i18n::tr("Stream quality");
+        framegen_notice_ = std::string(source) + " · " + i18n::tr(kFramegenHdrNotice);
+    }
+#endif
 }
 
 void View::open_game_page(ui::Feedback &feedback)
@@ -1225,6 +1237,14 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
     const auto &row = form_.row_at(form_.focus());
     divider(414.0f);
     paint.bounded_label(row.label, left, top + 465.0f, 27.0f, t.text, width);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (row.id == kHdr && model_.config().hdr_enabled != MOONLIGHT_HDR_OFF)
+    {
+        ui::paragraph(list, canvas.fonts.regular, i18n::tr(kFramegenHdrNotice), left, top + 512.0f,
+                      23.0f, width, 32.0f, t.warning, 3);
+        return;
+    }
+#endif
     note(512.0f, form_.help_text(), 4);
 }
 

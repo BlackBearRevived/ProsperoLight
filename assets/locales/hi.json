@@ -663,5 +663,6 @@
   "Extra delay": "अतिरिक्त देरी",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine द्वारा एन्कोड की गई तस्वीर। टीवी आउटपुट वीडियो में सेट करें।",
   "Draw the same frame twice.": "एक ही फ़्रेम दो बार बनाएँ।",
-  "Measure motion without showing predictions.": "अनुमान दिखाए बिना गति मापें।"
+  "Measure motion without showing predictions.": "अनुमान दिखाए बिना गति मापें।",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "फ़्रेम बनाने के लिए HDR बंद करें (8-बिट SDR)।"
 }

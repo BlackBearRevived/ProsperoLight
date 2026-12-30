@@ -663,5 +663,6 @@
   "Extra delay": "Ritardo aggiunto",
   "The picture Sunshine encodes. Set the TV output in Video.": "Immagine codificata da Sunshine. Imposta l’uscita TV in Video.",
   "Draw the same frame twice.": "Disegna due volte lo stesso fotogramma.",
-  "Measure motion without showing predictions.": "Misura il movimento senza mostrare previsioni."
+  "Measure motion without showing predictions.": "Misura il movimento senza mostrare previsioni.",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "Disattiva HDR (SDR a 8 bit) per generare fotogrammi."
 }

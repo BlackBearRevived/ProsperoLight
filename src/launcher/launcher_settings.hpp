@@ -15,6 +15,8 @@
 namespace launcher
 {
 
+inline constexpr char kFramegenHdrNotice[] = "Set HDR to Off (8-bit SDR) to use frame generation.";
+
 // Stable profile IDs preserve the original choices even when the picker changes order.
 // Keep the two DLL-dependent entries last so the picker can omit them together.
 struct FrameChoice

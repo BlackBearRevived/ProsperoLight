@@ -663,5 +663,6 @@
   "Extra delay": "ความหน่วงเพิ่ม",
   "The picture Sunshine encodes. Set the TV output in Video.": "ภาพที่ Sunshine เข้ารหัส ตั้งค่าสัญญาณทีวีในวิดีโอ",
   "Draw the same frame twice.": "วาดเฟรมเดิมสองครั้ง",
-  "Measure motion without showing predictions.": "วัดการเคลื่อนไหวโดยไม่แสดงผลคาดการณ์"
+  "Measure motion without showing predictions.": "วัดการเคลื่อนไหวโดยไม่แสดงผลคาดการณ์",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "ปิด HDR (SDR 8 บิต) เพื่อสร้างเฟรม"
 }

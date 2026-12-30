@@ -663,5 +663,6 @@
   "Extra delay": "Extra vertraging",
   "The picture Sunshine encodes. Set the TV output in Video.": "Het beeld dat Sunshine codeert. Stel de tv-uitgang in onder Video.",
   "Draw the same frame twice.": "Tekent hetzelfde beeld twee keer.",
-  "Measure motion without showing predictions.": "Meet beweging zonder voorspellingen te tonen."
+  "Measure motion without showing predictions.": "Meet beweging zonder voorspellingen te tonen.",
+  "Set HDR to Off (8-bit SDR) to use frame generation.": "Zet HDR uit (8-bits SDR) om beelden te genereren."
 }

@@ -669,9 +669,7 @@ void View::build()
     bitrate.unit = " Mbps";
     bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
     form_.add_choice(kHdr, "HDR", {i18n::tr("Off"), i18n::tr("10-bit SDR"), i18n::tr("On")}, 0)
-        .description =
-        i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
-                 "Both need HEVC or PyroWave.");
+        .description = hdr_description(MOONLIGHT_HDR_OFF);
     form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
         i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
     form_.add_toggle(kBitrateSuggestions, i18n::tr("Bitrate suggestions"), true).description =
@@ -1496,6 +1494,7 @@ void View::sync_settings_from_config()
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.set_choice(kHdr, hdr_choice_index(config.hdr_enabled));
+    form_.row(kHdr)->description = hdr_description(config.hdr_enabled);
     const unsigned codec = model_.stream_codec();
     const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
     const float bitrate_max =
@@ -3306,6 +3305,15 @@ void View::begin_stream(ui::Feedback &feedback)
     {
         const auto host_settings =
             prosperolight::host_preferences(model_.selected_host(), !model_.session_only());
+        const unsigned codec =
+            moonlight::streamed_codec(stream.video_codec, stream.hdr_enabled != 0);
+        const unsigned pc_mbps =
+            codec < host_settings.bitrate_mbps.size() ? host_settings.bitrate_mbps[codec] : 0;
+        prosperolight_debug_line("launch",
+                                 "bitrate_mbps global=%u pc=%u game_override=%u effective=%u",
+                                 model_.config().bitrate_mbps, pc_mbps,
+                                 unsigned((stream.game.own & MOONLIGHT_GAME_OWN_BITRATE) != 0),
+                                 stream.bitrate_kbps / 1000u);
         prosperolight_debug_line(
             "launch",
             "pc=\"%s\" server=%s app=\"%s\" id=%d running=%d | %s %u FPS codec=%s hdr=%u chroma=%u "

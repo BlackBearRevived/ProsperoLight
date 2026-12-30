@@ -663,5 +663,6 @@
   "Extra delay": "دواکەوتنی زیادە",
   "The picture Sunshine encodes. Set the TV output in Video.": "وێنەکە Sunshine کۆدی دەکات. دەرچوونی تەلەفزیۆن لە ڤیدیۆ ڕێک بخە.",
   "Draw the same frame twice.": "هەمان فرەیم دوو جار دەکێشێت.",
-  "Measure motion without showing predictions.": "جووڵە دەپێوێت بەبێ پیشاندانی پێشبینی."
+  "Measure motion without showing predictions.": "جووڵە دەپێوێت بەبێ پیشاندانی پێشبینی.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "بۆ HDR10، لە ڕێکخستنەکانی دەرچووی ڤیدیۆی PS5، HDR بخەرە سەر «چالاک کاتێک پشتگیری دەکرێت»."
 }

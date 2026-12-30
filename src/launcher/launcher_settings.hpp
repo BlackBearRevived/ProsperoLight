@@ -16,6 +16,7 @@ namespace launcher
 {
 
 std::string framegen_depth_notice();
+const char *hdr_description(unsigned mode);
 
 constexpr bool needs_eight_bit(unsigned preference)
 {

@@ -663,5 +663,6 @@
   "Extra delay": "Доп. задержка",
   "The picture Sunshine encodes. Set the TV output in Video.": "Изображение, которое кодирует Sunshine. Выход на ТВ настраивается в разделе «Видео».",
   "Draw the same frame twice.": "Дважды отрисовывает один кадр.",
-  "Measure motion without showing predictions.": "Оценивает движение без показа прогноза."
+  "Measure motion without showing predictions.": "Оценивает движение без показа прогноза.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Для HDR10 в настройках видеовыхода PS5 выберите для HDR «Вкл. при поддержке»."
 }

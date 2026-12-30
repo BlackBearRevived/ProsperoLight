@@ -663,5 +663,6 @@
   "Extra delay": "追加遅延",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshineがエンコードする映像です。テレビ出力は「映像」で設定します。",
   "Draw the same frame twice.": "同じフレームを2回描画します。",
-  "Measure motion without showing predictions.": "予測を表示せずに動きを計測します。"
+  "Measure motion without showing predictions.": "予測を表示せずに動きを計測します。",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 を使うには、PS5 の映像出力で HDR を「対応時のみオン」に設定してください。"
 }

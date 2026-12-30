@@ -22,6 +22,14 @@ using namespace hui;
 using gfx::Color;
 using gfx::Rect;
 
+const char *hdr_description(unsigned mode)
+{
+    if (mode == MOONLIGHT_HDR_ON)
+        return i18n::tr("For HDR10, set HDR to “On When Supported” in PS5 video output settings.");
+    return i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
+                    "Both need HEVC or PyroWave.");
+}
+
 std::string framegen_depth_notice()
 {
     return std::string(i18n::tr("120 Hz Shadow")) + " / " + i18n::tr("Predict (experimental)") +
@@ -331,9 +339,7 @@ void View::build_game_form()
     custom.description = i18n::tr("30–120 FPS. Custom adjusts one frame at a time.");
     choice(kGameCodec, i18n::tr("Video codec"),
            i18n::tr("PyroWave needs a compatible host, high bitrate and wired LAN."));
-    choice(kGameHdr, "HDR",
-           i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
-                    "Both need HEVC or PyroWave."));
+    choice(kGameHdr, "HDR", hdr_description(MOONLIGHT_HDR_OFF));
     choice(kGameChroma, i18n::tr("Chroma sampling"),
            i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0."));
     // One step below the lowest bitrate is the default.
@@ -454,6 +460,7 @@ void View::sync_game_page()
            hdr_modes, own.hdr ? hdr_choice_index(*own.hdr) + 1 : 0);
 
     const moonlight_stream_options_t final_options = model_.StreamOptionsWith(own);
+    game_form_.row(kGameHdr)->description = hdr_description(final_options.hdr_enabled);
     const std::vector<std::string> samplings{"4:2:0", "4:4:4"};
     choose(
         kGameChroma,
@@ -1248,8 +1255,13 @@ void View::draw_settings_help(ui::Canvas &canvas, ui::Painter &paint, const Rect
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     if (row.id == kHdr && model_.config().hdr_enabled != MOONLIGHT_HDR_OFF)
     {
-        ui::paragraph(list, canvas.fonts.regular, framegen_depth_notice().c_str(), left,
-                      top + 512.0f, 23.0f, width, 32.0f, t.warning, 3);
+        float y = top + 512.0f;
+        if (model_.config().hdr_enabled == MOONLIGHT_HDR_ON)
+            y = ui::paragraph(list, canvas.fonts.regular, form_.help_text(), left, y, 22.0f, width,
+                              28.0f, t.text, 3) +
+                6.0f;
+        ui::paragraph(list, canvas.fonts.regular, framegen_depth_notice(), left, y, 21.0f, width,
+                      28.0f, t.warning, 2);
         return;
     }
 #endif

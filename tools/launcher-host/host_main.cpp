@@ -1711,7 +1711,7 @@ int main(int argc, char **argv)
             layout.stream_fps = 60;
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
             layout.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
-            layout.hdr_enabled = MOONLIGHT_HDR_SDR10;
+            layout.hdr_enabled = MOONLIGHT_HDR_ON;
 #endif
             auto layout_preferences = prosperolight::client_preferences();
             layout_preferences.custom_fps = true;

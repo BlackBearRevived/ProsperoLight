@@ -663,5 +663,6 @@
   "Extra delay": "השהיה נוספת",
   "The picture Sunshine encodes. Set the TV output in Video.": "התמונה המקודדת על ידי Sunshine. פלט הטלוויזיה מוגדר בוידאו.",
   "Draw the same frame twice.": "ציור אותו פריים פעמיים.",
-  "Measure motion without showing predictions.": "מדידת תנועה ללא הצגת תחזיות."
+  "Measure motion without showing predictions.": "מדידת תנועה ללא הצגת תחזיות.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "עבור HDR10, בהגדרות פלט הווידאו של PS5 הגדירו את HDR ל״פעיל כשנתמך״."
 }

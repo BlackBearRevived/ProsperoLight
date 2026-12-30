@@ -64,6 +64,16 @@ Start with **PyroWave at 200 Mbps** to compare with the earlier console run. Kee
 3. Select **LSFG Quality** and repeat. Then repeat with **LSFG Performance**. Verify the log reports the private path, 25 modules, the selected 100% or 50% flow and the LSFG probe mode. If the file is absent or the size differs, the launcher grays out both LSFG entries, skips them in the picker and shows the required location on compatible profiles. A failed stream initialization falls back to real pictures. Check the recorded mode before interpreting the result.
 4. Watch the scenery, both crossings, reversals, fine text and aim point. Include a small amount of actual interactive play to judge responsiveness. Qualify H.264 and HEVC separately after the first comparison. The hardware decoder and display handoff require console testing.
 
+For HDR10, set **Settings → Screen and Video → Video Output → HDR** on the PS5 to
+**On When Supported**. Enable HDR on the host and choose **On** for HDR in
+ProsperoLight's **Stream quality** settings. The PS5 can output SDR even when
+the host sends HDR10.
+
+Before comparing codecs, check the bitrate on the launch screen. Game settings
+take priority over **PC settings → Bitrate** for the selected codec, followed
+by the global **Stream quality → Bitrate**. The launch log records these
+settings and the effective request in Mbps.
+
 For ten-bit testing, start with HEVC Main10 **10-bit SDR**, then HEVC **On** and PyroWave **On** using known HDR content. Also check PyroWave **10-bit SDR**. Compare Hold and LSFG on each signal. Confirm 120 Hz, TV HDR only for **On**, neutral blacks, highlight detail, stable gradients and no alternating brightness. Check the trace fields `bit_depth`, `hdr`, `codec` and `selected_x100`. An SDR webpage alone cannot establish HDR highlight fidelity.
 
 Keep each HDR test running for at least 15 seconds. Compare the detailed overlay

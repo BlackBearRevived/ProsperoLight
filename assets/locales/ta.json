@@ -663,5 +663,6 @@
   "Extra delay": "கூடுதல் தாமதம்",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine குறியாக்கும் படம். டிவி வெளியீட்டை காணொளி இல் அமைக்கவும்.",
   "Draw the same frame twice.": "ஒரே சட்டகத்தை இருமுறை வரையும்.",
-  "Measure motion without showing predictions.": "கணிப்பைக் காட்டாமல் இயக்கத்தை அளக்கும்."
+  "Measure motion without showing predictions.": "கணிப்பைக் காட்டாமல் இயக்கத்தை அளக்கும்.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 பெற PS5 வீடியோ வெளியீட்டு அமைப்பில் HDR ஐ “ஆதரவு இருந்தால் இயக்கு” என அமைக்கவும்."
 }

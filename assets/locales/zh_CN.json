@@ -663,5 +663,6 @@
   "Extra delay": "额外延迟",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine 编码的画面。请在“视频”中设置电视输出。",
   "Draw the same frame twice.": "将同一帧绘制两次。",
-  "Measure motion without showing predictions.": "测量运动，但不显示预测帧。"
+  "Measure motion without showing predictions.": "测量运动，但不显示预测帧。",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "要使用 HDR10，请在 PS5 视频影像输出设置中将 HDR 设为“支持时开启”。"
 }

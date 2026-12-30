@@ -663,5 +663,6 @@
   "Extra delay": "Ek gecikme",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine'ın kodladığı görüntü. TV çıkışını Video'den ayarlayın.",
   "Draw the same frame twice.": "Aynı kareyi iki kez çizer.",
-  "Measure motion without showing predictions.": "Tahminleri göstermeden hareketi ölçer."
+  "Measure motion without showing predictions.": "Tahminleri göstermeden hareketi ölçer.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 için PS5 video çıkışı ayarlarında HDR’yi “Desteklendiğinde Açık” olarak ayarlayın."
 }

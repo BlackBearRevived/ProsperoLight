@@ -663,5 +663,6 @@
   "Extra delay": "Extra delay",
   "The picture Sunshine encodes. Set the TV output in Video.": "The picture Sunshine encodes. Set the TV output in Video.",
   "Draw the same frame twice.": "Draw the same frame twice.",
-  "Measure motion without showing predictions.": "Measure motion without showing predictions."
+  "Measure motion without showing predictions.": "Measure motion without showing predictions.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "For HDR10, set HDR to “On When Supported” in PS5 video output settings."
 }

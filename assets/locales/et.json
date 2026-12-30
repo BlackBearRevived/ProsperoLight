@@ -663,5 +663,6 @@
   "Extra delay": "Lisaviivitus",
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine'i kodeeritav pilt. Teleri väljundit muuda jaotises Video.",
   "Draw the same frame twice.": "Joonistab sama kaadri kaks korda.",
-  "Measure motion without showing predictions.": "Mõõdab liikumist ennustusi näitamata."
+  "Measure motion without showing predictions.": "Mõõdab liikumist ennustusi näitamata.",
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 jaoks vali PS5 videoväljundi HDR-i seadeks „Sees, kui toetatud“."
 }

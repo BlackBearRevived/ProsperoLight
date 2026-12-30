@@ -41,8 +41,9 @@ struct Result
 
 // A host sending `burst` frames every `burst` frames. During a stall nothing arrives, and
 // everything held up lands together when it ends.
+// During a pause the host sends nothing, and goes on with new audio afterwards.
 Result play(uint32_t seconds, const std::vector<Stall> &stalls, uint32_t burst = 480,
-            uint32_t jitter = 0, double drift = 0.0)
+            uint32_t jitter = 0, double drift = 0.0, const std::vector<Stall> &pauses = {})
 {
     static AudioBuffer buffer;
     buffer.reset(2);
@@ -51,10 +52,16 @@ Result play(uint32_t seconds, const std::vector<Stall> &stalls, uint32_t burst =
     std::vector<int16_t> grain(size_t(kGrain) * 2);
     const uint64_t end = uint64_t(seconds) * kSecond;
     uint64_t sent = 0, depth_sum = 0, depth_count = 0, previous = 0;
-    size_t stall = 0;
+    uint64_t paused = 0;
+    size_t stall = 0, pause = 0;
     const auto arrival = [&](uint64_t index)
     {
-        uint64_t at = uint64_t(double(index * burst) * (1.0 - drift));
+        uint64_t at = uint64_t(double(index * burst) * (1.0 - drift)) + paused;
+        if (pause < pauses.size() && at >= pauses[pause].at)
+        {
+            at += pauses[pause].length;
+            paused += pauses[pause++].length;
+        }
         if (jitter)
             at += random() % jitter;
         while (stall < stalls.size() && at >= stalls[stall].at + stalls[stall].length)
@@ -121,6 +128,44 @@ void repeated_stalls_grow_the_reserve_and_calm_shrinks_it()
     CHECK(calm.reserve == AudioBuffer::kMinReserve);
     CHECK(calm.late_depth < 960);
     CHECK(calm.stats.underruns == busy.stats.underruns);
+}
+
+// Menus and quiet scenes: Sunshine stops sending while nothing plays on the PC.
+void a_quiet_pc_does_not_grow_the_reserve()
+{
+    for (const uint32_t burst : {240u, 480u})
+        for (const uint32_t length : {1920u, 4800u, 24000u, 144000u}) // 40 ms to 3 s
+            for (const uint32_t jitter : {0u, 144u})
+            {
+                std::vector<Stall> pauses;
+                for (uint64_t i = 1; i <= 8; ++i)
+                    pauses.push_back({i * 5 * kSecond, length});
+                const Result r = play(60, {}, burst, jitter, 0.0, pauses);
+                CHECK(r.stats.underruns == 8 && r.stats.pauses == 8);
+                CHECK(r.stats.paused_frames == r.stats.silent_frames);
+                CHECK(r.stats.reserve_high_water == AudioBuffer::kMinReserve);
+                CHECK(r.late_depth < 720);
+            }
+}
+
+void pauses_do_not_hide_a_bad_link()
+{
+    std::vector<Stall> stalls, pauses;
+    for (uint64_t i = 1; i <= 8; ++i)
+    {
+        stalls.push_back({i * 5 * kSecond, 3840}); // 80 ms
+        pauses.push_back({i * 5 * kSecond + 2 * kSecond, 24000});
+    }
+    const Result r = play(50, stalls, 480, 0, 0.0, pauses);
+    CHECK(r.stats.pauses == 8);
+    CHECK(r.stats.reserve_high_water >= 2880);
+    // Longer than the whole buffer is still late audio.
+    stalls.clear();
+    for (uint64_t i = 1; i <= 4; ++i)
+        stalls.push_back({i * 5 * kSecond, 48000});
+    const Result longer = play(30, stalls);
+    CHECK(longer.stats.pauses == 0);
+    CHECK(longer.stats.reserve_high_water > AudioBuffer::kMinReserve);
 }
 
 // The link from #68: stalls of 60-300 ms, half a second apart on average.
@@ -211,6 +256,8 @@ int main()
     clean_links_add_no_latency_or_dropouts();
     one_stall_costs_one_gap_and_no_lasting_latency();
     repeated_stalls_grow_the_reserve_and_calm_shrinks_it();
+    a_quiet_pc_does_not_grow_the_reserve();
+    pauses_do_not_hide_a_bad_link();
     a_bad_link_beats_the_old_flush();
     clock_drift_never_accumulates();
     trims_and_gaps_are_smooth();

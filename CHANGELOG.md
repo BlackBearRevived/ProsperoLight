@@ -4,13 +4,39 @@
 
 ### Streaming
 
-- **Experimental [4K upscaling](docs/USER_GUIDE.md#4k-upscaling) (#187).** Upscaling defaults to Off. Use it alone for 1080p60 to 4K60 or combine it with Hold or LSFG at 4K120. Picture calibration offers bilinear, AMD FSR 1, Adaptive luma and optional [LS1](docs/UPSCALING.md#optional-ls1-setup) for 8-bit SDR, plus sharpness, debanding and split preview. HDR10 offers Off and bilinear. Detailed statistics show the active filter, real and generated frame rates and scaling GPU times.
-- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **Hold**, which shows real frames only. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
-- **HDR10 with frame generation.** HEVC Main10 and PyroWave support experimental HDR10 and 10-bit SDR with LSFG. For HDR10, set PS5 HDR to **On When Supported**. If the TV stays in SDR, use 10-bit SDR with host HDR off. H.264, Shadow and Predict require 8-bit SDR.
-- **PyroWave HDR10 keeps playing when the PS5 output stays in SDR**, with or without frame generation. The stream used to stop with an error. ProsperoLight now asks the PS5 for HDR once more and continues. The statistics overlay shows `TV SDR` while the output is not HDR. Colors can look wrong until you set PS5 HDR to **On When Supported** or choose 10-bit SDR.
-- **Test the network for PyroWave (#252).** **PCs → Test network** measures packet loss and delay at several bitrates, repeats the best with the packet bursts of a real stream, and shows the highest reliable one after about 30 seconds. **Use for this PC** saves it as that PC's PyroWave bitrate; nothing else changes. The PC needs Vibepollo 2.0.1 or newer with PyroWave available. See [USER_GUIDE.md](docs/USER_GUIDE.md#test-the-network-for-pyrowave).
-- **PyroWave bitrate presets (#251).** With PyroWave, a higher bitrate also means more latency, because a frame is decoded only once all of it has arrived. The new **Settings → Stream quality → Bitrate preset** offers **Low Latency**, **Balanced** and **Best quality**, each with the time one frame needs on a gigabit network, and works out the bitrate from the resolution, frame rate, chroma and bit depth. **Custom** is the default and keeps the bitrate you have. A bitrate set for a PC or a game goes before the preset. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency).
+- **Paced+VRR remembers its timing buffer for each frame rate (#256).** With **VRR timing** on **Balanced** or **Smooth**, a game that moves between, for example, 30 FPS cutscenes and 110 FPS play gets the buffer that worked at that rate back at once, also after a short interruption, instead of learning it again. The limits stay at 8 and 16 ms, and **Low Latency** does not change.
+
 - **Measure the wait for the TV's refresh (#255).** With **Diagnostic logs** on, the log says after a fixed 60 or 120 Hz stream how long pictures waited for the refresh, and how much of that a PC that matches its capture to the TV could save. Nothing changes in the stream. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#waiting-for-the-tvs-refresh).
+
+## 1.000.460
+
+### Upgrading from 1.000.440
+
+Your saved PCs, pairings, settings and shortcuts carry over, and you do not need to change anything. **Frame generation** and **Upscaling** start **Off**, and **Bitrate preset** starts at **Custom**, which keeps your PyroWave bitrate.
+
+### Streaming
+
+- **Experimental [4K upscaling](docs/USER_GUIDE.md#4k-upscaling) (#187).** Upscaling defaults to Off. Use it alone for 1080p60 to 4K60 or combine it with Hold or LSFG at 4K120. Picture calibration offers bilinear, AMD FSR 1, Adaptive luma and optional [LS1](docs/UPSCALING.md#optional-ls1-setup) for 8-bit SDR, plus sharpness, debanding and split preview. HDR10 offers Off and bilinear. Detailed statistics show the active filter, real and generated frame rates and scaling GPU times.
+
+- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **Hold**, which shows real frames only. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
+
+- **HDR10 with frame generation.** HEVC Main10 and PyroWave support experimental HDR10 and 10-bit SDR with LSFG. For HDR10, set PS5 HDR to **On When Supported**. If the TV stays in SDR, use 10-bit SDR with host HDR off. H.264, Shadow and Predict require 8-bit SDR.
+
+- **PyroWave HDR10 keeps playing when the PS5 output stays in SDR**, with or without frame generation. The stream used to stop with an error. ProsperoLight now asks the PS5 for HDR once more and continues. The statistics overlay shows `TV SDR` while the output is not HDR. Colors can look wrong until you set PS5 HDR to **On When Supported** or choose 10-bit SDR.
+
+- **Test the network for PyroWave (#252).** **PCs → Test network** measures packet loss and delay at several bitrates, repeats the best with the packet bursts of a real stream, and shows the highest reliable one after about 30 seconds. **Use for this PC** saves it as that PC's PyroWave bitrate; nothing else changes. The PC needs Vibepollo 2.0.1 or newer with PyroWave available. See [USER_GUIDE.md](docs/USER_GUIDE.md#test-the-network-for-pyrowave).
+
+- **PyroWave bitrate presets (#251).** With PyroWave, a higher bitrate also means more latency, because a frame is decoded only once all of it has arrived. The new **Settings → Stream quality → Bitrate preset** offers **Low Latency**, **Balanced** and **Best quality**, each with the time one frame needs on a gigabit network, and works out the bitrate from the resolution, frame rate, chroma and bit depth. **Custom** is the default and keeps the bitrate you have. A bitrate set for a PC or a game goes before the preset. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency).
+
+- **PyroWave frames are decoded sooner (#250).** A frame now starts decoding as soon as it arrives. Before, it first waited until the display had a free image. With **Unpaced**, a newer frame replaces one that is still waiting for the display.
+
+- **PyroWave copes better with bursts of packets (#248).** Packets are now received on a thread that does nothing else, and wait in a buffer of about 115 ms at 800 Mbps while frames are put together. A short pause in the app no longer makes the PS5 drop packets.
+
+- **No long wait when the end of a PyroWave frame is lost (#249).** Such a frame used to wait until the next one started. If its essential data arrived, it is now shown without the missing part, after at most 3 ms without packets.
+
+### Installation
+
+Fully close ProsperoLight. For a folder installation, extract `PPSA99002.zip` and copy its complete `PPSA99002/` folder to `/data/homebrew/`. For a package installation, use `PPSA99002.pkg`. Install only one copy of the title. `SHA256SUMS` contains checksums for both downloads and for `ProsperoLight-1.000.460-source.tar.gz`, the complete source of this release with every dependency it was built from.
 
 ## 1.000.440
 

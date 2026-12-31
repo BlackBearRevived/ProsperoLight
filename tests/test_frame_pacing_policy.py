@@ -17,7 +17,127 @@ class FramePacingPolicy(unittest.TestCase):
 #include "moonlight_pipeline.hpp"
 #include <cassert>
 #include <cstring>
+// Every third picture is ready late by jitter_us. restart models a buffer that
+// is learned again after each change of rate.
+struct ReserveReplay {
+    moonlight::VrrReadinessReserve reserve;
+    unsigned profile;
+    uint64_t pts=1000000;
+    uint32_t frame=1;
+    explicit ReserveReplay(unsigned p) : profile(p) { reserve.configure(p); }
+    unsigned play(uint64_t period,unsigned frames,uint64_t jitter_us,bool restart=false) {
+        if(restart) reserve.configure(profile);
+        unsigned late=0;
+        for(unsigned n=0;n<frames;++n) {
+            pts+=period;
+            const uint64_t jitter=n%3==2?jitter_us:0;
+            reserve.observe(pts,5000000+pts+jitter,frame++);
+            late+=jitter>reserve.reserve_us()+500;
+        }
+        return late;
+    }
+};
+void remembered_rates() {
+    constexpr uint64_t k30=33333,k60=16667,k110=9091;
+    for(unsigned profile: {1u,2u}) for(uint64_t pause: {0u,80000u}) {
+        ReserveReplay kept(profile),restarted(profile);
+        for(unsigned cycle=0;cycle<4;++cycle) for(uint64_t period: {k30,k60,k110}) {
+            const unsigned frames=unsigned(5000000/period);
+            kept.pts+=pause; restarted.pts+=pause;
+            const unsigned a=kept.play(period,frames,4000);
+            const unsigned b=restarted.play(period,frames,4000,true);
+            assert(cycle ? a<b && a<=3 : a<=b);
+        }
+    }
+    // Each rate gets its own value back, not the one of the rate before it.
+    ReserveReplay own(2);
+    own.play(k110,400,2500);
+    own.play(k30,200,9500);
+    assert(own.reserve.reserve_us()==9000);
+    own.play(k110,8,2500);
+    assert(own.reserve.reserve_us()==2000);
+    own.play(k30,8,9500);
+    assert(own.reserve.reserve_us()==9000);
+    // A new rate starts from the previous value, scaled to its interval.
+    ReserveReplay scaled(1);
+    scaled.play(k30,200,6500);
+    assert(scaled.reserve.reserve_us()==6000);
+    scaled.play(k60,4,0);
+    assert(scaled.reserve.reserve_us()>2800 && scaled.reserve.reserve_us()<3100);
+    // Never above the limit of the profile.
+    ReserveReplay limited(1);
+    limited.play(k110,400,7000);
+    limited.play(k30,4,0);
+    assert(limited.reserve.reserve_us()<=8000);
+    // A few pictures at another rate are not saved: coming back to that rate
+    // later starts from the previous value again.
+    ReserveReplay brief(1);
+    brief.play(k110,400,3500);
+    brief.play(k60,20,0);
+    brief.play(k110,400,0);
+    assert(brief.reserve.reserve_us()==0);
+    brief.play(k60,8,0);
+    assert(brief.reserve.reserve_us()==0);
+    // Only a few rates are kept; the one unused for longest goes first.
+    ReserveReplay many(1);
+    for(uint64_t period: {9000u,12000u,16000u,21000u,28000u,37000u}) many.play(period,200,3500);
+    many.play(28000,8,3500);
+    assert(many.reserve.reserve_us()==3000);
+    // An old value goes away soon once delivery is steady.
+    for(uint64_t period: {k30,k60,k110}) {
+        ReserveReplay calm(2);
+        calm.play(period,300,8500);
+        assert(calm.reserve.reserve_us()==8000);
+        calm.play(period==k60?k110:k60,300,0);
+        calm.play(period,110,0);
+        assert(calm.reserve.reserve_us()==0);
+    }
+    // An interruption holds nothing back until the rate is known again.
+    ReserveReplay paused(1);
+    paused.play(k60,300,3500);
+    paused.pts+=80000;
+    paused.play(k60,1,0);
+    assert(paused.reserve.reserve_us()==0);
+    paused.play(k60,4,0);
+    assert(paused.reserve.reserve_us()>=2900);
+    // A static desktop never gets the buffer of the motion before it.
+    for(unsigned n=0;n<40;++n) {
+        paused.play(62500,1,0);
+        assert(paused.reserve.reserve_us()==0);
+    }
+    // One lost picture keeps the buffer. Losing every other one empties it.
+    ReserveReplay lossy(1);
+    lossy.play(k60,300,3500);
+    const auto before_loss=lossy.reserve.reserve_us();
+    lossy.pts+=k60; ++lossy.frame;
+    lossy.play(k60,1,0);
+    assert(before_loss-lossy.reserve.reserve_us()<=50);
+    for(unsigned n=0;n<80;++n) { lossy.pts+=k60; ++lossy.frame; lossy.play(k60,1,0); }
+    assert(lossy.reserve.reserve_us()==0);
+    // 100 and 90 FPS captured on a 120 Hz grid are one rate, not several.
+    for(unsigned rate: {90u,100u}) {
+        ReserveReplay grid(1);
+        uint64_t last=0;
+        for(uint64_t n=1;n<1200;++n) {
+            const uint64_t pts=1000000+n*120/rate*1000000/120;
+            grid.reserve.observe(pts,5000000+pts+(n%3==2?3500:0),uint32_t(n));
+            assert(n<100 || grid.reserve.reserve_us()>=2900);
+            last=grid.reserve.reserve_us();
+        }
+        assert(last>=2900);
+    }
+    // Low Latency never holds a picture.
+    ReserveReplay direct(0);
+    for(uint64_t period: {k30,k110,k60,k110}) {
+        for(unsigned n=0;n<200;++n) {
+            direct.play(period,3,9000);
+            assert(direct.reserve.reserve_us()==0);
+        }
+        direct.pts+=80000;
+    }
+}
 int main() {
+    remembered_rates();
     for(uint32_t unpeg: {0u,0x8029001cu,0x80290012u}) {
         const bool released=moonlight::output_released(unpeg);
         assert(released==(unpeg!=0x80290012u));

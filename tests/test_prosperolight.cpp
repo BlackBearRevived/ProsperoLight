@@ -34,6 +34,7 @@
 #include "decoder_overload.hpp"
 #include "capture_latency.hpp"
 #include "display_wait.hpp"
+#include "refresh_wait.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
@@ -7235,4 +7236,159 @@ TEST(NetworkTest, TheSearchEndsNearTheLimitOfTheNetwork)
     EXPECT_EQ(network_test::pace_kbps(300, 0), 800000u);
     EXPECT_EQ(network_test::pace_kbps(60, 100), 80000u);
     EXPECT_EQ(network_test::pace_kbps(900, 1000), 900000u);
+}
+
+namespace
+{
+// A TV that refreshes at its own time and shows queued pictures one per refresh, seen only
+// through the counters the PS5 gives.
+struct SimulatedOutput
+{
+    double period_us, first_refresh_us;
+    std::deque<std::pair<uint64_t, uint64_t>> queued; // picture, submitted at
+    uint64_t refreshes{}, shown{UINT64_MAX};
+    std::vector<uint64_t> shown_at;
+
+    uint64_t refresh_at(uint64_t index) const
+    {
+        return uint64_t(first_refresh_us + double(index) * period_us);
+    }
+    void advance(uint64_t now)
+    {
+        while (refresh_at(refreshes + 1) <= now)
+        {
+            const uint64_t at = refresh_at(++refreshes);
+            if (queued.empty() || queued.front().second >= at)
+                continue;
+            shown = queued.front().first;
+            queued.pop_front();
+            shown_at.push_back(at);
+        }
+    }
+    void read(moonlight::RefreshWait &wait, uint64_t now)
+    {
+        advance(now);
+        wait.observe(shown, refreshes, now, now + 3);
+    }
+};
+} // namespace
+
+TEST(RefreshWait, FindsTheRefreshOfEachPictureFromTheCounters)
+{
+    for (const unsigned refresh : {5994u, 11988u})
+        for (const double drift : {0.9999, 1.0, 1.0001})
+        {
+            const unsigned fps = refresh > 9000 ? 120 : 60;
+            SimulatedOutput output{1e8 / refresh * drift, 1003217.0, {}, 0, UINT64_MAX, {}};
+            moonlight::RefreshWait wait;
+            ASSERT_TRUE(wait.configure(true, fps, refresh, 1000));
+            // The PC is slightly slower, so its pictures move through the whole refresh.
+            const auto ready_at = [&](unsigned i)
+            { return 1100000 + uint64_t(i * output.period_us * 1.0007) + i * 7919 % 700; };
+            uint64_t now = 1100000, total = 0, sum = 0;
+            for (unsigned i = 1; i <= 6000; ++i)
+            {
+                const uint64_t ready = ready_at(i);
+                // The worker is idle until the next picture, except for the extra reads.
+                for (uint64_t at; (at = wait.next_read(now)) && at < ready; now = at)
+                    output.read(wait, at);
+                now = ready;
+                output.read(wait, now);
+                output.queued.push_back({i, now + 100});
+                wait.submitted(i, ready, now + 100);
+                now += 200;
+                output.read(wait, now);
+                total = i;
+            }
+            output.read(wait, now + 100000);
+            ASSERT_EQ(output.shown_at.size(), total);
+            for (unsigned i = 1; i <= total; ++i)
+                sum += output.shown_at[i - 1] - ready_at(i);
+            const auto &waits = wait.stats().waits();
+            // Only the pictures before the refresh time was found are missing.
+            EXPECT_EQ(waits.count + wait.unknown(), total);
+            EXPECT_LT(wait.unknown(), 200u) << refresh << " " << drift;
+            EXPECT_NEAR(double(waits.total_us) / double(waits.count), double(sum) / double(total),
+                        400.0)
+                << refresh << " " << drift;
+        }
+}
+
+TEST(RefreshWait, RestartsWhenTheRefreshRateIsNotTheNominalOne)
+{
+    moonlight::RefreshWait wait;
+    ASSERT_TRUE(wait.configure(true, 60, 5994, 1000));
+    SimulatedOutput output{1e6 / 50.0, 1000000.0, {}, 0, UINT64_MAX, {}};
+    for (unsigned i = 1; i < 2000; ++i)
+    {
+        const uint64_t now = 1000000 + i * 16667;
+        output.read(wait, now);
+        output.queued.push_back({i, now});
+        wait.submitted(i, now, now);
+    }
+    char text[512];
+    ASSERT_TRUE(wait.describe(text, sizeof(text), "test", 1));
+    EXPECT_EQ(std::string(text).find("clock_restarts=0"), std::string::npos) << text;
+    EXPECT_EQ(wait.stats().waits().count, 0u) << text;
+}
+
+TEST(RefreshWait, EstimatesWhatMovingTheCaptureWouldSave)
+{
+    const auto run = [](uint64_t base, uint64_t jitter)
+    {
+        moonlight::RefreshWaitStats stats;
+        stats.configure(moonlight::fixed_refresh_period_ns(5994), 1000);
+        for (unsigned i = 0; i < moonlight::RefreshWaitStats::kWindow * 10; ++i)
+        {
+            const uint64_t wait = (base + (jitter ? i * 7919 % jitter : 0)) % 16683;
+            const uint64_t ready = 1000000 + i * 16683ull;
+            stats.add(ready, ready + wait);
+        }
+        EXPECT_EQ(stats.windows(), 10u);
+        return stats;
+    };
+    // Steady pictures 12 ms early need only the margin.
+    auto stats = run(12000, 0);
+    EXPECT_EQ(stats.window_mean_us(), 12000u);
+    EXPECT_EQ(stats.synced_mean_us(), 1000u);
+    // Jitter stays, also when it crosses a refresh: the mean is the margin plus about half of it.
+    for (const uint64_t base : {9000u, 15500u})
+    {
+        stats = run(base, 3000);
+        EXPECT_NEAR(double(stats.synced_mean_us()), 2500.0, 700.0) << base;
+    }
+    // Pictures that already arrive just in time, or at any moment, have nothing to gain.
+    stats = run(300, 0);
+    EXPECT_EQ(stats.synced_mean_us(), stats.window_mean_us());
+    stats = run(0, 16683);
+    EXPECT_LT(stats.window_mean_us() - stats.synced_mean_us(), 1500u);
+}
+
+TEST(RefreshWait, IgnoresPausesAndUnsuitableModes)
+{
+    moonlight::RefreshWaitStats stats;
+    stats.configure(moonlight::fixed_refresh_period_ns(11988), 1000);
+    uint64_t ready = 1000000;
+    for (unsigned i = 0; i < 200; ++i)
+    {
+        ready += i % 40 ? 8342 : 500000; // A static desktop between short movements.
+        stats.add(ready, ready + 4000);
+    }
+    EXPECT_EQ(stats.waits().count, 200u);
+    EXPECT_EQ(stats.windows(), 0u);
+
+    moonlight::RefreshWait wait;
+    EXPECT_TRUE(wait.configure(true, 60, 6000, 1000));
+    EXPECT_TRUE(wait.configure(true, 60, 12000, 1000));
+    EXPECT_FALSE(wait.configure(true, 90, 11988, 1000));
+    EXPECT_FALSE(wait.configure(true, 120, 5994, 1000));
+    EXPECT_FALSE(wait.configure(true, 90, 8991, 1000));
+    EXPECT_FALSE(wait.configure(true, 0, 5994, 1000));
+    EXPECT_FALSE(wait.configure(false, 60, 5994, 1000));
+    // Switched off, it asks for no reads and reports nothing.
+    char text[512];
+    wait.submitted(1, 1000, 1000);
+    wait.observe(1, 5, 2000, 2003);
+    EXPECT_EQ(wait.next_read(3000), 0u);
+    EXPECT_FALSE(wait.describe(text, sizeof(text), "test", 1));
 }

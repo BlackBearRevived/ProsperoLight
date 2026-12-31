@@ -84,6 +84,7 @@
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
+#include "refresh_wait.hpp"
 #include "decoder_overload.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
@@ -4038,6 +4039,19 @@ static void *video_present_thread(void *context)
                      (unsigned long long)vrr.feedback_epoch_resets());
         }
     } vrr_summary{vrr_repeats};
+    // Issue #255: measured only with diagnostic logs on. The margin is larger than
+    // PyroWave's because a picture is drawn after it is ready.
+    struct RefreshWaitReport
+    {
+        moonlight::RefreshWait wait{};
+        bool configured{};
+        ~RefreshWaitReport()
+        {
+            char text[512];
+            if (wait.describe(text, sizeof(text), "native", stream_presentation_mode))
+                LOGI("%s", text);
+        }
+    } refresh_wait;
 
     if (state->layout.present)
         state->present_placement_result = ps5_thread_affinity_set(state->layout.present);
@@ -4060,6 +4074,17 @@ static void *video_present_thread(void *context)
             }
             flip_pending = false;
             last_scanout_us = monotonic_us();
+            if (!refresh_wait.configured)
+            {
+                // The first picture has opened the output, so its mode is known.
+                refresh_wait.configured = true;
+                refresh_wait.wait.configure(
+                    prosperolight_logs_enabled() && native_agc_vsync_active() &&
+                        !native_agc_vrr_active(),
+                    state->stream_fps, native_agc_configured_refresh_x100(), 2000);
+            }
+            else
+                refresh_wait.wait.shown(current.ready_us, state->last_present_us);
             // Learn only after the unique flip is reported complete by
             // VideoOut. Observation time is not a physical HDMI timestamp.
             vrr_repeats.observe_output_feedback(uint32_t(current.frame), current.pts_us,

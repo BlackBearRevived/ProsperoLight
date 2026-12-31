@@ -186,6 +186,23 @@ Actual transitions involve hysteresis, source timestamp fitting, repeat admissio
 
 Implementation and measurement details: [Configuration](CONFIGURATION.md#source-clock-frame-pacing), [frame-pacing measurements](frame-pacing-measurements.md) and the [repeatable test matrix](PACING_TEST_MATRIX.md).
 
+### Waiting for the TV's refresh
+
+A picture that is ready just after a refresh waits for the next one: up to 16.7 ms at 60 Hz and 8.3 ms at 120 Hz. If the PC moved its capture to match the TV, part of that wait would go away ([#255](https://github.com/BlackBearRevived/ProsperoLight/issues/255)). No PC program does this for ProsperoLight yet. To see how much it could save on your setup, ProsperoLight measures the wait.
+
+Turn on **Settings → Diagnostics → Diagnostic logs**, stream moving content for a few minutes with V-Sync on, and end the stream. The log then has one line starting with `Refresh wait:`. It needs a fixed 60 or 120 Hz output and a frame rate that divides it evenly. PyroWave also needs **Paced**, with frame generation and upscaling off. There is no line with active VRR.
+
+| Field | Meaning |
+| --- | --- |
+| `frames`, `unknown` | Pictures measured, and pictures whose refresh could not be determined |
+| `mean_us`, `p50_us`, `p95_us`, `p99_us`, `max_us` | Time from ready to the refresh that showed the picture. The percentiles are rounded up to 0.5 ms |
+| `window_mean_us` | The same mean over complete groups of 64 pictures |
+| `synced_mean_us` | An estimate of that mean if the capture were moved once per group, so that at least 95% of the pictures arrive `margin_us` or more before a refresh |
+| `possible_gain_us` | The difference between the last two: the most that moving the capture could save |
+| `clock_restarts` | How often the refresh counter did not match the expected rate. Do not trust the line if this keeps growing |
+
+The estimate assumes that the game renders later when the capture moves later. If it does not, the PC only sends an older picture and nothing is gained. For H.264 and HEVC the wait includes drawing the picture. The values come from software counters, not from the HDMI signal, so use them to compare streams with the same codec.
+
 ## Reading the statistics overlay
 
 Press **Touchpad + R1** or choose **Statistics** in the stream menu to cycle through Compact → Detailed → Graphs → Off. Under **Settings → Diagnostics**, turn off **Statistics graphs** to skip Graphs or change **Graph window** from 5 seconds to 2 or 10 seconds.

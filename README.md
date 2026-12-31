@@ -23,7 +23,7 @@
   <img src="docs/images/prosperolight.png" alt="ProsperoLight launcher showing a paired PC">
 </p>
 
-Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.440 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.440) for steadier sound on Wi-Fi, 10-bit SDR, quick recovery when H.264 or HEVC decoding falls behind, and a switch for bitrate suggestions.
+Upgrading from 1.000.200? Pair each saved PC once to confirm its certificate. See the [1.000.460 release notes](https://github.com/BlackBearRevived/ProsperoLight/releases/tag/1.000.460) for frame generation and 4K upscaling of 1080p60 streams, and for PyroWave a network test, bitrate presets and quicker decoding.
 
 ## Project foundation
 

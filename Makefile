@@ -74,7 +74,8 @@ GPU_TIMESTAMPS ?= 0
 REFERENCE_FRAME_INVALIDATION ?= 0
 LOSS_RECOVERY_H264 ?= $(REFERENCE_FRAME_INVALIDATION)
 LOSS_RECOVERY_HEVC ?= $(REFERENCE_FRAME_INVALIDATION)
-# Developer-only: loses one received H.264/HEVC frame in every N; 0 loses none.
+# Developer-only: loses one received H.264/HEVC frame, or the end of one PyroWave
+# frame, in every N; 0 loses none.
 LOSS_TEST_FRAMES ?= 0
 # Milliseconds the display is left alone after a stream above 60 Hz or in HDR.
 HFR_SETTLE_MS ?= 100

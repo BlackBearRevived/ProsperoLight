@@ -11,9 +11,10 @@ methods can be built in, for each codec separately.
 | `LOSS_RECOVERY_H264` | 0 | `0` keyframe, `1` reference-frame invalidation, `2` intra refresh. |
 | `LOSS_RECOVERY_HEVC` | 0 | The same, for HEVC (8-bit and 10-bit). |
 | `REFERENCE_FRAME_INVALIDATION` | 0 | `1` sets both to `1`. |
-| `LOSS_TEST_FRAMES` | 0 | Developer only. Loses one received frame in every N (at least 30). |
+| `LOSS_TEST_FRAMES` | 0 | Developer only. Loses one received frame in every N (at least 30); with PyroWave, only the end of it. |
 
-PyroWave has no reference frames and is not affected.
+PyroWave has no reference frames and is not affected. For its own handling of lost
+packets see [PYROWAVE.md](../PYROWAVE.md#frames-with-lost-packets).
 
 ## Reference-frame invalidation
 

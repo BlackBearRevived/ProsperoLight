@@ -65,6 +65,28 @@ Build caches
 and source downloads stay ignored. PS5 getaddrinfo/freeaddrinfo continue using
 ProsperoLight's real libSceNet adapter rather than SDK failure stubs.
 
+## Frames with lost packets
+
+A frame that lost detail packets is still shown, with a little blur, if all its critical
+packets arrived. The receive thread delivers it after a silence, once nothing is left in
+the socket:
+
+| Case | Delivered |
+|---|---|
+| Packets missing in the middle, last packet received | After 1 ms of silence, or 0.25 ms when the frame is due |
+| Last packet missing | After 3 ms of silence, or when the frame is due, but never sooner than 1.2 ms after the last packet |
+| A critical packet missing, or the stream has error correction | When the next frame starts |
+
+Without the last packet, only the silence tells a lost packet from a late one. The host
+pauses for about 1 ms between groups of packets, so the wait must be longer than that.
+A frame is only "due" with Paced and Paced+VRR. Every new packet restarts the wait.
+The limits are Nonary's (`patches/moonlight-common-c/0011-pyrowave-lost-tail.patch`, #249).
+
+`tail_lost_frames` in the log's `PyroWave session summary` counts the frames of the second
+row. Each also logs `Delivering frame ... tail lost`. To test on a clean network, build
+with diagnostic logs and `LOSS_TEST_FRAMES=300`: one frame in 300 then loses its last
+14 packets.
+
 ## GPU and presentation
 
 The receive callback copies a frame into a queue bounded to two frames; a worker

@@ -527,8 +527,13 @@ int main(int argc, char **argv)
             std::memcpy(metrics.error, lost_error, sizeof(lost_error));
         std::snprintf(stream_error, sizeof(stream_error), "%s", metrics.error);
         idle_minutes = metrics.idle_minutes;
+        const bool preset_bitrate =
+            !(options.game.own & MOONLIGHT_GAME_OWN_BITRATE) &&
+            options.bitrate_kbps ==
+                1000u * moonlight::bitrate_preset::mbps(
+                            prosperolight::client_preferences().bitrate_preset, options);
         bitrate_offer = {selection.host, selection.host_port,
-                         moonlight::suggest_bitrate(metrics.tally, options)};
+                         moonlight::suggest_bitrate(metrics.tally, options, preset_bitrate)};
         bitrate_offer.single_slice = moonlight::slowed_by_single_slice(metrics.tally);
         if (options.game.own & MOONLIGHT_GAME_OWN_BITRATE)
         {

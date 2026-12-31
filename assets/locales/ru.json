@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "ПК отвечает, но его тестовые пакеты не доходят. Возможно, UDP блокирует брандмауэр или роутер.",
   "The PC is streaming or being tested. Try again when it is free.": "ПК ведёт трансляцию или проверяется. Повторите, когда он освободится.",
   "This PC does not offer the network test.": "Этот ПК не поддерживает проверку сети.",
-  "The PC stopped answering. Check its connection and try again.": "ПК перестал отвечать. Проверьте его подключение и повторите попытку."
+  "The PC stopped answering. Check its connection and try again.": "ПК перестал отвечать. Проверьте его подключение и повторите попытку.",
+  "Bitrate preset": "Профиль битрейта",
+  "Best quality": "Лучшее качество",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: чем ниже битрейт, тем меньше задержка. Время указано для одного кадра в гигабитной сети."
 }

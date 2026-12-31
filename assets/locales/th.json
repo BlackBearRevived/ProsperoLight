@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC ตอบสนอง แต่แพ็กเก็ตทดสอบมาไม่ถึง ไฟร์วอลล์หรือเราเตอร์อาจบล็อก UDP",
   "The PC is streaming or being tested. Try again when it is free.": "PC กำลังสตรีมหรือกำลังถูกทดสอบ ลองอีกครั้งเมื่อว่าง",
   "This PC does not offer the network test.": "PC นี้ไม่มีการทดสอบเครือข่าย",
-  "The PC stopped answering. Check its connection and try again.": "PC หยุดตอบสนอง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+  "The PC stopped answering. Check its connection and try again.": "PC หยุดตอบสนอง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+  "Bitrate preset": "ค่าบิตเรตสำเร็จรูป",
+  "Best quality": "คุณภาพดีที่สุด",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "บิตเรตต่ำกว่าจะหน่วงน้อยกว่า เวลาที่แสดงคือเวลาส่งหนึ่งเฟรมบนเครือข่ายกิกะบิต"
 }

@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "המחשב עונה, אך חבילות הבדיקה שלו לא מגיעות. ייתכן שחומת אש או נתב חוסמים UDP.",
   "The PC is streaming or being tested. Try again when it is free.": "המחשב משדר או נמצא בבדיקה. נסו שוב כשיתפנה.",
   "This PC does not offer the network test.": "המחשב הזה אינו מציע בדיקת רשת.",
-  "The PC stopped answering. Check its connection and try again.": "המחשב הפסיק לענות. בדקו את החיבור שלו ונסו שוב."
+  "The PC stopped answering. Check its connection and try again.": "המחשב הפסיק לענות. בדקו את החיבור שלו ונסו שוב.",
+  "Bitrate preset": "פרופיל קצב סיביות",
+  "Best quality": "האיכות הטובה ביותר",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "קצב סיביות נמוך יותר מקטין את ההשהיה. הזמן הוא של תמונה אחת ברשת גיגה-ביט."
 }

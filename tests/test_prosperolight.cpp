@@ -19,6 +19,7 @@
 #include "idle_disconnect.hpp"
 #include "stream_panel.hpp"
 #include "host_commands.hpp"
+#include "bitrate_preset.hpp"
 #include "bitrate_suggestion.hpp"
 #include "network_test.hpp"
 #include "moonlight_config.hpp"
@@ -6475,6 +6476,74 @@ TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
     // H.264 at 4K above 60 FPS can drop frames at any bitrate.
     EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_H264, k4K, 120, 20).suggested_mbps, 0u);
     EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_PYROWAVE, k4K, 120, 450).suggested_mbps, 500u);
+}
+
+TEST(BitrateSuggestion, APresetIsNeverRaised)
+{
+    const auto options =
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, MOONLIGHT_STREAM_RESOLUTION_2160P, 120, 400);
+    EXPECT_EQ(moonlight::suggest_bitrate(CleanTally(400), options).suggested_mbps, 500u);
+    const auto kept = moonlight::suggest_bitrate(CleanTally(400), options, true);
+    EXPECT_EQ(kept.reason, moonlight::BitrateReason::AtLimit);
+    EXPECT_EQ(kept.suggested_mbps, 0u);
+    // A network that cannot carry it is still a reason to go lower.
+    auto lossy = CleanTally(400);
+    lossy.lossy_seconds = 100;
+    EXPECT_EQ(moonlight::suggest_bitrate(lossy, options, true).suggested_mbps, 300u);
+}
+
+TEST(BitratePreset, ValuesOfThePerformanceGuide)
+{
+    using namespace moonlight::bitrate_preset;
+    struct Row
+    {
+        unsigned resolution, fps, hdr, low, balanced, best;
+    };
+    constexpr unsigned k1080 = MOONLIGHT_STREAM_RESOLUTION_1080P,
+                       k1440 = MOONLIGHT_STREAM_RESOLUTION_1440P,
+                       k4K = MOONLIGHT_STREAM_RESOLUTION_2160P;
+    constexpr Row kRows[] = {{k1080, 60, 0, 70, 100, 200},   {k1080, 60, 1, 80, 120, 240},
+                             {k1080, 120, 0, 130, 200, 400}, {k1080, 120, 1, 160, 240, 480},
+                             {k1440, 60, 0, 100, 140, 290},  {k1440, 60, 1, 120, 170, 350},
+                             {k1440, 120, 0, 190, 290, 580}, {k1440, 120, 1, 230, 350, 690},
+                             {k4K, 60, 0, 170, 250, 500},    {k4K, 60, 1, 200, 300, 600},
+                             {k4K, 120, 0, 330, 500, 800},   {k4K, 120, 1, 400, 600, 800}};
+    for (const Row &row : kRows)
+    {
+        auto options = BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, row.resolution, row.fps, 20);
+        options.hdr_enabled = row.hdr;
+        EXPECT_EQ(mbps(LowLatency, options), row.low) << row.resolution << ' ' << row.fps;
+        EXPECT_EQ(mbps(Balanced, options), row.balanced) << row.resolution << ' ' << row.fps;
+        EXPECT_EQ(mbps(BestQuality, options), row.best) << row.resolution << ' ' << row.fps;
+    }
+}
+
+TEST(BitratePreset, OnlyPyroWaveAndWithinTheSlider)
+{
+    using namespace moonlight::bitrate_preset;
+    for (unsigned resolution = 0; resolution <= MOONLIGHT_STREAM_RESOLUTION_720P; ++resolution)
+        for (unsigned fps = MOONLIGHT_STREAM_FPS_MIN; fps <= MOONLIGHT_STREAM_FPS_MAX; ++fps)
+            for (unsigned hdr = 0; hdr < 3; ++hdr)
+                for (unsigned chroma = 0; chroma < 2; ++chroma)
+                {
+                    auto options =
+                        BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, resolution, fps, 20);
+                    options.hdr_enabled = hdr;
+                    options.chroma_sampling = chroma;
+                    const unsigned low = mbps(LowLatency, options);
+                    const unsigned balanced = mbps(Balanced, options);
+                    const unsigned best = mbps(BestQuality, options);
+                    EXPECT_TRUE(low >= 10 && low < balanced && balanced < best && best <= 800);
+                    EXPECT_EQ(low % 10 + balanced % 10 + best % 10, 0u);
+                    EXPECT_EQ(mbps(Custom, options), 0u);
+                    EXPECT_EQ(mbps(Count, options), 0u);
+                    options.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+                    EXPECT_EQ(mbps(BestQuality, options), 0u);
+                }
+    // The figures of issue #251.
+    EXPECT_NEAR(wire_ms(800, 120), 5.5, 0.05);
+    EXPECT_NEAR(wire_ms(400, 120), 2.8, 0.05);
+    EXPECT_EQ(wire_ms(400, 0), 0.0);
 }
 
 TEST(BitrateSuggestion, HdrInH264CountsAsHevc)

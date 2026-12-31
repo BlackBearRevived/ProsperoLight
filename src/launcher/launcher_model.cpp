@@ -714,7 +714,7 @@ Model::StreamOptionsWith(const prosperolight::game_settings::Settings &settings)
         prosperolight::game_settings::resolve(
             settings,
             host ? prosperolight::host_preferences(host).bitrate_mbps : std::array<unsigned, 3>{},
-            options);
+            options, bitrate_preset());
     return options;
 }
 
@@ -732,13 +732,20 @@ bool Model::ResolveStreamOptions(moonlight_stream_options_t &options, std::strin
     return true;
 }
 
+unsigned Model::global_bitrate_mbps() const
+{
+    const unsigned preset =
+        moonlight::bitrate_preset::mbps(bitrate_preset(), moonlight::saved_stream_options(config_));
+    return preset ? preset : config_.bitrate_mbps;
+}
+
 unsigned Model::stream_bitrate_mbps() const
 {
     const moonlight_config_host_t *host = selected_host();
     if (session_only_ || !host)
-        return config_.bitrate_mbps;
+        return global_bitrate_mbps();
     const unsigned own = prosperolight::host_preferences(host).bitrate_mbps[stream_codec()];
-    return own ? own : config_.bitrate_mbps;
+    return own ? own : global_bitrate_mbps();
 }
 
 const moonlight_config_host_t *Model::FindHost(const std::string &address, std::uint16_t port) const
@@ -811,9 +818,13 @@ void Model::TestNetwork()
     tested_.name = host->name[0] ? host->name : host->address;
     tested_.host = job.host;
     tested_.port = job.port;
-    tested_.current_mbps = own ? own : config_.bitrate_mbps;
+    // What a PyroWave stream uses now, whichever codec is chosen: a preset can set it.
+    moonlight_stream_options_t options = StreamOptionsWith({});
+    options.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+    const unsigned preset = moonlight::bitrate_preset::mbps(bitrate_preset(), options);
+    tested_.current_mbps = own ? own : preset ? preset : config_.bitrate_mbps;
     job.network.start_mbps = tested_.current_mbps;
-    job.network.fps = StreamOptionsWith({}).stream_fps;
+    job.network.fps = options.stream_fps;
     job.network.packet_size = preferences.network_mode == prosperolight::NetworkMode::Remote
                                   ? moonlight::network_test::kRemotePacketSize
                                   : moonlight::network_test::kLanPacketSize;

@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Kompiuteris atsako, bet jo bandomieji paketai neateina. UDP gali blokuoti užkarda arba maršrutizatorius.",
   "The PC is streaming or being tested. Try again when it is free.": "Kompiuteris transliuoja arba yra tikrinamas. Bandykite, kai jis bus laisvas.",
   "This PC does not offer the network test.": "Šis kompiuteris nesiūlo tinklo patikros.",
-  "The PC stopped answering. Check its connection and try again.": "Kompiuteris nustojo atsakyti. Patikrinkite jo ryšį ir bandykite dar kartą."
+  "The PC stopped answering. Check its connection and try again.": "Kompiuteris nustojo atsakyti. Patikrinkite jo ryšį ir bandykite dar kartą.",
+  "Bitrate preset": "Bitų spartos profilis",
+  "Best quality": "Geriausia kokybė",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: mažesnė bitų sparta mažina delsą. Laikas skirtas vienam kadrui gigabitiniame tinkle."
 }

@@ -66,6 +66,7 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
     auto &page = pages[tile];
     const bool custom = form.choice_index(kFrameRate) == 4;
     const bool vrr = form.choice_index(kPacing) == 2;
+    const bool pyrowave = form.choice_index(kCodec) == MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     const bool extensions = form.choice_index(kHostExtensions) == 1;
     const bool match = form.toggle_value(kMatchPs5Display);
     const bool commands = form.toggle_value(kHostCommands);
@@ -82,6 +83,8 @@ void SettingsMenu::filter(ui::Form &form, bool entering)
             int parent = 0;
             if (id == kCustomFps && !custom)
                 parent = kFrameRate;
+            if (id == kBitratePreset && !pyrowave)
+                parent = kCodec;
             if ((id == kHostVrr || id == kHostDisplay || id == kHostScale) && !extensions)
                 parent = kHostExtensions;
             if ((id == kFractionalRefresh && !match) ||

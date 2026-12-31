@@ -46,6 +46,18 @@ int main(int argc, char **argv) {
         assert(!p.bitrate_suggestions && p.statistics_graphs && p.graph_seconds == 10);
         return 0;
     }
+    using namespace moonlight::bitrate_preset;
+    if (mode == "preset-custom") {
+        assert(!p.bitrate_suggestions && p.bitrate_preset == Custom);
+        p.bitrate_preset = BestQuality;
+        assert(prosperolight::client_preferences_save(p));
+        return 0;
+    }
+    if (mode == "preset-kept") {
+        assert(!p.bitrate_suggestions && p.bitrate_preset == BestQuality);
+        return 0;
+    }
+    assert(p.bitrate_preset == Custom);
     assert(p.statistics_graphs && p.graph_seconds == 5 && p.bitrate_suggestions);
     if (mode == "default") {
         assert(!p.custom_fps && p.optimize && p.mute_host && !p.show_statistics_at_start);
@@ -118,3 +130,8 @@ int main(int argc, char **argv) {
             path.write_bytes(legacy + b"\x01\x0a")
             run("suggestions-off")
             run("suggestions-stay-off")
+            # Settings from before the presets, and an unknown one, keep the saved bitrate.
+            for data in (legacy + b"\x01\x0a\x00", legacy + b"\x01\x0a\x00\x04"):
+                path.write_bytes(data)
+                run("preset-custom")
+                run("preset-kept")

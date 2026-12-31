@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Il PC risponde, ma i suoi pacchetti di prova non arrivano. Un firewall o il router potrebbe bloccare UDP.",
   "The PC is streaming or being tested. Try again when it is free.": "Il PC sta trasmettendo o è in prova. Riprova quando è libero.",
   "This PC does not offer the network test.": "Questo PC non offre il test di rete.",
-  "The PC stopped answering. Check its connection and try again.": "Il PC ha smesso di rispondere. Controlla la sua connessione e riprova."
+  "The PC stopped answering. Check its connection and try again.": "Il PC ha smesso di rispondere. Controlla la sua connessione e riprova.",
+  "Bitrate preset": "Profilo bitrate",
+  "Best quality": "Qualità migliore",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: un bitrate più basso riduce il ritardo. Il tempo è quello di un fotogramma su rete gigabit."
 }

@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC yanıt veriyor ancak test paketleri ulaşmıyor. Bir güvenlik duvarı veya yönlendirici UDP'yi engelliyor olabilir.",
   "The PC is streaming or being tested. Try again when it is free.": "PC yayın yapıyor veya test ediliyor. Boş olduğunda yeniden deneyin.",
   "This PC does not offer the network test.": "Bu PC ağ testini sunmuyor.",
-  "The PC stopped answering. Check its connection and try again.": "PC yanıt vermeyi kesti. Bağlantısını denetleyip yeniden deneyin."
+  "The PC stopped answering. Check its connection and try again.": "PC yanıt vermeyi kesti. Bağlantısını denetleyip yeniden deneyin.",
+  "Bitrate preset": "Bit hızı profili",
+  "Best quality": "En iyi kalite",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: düşük bit hızı daha az gecikir. Süre, gigabit ağda bir karenin süresidir."
 }

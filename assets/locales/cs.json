@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Počítač odpovídá, ale jeho testovací pakety nedorazí. UDP může blokovat firewall nebo router.",
   "The PC is streaming or being tested. Try again when it is free.": "Počítač streamuje nebo je testován. Zkuste to, až bude volný.",
   "This PC does not offer the network test.": "Tento počítač test sítě nenabízí.",
-  "The PC stopped answering. Check its connection and try again.": "Počítač přestal odpovídat. Zkontrolujte jeho připojení a zkuste to znovu."
+  "The PC stopped answering. Check its connection and try again.": "Počítač přestal odpovídat. Zkontrolujte jeho připojení a zkuste to znovu.",
+  "Bitrate preset": "Předvolba datového toku",
+  "Best quality": "Nejlepší kvalita",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: nižší datový tok má menší zpoždění. Čas platí pro jeden snímek v gigabitové síti."
 }

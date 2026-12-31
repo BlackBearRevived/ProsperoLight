@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Arvuti vastab, kuid selle testpaketid ei jõua kohale. Tulemüür või ruuter võib UDP blokeerida.",
   "The PC is streaming or being tested. Try again when it is free.": "Arvuti voogedastab või seda testitakse. Proovi siis, kui see on vaba.",
   "This PC does not offer the network test.": "See arvuti ei paku võrgutesti.",
-  "The PC stopped answering. Check its connection and try again.": "Arvuti lakkas vastamast. Kontrolli selle ühendust ja proovi uuesti."
+  "The PC stopped answering. Check its connection and try again.": "Arvuti lakkas vastamast. Kontrolli selle ühendust ja proovi uuesti.",
+  "Bitrate preset": "Bitikiiruse profiil",
+  "Best quality": "Parim kvaliteet",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: väiksem bitikiirus tähendab väiksemat viivitust. Aeg kulub ühele kaadrile gigabitises võrgus."
 }

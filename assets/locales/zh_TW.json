@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "電腦有回應，但測試封包沒有到達。防火牆或路由器可能封鎖了 UDP。",
   "The PC is streaming or being tested. Try again when it is free.": "電腦正在串流或接受測試。請在空閒時重試。",
   "This PC does not offer the network test.": "此電腦不提供網路測試。",
-  "The PC stopped answering. Check its connection and try again.": "電腦停止回應。請檢查其連線後重試。"
+  "The PC stopped answering. Check its connection and try again.": "電腦停止回應。請檢查其連線後重試。",
+  "Bitrate preset": "位元率預設",
+  "Best quality": "最佳畫質",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave：降低位元率可減少延遲。時間為 1 Gbps 網路傳送一個影格所需的時間。"
 }

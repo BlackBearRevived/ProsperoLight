@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Datorn svarar, men dess testpaket kommer inte fram. En brandvägg eller router kan blockera UDP.",
   "The PC is streaming or being tested. Try again when it is free.": "Datorn strömmar eller testas. Försök igen när den är ledig.",
   "This PC does not offer the network test.": "Den här datorn erbjuder inte nätverkstestet.",
-  "The PC stopped answering. Check its connection and try again.": "Datorn slutade svara. Kontrollera dess anslutning och försök igen."
+  "The PC stopped answering. Check its connection and try again.": "Datorn slutade svara. Kontrollera dess anslutning och försök igen.",
+  "Bitrate preset": "Bithastighetsprofil",
+  "Best quality": "Bästa kvalitet",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: lägre bithastighet ger mindre fördröjning. Tiden gäller en bild i ett gigabitnätverk."
 }

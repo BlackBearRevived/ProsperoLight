@@ -353,12 +353,19 @@ class Model
     }
     void SettingsChanged();
     // The codec the settings stream with, and the bitrate they give the selected PC:
-    // its own for that codec, or the global one.
+    // its own for that codec, or the global one, which a PyroWave preset can set.
     unsigned stream_codec() const
     {
         return moonlight::streamed_codec(config_.video_codec, config_.hdr_enabled != 0);
     }
+    unsigned global_bitrate_mbps() const;
     unsigned stream_bitrate_mbps() const;
+    // moonlight::bitrate_preset::Preset; Custom while saved settings do not count.
+    unsigned bitrate_preset() const
+    {
+        return session_only_ ? static_cast<unsigned>(moonlight::bitrate_preset::Custom)
+                             : prosperolight::client_preferences().bitrate_preset;
+    }
     // The saved PC at this address, or null.
     const moonlight_config_host_t *FindHost(const std::string &address, std::uint16_t port) const;
     // Saves a suggested bitrate for its PC and codec, or for its game, only.

@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "کۆمپیوتەرەکە وەڵام دەداتەوە، بەڵام پاکێتەکانی ناگەن. لەوانەیە دیواری ئاگرین یان ڕاوتەر UDP بلۆک بکات.",
   "The PC is streaming or being tested. Try again when it is free.": "کۆمپیوتەرەکە سەرقاڵی پەخش یان تاقیکردنەوەیە. کاتێک بەتاڵ بوو هەوڵ بدەرەوە.",
   "This PC does not offer the network test.": "ئەم کۆمپیوتەرە تاقیکردنەوەی تۆڕی نییە.",
-  "The PC stopped answering. Check its connection and try again.": "کۆمپیوتەرەکە چیتر وەڵام ناداتەوە. پەیوەندییەکەی بپشکنە و دووبارە هەوڵ بدەرەوە."
+  "The PC stopped answering. Check its connection and try again.": "کۆمپیوتەرەکە چیتر وەڵام ناداتەوە. پەیوەندییەکەی بپشکنە و دووبارە هەوڵ بدەرەوە.",
+  "Bitrate preset": "شێوازی بیتڕەیت",
+  "Best quality": "باشترین کوالێتی",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "بیتڕەیتی کەمتر دواکەوتنی کەمترە. کاتەکە بۆ ناردنی یەک فریمە لە تۆڕی گیگابیت."
 }

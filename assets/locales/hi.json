@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC जवाब देता है, पर उसके जाँच पैकेट नहीं पहुँचते। फ़ायरवॉल या राउटर UDP रोक रहा हो सकता है।",
   "The PC is streaming or being tested. Try again when it is free.": "PC स्ट्रीम कर रहा है या उसकी जाँच चल रही है। खाली होने पर फिर कोशिश करें।",
   "This PC does not offer the network test.": "यह PC नेटवर्क की जाँच नहीं देता।",
-  "The PC stopped answering. Check its connection and try again.": "PC ने जवाब देना बंद कर दिया। उसका कनेक्शन जाँचें और फिर कोशिश करें।"
+  "The PC stopped answering. Check its connection and try again.": "PC ने जवाब देना बंद कर दिया। उसका कनेक्शन जाँचें और फिर कोशिश करें।",
+  "Bitrate preset": "बिटरेट प्रीसेट",
+  "Best quality": "उच्चतम गुणवत्ता",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "कम बिटरेट में देरी कम होती है। समय गीगाबिट नेटवर्क पर एक फ़्रेम का है।"
 }

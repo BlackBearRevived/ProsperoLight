@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC có trả lời nhưng gói tin thử không đến. Tường lửa hoặc bộ định tuyến có thể chặn UDP.",
   "The PC is streaming or being tested. Try again when it is free.": "PC đang phát hoặc đang được kiểm tra. Hãy thử lại khi PC rảnh.",
   "This PC does not offer the network test.": "PC này không hỗ trợ kiểm tra mạng.",
-  "The PC stopped answering. Check its connection and try again.": "PC đã ngừng trả lời. Hãy kiểm tra kết nối của PC rồi thử lại."
+  "The PC stopped answering. Check its connection and try again.": "PC đã ngừng trả lời. Hãy kiểm tra kết nối của PC rồi thử lại.",
+  "Bitrate preset": "Cấu hình bitrate",
+  "Best quality": "Chất lượng tốt nhất",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "PyroWave: bitrate thấp hơn thì ít trễ hơn. Thời gian là của một khung hình trên mạng gigabit."
 }

@@ -693,5 +693,8 @@
   "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC பதிலளிக்கிறது, ஆனால் சோதனைப் பொதிகள் வரவில்லை. ஃபயர்வால் அல்லது ரூட்டர் UDP-ஐத் தடுக்கலாம்.",
   "The PC is streaming or being tested. Try again when it is free.": "PC ஸ்ட்ரீம் செய்கிறது அல்லது சோதிக்கப்படுகிறது. அது ஓய்வாக இருக்கும்போது முயலவும்.",
   "This PC does not offer the network test.": "இந்த PC பிணையச் சோதனையை வழங்கவில்லை.",
-  "The PC stopped answering. Check its connection and try again.": "PC பதிலளிப்பதை நிறுத்தியது. அதன் இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்."
+  "The PC stopped answering. Check its connection and try again.": "PC பதிலளிப்பதை நிறுத்தியது. அதன் இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.",
+  "Bitrate preset": "பிட்ரேட் முன்னமைவு",
+  "Best quality": "சிறந்த தரம்",
+  "PyroWave: a lower bitrate has less delay. The time is what one frame needs on a gigabit network.": "குறைந்த பிட்ரேட்டில் தாமதம் குறைவு. நேரம் கிகாபிட் நெட்வொர்க்கில் ஒரு படத்துக்கானது."
 }

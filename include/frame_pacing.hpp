@@ -86,7 +86,8 @@ class FramePacing
 
     uint64_t target(int32_t frame, uint64_t source_us, uint64_t ready_us,
                     uint32_t fixed_refresh_x100 = 0, uint64_t flip_anchor_us = 0,
-                    uint32_t display_ceiling_x100 = 0, uint64_t preparation_lead_us = 1000)
+                    uint32_t display_ceiling_x100 = 0, uint64_t preparation_lead_us = 1000,
+                    uint64_t source_wait_cap_us = 10000, bool yield_midpoint = false)
     {
         if (!initialized_)
         {
@@ -198,7 +199,10 @@ class FramePacing
             reserve_ -= std::min<uint64_t>(reserve_ - 500, 25);
         }
         reserve_ = std::min(reserve_, cap);
-        uint64_t deadline = std::min(std::max(ready_us, slot_ + reserve_), ready_us + cap);
+        // A client may trim discretionary source-clock delay. Never trim the
+        // minimum presentation spacing or the display ceiling below.
+        uint64_t deadline = std::min(std::max(ready_us, slot_ + reserve_),
+                                     ready_us + std::min(cap, source_wait_cap_us));
         // A bounded interval guard prevents a late frame followed by a rush.
         // If fixed display output is slower, its own interval is the floor.
         uint64_t minimum = period_ * 98 / 100;
@@ -214,7 +218,13 @@ class FramePacing
             // Divisible rates keep their source interval guard. Non-divisible
             // rates need alternating display intervals (75/90 on 120 Hz).
             display_matches = error <= nominal_period_ / 100;
-            minimum = (display_matches ? matched : display_period) * 98 / 100;
+            // A post-decode interpolator can surrender one refresh to a
+            // backed-up real frame. Only in the matched 2:1 fixed mode, and
+            // never remove the minimum of one physical display period.
+            const bool drain = yield_midpoint && display_matches && divisor == 2 &&
+                               !source_wait_cap_us && !display_ceiling_x100;
+            minimum =
+                drain ? display_period : (display_matches ? matched : display_period) * 98 / 100;
         }
         if (display_ceiling_x100)
             minimum = std::max(minimum, UINT64_C(100000000) / display_ceiling_x100);
@@ -836,8 +846,8 @@ class VrrRepeatPolicy
             ++copies_;
         // At 59.94 Hz the floor (16684 us) is above 16000: keep clamp's bounds ordered.
         const uint64_t ceiling = std::max<uint64_t>(16000, display_floor_us_);
-        interval_ = low_ ? std::clamp<uint64_t>(period_ / copies_, display_floor_us_, ceiling)
-                         : ceiling;
+        interval_ =
+            low_ ? std::clamp<uint64_t>(period_ / copies_, display_floor_us_, ceiling) : ceiling;
     }
     void advance(uint64_t submitted)
     {

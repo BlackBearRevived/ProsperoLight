@@ -52,12 +52,12 @@ needs no change to the network. Build one package for each row and play the same
 for two minutes or more, with diagnostic logs on:
 
 ```sh
-make ffpfsc PERFORMANCE_DETAIL=1 LOSS_TEST_FRAMES=300                                         # keyframe
-make ffpfsc PERFORMANCE_DETAIL=1 LOSS_TEST_FRAMES=300 REFERENCE_FRAME_INVALIDATION=1          # invalidation
-make ffpfsc PERFORMANCE_DETAIL=1 LOSS_TEST_FRAMES=300 LOSS_RECOVERY_H264=2 LOSS_RECOVERY_HEVC=2 # intra refresh
+make app LOSS_TEST_FRAMES=300                                         # keyframe
+make app LOSS_TEST_FRAMES=300 REFERENCE_FRAME_INVALIDATION=1          # invalidation
+make app LOSS_TEST_FRAMES=300 LOSS_RECOVERY_H264=2 LOSS_RECOVERY_HEVC=2 # intra refresh
 ```
 
-Use the release build's other variables too, the same for each build. For latency
+Keep every other variable at its default, the release setting. For latency
 without loss, compare a build with and one without `REFERENCE_FRAME_INVALIDATION=1`,
 both without `LOSS_TEST_FRAMES`.
 

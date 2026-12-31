@@ -246,10 +246,28 @@ void ps5_drain_presents(uint64_t expected)
 #endif
 }
 
-int ps5_hdr_output_active()
+prosperolight::hdr::OutputStatus ps5_hdr_output_status()
 {
 #ifdef __PROSPERO__
-    return native_videoout_hdr_active(video_handle.load());
+    return native_videoout_hdr_status(video_handle.load());
+#else
+    return {};
+#endif
+}
+
+#ifdef __PROSPERO__
+extern "C" int sceVideoOutSubmitChangeBufferAttribute2(int32_t, int32_t, const void *, int32_t,
+                                                       void *);
+extern "C" int wsi_ps5_reassert_hdr(int, decltype(&sceVideoOutSubmitChangeBufferAttribute2));
+#endif
+int ps5_reassert_hdr([[maybe_unused]] int handle)
+{
+#ifdef __PROSPERO__
+    if (handle < 0 || handle != video_handle.load() || launcher_output.load())
+        return -1;
+    if (!prosperolight::imports::Resolved(&sceVideoOutSubmitChangeBufferAttribute2))
+        return int(PS5_IMPORT_MISSING);
+    return wsi_ps5_reassert_hdr(handle, &sceVideoOutSubmitChangeBufferAttribute2);
 #else
     return -1;
 #endif

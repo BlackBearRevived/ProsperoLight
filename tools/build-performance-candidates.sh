@@ -43,14 +43,10 @@ while read -r name fec opus audio overlap poll detail; do
     (cd "$out/$name" && find "$title" -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
     printf '%s PASS\n' "$name"
 done <<< "$candidates"
-# The build always recreates the folder. Finish with default options so a later
-# developer's ordinary build/upload cannot accidentally use the combined trial.
-make app FEC_SIMD=0 OPUS_SIMD=0 AUDIO_MAX_BACKLOG_MS=0 PRESENT_OVERLAP=1 FLIP_POLL_US=500 \
-    PERFORMANCE_DETAIL=0 LAN_TELEMETRY=0 STREAM_SELF_TEST_FPS=0 STREAM_SELF_TEST_RESOLUTION=0 \
+# The build always recreates the folder. Finish with the release settings so a later
+# developer's ordinary build/upload cannot accidentally use a candidate.
+make app FEC_SIMD=1 OPUS_SIMD=1 AUDIO_MAX_BACKLOG_MS=0 PRESENT_OVERLAP=1 FLIP_POLL_US=200 \
+    PERFORMANCE_DETAIL=1 LAN_TELEMETRY=0 STREAM_SELF_TEST_FPS=0 STREAM_SELF_TEST_RESOLUTION=0 \
     VIDEO_OUTPUT_SELF_TEST_FPS=0 STOP_ACTIVE_APP_SELF_TEST=0 > "$out/restored-release-build.log" 2>&1
-if [[ $round == --round3 ]]; then
-    cmp "dist/$title/eboot.bin" "$out/00-control/$title/eboot.bin"
-else
-    cmp "dist/$title/eboot.bin" "$out/04-presentation-overlap/$title/eboot.bin"
-fi
-printf 'All offline candidates built; release overlap defaults restored. No console contacted.\n%s\n' "$out"
+python3 tools/check-release-settings.py
+printf 'All offline candidates built; release settings restored. No console contacted.\n%s\n' "$out"

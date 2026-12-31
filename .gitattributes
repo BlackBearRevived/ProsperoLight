@@ -30,3 +30,4 @@ ui/fonts/** -text -whitespace
 
 # Unified diff context includes intentionally blank context lines.
 tools/pyrowave/patches/** -whitespace
+patches/eden-lsfg/*.patch -whitespace

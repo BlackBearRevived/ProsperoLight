@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+import time
 from urllib.parse import parse_qs, quote, urlsplit
 
 
@@ -364,6 +366,104 @@ def sleep_requests(binary, root, certificate, key):
                 thread.join()
 
 
+class ProbeHandler(SleepHandler):
+    """Vibepollo's network test, as in its src/nvhttp.cpp and src/pyrowave_udp_probe.h."""
+
+    def flags(self):
+        host = self.server.host
+        return ("<PyroWaveUdpProbeVersion>1</PyroWaveUdpProbeVersion>"
+                "<PyroWaveUdpHandshakeVersion>1</PyroWaveUdpHandshakeVersion>"
+                f"<PyroWaveUdpProbeBurstVersion>{host['bursts']}</PyroWaveUdpProbeBurstVersion>"
+                "<PyroWaveHostLinkMbps>2500</PyroWaveHostLinkMbps>")
+
+    def do_GET(self):
+        host = self.server.host
+        url = urlsplit(self.path)
+        if url.path != "/pyrowave-udp-probe":
+            return super().do_GET()
+        query = {name: value[0] for name, value in parse_qs(url.query).items()}
+        host["log"].append(query)
+        token = query["token"].encode()
+        assert len(token) == 32 and set(token) <= set(b"0123456789abcdef")
+        assert query["handshake"] == "1" and int(query["port"]) >= 1024
+        if host["status"] != 200:
+            return self.reply(status=host["status"], http_status=host["status"])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.bind(("127.0.0.1", 0))
+            sender.settimeout(1.5)
+            console = ("127.0.0.1", int(query["port"]))
+            sender.sendto(token, console)  # a warm-up, never measured
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\n"
+                             b"Connection: close\r\nX-PyroWave-Udp-Port: %d\r\n\r\n"
+                             % sender.getsockname()[1])
+            self.wfile.flush()
+            hello, source = sender.recvfrom(64)
+            assert hello == token and source == console
+            if host["blocked"]:
+                body = '<root status_code="500" status_message="no handshake"/>'
+            else:
+                size, kbps = int(query["packetsize"]), int(query["kbps"])
+                expected = kbps * 2000 // (8 * (size + 134))
+                numbers = [n for n in range(expected) if n % 10 != 3]  # every tenth is lost
+                numbers[0], numbers[1] = numbers[1], numbers[0]
+                sender.sendto(b"0" * 32 + bytes(size + 16), source)  # another probe's
+                for number in numbers + numbers[:5]:  # and some arrive twice
+                    sender.sendto(token + number.to_bytes(4, "big") + bytes(size + 12), source)
+                    time.sleep(0.0005)
+                body = (f'<root status_code="200"><expected>{expected}</expected>'
+                        f"<sent>{expected}</sent><elapsedMs>2000.12</elapsedMs></root>")
+            self.wfile.write(b'<?xml version="1.0" encoding="utf-8"?>\n' + body.encode())
+            self.close_connection = True
+
+
+def network_probes(binary, root, certificate, key):
+    done, _, _, blocked, busy, refused = range(6)
+    with http.server.HTTPServer(("127.0.0.1", 0), ProbeHandler) as plain, \
+            http.server.HTTPServer(("127.0.0.1", 0), ProbeHandler) as secure:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        context.load_verify_locations(cafile=root / "cert.pem")
+        context.verify_mode = ssl.CERT_REQUIRED
+        secure.socket = context.wrap_socket(secure.socket, server_side=True)
+        threads = [threading.Thread(target=each.serve_forever, daemon=True)
+                   for each in (plain, secure)]
+        for thread in threads:
+            thread.start()
+
+        def check(request, expected, **changes):
+            host = {"secure": secure, "https_port": secure.server_port, "version": 1, "app": 0,
+                    "bursts": 1, "status": 200, "blocked": False, "log": [], **changes}
+            plain.host = secure.host = host
+            run = subprocess.run([binary, root, str(plain.server_port), "probe", request],
+                                 check=True, timeout=20, capture_output=True, text=True)
+            assert run.stdout.splitlines()[-1] == expected, run.stdout
+            assert len(host["log"]) == 1
+            assert host["log"][0]["token"] not in run.stdout + run.stderr, "the token was logged"
+            return host["log"][0]
+
+        try:
+            subprocess.run([binary, root, str(plain.server_port), "save", certificate],
+                           check=True, timeout=10)
+            total = 6000 * 2000 // (8 * 1526)
+            lost = len(range(3, total, 10))
+            query = check("6000 1392 0 0", f"offered=1 link=2500 outcome={done} "
+                          f"sent={total}/{total} received={total - lost}")
+            assert "fps" not in query and "pacekbps" not in query
+            query = check("6000 1392 120 800000", f"offered=1 link=2500 outcome={done} "
+                          f"sent={total}/{total} received={total - lost}")
+            assert query["fps"] == "120" and query["pacekbps"] == "800000"
+            nothing = "sent=0/0 received=0"
+            check("6000 1392 0 0", f"offered=1 link=2500 outcome={blocked} {nothing}", blocked=True)
+            check("6000 1392 0 0", f"offered=1 link=2500 outcome={busy} {nothing}", status=400)
+            check("6000 1392 0 0", f"offered=0 link=2500 outcome={refused} {nothing}", status=404,
+                  bursts=0)
+        finally:
+            for each in (plain, secure):
+                each.shutdown()
+            for thread in threads:
+                thread.join()
+
+
 def main(binary, root):
     with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.requests = 0
@@ -491,6 +591,7 @@ def main(binary, root):
                     thread.join()
             one_time_pins(binary, root, certs[0], root / "first.key")
             sleep_requests(binary, root, certs[0], root / "first.key")
+            network_probes(binary, root, certs[0], root / "first.key")
             for algorithm in (hashlib.sha1, hashlib.sha256):
                 client("proof", algorithm(transcript).hexdigest())
         finally:

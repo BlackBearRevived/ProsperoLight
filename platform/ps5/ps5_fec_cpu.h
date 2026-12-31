@@ -11,7 +11,7 @@
 #include <cpuid.h>
 
 #ifndef PROSPEROLIGHT_FEC_SIMD
-#define PROSPEROLIGHT_FEC_SIMD 0
+#define PROSPEROLIGHT_FEC_SIMD 1
 #endif
 
 static inline int ps5_fec_feature_allowed(const char *name, uint32_t leaf1_ecx,

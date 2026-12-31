@@ -10,6 +10,15 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "moonlight_performance.hpp"
+#include "hdr_output.hpp"
+
+#if PROSPEROLIGHT_UPSCALE
+struct UpscaleStats
+{
+    unsigned filter, sharpness, deband, preview;
+    unsigned real_us, midpoint_us, generated_fps_x100;
+};
+#endif
 
 struct NativeAgcPerformance
 {
@@ -98,8 +107,18 @@ typedef struct native_agc_metrics
     /// Share of the last window's frames that were never shown, times 100: decoded frames
     /// superseded before display (H.264/HEVC) or arrived frames dropped (PyroWave).
     uint32_t not_displayed_percent_x100;
+    prosperolight::hdr::Signal display_signal;
     uint32_t bit_depth;  ///< 8 or 10; 0 unknown.
     uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    uint32_t post_decode_active;
+#if PROSPEROLIGHT_UPSCALE
+    UpscaleStats upscale;
+#endif
+#endif
+    char pyrowave_probe[96]; ///< Developer build only, detailed statistics card.
+#endif
 } native_agc_metrics_t;
 
 // How the video is coded and what the television gets. The first two keep the values of
@@ -170,8 +189,7 @@ int native_agc_present_shutdown(void);
    that initialisation and does not ask for a second one. */
 void native_agc_note_initialized(void);
 
-// Codec-independent physical output status: -1 unknown, 0 SDR, 1 HDR.
-int native_videoout_hdr_active(int32_t handle);
+prosperolight::hdr::OutputStatus native_videoout_hdr_status(int32_t handle);
 uint32_t native_videoout_refresh_x100(int32_t handle);
 
 #endif

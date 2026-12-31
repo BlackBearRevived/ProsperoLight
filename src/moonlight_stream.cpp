@@ -12,6 +12,15 @@
 #include "hdr_tone_mapping.hpp"
 #include "scanout_trace.hpp"
 #include "pacing_decision_trace.hpp"
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#include "pyrowave_probe.hpp"
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "post_decode_framegen.hpp"
+#if PROSPEROLIGHT_UPSCALE
+#include "upscale_preferences.hpp"
+#endif
+#endif
+#endif
 #include "host_preferences.hpp"
 #include "game_library.hpp"
 #include "game_settings.hpp"
@@ -134,16 +143,16 @@
 #define PROSPEROLIGHT_AUDIO_MAX_BACKLOG_MS 0
 #endif
 #ifndef PROSPEROLIGHT_FEC_SIMD
-#define PROSPEROLIGHT_FEC_SIMD 0
+#define PROSPEROLIGHT_FEC_SIMD 1
 #endif
 #ifndef PROSPEROLIGHT_OPUS_SIMD
-#define PROSPEROLIGHT_OPUS_SIMD 0
+#define PROSPEROLIGHT_OPUS_SIMD 1
 #endif
 #ifndef PROSPEROLIGHT_PRESENT_OVERLAP
 #define PROSPEROLIGHT_PRESENT_OVERLAP 1
 #endif
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 #ifndef PROSPEROLIGHT_GPU_TIMESTAMPS
 #define PROSPEROLIGHT_GPU_TIMESTAMPS 0
@@ -432,6 +441,9 @@ typedef struct ps5_controller_state
     uint32_t mouse_toggles, mouse_motion_events, mouse_button_events;
     uint32_t mouse_scroll_events, mouse_errors;
     controller_event_t last_event;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    prosperolight::pyrowave::probe::StickGuard stick_guard;
+#endif
     controller_event_t mouse_event;
     uint64_t last_event_us;
     uint64_t next_mouse_motion_us;
@@ -636,6 +648,10 @@ typedef struct stream_ready_frame
     uint64_t arrival_us, enqueue_us, ready_us, pts_us;
     moonlight::FrameTrace::Sample *trace;
     native_agc_metrics_t hud;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    uint32_t recovery_epoch;
+    bool discontinuity;
+#endif
 } stream_ready_frame_t;
 
 // Three owners. Session policy is set before workers start. The decode worker
@@ -666,6 +682,13 @@ typedef struct native_renderer_state
     moonlight::ThreadLayout layout;
     uint32_t slices_requested;
     uint32_t vsync_requested;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    uint32_t output_width, output_height;
+    // Presentation writes this only after an observed real flip. Read after join.
+    uint32_t post_decode_refresh_x100;
+    bool post_decode_handoff_failed;
+    bool tv_safe;
+#endif
     int main_placement_result;
 
     // Decode worker is the exclusive lifecycle/resource owner.
@@ -924,7 +947,8 @@ static void log_performance_windows(uint32_t fps)
             "\"flip_gap_max_us\":%llu,\"present_wait_max_us\":%llu}",
             (unsigned long long)(window * 5), index - start, (unsigned long long)presented,
             (unsigned long long)superseded, (unsigned long long)bytes, (unsigned long long)gaps,
-            (unsigned long long)pending, (unsigned long long)(decode.total_us / decode.count),
+            (unsigned long long)pending,
+            (unsigned long long)(decode.count ? decode.total_us / decode.count : 0),
             (unsigned long long)decode.percentile(99), (unsigned long long)decode.max_us,
             (unsigned long long)over, (unsigned long long)budget, (unsigned long long)host.count,
             (unsigned long long)(host.count ? host.total_us / host.count : 0),
@@ -1043,6 +1067,16 @@ static void save_performance_summary(const native_renderer_state_t &state,
     uint32_t output_width = 0, output_height = 0, refresh_x100 = 0;
     size_t length = 0;
     native_agc_output_status(&output_width, &output_height, &refresh_x100);
+    int vsync_active = native_agc_vsync_active();
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (state.post_decode_refresh_x100)
+    {
+        output_width = state.output_width;
+        output_height = state.output_height;
+        refresh_x100 = state.post_decode_refresh_x100;
+        vsync_active = 1;
+    }
+#endif
     bool ok = report_append(
         report, sizeof(report), &length,
         "{\n\"schema\":3,\"result\":%d,\"width\":%u,\"height\":%u,\"fps\":%u,"
@@ -1322,12 +1356,12 @@ static void save_performance_summary(const native_renderer_state_t &state,
              "\"flip_events_active\":%d,\"flip_event_wakeups\":%llu,\"flip_event_errors\":%llu,"
              "\"flip_queries\":%llu,\"flip_sleeps\":%llu,\"flip_timeouts\":%llu,"
              "\"present_errors\":%u,\"gpu_timestamps\":%d,\"gpu_samples_invalid\":%llu,\n",
-             state.vsync_requested, native_agc_vsync_active(),
-             (unsigned long long)agc.vsync_fallbacks, native_agc_flip_events_active(),
-             (unsigned long long)agc.flip_event_wakeups, (unsigned long long)agc.flip_event_errors,
-             (unsigned long long)agc.flip_queries, (unsigned long long)agc.flip_sleeps,
-             (unsigned long long)agc.flip_timeouts, state.present_errors,
-             PROSPEROLIGHT_GPU_TIMESTAMPS, (unsigned long long)agc.gpu_samples_invalid);
+             state.vsync_requested, vsync_active, (unsigned long long)agc.vsync_fallbacks,
+             native_agc_flip_events_active(), (unsigned long long)agc.flip_event_wakeups,
+             (unsigned long long)agc.flip_event_errors, (unsigned long long)agc.flip_queries,
+             (unsigned long long)agc.flip_sleeps, (unsigned long long)agc.flip_timeouts,
+             state.present_errors, PROSPEROLIGHT_GPU_TIMESTAMPS,
+             (unsigned long long)agc.gpu_samples_invalid);
     ok = ok && report_append(report, sizeof(report), &length,
                              "\"controllers_peak\":%u,\"controller_arrivals\":%u,"
                              "\"controller_removals\":%u,\"controller_open_errors\":%u,"
@@ -2215,6 +2249,10 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         if (!state->decoded)
             state->first_decoded_us = completed_us;
         ++state->decoded;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+        ready.discontinuity = state->recovery_pending;
+        ready.recovery_epoch = video_recovery_epoch.load(std::memory_order_relaxed);
+#endif
         state->lifecycle.output(state->recovery_pending);
         state->recovery_pending = false;
         state->decoded_rate.update(completed_us, state->decoded);
@@ -2276,6 +2314,13 @@ static bool retire_stream_decoder(native_renderer_state_t *state)
         (void)pthread_join(state->present_thread, nullptr);
         state->present_started = false;
     }
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (state->post_decode_handoff_failed)
+    {
+        lifecycle_failure(state, moonlight::video::Error::Presentation, -1);
+        return false;
+    }
+#endif
     // Recovery can precede the first output, while the loading worker still
     // owns AGC. Join it as well before retiring shared native submissions.
     connecting_screen_stop();
@@ -3516,16 +3561,21 @@ static unsigned stream_vrr_profile = 1;
 static bool wait_presentation_deadline(native_renderer_state_t *state,
                                        const stream_ready_frame_t &item,
                                        moonlight::VrrRepeatPolicy &vrr,
-                                       PacingDecisionTrace &decisions)
+                                       PacingDecisionTrace &decisions, uint32_t fixed_output = 0,
+                                       uint64_t *target = nullptr, bool yield_midpoint = false)
 {
     if (!stream_presentation_mode)
         return true;
     uint32_t width = 0, height = 0, refresh = 0;
-    native_agc_output_status(&width, &height, &refresh);
+    const bool variable = !fixed_output && native_agc_vrr_active();
+    if (fixed_output)
+        refresh = fixed_output;
+    else
+        native_agc_output_status(&width, &height, &refresh);
     // VRR uses source cadence, not the changing observed display rate. Fixed
     // VSync uses completed-flip observations as a best-effort phase anchor.
     const bool fixed =
-        native_agc_vsync_active() && (stream_presentation_mode == 1 || !native_agc_vrr_active());
+        (fixed_output || native_agc_vsync_active()) && (stream_presentation_mode == 1 || !variable);
     const uint64_t started = monotonic_us();
     // The latest ready successor can justify catching up within VideoOut's
     // refresh ceiling. Never accelerate a lone frame or an idle watchdog.
@@ -3534,13 +3584,15 @@ static bool wait_presentation_deadline(native_renderer_state_t *state,
     pthread_mutex_unlock(&state->lock);
     const uint64_t queue_age_us = started > item.ready_us ? started - item.ready_us : 0;
     const uint64_t deadline =
-        native_agc_vrr_active()
-            ? vrr.picture_target(started, successor_queued, queue_age_us)
-            : stream_pacer.target(
-                  item.frame, item.pts_us, started, fixed ? refresh : 0,
-                  fixed ? state->last_present_us : 0, fixed ? 0 : refresh,
-                  std::max<uint64_t>(250, state->present_call_timing.percentile(99) +
-                                              stream_pacer.wake_lead_us()));
+        variable ? vrr.picture_target(started, successor_queued, queue_age_us)
+                 : stream_pacer.target(
+                       item.frame, item.pts_us, started, fixed ? refresh : 0,
+                       fixed ? state->last_present_us : 0, fixed ? 0 : refresh,
+                       std::max<uint64_t>(250, state->present_call_timing.percentile(99) +
+                                                   stream_pacer.wake_lead_us()),
+                       fixed_output ? 0 : 10000, yield_midpoint);
+    if (target)
+        *target = deadline;
     decisions.record(item.frame, item.pts_us, started, deadline, "target");
     uint64_t now = started;
     while (now < deadline)
@@ -3558,24 +3610,23 @@ static bool wait_presentation_deadline(native_renderer_state_t *state,
             __builtin_ia32_pause(); // Active tail is bounded to at most 250 us.
         now = monotonic_us();
     }
-    if (native_agc_vrr_active())
+    if (variable)
         vrr.waited(started, deadline, now);
     else
         stream_pacer.submitted(deadline, now, now - started);
     return true;
 }
 
-static int submit_presentation(native_renderer_state_t *state, const stream_ready_frame_t &item)
+static native_agc_metrics_t presentation_hud(native_renderer_state_t *state,
+                                             const stream_ready_frame_t &item, uint64_t started,
+                                             bool fixed_output = false)
 {
     native_agc_metrics_t hud = item.hud;
-    const native_video_mode_t *mode = state->mode;
-    const uint64_t started = monotonic_us();
     const uint64_t waited = started > item.ready_us ? started - item.ready_us : 0;
-
     hud.rendering_fps_x100 = state->rendering_rate.fps_x100;
-    hud.vsync_enabled = native_agc_vsync_active() ? 1u : 0u;
+    hud.vsync_enabled = (fixed_output || native_agc_vsync_active()) ? 1u : 0u;
     hud.pacing_mode = stream_presentation_mode;
-    hud.vrr_api_active = native_agc_vrr_active();
+    hud.vrr_api_active = !fixed_output && native_agc_vrr_active();
     hud.pacing_reserve_us = stream_pacer.stats.reserve_us;
     state->present_wait_total_us += waited;
     ++state->present_wait_calls;
@@ -3621,15 +3672,12 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
         state->present_wait_timing.add(waited);
     if (item.trace)
         item.trace->present_wait_us = waited;
-    const int result = mode->ten_bit
-                           ? native_agc_present_main10(item.buffer, item.buffer_size, item.pitch,
-                                                       item.height, mode->visible_width,
-                                                       mode->visible_height, state->stream_fps,
-                                                       &hud, mode->hdr ? kVideoHdr10 : kVideoSdr10)
-                           : native_agc_present_nv12(item.buffer, item.buffer_size, item.pitch,
-                                                     item.height, mode->visible_width,
-                                                     mode->visible_height, state->stream_fps, &hud);
-    const uint64_t finished = monotonic_us();
+    return hud;
+}
+
+static int record_submission(native_renderer_state_t *state, const stream_ready_frame_t &item,
+                             uint64_t started, uint64_t finished, int result)
+{
     const uint64_t elapsed = finished - started;
     state->present_total_us += elapsed;
     state->present_window.add(finished, elapsed);
@@ -3650,19 +3698,25 @@ static int submit_presentation(native_renderer_state_t *state, const stream_read
     return 0;
 }
 
-// Waits for the submitted flip; afterwards the GPU no longer reads the slot.
-static int complete_presentation(native_renderer_state_t *state, const stream_ready_frame_t &item)
+static int submit_presentation(native_renderer_state_t *state, const stream_ready_frame_t &item)
 {
-    const uint64_t wait_started = moonlight::performance_now_us();
-    const int result = native_agc_finish_frame();
+    const native_video_mode_t *mode = state->mode;
+    const uint64_t started = monotonic_us();
+    auto hud = presentation_hud(state, item, started);
+    const int result = mode->ten_bit
+                           ? native_agc_present_main10(item.buffer, item.buffer_size, item.pitch,
+                                                       item.height, mode->visible_width,
+                                                       mode->visible_height, state->stream_fps,
+                                                       &hud, mode->hdr ? kVideoHdr10 : kVideoSdr10)
+                           : native_agc_present_nv12(item.buffer, item.buffer_size, item.pitch,
+                                                     item.height, mode->visible_width,
+                                                     mode->visible_height, state->stream_fps, &hud);
+    return record_submission(state, item, started, monotonic_us(), result);
+}
 
-    moonlight::record_performance_elapsed(state->completion_wait_timing, wait_started);
-    if (result != 0)
-    {
-        std::atomic_store_explicit(&state->present_result, result, std::memory_order_relaxed);
-        return result;
-    }
-    const uint64_t flipped_us = monotonic_us();
+static int retire_real_picture(native_renderer_state_t *state, const stream_ready_frame_t &item,
+                               uint64_t flipped_us, uint64_t flipped_network_us)
+{
     const uint32_t presented =
         std::atomic_load_explicit(&state->presented, std::memory_order_relaxed);
     if (item.trace)
@@ -3672,7 +3726,6 @@ static int complete_presentation(native_renderer_state_t *state, const stream_re
     else
         state->first_present_us = flipped_us;
     state->last_present_us = flipped_us;
-    const uint64_t flipped_network_us = PltGetMicroseconds();
     state->frame_age_timing.add(
         flipped_network_us > item.enqueue_us ? flipped_network_us - item.enqueue_us : 0);
     const uint64_t elapsed = flipped_us > item.arrival_us ? flipped_us - item.arrival_us : 0;
@@ -3684,9 +3737,6 @@ static int complete_presentation(native_renderer_state_t *state, const stream_re
     ++state->latency_calls;
     std::atomic_store_explicit(&state->presented, presented + 1u, std::memory_order_relaxed);
     state->rendering_rate.update(flipped_us, presented + 1u);
-    pthread_mutex_lock(&state->lock);
-    state->frames.release(item.slot);
-    pthread_mutex_unlock(&state->lock);
     if (PROSPEROLIGHT_LAN_TELEMETRY && (presented == 0 || (presented + 1u) % 300u == 0u))
     {
         char receipt[256];
@@ -3700,6 +3750,171 @@ static int complete_presentation(native_renderer_state_t *state, const stream_re
     return 0;
 }
 
+// Waits for the submitted flip; afterwards the GPU no longer reads the slot.
+static int complete_presentation(native_renderer_state_t *state, const stream_ready_frame_t &item)
+{
+    const uint64_t wait_started = moonlight::performance_now_us();
+    const int result = native_agc_finish_frame();
+
+    moonlight::record_performance_elapsed(state->completion_wait_timing, wait_started);
+    if (result != 0)
+    {
+        std::atomic_store_explicit(&state->present_result, result, std::memory_order_relaxed);
+        return result;
+    }
+    const uint64_t flipped_us = monotonic_us();
+    const uint64_t flipped_network_us = PltGetMicroseconds();
+    // AGC reads this particular slot through the completed real flip.
+    // Post-decode Vulkan instead releases it on the real command fence.
+    pthread_mutex_lock(&state->lock);
+    state->frames.release(item.slot);
+    pthread_mutex_unlock(&state->lock);
+    return retire_real_picture(state, item, flipped_us, flipped_network_us);
+}
+
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+namespace
+{
+namespace post = prosperolight::postdecode;
+namespace framegen = prosperolight::pyrowave::probe;
+
+post::Nv12Frame decoded_surface(const stream_ready_frame_t &item)
+{
+    return {item.buffer, item.buffer_size, unsigned(item.slot), item.pitch, item.height};
+}
+
+post::OpenResult open_post_decode(post::NativeSession &session,
+                                  const native_renderer_state_t &state,
+                                  const stream_ready_frame_t &item, bool &attempted)
+{
+    // A chosen mode counts even when this stream cannot use it. Standalone
+    // upscaling counts once the session starts to open.
+    attempted = framegen::selected != framegen::Mode::Off;
+    if (!state.mode)
+        return post::OpenResult::Unavailable;
+    auto presentation = framegen::selected;
+#if PROSPEROLIGHT_UPSCALE
+    // Reuse the real-only 60 Hz worker without changing the PC's frame generation setting.
+    if (state.output_width == 3840 && state.output_height == 2160 &&
+        !framegen::shared_input(state.mode->visible_width, state.mode->visible_height, 3840, 2160,
+                                state.mode->ten_bit, false, presentation) &&
+        prosperolight::upscaling::session_profile().filter != UpscaleProfile::Off)
+        presentation = framegen::Mode::Control;
+#endif
+    if (presentation == framegen::Mode::Off)
+        return post::OpenResult::Unavailable;
+    const auto &mode = *state.mode;
+    if ((mode.video_format != VIDEO_FORMAT_H264 && mode.video_format != VIDEO_FORMAT_H265 &&
+         mode.video_format != VIDEO_FORMAT_H265_MAIN10) ||
+        !framegen::eligible(state.stream_fps, stream_presentation_mode,
+                            state.vsync_requested != 0) ||
+        !framegen::shared_input(mode.visible_width, mode.visible_height, state.output_width,
+                                state.output_height, mode.ten_bit, false, presentation))
+        return post::OpenResult::Unavailable;
+    const post::Nv12Pool pool{state.frame_memory, state.owned_frame_bytes, state.frame_size,
+                              mode.visible_width, mode.visible_height,     bool(mode.ten_bit),
+                              bool(mode.hdr)};
+    attempted = true;
+    return session.open(pool, decoded_surface(item), mode.video_format != VIDEO_FORMAT_H264,
+                        state.tv_safe, presentation, state.output_width, state.output_height);
+}
+
+struct NativeFrameWait
+{
+    native_renderer_state_t *state;
+    const stream_ready_frame_t &item;
+    moonlight::VrrRepeatPolicy &vrr;
+    PacingDecisionTrace &decisions;
+    bool released{};
+
+    static void release(void *context)
+    {
+        auto &wait = *static_cast<NativeFrameWait *>(context);
+        if (wait.released)
+            return;
+        pthread_mutex_lock(&wait.state->lock);
+        wait.state->frames.release(wait.item.slot);
+        pthread_mutex_unlock(&wait.state->lock);
+        wait.released = true;
+    }
+
+    static uint64_t pace(void *context, unsigned refresh, bool yield_midpoint)
+    {
+        auto &wait = *static_cast<NativeFrameWait *>(context);
+        uint64_t target = 0;
+        // The WSI image is already acquired. A stop cancels the wait, and
+        // the caller still drains this real submission before teardown.
+        wait_presentation_deadline(wait.state, wait.item, wait.vrr, wait.decisions, refresh,
+                                   &target, yield_midpoint);
+        return target;
+    }
+
+    static bool idle(void *context, unsigned delay)
+    {
+        const auto &wait = *static_cast<NativeFrameWait *>(context);
+        auto *state = wait.state;
+        if (pthread_mutex_trylock(&state->lock) != 0)
+            return false;
+        const auto empty = [&]
+        {
+            return !state->stop_presenting && !state->mailbox.full &&
+                   video_recovery_epoch.load(std::memory_order_relaxed) == wait.item.recovery_epoch;
+        };
+        bool available = empty();
+        if (available && delay)
+        {
+            timespec timeout{};
+            clock_gettime(CLOCK_REALTIME, &timeout);
+            timeout.tv_nsec += delay * 1000u;
+            timeout.tv_sec += timeout.tv_nsec / 1000000000;
+            timeout.tv_nsec %= 1000000000;
+            pthread_cond_timedwait(&state->wake, &state->lock, &timeout);
+            available = empty();
+        }
+        pthread_mutex_unlock(&state->lock);
+        return available;
+    }
+};
+
+bool show_post_decode(post::NativeSession &session, NativeFrameWait &wait, ScanoutTrace &trace)
+{
+    auto *state = wait.state;
+    const auto &item = wait.item;
+    const uint64_t started = monotonic_us();
+    const auto hud = presentation_hud(state, item, started, true);
+    const post::NativeSession::Picture picture{
+        decoded_surface(item), item.frame,          item.pts_us,       item.arrival_us,
+        item.ready_us,         item.recovery_epoch, item.discontinuity};
+    const post::NativeSession::Callbacks callbacks{&wait,
+                                                   monotonic_us,
+                                                   NativeFrameWait::pace,
+                                                   NativeFrameWait::release,
+                                                   NativeFrameWait::idle,
+                                                   PROSPEROLIGHT_FLIP_POLL_US};
+    post::NativeSession::Receipt real{};
+    if (!session.present(picture, hud, callbacks, real))
+        return false;
+
+    // A prediction may have been drawn since the real confirmation. Charge
+    // only the real observation to the decoder's counters and frame age.
+    const uint64_t network = PltGetMicroseconds();
+    const uint64_t since = monotonic_us() - real.shown_us;
+    state->post_decode_refresh_x100 = real.refresh_x100;
+    record_submission(state, item, started, real.returned_us, 0);
+    if (PROSPEROLIGHT_PERFORMANCE_DETAIL && real.shown_us >= real.returned_us)
+        state->completion_wait_timing.add(real.shown_us - real.returned_us);
+    wait.decisions.record(item.frame, item.pts_us, real.submitted_us, 0, "submit");
+#if PROSPEROLIGHT_LSFG
+    if (real.midpoint_us)
+        trace.observe(real.midpoint_count, real.midpoint_argument, real.midpoint_us, true);
+#endif
+    trace.observe(real.flip_count, real.argument, real.shown_us, false);
+    retire_real_picture(state, item, real.shown_us, network > since ? network - since : 0);
+    return true;
+}
+} // namespace
+#endif
+
 static void *video_present_thread(void *context)
 {
     using Pool = moonlight::SlotPool<FRAME_SLOT_COUNT>;
@@ -3707,6 +3922,23 @@ static void *video_present_thread(void *context)
     stream_ready_frame_t current{};
     bool flip_pending = false;
     bool first_picture = state->presented.load(std::memory_order_relaxed) == 0;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // Propagate cleanup failure through the join barrier, including normal
+    // disconnects. Reconfiguration must not acquire a second VideoOut owner.
+    struct PresentationOwner
+    {
+        native_renderer_state_t *state;
+        post::NativeSession session{};
+        ~PresentationOwner()
+        {
+            if (!session.close())
+                state->post_decode_handoff_failed = true;
+        }
+    } owner{state};
+    auto &generation = owner.session;
+    bool checked = false;
+    bool post_decode_started = false;
+#endif
     unsigned failures = 0;
     uint64_t last_scanout_us = 0, repeated = 0;
     uint64_t unique_request_us = 0; // Last submitted real flip, not idle repeats.
@@ -3924,6 +4156,83 @@ static void *video_present_thread(void *context)
             native_agc_reset_performance();
             first_picture = false;
         }
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+        if (!checked)
+        {
+            checked = true;
+            bool attempted = false;
+            const auto opened = open_post_decode(generation, *state, current, attempted);
+            if (opened == post::OpenResult::Failed)
+            {
+                // VideoOut could not be released. Never open a second owner.
+                if (current.trace)
+                    current.trace->outcome = 3;
+                ++state->present_errors;
+                ++state->not_displayed;
+                state->present_result.store(-1, std::memory_order_relaxed);
+                pthread_mutex_lock(&state->lock);
+                state->frames.release(current.slot);
+                pthread_mutex_unlock(&state->lock);
+                fail_stream(-1);
+                return nullptr;
+            }
+            if (opened == post::OpenResult::Unavailable && attempted)
+                LOGI("Post-decode unavailable, keeping native presentation");
+            if (attempted)
+            {
+                // Pipeline creation and the output handoff may take many
+                // frames. A new picture always supersedes that startup lease.
+                pthread_mutex_lock(&state->lock);
+                const bool stopping = state->stop_presenting;
+                const bool newer = state->mailbox.full;
+                if (stopping || newer)
+                    state->frames.release(current.slot);
+                pthread_mutex_unlock(&state->lock);
+                if (stopping || newer)
+                {
+                    if (current.trace)
+                        current.trace->outcome = stopping ? 3 : 2;
+                    ++state->not_displayed;
+                    if (stopping)
+                        return nullptr;
+                    decisions.record(current.frame, current.pts_us, monotonic_us(), 0,
+                                     "drop-startup");
+                    continue;
+                }
+            }
+        }
+        if (generation.active())
+        {
+            NativeFrameWait wait{state, current, vrr_repeats, decisions};
+            if (show_post_decode(generation, wait, scanout_trace))
+            {
+                post_decode_started = true;
+                continue;
+            }
+            ++state->present_errors;
+            if (current.trace)
+                current.trace->outcome = 3;
+            ++state->not_displayed;
+            NativeFrameWait::release(&wait);
+            // present() drained Vulkan and closed the imported pool. Never
+            // reuse the failed lease or retry Vulkan in this worker. AGC
+            // opens lazily on the next decoded picture after a clean release.
+            if (!post_decode_started && generation.close())
+            {
+                LOGI("Post-decode first picture failed, resuming standard native playback");
+                stream_pacer.resume(monotonic_us());
+                decisions.record(current.frame, current.pts_us, monotonic_us(), 0,
+                                 "startup-fallback");
+                continue;
+            }
+            state->present_result.store(-1, std::memory_order_relaxed);
+            fail_stream(-1);
+            return nullptr;
+        }
+#endif
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+        state->post_decode_refresh_x100 = 0;
+#endif
         const bool was_compensating = vrr_repeats.compensating();
         vrr_repeats.observe_picture(current.pts_us, uint32_t(current.frame));
         vrr_repeats.observe_readiness(current.pts_us, current.ready_us, uint32_t(current.frame));
@@ -4774,6 +5083,9 @@ static int ps5_controller_init(ps5_controller_state_t *state)
 
     panel_reset_for_stream();
     memset(state, 0, sizeof(*state));
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    prosperolight::pyrowave::probe::veto_until_us.store(0, std::memory_order_relaxed);
+#endif
     state->user_id = -1;
     state->handle = -1;
     state->arrival_result = -1;
@@ -5019,6 +5331,9 @@ static void ps5_controller_send(ps5_controller_state_t *state, const controller_
         return;
     }
     state->announced = (prosperolight::dualsense::ActiveMask() & 1) != 0;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    state->stick_guard.observe(event->right_x, event->right_y, now);
+#endif
     if (state->announced)
         state->arrival_result = 0;
     state->last_event = *event;
@@ -7578,7 +7893,7 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
             metrics->result = -5;
             metrics->end = static_cast<uint32_t>(moonlight::reconnect::End::Local);
             snprintf(metrics->error, sizeof(metrics->error),
-                     "GPU presentation timed out. Restart ProsperoLight before streaming again.");
+                     "Video presentation failed. Restart ProsperoLight before streaming again.");
         }
         return -5;
     }
@@ -7968,6 +8283,11 @@ int moonlight_stream_run(const moonlight_stream_options_t *options,
     renderer.lifecycle.wait(0);
     renderer.slices_requested = stream_slices;
     renderer.vsync_requested = vsync_enabled;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    moonlight_output_size(options ? options->output_resolution : MOONLIGHT_OUTPUT_RESOLUTION_2160P,
+                          resolution, &renderer.output_width, &renderer.output_height);
+    renderer.tv_safe = !options || options->display_area == MOONLIGHT_DISPLAY_AREA_TV_SAFE;
+#endif
     renderer_sync_init(&renderer);
     snprintf(notification.message, sizeof(notification.message),
              "Moonlight pipeline: mode=%s depth=%u/%u drain=%u cores=%u affinity=%llx/%llx "
@@ -8086,6 +8406,14 @@ configure_stream:
         facts, running_app_id);
     if (result != GS_OK)
         goto done;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    framegen::select(session_preferences.frame_generation,
+                     options && options->session_overrides.enabled);
+#if PROSPEROLIGHT_UPSCALE
+    prosperolight::upscaling::session_blocked =
+        session_preferences.match_ps5_display || (options && options->session_overrides.enabled);
+#endif
+#endif
     panel_set_commands(gs_server, session_preferences);
     panel_model.server = &gs_server;
     panel_model.s.clipboard = (uint8_t)prosperolight::send_text::clipboard(
@@ -8713,6 +9041,15 @@ done:
          (unsigned long long)stream_pacer.stats.late_max_us,
          (unsigned long long)stream_pacer.stats.spacing_error_max_us);
     controller_summary = prosperolight::dualsense::GetStatistics();
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (renderer.post_decode_handoff_failed)
+    {
+        presentation_faulted = true;
+        result = -5;
+        snprintf(stream_error, sizeof(stream_error),
+                 "Video output handoff failed. Restart ProsperoLight before streaming again.");
+    }
+#endif
     save_performance_summary(renderer, input_intervals, options, result);
     if (renderer.access_units)
     {

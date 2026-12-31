@@ -75,6 +75,9 @@ Mac tooling does not imply a Mac-native SDK. Build an explicitly labeled image:
 BUILD_JOBS=2 CMAKE_BUILD_PARALLEL_LEVEL=2 make app TEST_LAB=1 PERFORMANCE_DETAIL=1 LAN_TELEMETRY=0 BUILD_LABEL=test-lab-MY_REVISION
 ```
 
+Test Lab builds do not use the release performance settings: they default to
+`FEC_SIMD=0 OPUS_SIMD=0 FLIP_POLL_US=500`, as in earlier Test Lab measurements.
+
 Use the repository's build environment, pinned dependencies and native toolchain
 PATH. Build launcher helpers using [PR3](../tools/test-lab/PR3.md); route-marked
 probe and launch helpers differ. Inspect the generated provenance and eboot hash.

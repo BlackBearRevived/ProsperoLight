@@ -1,0 +1,33 @@
+--- a/src/vulkan/wsi/wsi_common_videoout.c
++++ b/src/vulkan/wsi/wsi_common_videoout.c
+@@ -332,6 +332,30 @@
+ 
+ /* --- VideoOut ------------------------------------------------------------ */
+ 
++#if defined(__PROSPERO__)
++/* Observe the stream owner's handle without taking the WSI mutex. These are
++ * the same two queries the presenter used before. The monotonic sample is
++ * after the flip read and before the counter read. It does not timestamp
++ * scanout. The caller validates its clock against the two surrounding polls. */
++unsigned wsi_ps5_probe_sample(int32_t handle, uint64_t *shown, uint64_t *flips,
++                              uint64_t *blank, uint64_t *between_us);
++unsigned
++wsi_ps5_probe_sample(int32_t handle, uint64_t *shown, uint64_t *flips,
++                     uint64_t *blank, uint64_t *between_us)
++{
++   extern int sceVideoOutGetVblankStatus(int32_t, void *);
++   uint64_t flip[PS5_VIDEO_OUT_FLIP_STATUS_WORDS] = {0}, counter[16] = {0};
++   const bool have_flip = sceVideoOutGetFlipStatus(handle, flip) == 0;
++   const int64_t between = os_time_get_nano();
++   const bool have_counter = sceVideoOutGetVblankStatus(handle, counter) == 0;
++   *shown = flip[PS5_VIDEO_OUT_FLIP_STATUS_SHOWN_ARGUMENT];
++   *flips = flip[0];
++   *blank = counter[0];
++   *between_us = between > 0 ? (uint64_t)between / 1000 : 0;
++   return (have_flip ? 1u : 0u) | (have_counter ? 2u : 0u);
++}
++#endif
++
+ /* The refresh period: the median of a few intervals between vblank waits,
+  * the first wait finding the phase. 0 when a wait fails. */
+ static uint64_t

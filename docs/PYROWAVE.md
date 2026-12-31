@@ -83,10 +83,14 @@ applies the same curve through `tools/hdr-tone-mapping.s`, which
 HDR scanout shares `ps5_videoout_formats.h` with the existing HEVC presenter,
 using its 10-bit BT.2020/PQ VideoOut format with
 `VK_FORMAT_A2B10G10R10_UNORM_PACK32` (red in the low bits). SDR uses BGRA8.
-Moonlight's setHdrMode
-and LiGetHdrMetadata callbacks remain active; HDR host/display mismatch reports
-an error. Physical output HDR status is checked after the initial settling
-windows, using the native presenter's 48-byte VideoOut status ABI.
+Moonlight's `setHdrMode` and `LiGetHdrMetadata` callbacks remain active.
+Host HDR validation still applies. For HDR10, the shared presenter samples
+VideoOut on real frames at most once a second. A failed or ambiguous query
+leaves the display state unknown. After three seconds of stable output timing,
+two consecutive SDR readings trigger one attempt per session to reapply the
+existing PQ attributes to the active buffers. Playback and monitoring continue
+even if the request fails. This does not tone-map HDR into SDR or force an HDMI
+mode change.
 The platform continues using its HDR calibration/output semantics as HEVC does;
 no separate dynamic-metadata output implementation is introduced.
 
@@ -140,14 +144,30 @@ line records it. The requested bitrate is left as it is: Vibepollo already fits 
 headers, audio and parity within it (an 800 Mbps request sent about 610 Mbps of video
 at 4K120 in [#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)).
 
+### Network test
+
+**PCs → Test network** uses Vibepollo's UDP probe (`/pyrowave-udp-probe`, described in
+its `docs/pyrowave-protocol.md`). `src/gamestream/network_probe.c` runs one probe,
+`include/network_test.hpp` judges it and picks the next bitrate, and
+`moonlight_backend_test_network()` joins the two.
+
+- **Support.** A paired `/serverinfo` must answer 1 for `PyroWaveUdpProbeVersion`,
+  `PyroWaveUdpHandshakeVersion` and `PyroWaveUdpProbeBurstVersion`. Vibepollo 2.0.1 is
+  the first stable release that does; it sends them only when it can encode PyroWave.
+- **Receiving.** The probe uses a UDP socket with the video stream's receive buffer
+  policy. The PS5 opens the path first, so a stateful firewall lets the packets back.
+- **A pass** needs at most 0.1% loss over the two seconds and 1% in any 100 ms, a median
+  delay that grows by at most 2 ms from the first to the last quarter, and a PC that sent
+  everything in time. Evenly spread packets must also have 99% within 4 ms of the
+  quickest one. A result just over a limit is measured once more.
+- **Search.** At most eight evenly spread probes, starting from the PC's PyroWave
+  bitrate, up to 95% of the slower link. Then 95% of the best is sent in bursts, one per
+  frame, at the rate Vibepollo paces a stream; it must pass twice in a row, and goes down
+  by a fifth when it fails. 14 probes at most.
+
 ### Vibepollo items not adopted yet
 
-Vibepollo's `docs/pyrowave-protocol.md` also describes a UDP bandwidth probe
-(`/pyrowave-udp-probe`, 2 s probes judged on loss and transit variation) that a
-client can use to find the highest bitrate its network sustains, and partial-frame
-delivery callbacks. The probe needs a client-side UDP receiver and an HTTPS request
-during pairing and is left for later; the record framing, critical-FEC metadata and
-reassembly-deadline callback it builds on are already implemented.
+Vibepollo's `docs/pyrowave-protocol.md` also describes partial-frame delivery callbacks.
 
 ## Linux build prerequisites
 

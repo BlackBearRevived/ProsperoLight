@@ -77,7 +77,7 @@ How it works, its build options and how to test it: [decoder overload](design/DE
 
 ## PyroWave network guidance
 
-PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
+PyroWave offers a higher bitrate control range (up to 1000 Mbps). To find what your network carries, use [**PCs → Test network**](USER_GUIDE.md#test-the-network-for-pyrowave) (Vibepollo 2.0.1 or newer). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
 
 **Above about 600 Mbps, the PC's network adapter is usually what loses packets, not the PS5.** The host sends each frame as a burst. When the adapter's transmit queue is full for more than 2 ms, Vibepollo drops the rest of the frame, and the PS5 sees it as lost packets. Two Windows adapter settings made the difference in testing ([#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)):
 
@@ -184,6 +184,14 @@ Rows are grouped from the host to the screen:
 Decode, Drops shares, Host, Arrive, Queue and Present cover the last second, so a spike leaves them a second later. Counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
 
 The compact style keeps one line for the couch: displayed frame rate, resolution and codec, the Net row's bitrate, the Latency row's total with the host's processing time (`enc`), the decode average (`dec`) and the RTT, then frame loss. For example `120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 dec 0.3 RTT 1  loss 0.00%`. `enc` and `RTT` read `N/A` until the host and the network have reported them, and the total leaves them out until then.
+
+## Comparing 4K upscaling
+
+Follow the [1080p60 to 4K setup](USER_GUIDE.md#4k-upscaling). At 60 Hz leave frame generation Off. Compare upscaling Off with Bilinear, then compare the enhanced filters against Bilinear. At 120 Hz compare Hold with LSFG Quality using the same filter. Keep bitrate, decoder, scene and overlay constant. Disable split preview for timing comparisons.
+
+For a stable 60 FPS source on a constrained network, try LSFG Quality with LS1 Quality at 4K120. If scaling costs too much, try LS1 Performance or Adaptive luma. If interpolation is the bottleneck, try LSFG Performance. For quick input response, use Hold or turn frame generation off. See the [PS5 timing sample](UPSCALING.md#ps5-comparison).
+
+At 120 Hz each refresh lasts about 8.33 ms. Check **Detailed** statistics for the effective filter, real and generated rates, and their average scaling GPU times in microseconds. A low average can hide missed deadlines. Check the [session timings](UPSCALING.md#latency-and-hardware-gates) and missed refreshes before increasing sharpness. FSR at zero skips a full 4K sharpening pass. Adaptive luma and bilinear use one scaling pass.
 
 ## Practical tuning sequence
 

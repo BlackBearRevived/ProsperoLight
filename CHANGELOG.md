@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Streaming
+
+- **Experimental [4K upscaling](docs/USER_GUIDE.md#4k-upscaling) (#187).** Upscaling defaults to Off. Use it alone for 1080p60 to 4K60 or combine it with Hold or LSFG at 4K120. Picture calibration offers bilinear, AMD FSR 1, Adaptive luma and optional [LS1](docs/UPSCALING.md#optional-ls1-setup) for 8-bit SDR, plus sharpness, debanding and split preview. HDR10 offers Off and bilinear. Detailed statistics show the active filter, real and generated frame rates and scaling GPU times.
+- **Optional [frame generation](docs/USER_GUIDE.md#frame-generation) (#189).** Choose a mode per PC in **Settings → Video**. Existing and new PCs start with **Off**. For 1080p60 streams on a fixed 120 Hz display, try **LSFG Quality** first, then **LSFG Performance**. Without the DLL, try **Hold**, which shows real frames only. LSFG adds presentation delay and requires your own compatible `Lossless.dll`. The app does not include it.
+- **HDR10 with frame generation.** HEVC Main10 and PyroWave support experimental HDR10 and 10-bit SDR with LSFG. For HDR10, set PS5 HDR to **On When Supported**. If the TV stays in SDR, use 10-bit SDR with host HDR off. H.264, Shadow and Predict require 8-bit SDR.
+- **PyroWave HDR10 keeps playing when the PS5 output stays in SDR**, with or without frame generation. The stream used to stop with an error. ProsperoLight now asks the PS5 for HDR once more and continues. The statistics overlay shows `TV SDR` while the output is not HDR. Colors can look wrong until you set PS5 HDR to **On When Supported** or choose 10-bit SDR.
+- **Test the network for PyroWave (#252).** **PCs → Test network** measures packet loss and delay at several bitrates, repeats the best with the packet bursts of a real stream, and shows the highest reliable one after about 30 seconds. **Use for this PC** saves it as that PC's PyroWave bitrate; nothing else changes. The PC needs Vibepollo 2.0.1 or newer with PyroWave available. See [USER_GUIDE.md](docs/USER_GUIDE.md#test-the-network-for-pyrowave).
+
 ## 1.000.440
 
 ### Upgrading from 1.000.420

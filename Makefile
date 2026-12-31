@@ -14,6 +14,11 @@ export PATH := $(CURDIR)/.deps/python/bin:$(PATH)
 endif
 
 PYROWAVE ?= 1
+# Native 2x on Vulkan builds. The runtime preference defaults to Off.
+POST_DECODE_FRAMEGEN ?= $(PYROWAVE)
+LSFG ?= $(POST_DECODE_FRAMEGEN)
+EDEN_ARCHIVE ?=
+PYROWAVE_PROBE ?= 0
 LAN_TELEMETRY ?= 0
 STREAM_SELF_TEST_FPS ?= 0
 STREAM_SELF_TEST_RESOLUTION ?= 0
@@ -76,6 +81,54 @@ HFR_SETTLE_MS ?= 100
 APP_DEFINITIONS ?= GL_GLEXT_PROTOTYPES=1
 APP_DEFINITIONS += PROSPEROLIGHT_HFR_SETTLE_MS=$(HFR_SETTLE_MS)
 APP_DEFINITIONS += PROSPEROLIGHT_PYROWAVE=$(PYROWAVE)
+ifeq ($(LSFG),1)
+ifneq ($(POST_DECODE_FRAMEGEN),1)
+$(error LSFG=1 needs POST_DECODE_FRAMEGEN=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_LSFG=1
+.PHONY: lsfg-source
+lsfg-source:
+	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
+app: lsfg-source
+endif
+# Include the picker with filters off by default. Explicit profiles are for developer builds.
+UPSCALE ?= $(if $(filter 1,$(LSFG)),auto,off)
+ifneq ($(UPSCALE),off)
+ifneq ($(LSFG),1)
+$(error UPSCALE requires LSFG=1)
+endif
+UPSCALE_ID_auto := 0
+UPSCALE_ID_linear := 1
+UPSCALE_ID_cas := 2
+UPSCALE_ID_fsr := 3
+UPSCALE_ID_luma := 4
+UPSCALE_ID := $(UPSCALE_ID_$(UPSCALE))
+ifeq ($(UPSCALE_ID),)
+$(error UPSCALE must be off, auto, linear, cas, fsr or luma)
+endif
+UPSCALE_SHARPNESS ?= 50
+UPSCALE_DEBAND ?= 0
+APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=1 PROSPEROLIGHT_UPSCALE_DEFAULT=$(UPSCALE_ID) \
+                   PROSPEROLIGHT_UPSCALE_SHARPNESS=$(UPSCALE_SHARPNESS) \
+                   PROSPEROLIGHT_UPSCALE_DEBAND=$(UPSCALE_DEBAND)
+.PHONY: upscale-source
+upscale-source:
+	@python3 tools/deps.py fetch --group upscale
+	@python3 tools/pyrowave/prepare-upscale.py
+app: upscale-source
+endif
+ifeq ($(POST_DECODE_FRAMEGEN),1)
+ifneq ($(PYROWAVE),1)
+$(error POST_DECODE_FRAMEGEN=1 requires the Vulkan stack built by PYROWAVE=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_POST_DECODE_FRAMEGEN=1
+endif
+ifneq ($(filter 1,$(PYROWAVE_PROBE) $(POST_DECODE_FRAMEGEN)),)
+ifneq ($(PYROWAVE),1)
+$(error PYROWAVE_PROBE=1 requires PYROWAVE=1)
+endif
+APP_DEFINITIONS += PROSPEROLIGHT_PYROWAVE_PROBE=1
+endif
 APP_DEFINITIONS += PROSPEROLIGHT_LAN_TELEMETRY=$(LAN_TELEMETRY)
 APP_DEFINITIONS += PROSPEROLIGHT_STREAM_SELF_TEST_FPS=$(STREAM_SELF_TEST_FPS)
 APP_DEFINITIONS += PROSPEROLIGHT_STREAM_SELF_TEST_RESOLUTION=$(STREAM_SELF_TEST_RESOLUTION)
@@ -249,7 +302,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		include/lan_http_report.hpp src/lan_http_report.cpp \
 		include/connecting_plate.hpp src/connecting_plate.cpp \
 		include/stream_overlay.hpp include/stream_canvas.hpp include/stream_panel.hpp \
-		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp include/auto_bitrate.hpp \
+		include/stream_panel_font.hpp include/host_commands.hpp include/live_bitrate.hpp include/auto_bitrate.hpp include/network_test.hpp \
 		include/send_text.hpp include/text_sender.hpp \
 		src/native_agc_present.hpp \
 		include/video_calibration.hpp include/hdr_tone_mapping.hpp \
@@ -266,7 +319,9 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		$(HOST_CCACHE) $(HOST_CXX) -std=c++20 -O2 -pthread \
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
-		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
+		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -DPROSPEROLIGHT_PYROWAVE_PROBE=1 \
+			-DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1 -DPROSPEROLIGHT_UPSCALE=1 \
+			-pthread -Iinclude -Isrc \
 			-Ithird_party/moonlight-common-c/src \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
@@ -297,7 +352,7 @@ test-host-trust:
 	@$(HOST_CC) -std=c11 -D_DEFAULT_SOURCE -DMBEDTLS_CONFIG_FILE='"mbedtls/mbedtls_config.h"' \
 		-ffunction-sections -Wl,--gc-sections -Isrc/gamestream -Ithird_party/moonlight-common-c/src \
 		-Ithird_party/mbedtls/include tests/host_trust_client.c src/gamestream/client.c src/gamestream/mini_xml.c \
-		src/gamestream/server_commands.c src/gamestream/runtime_bitrate.c src/gamestream/power_actions.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
+		src/gamestream/server_commands.c src/gamestream/runtime_bitrate.c src/gamestream/power_actions.c src/gamestream/network_probe.c src/gamestream/host_trust.c src/gamestream/gs_http.c src/gamestream/tcp_connect.c src/gamestream/gs_log.c src/gamestream/certgen.c \
 		-Lbuild/tests/host-mbedtls/library -lmbedtls -lmbedx509 -lmbedcrypto -o build/tests/host_trust_client
 	@python3 tests/paired_host_tls.py build/tests/host_trust_client
 
@@ -537,6 +592,11 @@ help:
 	  'PacBrew variables:   PACBREW_PACKAGES, PACBREW_INCLUDE_PATHS, PACBREW_STATIC_ARCHIVES' \
 	  'Build speed:         USE_CCACHE=1 compiles through ccache' \
 	  'Diagnostics:         LAN_TELEMETRY=1 enables the optional port-8767 development sink' \
+	  '                     POST_DECODE_FRAMEGEN=1 enables 1080p60 4:2:0 frame generation' \
+	  '                     LSFG=0 omits LSFG while keeping the other frame generation modes' \
+	  '                     UPSCALE=off omits 4K upscaling. auto, linear, cas, fsr or luma set its default' \
+	  '                     UPSCALE_SHARPNESS=0..100 and UPSCALE_DEBAND=0|1 set the default adjustments' \
+	  '                     PYROWAVE_PROBE=1 adds 60/120 Hz tests and predictive pans' \
 	  'Deploy variables:    FTP_PORT=2121, DEPLOY_DRY_RUN=0|1' \
 	  'Local defaults:      Copy .env.example to the ignored .env file' \
 	  'make clean           Remove build/, dist/, and generated libc.prx' \

@@ -27,3 +27,38 @@ target_compile_definitions(pyrowave-c PRIVATE PROSPEROLIGHT_PYROWAVE_DIAGNOSTICS
 target_compile_options(pyrowave-c PRIVATE -Wno-missing-field-initializers)
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/archives.txt" CONTENT
 "$<TARGET_FILE:pyrowave-c>\n$<TARGET_FILE:pyrowave>\n$<TARGET_FILE:granite-vulkan>\n$<TARGET_FILE:granite-util>\n$<TARGET_FILE:granite-math>\n$<TARGET_FILE:granite-volk>\n")
+
+# The desktop fixture exercises the production decoded source
+# contract, compute passes, draw shader and scheduling code on a Vulkan 1.3 GPU.
+option(POST_DECODE_RUNNERS "Build offscreen framegen fixtures for a host Vulkan driver" OFF)
+if(POST_DECODE_RUNNERS)
+    get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+    find_package(Threads REQUIRED)
+    foreach(codec nv12 pyrowave)
+        set(test post-${codec})
+        add_executable(${test}
+            "${ROOT}/tests/pyrowave/pan_vulkan.cpp"
+            "${ROOT}/src/pyrowave/vulkan/vulkan_context.cpp"
+            "${ROOT}/src/pyrowave/video/nv12_source.cpp"
+            "${ROOT}/src/pyrowave/video/pan_gpu.cpp"
+            "${ROOT}/src/pyrowave/video/pyrowave_renderer.cpp"
+            "${ROOT}/third_party/ps5-homebrew-ui/src/gfx/font.cpp")
+        target_include_directories(${test} PRIVATE
+            "${ROOT}/include" "${ROOT}/src" "${ROOT}/third_party/ps5-homebrew-ui/src"
+            "${ROOT}/third_party/moonlight-common-c/src" "${PYRO}"
+            "${GRANITE}/third_party/volk" "${GRANITE}/third_party/khronos/vulkan-headers/include")
+        target_compile_definitions(${test} PRIVATE NOMINMAX PROSPEROLIGHT_PYROWAVE_PROBE=1
+                                                   PROSPEROLIGHT_POST_DECODE_FRAMEGEN=1)
+        # Checks in the host fixture must run even in a Release build.
+        target_compile_options(${test} PRIVATE -UNDEBUG -ffunction-sections -fdata-sections)
+        target_link_options(${test} PRIVATE -Wl,--gc-sections)
+        target_link_libraries(${test} PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+        if(MINGW)
+            target_link_options(${test} PRIVATE -static)
+        endif()
+    endforeach()
+    target_compile_definitions(post-pyrowave PRIVATE TEST_PYROWAVE_CODEC=1 TEST_STATIC_GRANITE=1)
+    target_sources(post-pyrowave PRIVATE "${ROOT}/src/pyrowave/pyrowave/pyrowave_decoder.cpp"
+                                          "${ROOT}/src/pyrowave/pyrowaveframing.cpp")
+    target_link_libraries(post-pyrowave PRIVATE pyrowave-c)
+endif()

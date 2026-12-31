@@ -1387,6 +1387,9 @@ static void an_old_queue_is_discarded_for_a_keyframe()
     renderer_sync_destroy(state);
     delete state;
 }
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "pyrowave/native_dispatch.hpp"
+#endif
 
 int main()
 {
@@ -1410,6 +1413,9 @@ int main()
     presentation_hands_slots_back();
     workers_run_and_join();
     every_connection_of_a_process_is_accepted();
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    native_dispatch();
+#endif
     puts("Adaptive pipeline / drain / depth-one fallback / reset / slot ownership / workers / "
          "reconnection PASS");
 }

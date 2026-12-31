@@ -15,6 +15,32 @@
 namespace launcher
 {
 
+std::string framegen_depth_notice();
+const char *hdr_description(unsigned mode);
+
+constexpr bool needs_eight_bit(unsigned preference)
+{
+    return preference == 7 || preference == 2;
+}
+
+// Stable profile IDs preserve the original choices even when the picker changes order.
+// Keep the two DLL-dependent entries last so the picker can omit them together.
+struct FrameChoice
+{
+    unsigned preference;
+    const char *label;
+    const char *help;
+};
+inline constexpr FrameChoice frame_choices[] = {
+    {0, "Off", "Normal playback without frame generation."},
+    {1, "Hold frame", "Repeat the last real frame at 120 Hz."},
+    {6, "120 Hz Redraw", "Draw the same frame twice."},
+    {7, "120 Hz Shadow", "Measure motion without showing predictions."},
+    {2, "Predict (experimental)", "Predict from past frames only when motion is clear."},
+    {3, "LSFG Performance", "Half-resolution motion tracking reduces GPU load."},
+    {4, "LSFG Quality", "Full-resolution motion tracking preserves detail."},
+};
+
 enum FormId
 {
     kResolution = 1,
@@ -82,6 +108,11 @@ enum FormId
     kHostIdleAction,
     kHostReconnect,
     kHostAutoBitrate,
+    kFrameGeneration,
+    kUpscale,
+    kSharpness,
+    kDeband,
+    kSplitPreview,
     // The rows of one game's settings, in a form of their own.
     kGameResolution,
     kGameFrameRate,
@@ -108,6 +139,9 @@ constexpr int hdr_choice_index(unsigned mode)
 // own cursor so moving the highlight never changes the saved language.
 struct SettingsMenu
 {
+    // Picker indices skip unsupported rows. The detail panel shows all rows.
+    std::array<size_t, std::size(frame_choices)> frame_indices{};
+    std::array<bool, std::size(frame_choices)> frame_enabled{};
     enum Topic
     {
         stream,

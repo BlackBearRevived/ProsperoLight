@@ -1,0 +1,52 @@
+// ps5-native-app-boilerplate / ProsperoLight - Unpack VideoDec2 surfaces into shared planes.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+#version 450
+#ifdef MAIN10
+#define PLANE r16
+#else
+#define PLANE r8
+#endif
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(set = 0, binding = 0, std430) readonly buffer Pool { uint word[]; } inputPool;
+layout(set = 0, binding = 1, PLANE) uniform writeonly image2D outY;
+layout(set = 0, binding = 2, PLANE) uniform writeonly image2D outU;
+layout(set = 0, binding = 3, PLANE) uniform writeonly image2D outV;
+layout(push_constant) uniform Surface { uint start; uint pitch; uint rows; } src;
+
+vec4 samples(uint offset)
+{
+#ifdef MAIN10
+    // VideoDec2 uses low-aligned 10-bit samples in 16-bit containers.
+    // Match PyroWave R16_UNORM planes, including the two extra luma bits.
+    uvec2 pair = uvec2(inputPool.word[offset], inputPool.word[offset+1]);
+    return vec4(uvec4(pair.x, pair.x >> 16, pair.y, pair.y >> 16) & 1023u) / 1023.0;
+#else
+    return unpackUnorm4x8(inputPool.word[offset]);
+#endif
+}
+
+void main()
+{
+    // One invocation covers 4x2 luma and two UV pairs. The coded rows
+    // determine where UV begins. The image dimensions discard the padding.
+    uvec2 pos = gl_GlobalInvocationID.xy * uvec2(4, 2);
+    if (any(greaterThanEqual(pos, uvec2(imageSize(outY)))))
+        return;
+
+    uint base = src.start + gl_GlobalInvocationID.x;
+#ifdef MAIN10
+    base += gl_GlobalInvocationID.x;
+#endif
+    for (uint row = 0; row < 2; ++row) {
+        vec4 y = samples(base + (pos.y + row) * src.pitch);
+        for (int x = 0; x < 4; ++x)
+            imageStore(outY, ivec2(pos) + ivec2(x, row), vec4(y[x]));
+    }
+    vec4 uv = samples(base + (src.rows + pos.y / 2) * src.pitch);
+    ivec2 halfPos = ivec2(pos / 2);
+    imageStore(outU, halfPos, vec4(uv.x));
+    imageStore(outV, halfPos, vec4(uv.y));
+    imageStore(outU, halfPos + ivec2(1, 0), vec4(uv.z));
+    imageStore(outV, halfPos + ivec2(1, 0), vec4(uv.w));
+}

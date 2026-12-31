@@ -1,0 +1,41 @@
+diff --git a/src/video_core/renderer_vulkan/present/lsfg_common.h b/src/video_core/renderer_vulkan/present/lsfg_common.h
+--- a/src/video_core/renderer_vulkan/present/lsfg_common.h
++++ b/src/video_core/renderer_vulkan/present/lsfg_common.h
+@@ -27,8 +27,8 @@
+ constexpr VkFormat LSFG_MOTION_FORMAT = VK_FORMAT_R16G16B16A16_SFLOAT;
+ 
+ constexpr size_t LSFG_HISTORY_SLOTS = 3;
+-constexpr size_t LSFG_MAX_TARGETS = 7;
+-constexpr size_t LSFG_MAX_GENERATIONS = 3;
++constexpr size_t LSFG_MAX_TARGETS = 1;
++constexpr size_t LSFG_MAX_GENERATIONS = 1;
+ 
+ constexpr size_t LSFG_GENERATION_SLOTS = LSFG_MAX_GENERATIONS * (LSFG_MAX_GENERATIONS + 1) / 2;
+ 
+@@ -150,7 +150,7 @@
+     LsfgBarriers& Push(LsfgImage& image, VkAccessFlags src_access, VkAccessFlags dst_access);
+ 
+     vk::CommandBuffer cmdbuf;
+-    std::vector<VkImageMemoryBarrier> barriers;
++    vk::BarrierBatch barriers;
+ };
+ 
+ class LsfgDescriptorWriter {
+diff --git a/src/video_core/renderer_vulkan/present/lsfg_chain.cpp b/src/video_core/renderer_vulkan/present/lsfg_chain.cpp
+--- a/src/video_core/renderer_vulkan/present/lsfg_chain.cpp
++++ b/src/video_core/renderer_vulkan/present/lsfg_chain.cpp
+@@ -83,13 +83,12 @@
+             level.DispatchStage(cmdbuf, frame_count, stage);
+         }
+     }
+-
+-    beta.Dispatch(cmdbuf, frame_count);
+ }
+ 
+ void LsfgChain::DispatchGeneration(vk::CommandBuffer cmdbuf, u64 frame_count,
+                                    size_t generation_count, size_t generation, u32 target,
+                                    VkImage image, VkExtent2D extent) {
++    beta.Dispatch(cmdbuf, frame_count);
+     const size_t slot = LsfgGenerationSlot(generation_count, generation);
+     for (size_t i = 0; i < LSFG_MIP_LEVELS; ++i) {
+         gamma[i].Dispatch(cmdbuf, frame_count, slot);

@@ -59,6 +59,11 @@ class ToolTests(unittest.TestCase):
         header = (folder / "yuv_spirv.hpp").read_text()
         self.assertIn("// Shader sources SHA256: " + digest, header,
                       "Regenerate with python3 tools/pyrowave/compile-shaders.py")
+        digest = hashlib.sha256(b"".join((folder / shader).read_bytes()
+                                          for shader in ("pan_history.comp", "pan_match.comp",
+                                                         "yuv.frag"))).hexdigest()
+        self.assertIn("// Shader sources SHA256: " + digest, (folder / "pan_spirv.hpp").read_text(),
+                      "Regenerate with python3 tools/pyrowave/compile-shaders.py")
 
     def assertCodeContains(self, expected, source):
         # Label localization and formatter line breaks do not alter widget
@@ -1238,7 +1243,7 @@ class ToolTests(unittest.TestCase):
         for source in (backend, app, launcher, stream):
             self.assertNotIn("47989)", source)
         calls = [line for line in backend.splitlines() if "gs_init(" in line]
-        self.assertEqual(len(calls), 5)
+        self.assertEqual(len(calls), 6)
         for call in calls:
             self.assertIn("http_port);", call)
         self.assertIn("result = gs_init(server, identity, host, host_port);", stream)
@@ -1246,7 +1251,7 @@ class ToolTests(unittest.TestCase):
         self.assertIn("options.host_port = selection.host_port;", launcher)
         # Every request to a PC carries that PC's port, and an answer from
         # another endpoint than the selected one never becomes its state.
-        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 7)
+        self.assertEqual(app.count("job.port = moonlight_config_host_port("), 8)
         self.assertEqual(app.count("next.port = moonlight_config_host_port("), 3)
         self.assertIn("moonlight_backend_refresh(job.host, job.port, &result->snapshot)", app)
         self.assertIn("if (!IsSelected(job.host, job.port))", app)

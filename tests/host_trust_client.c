@@ -6,6 +6,7 @@
 #include "client.h"
 #include "gs_http.h"
 #include "host_trust.h"
+#include "network_probe.h"
 #include <assert.h>
 #include <psa/crypto.h>
 #include <stdio.h>
@@ -193,6 +194,35 @@ int main(int argc, char **argv)
         const unsigned offered = server.host_capabilities / GS_HOST_SLEEP_KNOWN & 7u;
         const int result = gs_put_to_sleep(&server, atoi(argv[4]));
         printf("offered=%u result=%d\n", offered, result);
+    }
+    else if (strcmp(argv[3], "probe") == 0)
+    {
+        // "kbps packetsize fps pacekbps". Reports whether the PC offers the test, its link,
+        // the outcome, and the packets sent and received.
+        gs_probe_request_t request;
+        gs_probe_reply_t reply;
+        gs_server_t server;
+        static uint32_t arrivals[4096];
+        uint32_t received = 0, last = 0;
+        assert(sscanf(argv[4], "%u %u %u %u", &request.kbps, &request.packet_size, &request.fps,
+                      &request.pace_kbps) == 4);
+        const uint32_t planned = request.kbps * 2000u / (8u * (request.packet_size + 134u));
+        assert(planned <= sizeof(arrivals) / sizeof(arrivals[0]));
+        http_init(&identity, 0);
+        http_set_timeout_ms(4000);
+        assert(gs_init(&server, &identity, "127.0.0.1", port) == GS_OK && server.paired);
+        const int outcome = gs_network_probe(&server, &request, arrivals, planned, &reply);
+        for (uint32_t i = 0; i < planned; ++i)
+        {
+            if (arrivals[i] == GS_PROBE_MISSING)
+                continue;
+            ++received;
+            assert(arrivals[i] >= last || i == 1); // the first two are sent swapped
+            last = arrivals[i];
+        }
+        printf("offered=%d link=%u outcome=%d sent=%u/%u received=%u\n",
+               (server.host_capabilities & GS_HOST_NETWORK_TEST) != 0, server.host_link_mbps,
+               outcome, reply.sent, reply.expected, received);
     }
     else if (strcmp(argv[3], "proof") == 0)
     {

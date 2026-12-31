@@ -25,12 +25,12 @@ class PlanarReplay final : public DecodedPresenter
     void close_source() override
     {
     }
-    void record_source() override
+    void record_source(VkCommandBuffer cmd, Output &out) override
     {
-        const unsigned bytes = output_->bit_depth == 10 ? 2 : 1;
+        const unsigned bytes = out.bit_depth == 10 ? 2 : 1;
         for (unsigned p = 0; p < 3; ++p)
         {
-            auto &plane = output_->planes[p];
+            auto &plane = out.planes[p];
             VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
             b.image = plane.image;
             b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -39,17 +39,17 @@ class PlanarReplay final : public DecodedPresenter
             b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
             b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdPipelineBarrier(c_.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                                  VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
             VkBufferImageCopy r{};
             r.bufferOffset = p ? bytes * (pixels + (p - 1) * pixels / 4) : 0;
             r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             r.imageExtent = {plane.width, plane.height, 1};
-            vkCmdCopyBufferToImage(c_.cmd, screen.ref->staging, b.image, b.newLayout, 1, &r);
+            vkCmdCopyBufferToImage(cmd, screen.ref->staging, b.image, b.newLayout, 1, &r);
             std::swap(b.oldLayout, b.newLayout);
             b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            vkCmdPipelineBarrier(c_.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
                                  1, &b);
         }
@@ -73,7 +73,7 @@ static VkResult refuse_target(VkDevice d, const VkImageCreateInfo *info,
 static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool ten, bool hdr,
                                       bool planar, bool fallback = false, unsigned hz = 119880,
                                       bool missing_cache = false, bool high = true,
-                                      bool lsfg = true)
+                                      bool lsfg = true, bool early = false)
 {
     auto *ref = screen.ref;
     auto copy = screen.copy;
@@ -162,16 +162,26 @@ static std::vector<Image> profile_run(VulkanContext &c, Profile profile, bool te
         screen.presenting = true;
         p.begin_pair(n + 1, at, at, false, false, at + 2400);
         auto pace = [](void *) { ++screen.calls; };
+        if (early)
+        {
+            // PyroWave: the decode is submitted before a display image is free.
+            screen.refused = 1;
+            planes.decode(n + 1, at);
+            assert(!planes.acquire(0) && planes.acquire(0));
+        }
         if (planar)
             planes.present(pace, nullptr);
         else
             native.real({base, stride, 0, pitch, rows}, pace, nullptr);
         screen.presenting = false;
         assert(screen.calls == 1);
+        CompletedPicture done;
+        assert(planes.completed(done) == early && (!early || done.frame == int(n) + 1));
+        assert(!planes.completion_pending());
     }
     const unsigned draws = 3 + unsigned(pairs);
-    assert(frames.size() == draws && screen.generated == unsigned(pairs) && screen.waits == draws &&
-           screen.acquired == draws);
+    assert(frames.size() == draws && screen.generated == unsigned(pairs) &&
+           screen.waits == draws + (early ? 3 : 0) && screen.acquired == draws);
     for (unsigned draw = 0; draw < frames.size(); ++draw)
     {
         auto &frame = frames[draw];
@@ -287,9 +297,75 @@ static void check_profiles(VulkanContext &c)
     puts("HDR control, sharpness, deband, profile switches, allocation and 60 Hz fallbacks passed");
 }
 
+// Unpaced keeps up to three pictures in progress and does not wait for the GPU.
+// A picture that a newer one replaced must never be drawn or reported.
+static void check_unpaced(VulkanContext &c)
+{
+    auto *ref = screen.ref;
+    auto copy = screen.copy;
+    auto file = screen.file;
+    screen = {};
+    screen.ref = ref;
+    screen.copy = copy;
+    screen.file = file;
+    screen.refresh = 59940;
+    screen.high = false;
+    screen.pacing = 0;
+    screen.presenting = true;
+    std::vector<Image> frames;
+    screen.frames = &frames;
+    PlanarReplay p(c);
+    assert(p.set_upscale_profile({Profile::Off}));
+    vkCreateRenderPass = offscreen_pass;
+    p.initialize(width, height, 60, false, false, false, true, false, 0, out_w, out_h);
+    vkCreateRenderPass = create_pass;
+    const auto decode = [&](int frame)
+    {
+        // The fixture has one upload buffer; the next picture reuses it.
+        VK_OK(vkQueueWaitIdle(c.queue));
+        std::fill_n(ref->data, pixels, uint8_t(20 + 10 * frame));
+        std::fill_n(ref->data + pixels, pixels / 2, uint8_t(128));
+        p.decode(frame, uint64_t(frame) * 1000);
+    };
+    const auto pace = [](void *) { ++screen.calls; };
+    const auto show = [&](int frame, bool repeat)
+    {
+        screen.calls = 0;
+        p.present(pace, nullptr, false, repeat);
+        const int expected = ((4 + 10 * frame) * 255 + 109) / 219;
+        for (size_t at : {size_t(1), size_t(out_w) * out_h * 2 + 1, frames.back().size() - 3})
+            assert(std::abs(int(frames.back()[at]) - expected) <= 1);
+        CompletedPicture done;
+        assert(p.completion_pending() == !repeat && p.completed(done) == !repeat);
+        assert(repeat || (done.frame == frame && done.source_us == uint64_t(frame) * 1000));
+        assert(!p.completed(done) && !p.completion_pending());
+    };
+    int frame = 0;
+    // More superseded pictures than there are sets, so every set is reused.
+    for (int replaced : {4, 0, 1, 2, 3})
+    {
+        for (int i = 0; i < replaced; ++i)
+        {
+            decode(++frame);
+            screen.refused = 1;
+            assert(!p.acquire(0));
+        }
+        decode(++frame);
+        assert(p.acquire(0));
+        show(frame, false);
+        if (replaced % 2 == 0)
+            show(frame, true);
+    }
+    assert(frames.size() == 8 && screen.acquired == 8);
+    screen.frames = nullptr;
+    screen.pacing = 1;
+    puts("Unpaced: superseded pictures skipped, newest and repeated pictures exact");
+}
+
 // Open a fresh device without enabling LSFG's optional Vulkan features.
 static void check_standalone(VulkanContext &c)
 {
+    check_unpaced(c);
     std::vector<Profile::Filter> filters{Profile::Off, Profile::Linear, Profile::Fsr,
                                          Profile::Luma};
     if (getenv("PL_TEST_LS1"))
@@ -303,7 +379,10 @@ static void check_standalone(VulkanContext &c)
             profile_run(c, {filter}, false, false, false, false, 59940, false, false, false);
         assert(real ==
                profile_run(c, {filter}, false, false, true, false, 59940, false, false, false));
-        printf("4K60 standalone filter %d: native and planar exact, three real draws\n",
+        assert(real == profile_run(c, {filter}, false, false, true, false, 59940, false, false,
+                                   false, true));
+        printf("4K60 standalone filter %d: native, planar and early decode exact, three real "
+               "draws\n",
                int(filter));
     }
     profile_run(c, {Profile::Fsr}, true, true, false, false, 59940, false, false, false);

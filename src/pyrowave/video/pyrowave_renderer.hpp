@@ -41,9 +41,17 @@ inline constexpr unsigned kHudHeaderWords = 8;
 class PyroWaveRenderer
 {
   public:
+    // Each entry of planes is one set of decoded images; render() takes any of them.
+    void initialize(VulkanContext &context, const std::vector<const Output *> &planes,
+                    VkFormat format, const std::vector<VkImageView> &targets,
+                    unsigned out_width = 3840, unsigned out_height = 2160);
     void initialize(VulkanContext &context, const Output &planes, VkFormat format,
                     const std::vector<VkImageView> &targets, unsigned out_width = 3840,
-                    unsigned out_height = 2160);
+                    unsigned out_height = 2160)
+    {
+        initialize(context, std::vector<const Output *>{&planes}, format, targets, out_width,
+                   out_height);
+    }
 #if PROSPEROLIGHT_LSFG
     static constexpr VkFormat history_format(const Output &output)
     {
@@ -64,7 +72,10 @@ class PyroWaveRenderer
     unsigned midpoint_slot{};
     bool show_midpoint{};
 #endif
-    void update_hud(const native_agc_metrics_t *metrics, bool enabled);
+    // The GPU reads the overlay while it renders, so before_write must wait for
+    // submitted renders. It is called only when the overlay is about to change.
+    void update_hud(const native_agc_metrics_t *metrics, bool enabled,
+                    void (*before_write)(void *) = nullptr, void *context = nullptr);
     bool hud_visible() const
     {
         return overlay_kind_ == 1;
@@ -84,11 +95,12 @@ class PyroWaveRenderer
     friend struct OutputScaler;
     void draw(VkCommandBuffer cmd, unsigned target, VkDescriptorSet source,
               const PyroWaveProjection *projection);
-    void initialize_target(VulkanContext &context, const Output &planes, VkFormat format,
-                           const std::vector<VkImageView> &targets, unsigned out_width,
-                           unsigned out_height, bool history, bool intermediate = false,
-                           VkImageView rgb = VK_NULL_HANDLE, const uint32_t *fragment = nullptr,
-                           size_t bytes = 0, VkImageView reference = VK_NULL_HANDLE);
+    void initialize_target(VulkanContext &context, const std::vector<const Output *> &planes,
+                           VkFormat format, const std::vector<VkImageView> &targets,
+                           unsigned out_width, unsigned out_height, bool history,
+                           bool intermediate = false, VkImageView rgb = VK_NULL_HANDLE,
+                           const uint32_t *fragment = nullptr, size_t bytes = 0,
+                           VkImageView reference = VK_NULL_HANDLE);
     void create_pipeline(VkPipelineLayout layout, VkPipeline &pipeline, const uint32_t *fragment,
                          size_t fragment_bytes);
 #if PROSPEROLIGHT_PYROWAVE_PROBE
@@ -119,8 +131,13 @@ class PyroWaveRenderer
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptors_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    struct Source
+    {
+        const Output *output = nullptr;
+        VkDescriptorSet descriptors = VK_NULL_HANDLE;
+        VkImageView views[3] = {};
+    };
+    std::vector<Source> sources_;
     VkSampler sampler_ = VK_NULL_HANDLE;
-    VkImageView planes_[3] = {};
     std::vector<VkFramebuffer> framebuffers_;
 };

@@ -235,7 +235,7 @@ VideoFrameTiming DecodedPresenter::present(void (*before)(void *), void *ctx, bo
     else
     {
         assert(!projection);
-        record_source();
+        record_source(VK_NULL_HANDLE, *output_);
 #if PROSPEROLIGHT_LSFG
         if (screen.lsfg && screen.generate)
         {
@@ -271,7 +271,11 @@ VideoFrameTiming DecodedPresenter::present(void (*before)(void *), void *ctx, bo
     screen.due = (fixture::tick() + 1) * fixture::refresh_period() + 4000;
     return {0.1, 0.05, 0.15};
 }
-void PyroWaveRenderer::update_hud(const native_agc_metrics_t *hud, bool enabled)
+void DecodedPresenter::finish_renders()
+{
+}
+void PyroWaveRenderer::update_hud(const native_agc_metrics_t *hud, bool enabled, void (*)(void *),
+                                  void *)
 {
     assert(hud && hud->vsync_enabled && !hud->vrr_api_active && enabled);
     assert(hud->post_decode_active);

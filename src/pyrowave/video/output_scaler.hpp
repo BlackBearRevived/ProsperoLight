@@ -118,13 +118,13 @@ struct OutputScaler
         if ((props.optimalTilingFeatures & required) != required)
             fail("RGB scaling unsupported");
         resolved.create(c, format, 1920, 1080);
-        source.initialize_target(c, planes, format, {resolved.view}, 1920, 1080, false, true,
+        source.initialize_target(c, {&planes}, format, {resolved.view}, 1920, 1080, false, true,
                                  VK_NULL_HANDLE, resolve_frag, sizeof(resolve_frag));
         auto input = resolved.view;
         if (profile.two_pass())
         {
             enlarged.create(c, format, 3840, 2160);
-            easu.initialize_target(c, planes, format, {enlarged.view}, 3840, 2160, false, true,
+            easu.initialize_target(c, {&planes}, format, {enlarged.view}, 3840, 2160, false, true,
                                    input, easu_frag, sizeof(easu_frag));
             input = enlarged.view;
         }
@@ -146,8 +146,8 @@ struct OutputScaler
         display.conversion.adjust[2] = float(profile.preview);
         auto final = [&](const auto &code)
         {
-            display.initialize_target(c, planes, swap, views, 3840, 2160, false, false, input, code,
-                                      sizeof(code), resolved.view);
+            display.initialize_target(c, {&planes}, swap, views, 3840, 2160, false, false, input,
+                                      code, sizeof(code), resolved.view);
         };
         if (ls1)
             final(ls1_frag);
@@ -178,7 +178,7 @@ struct OutputScaler
         if (ls1)
         {
             pl_ls1::record(*ls1, cmd);
-            display.draw(cmd, index, display.set_, nullptr);
+            display.draw(cmd, index, display.sources_.at(0).descriptors, nullptr);
             return;
         }
         auto pass = [&](PyroWaveRenderer &r, unsigned target)
@@ -189,7 +189,7 @@ struct OutputScaler
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &b, 0, nullptr, 0,
                                  nullptr);
-            r.draw(cmd, target, r.set_, nullptr);
+            r.draw(cmd, target, r.sources_.at(0).descriptors, nullptr);
         };
         if (profile.two_pass())
             pass(easu, 0);

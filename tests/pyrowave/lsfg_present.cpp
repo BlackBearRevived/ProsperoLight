@@ -45,6 +45,7 @@ struct Display
     uint64_t time{};
     const char *file{};
     Image expect, first;
+    unsigned pacing = 1, refused{}; // refused: acquisitions that find no free image
 } screen;
 #if PROSPEROLIGHT_UPSCALE
 PFN_vkCreateImage create_image;
@@ -332,6 +333,11 @@ void intercept(Fixture &f)
         [](VkDevice, VkSwapchainKHR, uint64_t, VkSemaphore sem, VkFence f, uint32_t *n)
     {
         assert(!screen.acquired_image && !f && sem);
+        if (screen.refused)
+        {
+            --screen.refused;
+            return VK_NOT_READY;
+        }
         screen.acquired_image = true;
         *n = screen.acquired++ % 3;
         VkSubmitInfo s{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -396,7 +402,7 @@ extern "C" int wsi_ps5_configure_output(int hdr, int sync, int flags)
 }
 void ps5_stream_output_policy(unsigned mode)
 {
-    assert(mode == 1);
+    assert(mode == screen.pacing);
 }
 void native_agc_calibration(int values[4])
 {

@@ -32,6 +32,7 @@
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
 #include "decoder_overload.hpp"
+#include "display_wait.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
@@ -64,6 +65,59 @@
 #include <vector>
 
 #include <unistd.h>
+
+TEST(DisplayWait, UnpacedGivesAWaitingPictureUpForANewerFrame)
+{
+    using moonlight::DisplayPause;
+    using moonlight::DisplayWait;
+    unsigned asked = 0, paused = 0;
+    // A free display image is taken at once, even with a newer frame queued: skipping
+    // here would let a steady stream of frames keep the display from being updated.
+    EXPECT_EQ(moonlight::wait_for_display(
+                  true, [&] { return ++asked == 1; },
+                  [&]
+                  {
+                      ++paused;
+                      return DisplayPause{true, true};
+                  }),
+              DisplayWait::acquired);
+    EXPECT_EQ(asked, 1u);
+    EXPECT_EQ(paused, 0u);
+
+    // The newer frame arrives during the third pause and is decoded without
+    // asking for the display again.
+    asked = paused = 0;
+    const auto refuse = [&]
+    {
+        ++asked;
+        return false;
+    };
+    EXPECT_EQ(moonlight::wait_for_display(true, refuse,
+                                          [&] { return DisplayPause{true, ++paused == 3}; }),
+              DisplayWait::superseded);
+    EXPECT_EQ(asked, 3u);
+}
+
+TEST(DisplayWait, PacedKeepsItsPictureAndEveryModeStops)
+{
+    using moonlight::DisplayPause;
+    using moonlight::DisplayWait;
+    // Which paced pictures are skipped is the pacing policy's choice.
+    unsigned asked = 0;
+    EXPECT_EQ(moonlight::wait_for_display(
+                  false, [&] { return ++asked == 4; }, [] { return DisplayPause{true, true}; }),
+              DisplayWait::acquired);
+    EXPECT_EQ(asked, 4u);
+    for (const bool newest_only : {false, true})
+    {
+        unsigned paused = 0;
+        EXPECT_EQ(moonlight::wait_for_display(
+                      newest_only, [] { return false; },
+                      [&] { return DisplayPause{++paused < 2, paused == 2}; }),
+                  DisplayWait::stopped);
+        EXPECT_EQ(paused, 2u);
+    }
+}
 
 TEST(Performance, SliceHeadersAreCountedWithoutReadingTruncatedNals)
 {

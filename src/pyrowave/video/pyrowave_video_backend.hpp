@@ -19,7 +19,7 @@ class PyroWaveVideoBackend final : public DecodedPresenter
 
   private:
     void open_source(unsigned width, unsigned height, bool chroma444, bool ten_bit) override;
-    void record_source() override;
+    void record_source(VkCommandBuffer cmd, Output &planes) override;
     void close_source() override;
     PyroWaveDecoder decoder_;
 };

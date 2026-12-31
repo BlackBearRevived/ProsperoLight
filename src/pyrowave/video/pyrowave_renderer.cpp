@@ -11,12 +11,13 @@
 #endif
 #include <exception>
 #endif
+#include <algorithm>
 #include <cmath>
-void PyroWaveRenderer::initialize(VulkanContext &c, const Output &output, VkFormat format,
-                                  const std::vector<VkImageView> &targets, unsigned out_width,
-                                  unsigned out_height)
+void PyroWaveRenderer::initialize(VulkanContext &c, const std::vector<const Output *> &planes,
+                                  VkFormat format, const std::vector<VkImageView> &targets,
+                                  unsigned out_width, unsigned out_height)
 {
-    initialize_target(c, output, format, targets, out_width, out_height, false);
+    initialize_target(c, planes, format, targets, out_width, out_height, false);
 }
 #if PROSPEROLIGHT_LSFG
 void PyroWaveRenderer::initialize_history(VulkanContext &c, const Output &output,
@@ -26,10 +27,11 @@ void PyroWaveRenderer::initialize_history(VulkanContext &c, const Output &output
     // to the final display pass only, including after a host metadata update.
     conversion.tone[0] = 1.f;
     conversion.tone[1] = conversion.tone[2] = conversion.tone[3] = 0.f;
-    initialize_target(c, output, history_format(output), targets, 1920, 1080, true);
+    initialize_target(c, {&output}, history_format(output), targets, 1920, 1080, true);
 }
 #endif
-void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output, VkFormat format,
+void PyroWaveRenderer::initialize_target(VulkanContext &c,
+                                         const std::vector<const Output *> &planes, VkFormat format,
                                          const std::vector<VkImageView> &targets,
                                          unsigned out_width, unsigned out_height, bool history,
                                          bool intermediate, VkImageView rgb,
@@ -71,26 +73,23 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     li.pushConstantRangeCount = 1;
     li.pPushConstantRanges = &push;
     VK_OK(vkCreatePipelineLayout(c.device, &li, nullptr, &layout_));
-    VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3},
-                                  {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+    const uint32_t sets = uint32_t(planes.size());
+    VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * sets},
+                                  {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sets}};
     VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    dpi.maxSets = 1;
+    dpi.maxSets = sets;
 #if PROSPEROLIGHT_LSFG
     if (c.lsfg_supported && !history && !rgb)
     {
-        dpi.maxSets = 3;
-        ps[0].descriptorCount = 9;
-        ps[1].descriptorCount = 6;
+        // The two midpoint sets. Each set also has the choice buffer.
+        dpi.maxSets += 2;
+        ps[0].descriptorCount = 3 * dpi.maxSets;
+        ps[1].descriptorCount = 2 * dpi.maxSets;
     }
 #endif
     dpi.poolSizeCount = 2;
     dpi.pPoolSizes = ps;
     VK_OK(vkCreateDescriptorPool(c.device, &dpi, nullptr, &pool_));
-    VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    dai.descriptorPool = pool_;
-    dai.descriptorSetCount = 1;
-    dai.pSetLayouts = &descriptors_;
-    VK_OK(vkAllocateDescriptorSets(c.device, &dai, &set_));
     VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     si.magFilter = si.minFilter = VK_FILTER_LINEAR;
     si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
@@ -102,32 +101,43 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
     si.maxLod = 0;
 #endif
     VK_OK(vkCreateSampler(c.device, &si, nullptr, &sampler_));
-    VkDescriptorImageInfo infos[3] = {};
-    VkWriteDescriptorSet writes[3] = {};
-    for (unsigned p = 0; p < 3; ++p)
+    sources_.resize(sets);
+    for (uint32_t s = 0; s < sets; ++s)
     {
-        if (!rgb)
+        auto &source = sources_[s];
+        source.output = planes[s];
+        VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        dai.descriptorPool = pool_;
+        dai.descriptorSetCount = 1;
+        dai.pSetLayouts = &descriptors_;
+        VK_OK(vkAllocateDescriptorSets(c.device, &dai, &source.descriptors));
+        VkDescriptorImageInfo infos[3] = {};
+        VkWriteDescriptorSet writes[3] = {};
+        for (unsigned p = 0; p < 3; ++p)
         {
-            VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-            vi.image = output.planes[p].image;
-            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            vi.format = output.views.planes[p].view_format;
-            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            VK_OK(vkCreateImageView(c.device, &vi, nullptr, &planes_[p]));
+            if (!rgb)
+            {
+                VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+                vi.image = source.output->planes[p].image;
+                vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                vi.format = source.output->views.planes[p].view_format;
+                vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                VK_OK(vkCreateImageView(c.device, &vi, nullptr, &source.views[p]));
+            }
+            infos[p] = {sampler_,
+                        p == 1 && reference ? reference
+                        : rgb               ? rgb
+                                            : source.views[p],
+                        VK_IMAGE_LAYOUT_GENERAL};
+            writes[p].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[p].dstSet = source.descriptors;
+            writes[p].dstBinding = p;
+            writes[p].descriptorCount = 1;
+            writes[p].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[p].pImageInfo = &infos[p];
         }
-        infos[p] = {sampler_,
-                    p == 1 && reference ? reference
-                    : rgb               ? rgb
-                                        : planes_[p],
-                    VK_IMAGE_LAYOUT_GENERAL};
-        writes[p].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[p].dstSet = set_;
-        writes[p].dstBinding = p;
-        writes[p].descriptorCount = 1;
-        writes[p].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[p].pImageInfo = &infos[p];
+        vkUpdateDescriptorSets(c.device, 3, writes, 0, nullptr);
     }
-    vkUpdateDescriptorSets(c.device, 3, writes, 0, nullptr);
     VkBufferCreateInfo buffer_info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     buffer_info.size = kHudHeaderWords * sizeof(uint32_t) + OVERLAY_SURFACE_BYTES;
     buffer_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
@@ -145,13 +155,16 @@ void PyroWaveRenderer::initialize_target(VulkanContext &c, const Output &output,
                       reinterpret_cast<void **>(&hud_mapped_)));
     memset(hud_mapped_, 0, buffer_info.size);
     VkDescriptorBufferInfo buffer_descriptor = {hud_buffer_, 0, buffer_info.size};
-    VkWriteDescriptorSet hud_write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    hud_write.dstSet = set_;
-    hud_write.dstBinding = 3;
-    hud_write.descriptorCount = 1;
-    hud_write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    hud_write.pBufferInfo = &buffer_descriptor;
-    vkUpdateDescriptorSets(c.device, 1, &hud_write, 0, nullptr);
+    for (const auto &source : sources_)
+    {
+        VkWriteDescriptorSet hud_write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        hud_write.dstSet = source.descriptors;
+        hud_write.dstBinding = 3;
+        hud_write.descriptorCount = 1;
+        hud_write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        hud_write.pBufferInfo = &buffer_descriptor;
+        vkUpdateDescriptorSets(c.device, 1, &hud_write, 0, nullptr);
+    }
     stream_overlay::graph = {};
     if (!history && !intermediate)
         update_hud(nullptr, false);
@@ -349,7 +362,8 @@ bool PyroWaveRenderer::enable_motion(bool visible)
 {
     try
     {
-        motion.initialize(*c_, planes_[0], sampler_);
+        // Motion estimation needs a paced mode, which has one set of planes.
+        motion.initialize(*c_, sources_.at(0).views[0], sampler_);
         if (visible)
         {
             const VkDescriptorSetLayout sets[] = {descriptors_, motion.descriptors()};
@@ -390,6 +404,11 @@ void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigne
                               [[maybe_unused]] const PyroWaveProjection *projection,
                               [[maybe_unused]] bool spatial_draw)
 {
+    const auto set = std::find_if(sources_.begin(), sources_.end(),
+                                  [&](const Source &s) { return s.output == &output; });
+    if (set == sources_.end())
+        fail("render from unknown planes");
+    // The decode may be in an earlier submission: a barrier also covers those on the same queue.
     VkImageMemoryBarrier barriers[3] = {};
     for (unsigned p = 0; p < 3; ++p)
     {
@@ -402,7 +421,7 @@ void PyroWaveRenderer::render(VkCommandBuffer cmd, const Output &output, unsigne
         b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     }
-    auto source = set_;
+    auto source = set->descriptors;
     VkPipelineStageFlags from = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
     VkPipelineStageFlags to = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     vkCmdPipelineBarrier(cmd, from, to, 0, 0, nullptr, 0, nullptr, 3, barriers);
@@ -458,7 +477,8 @@ void PyroWaveRenderer::draw(VkCommandBuffer cmd, unsigned target, VkDescriptorSe
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRenderPass(cmd);
 }
-void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enabled)
+void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enabled,
+                                  void (*before_write)(void *), void *context)
 {
     if (!hud_mapped_)
         return;
@@ -477,6 +497,8 @@ void PyroWaveRenderer::update_hud(const native_agc_metrics_t *metrics, bool enab
         kind != overlay_kind_ || (keyboard && panel_generation != last_panel_generation_);
     if (!changed && (!enabled || ++overlay_tick_ % 6u != 0))
         return;
+    if (before_write)
+        before_write(context);
     auto *surface = reinterpret_cast<uint8_t *>(hud_mapped_ + kHudHeaderWords);
     // The display area shrinks into the TV-safe area when that is on.
     const bool tv_safe = conversion.range[3] < 0.999f;
@@ -551,9 +573,11 @@ void PyroWaveRenderer::shutdown()
         vkDestroyPipelineLayout(d, layout_, nullptr);
     if (pool_)
         vkDestroyDescriptorPool(d, pool_, nullptr);
-    for (auto view : planes_)
-        if (view)
-            vkDestroyImageView(d, view, nullptr);
+    for (const auto &source : sources_)
+        for (auto view : source.views)
+            if (view)
+                vkDestroyImageView(d, view, nullptr);
+    sources_.clear();
     if (sampler_)
         vkDestroySampler(d, sampler_, nullptr);
     if (descriptors_)
@@ -564,7 +588,5 @@ void PyroWaveRenderer::shutdown()
     pool_ = VK_NULL_HANDLE;
     sampler_ = VK_NULL_HANDLE;
     descriptors_ = VK_NULL_HANDLE;
-    for (auto &view : planes_)
-        view = VK_NULL_HANDLE;
     c_ = nullptr;
 }

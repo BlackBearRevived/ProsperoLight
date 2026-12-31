@@ -51,9 +51,9 @@ class HardwarePresenter final : public DecodedPresenter
             output_->planes[0].width != width || output_->planes[0].height != height)
             fail("invalid NV12 output configuration");
     }
-    void record_source() override
+    void record_source(VkCommandBuffer cmd, Output &) override
     {
-        input_->record(c_.cmd, frame_);
+        input_->record(cmd, frame_);
     }
     void close_source() override
     {

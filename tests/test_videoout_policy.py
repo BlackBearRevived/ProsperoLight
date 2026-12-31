@@ -18,10 +18,30 @@ class VideoOutPolicyTests(unittest.TestCase):
         self.assertIn("request_vrr ? vrr_images : 0u", source)
         # Without a suspend point on the submitting thread, the console started
         # each frame's GPU work at the next vblank (~21 ms on an idle VRR TV).
-        submit = source.index("vkQueueSubmit(c_.queue, 1, &submit, c_.fence)")
-        self.assertLess(submit, source.index("sceAgcSuspendPoint();", submit))
-        self.assertLess(source.index("sceAgcSuspendPoint();", submit),
-                        source.index("vkQueuePresentKHR", submit))
+        start = source[source.index("::start_submissions()\n{"):]
+        self.assertIn("sceAgcSuspendPoint();", start[:start.index("\n}\n")])
+        present = source[source.index("::present("):]
+        submit = present.index("submit(set.render,")
+        self.assertLess(submit, present.index("start_submissions();"))
+        self.assertLess(present.index("start_submissions();"),
+                        present.index("vkQueuePresentKHR"))
+
+    def test_pyrowave_decode_does_not_wait_for_a_display_image(self):
+        source = (ROOT / "src/pyrowave/video/pyrowave_video_backend.cpp").read_text(encoding="utf-8")
+        decode = source[source.index("DecodedPresenter::decode("):]
+        decode = decode[:decode.index("\n}\n")]
+        self.assertIn("submit(set.decode,", decode)
+        self.assertNotIn("cquire", decode)
+        # A refused image starts the decode before anything waits for the display.
+        acquire = source[source.index("DecodedPresenter::acquire("):]
+        acquire = acquire[:acquire.index("\n}\n")]
+        asked = acquire.index("swapchain_, 0, set.acquired")
+        self.assertLess(asked, acquire.index("start_submissions();"))
+        self.assertLess(acquire.index("start_submissions();"),
+                        acquire.index("swapchain_, timeout_ns, set.acquired"))
+        worker = (ROOT / "src/pyrowave/stream_backend.cpp").read_text(encoding="utf-8")
+        self.assertLess(worker.index("s.backend->decode("),
+                        worker.index("moonlight::wait_for_display("))
 
     def test_vrr_calls_are_checked_before_use(self):
         # System software 4.50 has no VRR calls: the loader leaves them at 0 and

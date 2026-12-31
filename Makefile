@@ -293,7 +293,7 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		tests/test_prosperolight.cpp include/moonlight_config.hpp \
 		include/moonlight_performance.hpp include/moonlight_tuning.hpp \
 		include/moonlight_pipeline.hpp include/decoder_overload.hpp include/loss_recovery.hpp \
-		include/native_agc_output.hpp \
+		include/display_wait.hpp include/native_agc_output.hpp \
 		include/moonlight_health.hpp \
 		include/moonlight_wol.hpp src/moonlight_wol.cpp \
 		include/moonlight_physical_input.hpp include/keyboard_control.hpp \

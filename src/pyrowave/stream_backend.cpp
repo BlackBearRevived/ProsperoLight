@@ -1,6 +1,7 @@
 #include "auto_bitrate.hpp"
 #include "app_storage.hpp"
 #include "display_wait.hpp"
+#include "refresh_wait.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
 #include "ps5_pacing_feedback.hpp"
@@ -235,6 +236,27 @@ struct OutputTrace
             ok = false;
         if (!ok || rename(temporary, destination) != 0)
             remove(temporary);
+    }
+};
+
+// Issue #255: measured only with diagnostic logs on, and reported when the worker ends.
+struct RefreshWaitReport
+{
+    moonlight::RefreshWait wait;
+    unsigned mode;
+    PresentationStats read()
+    {
+        const uint64_t before = now_us();
+        const auto output = ps5_presentation_stats();
+        if (output.available && output.vblank_available)
+            wait.observe(output.shown, output.vblanks, before, now_us());
+        return output;
+    }
+    ~RefreshWaitReport()
+    {
+        char text[512];
+        if (wait.describe(text, sizeof(text), "pyrowave", mode))
+            log_line("%s", text);
     }
 };
 
@@ -513,6 +535,16 @@ void *worker(void *)
     initial_hud.chroma_444 = s.chroma444 ? 1u : 0u;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
+    // Unpaced does not learn when its GPU work ends, and frame generation adds pictures.
+    RefreshWaitReport refresh_wait{{}, mode};
+    bool real_pictures_only = true;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    real_pictures_only = s.probe_mode == probe::Mode::Off;
+#endif
+    refresh_wait.wait.configure(prosperolight_logs_enabled() && paced && selected_vsync &&
+                                    !ps5_vrr_output_active() && real_pictures_only,
+                                s.fps, selected_refresh_x100, 1000);
+
     auto counters = ps5_presentation_stats();
     uint64_t vblanks = counters.vblanks;
     bool refresh_reported = false;
@@ -611,7 +643,14 @@ void *worker(void *)
                     // A fixed-refresh television holds the last picture by itself.
                     if (!last_scanout_us || !ps5_vrr_output_active())
                     {
-                        s.wake.wait(lock, [&] { return !s.running || !s.queue.empty(); });
+                        const auto awake = [&] { return !s.running || !s.queue.empty(); };
+                        const uint64_t current = now_us();
+                        const uint64_t read_at = refresh_wait.wait.next_read(current);
+                        if (!read_at)
+                            s.wake.wait(lock, awake);
+                        else if (!s.wake.wait_for(
+                                     lock, std::chrono::microseconds(read_at - current), awake))
+                            refresh_wait.read();
                         continue;
                     }
                     // vkQueuePresent/GPU fences are not display completion.
@@ -821,6 +860,8 @@ void *worker(void *)
                     break;
             }
 
+            if (refresh_wait.wait.active())
+                refresh_wait.read();
             const uint64_t dequeued = now_us();
             // Unpaced never waits for a stale image when an actual successor
             // arrived after the first latest-picture selection. Skip work
@@ -1042,7 +1083,17 @@ void *worker(void *)
                 present_wait_max_ms = std::max(present_wait_max_ms, wait_ms);
             }
             ++samples;
-            counters = ps5_presentation_stats();
+            if (wait.submit_us && wait.ready_us)
+            {
+                // The picture was decoded while it waited for a display image. Count that part
+                // of the wait too: earlier pictures were still queued for their refresh.
+                const double blocked_ms =
+                    std::max(0.0, timing.acquire_ms - last_completed.decode_ms);
+                refresh_wait.wait.submitted(s.backend->requested(),
+                                            wait.ready_us - uint64_t(blocked_ms * 1000.0),
+                                            wait.submit_us);
+            }
+            counters = refresh_wait.read();
             if (counters.available)
             {
                 scanout_trace.observe(counters.flip_count, counters.shown, now_us(),

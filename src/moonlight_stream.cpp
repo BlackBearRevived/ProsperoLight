@@ -16,6 +16,9 @@
 #include "pyrowave_probe.hpp"
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
 #include "post_decode_framegen.hpp"
+#if PROSPEROLIGHT_UPSCALE
+#include "upscale_preferences.hpp"
+#endif
 #endif
 #endif
 #include "host_preferences.hpp"
@@ -3782,9 +3785,23 @@ post::Nv12Frame decoded_surface(const stream_ready_frame_t &item)
 
 post::OpenResult open_post_decode(post::NativeSession &session,
                                   const native_renderer_state_t &state,
-                                  const stream_ready_frame_t &item)
+                                  const stream_ready_frame_t &item, bool &attempted)
 {
-    if (!state.mode || framegen::selected == framegen::Mode::Off)
+    // A chosen mode counts even when this stream cannot use it. Standalone
+    // upscaling counts once the session starts to open.
+    attempted = framegen::selected != framegen::Mode::Off;
+    if (!state.mode)
+        return post::OpenResult::Unavailable;
+    auto presentation = framegen::selected;
+#if PROSPEROLIGHT_UPSCALE
+    // Reuse the real-only 60 Hz worker without changing the PC's frame generation setting.
+    if (state.output_width == 3840 && state.output_height == 2160 &&
+        !framegen::shared_input(state.mode->visible_width, state.mode->visible_height, 3840, 2160,
+                                state.mode->ten_bit, false, presentation) &&
+        prosperolight::upscaling::session_profile().filter != UpscaleProfile::Off)
+        presentation = framegen::Mode::Control;
+#endif
+    if (presentation == framegen::Mode::Off)
         return post::OpenResult::Unavailable;
     const auto &mode = *state.mode;
     if ((mode.video_format != VIDEO_FORMAT_H264 && mode.video_format != VIDEO_FORMAT_H265 &&
@@ -3792,13 +3809,14 @@ post::OpenResult open_post_decode(post::NativeSession &session,
         !framegen::eligible(state.stream_fps, stream_presentation_mode,
                             state.vsync_requested != 0) ||
         !framegen::shared_input(mode.visible_width, mode.visible_height, state.output_width,
-                                state.output_height, mode.ten_bit, false, framegen::selected))
+                                state.output_height, mode.ten_bit, false, presentation))
         return post::OpenResult::Unavailable;
     const post::Nv12Pool pool{state.frame_memory, state.owned_frame_bytes, state.frame_size,
                               mode.visible_width, mode.visible_height,     bool(mode.ten_bit),
                               bool(mode.hdr)};
+    attempted = true;
     return session.open(pool, decoded_surface(item), mode.video_format != VIDEO_FORMAT_H264,
-                        state.tv_safe, framegen::selected);
+                        state.tv_safe, presentation, state.output_width, state.output_height);
 }
 
 struct NativeFrameWait
@@ -4142,7 +4160,8 @@ static void *video_present_thread(void *context)
         if (!checked)
         {
             checked = true;
-            const auto opened = open_post_decode(generation, *state, current);
+            bool attempted = false;
+            const auto opened = open_post_decode(generation, *state, current, attempted);
             if (opened == post::OpenResult::Failed)
             {
                 // VideoOut could not be released. Never open a second owner.
@@ -4157,10 +4176,9 @@ static void *video_present_thread(void *context)
                 fail_stream(-1);
                 return nullptr;
             }
-            if (opened == post::OpenResult::Unavailable &&
-                framegen::selected != framegen::Mode::Off)
+            if (opened == post::OpenResult::Unavailable && attempted)
                 LOGI("Post-decode unavailable, keeping native presentation");
-            if (framegen::selected != framegen::Mode::Off)
+            if (attempted)
             {
                 // Pipeline creation and the output handoff may take many
                 // frames. A new picture always supersedes that startup lease.
@@ -8391,6 +8409,10 @@ configure_stream:
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     framegen::select(session_preferences.frame_generation,
                      options && options->session_overrides.enabled);
+#if PROSPEROLIGHT_UPSCALE
+    prosperolight::upscaling::session_blocked =
+        session_preferences.match_ps5_display || (options && options->session_overrides.enabled);
+#endif
 #endif
     panel_set_commands(gs_server, session_preferences);
     panel_model.server = &gs_server;

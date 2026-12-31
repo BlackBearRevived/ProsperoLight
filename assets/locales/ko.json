@@ -664,5 +664,18 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshine이 인코딩하는 영상입니다. TV 출력은 비디오에서 설정하세요.",
   "Draw the same frame twice.": "같은 프레임을 두 번 그립니다.",
   "Measure motion without showing predictions.": "예측을 표시하지 않고 움직임을 측정합니다.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10을 사용하려면 PS5 영상 출력 설정에서 HDR을 ‘지원 시 켜기’로 설정하세요."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10을 사용하려면 PS5 영상 출력 설정에서 HDR을 ‘지원 시 켜기’로 설정하세요.",
+  "Upscaling": "업스케일링",
+  "Bilinear": "쌍선형",
+  "Adaptive luma": "적응형 휘도",
+  "Sharpness": "선명도",
+  "Debanding": "색 띠 완화",
+  "Split preview": "분할 미리보기",
+  "Bilinear on the left, selected filter on the right.": "왼쪽은 쌍선형, 오른쪽은 선택한 필터입니다.",
+  "Smooths bands in gradients.": "그라데이션의 색 띠를 줄입니다.",
+  "Next stream": "다음 스트리밍",
+  "Real": "실제",
+  "Generated": "생성",
+  "LS1 Quality": "LS1 화질",
+  "LS1 Performance": "LS1 성능"
 }

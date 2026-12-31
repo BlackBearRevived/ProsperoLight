@@ -40,6 +40,68 @@ class LsfgTest(unittest.TestCase):
                                     cwd=ROOT, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("private Lossless.dll", result.stderr)
+            (folder / "Lossless.DLL").rename(folder / "ls1.BIN")
+            result = subprocess.run(["bash", "tools/validate-assets.sh", root / "sce_sys"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("private LS1.bin", result.stderr)
+
+    @unittest.skipUnless(CXX, "requires Clang")
+    def test_upscale_preferences(self):
+        source = r"""
+#include "upscale_preferences.hpp"
+#include <cassert>
+#include <cstring>
+using namespace prosperolight::upscaling;
+int main() {
+    std::strcpy(storage::g_paths.config, "./config.bin");
+    assert(load() == Profile{});
+    assert(load().filter == Profile::Off);
+    for (auto mode : choices) {
+        const Profile p{mode, 75, true, true};
+        assert(save(p) && load() == p);
+        assert(session_profile() == p);
+        session_blocked = true;
+        assert(session_profile().filter == Profile::Off && load() == p);
+        session_blocked = false;
+        assert(!save({mode, 101}) && load() == p);
+        assert(load().effective(true, true).filter == (mode == Profile::Off ? Profile::Off : Profile::Linear));
+        assert(!load().effective(true, true).preview);
+        if (p.ls1()) {
+            assert(p.effective(true,false).filter == Profile::Linear);
+            assert((Profile{mode, 63}.effective(false,false).sharpness == 75));
+        }
+    }
+    unsigned char data[] = {'P','L','U',1,2,50,1,1,0};
+    auto invalid = [&](unsigned size) {
+        auto *f = std::fopen(file, "wb");
+        assert(f && std::fwrite(data,1,size,f)==size && !std::fclose(f));
+        assert(load() == Profile{});
+    };
+    for (unsigned i = 0; i < 5; ++i) {
+        data[4] = i;
+        auto *f = std::fopen(file, "wb");
+        assert(f && std::fwrite(data,1,8,f)==8 && !std::fclose(f));
+        assert(load().filter == choices[i+1]);
+    }
+    data[4] = 5;
+    invalid(8);
+    data[4] = 2;
+    invalid(7);
+    invalid(9);
+    for (auto &byte : data) {
+        auto old = byte;
+        byte = 255;
+        if (&byte != data+8) invalid(8);
+        byte = old;
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([CXX, "-std=c++20", "-DPROSPEROLIGHT_UPSCALE=1",
+                            "-I", ROOT / "src", "-I", ROOT / "include", "-x", "c++",
+                            "-", "-o", "prefs"], cwd=tmp, input=source, text=True, check=True)
+            subprocess.run(["./prefs"], cwd=tmp, check=True)
 
     @unittest.skipUnless(CXX, "requires Clang")
     def test_video_preferences_all_modes(self):
@@ -78,7 +140,15 @@ int main() {
             const bool depth_ok = !ten_bit || (value != 0 && value != 2 && value != 5 && value != 7);
             assert(shared_input(1920,1080,1920,1080,ten_bit,false,mode) == depth_ok);
             assert(!shared_input(1920,1080,1920,1080,ten_bit,true,mode));
-            assert(!shared_input(1920,1080,3840,2160,ten_bit,false,mode));
+            bool scale = false;
+#if PROSPEROLIGHT_UPSCALE
+            assert(shared_input(1920,1080,3840,2160,ten_bit,false,Mode::Control));
+            scale = value == 1 || value == 3 || value == 4;
+#endif
+            assert(shared_input(1920,1080,3840,2160,ten_bit,false,mode) == scale);
+            assert(!shared_input(1920,1080,3840,2160,ten_bit,true,mode));
+            assert(!shared_input(1920,1080,2560,1440,ten_bit,false,mode));
+            assert(!shared_input(1280,720,3840,2160,ten_bit,false,mode));
             assert(!shared_input(1280,720,1280,720,ten_bit,false,mode));
             assert(!shared_input(3840,2160,3840,2160,ten_bit,false,mode));
         }
@@ -99,9 +169,10 @@ int main() {
 """
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "selection"
-            for enabled in (0, 1):
+            for enabled, upscale in ((0, 0), (1, 0), (1, 1)):
                 subprocess.run([CXX, "-std=c++20", "-Iinclude", "-x", "c++", "-",
-                                f"-DPROSPEROLIGHT_LSFG={enabled}", "-o", exe],
+                                f"-DPROSPEROLIGHT_LSFG={enabled}",
+                                f"-DPROSPEROLIGHT_UPSCALE={upscale}", "-o", exe],
                                input=source, text=True, cwd=ROOT, check=True)
                 subprocess.run([exe], check=True)
 

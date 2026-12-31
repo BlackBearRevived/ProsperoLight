@@ -19,6 +19,7 @@ enum class Fault
 {
     None,
     Import,
+    Outdated, // the import fails after a newer picture arrived
     Agc,
     Refresh,
     Motion,
@@ -146,7 +147,9 @@ void post::Nv12Source::initialize(const Nv12Pool &pool, const Output &)
 {
     assert(pool.valid() && pool.width == 1920 && pool.height == 1080);
     ++screen.imports;
-    if (screen.fault == Fault::Import)
+    if (screen.fault == Fault::Outdated)
+        queue_successor(pool);
+    if (screen.fault == Fault::Import || screen.fault == Fault::Outdated)
         fail("unsupported decoder allocation");
     pool_ = pool;
     if (screen.fault == Fault::Supersede)
@@ -174,7 +177,7 @@ void post::Nv12Source::record(VkCommandBuffer, const Nv12Frame &frame) const
 }
 void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps, bool full,
                                   bool hdr, bool ten_bit, bool vsync, bool, unsigned pacing,
-                                  unsigned w, unsigned h, bool immediate, bool high)
+                                  unsigned w, unsigned h, bool immediate, bool high, bool)
 {
     assert(screen.agc_shutdown == 1 && vsync && !immediate && pacing == 1 && fps == 60);
     assert(!hdr || ten_bit);
@@ -314,7 +317,7 @@ bool framegen::PanGpu::collect(Estimate &e)
     return true;
 }
 
-static void native_route(unsigned index, Fault fault)
+static void native_route(unsigned index, Fault fault, bool upscale = false, bool standalone = false)
 {
     screen = {fault};
     screen.time = 1000000;
@@ -342,6 +345,7 @@ static void native_route(unsigned index, Fault fault)
     stream_pacer.reset(60);
     framegen::selected = framegen::Mode::Predict;
     post::NativeSession unused;
+    bool attempted = false;
     for (auto invalid : {1, 2, 3, 4, 5, 6})
     {
         state->stream_fps = invalid == 1 ? 120 : 60;
@@ -350,7 +354,8 @@ static void native_route(unsigned index, Fault fault)
         state->mode = &video_modes[invalid == 4 ? 6 : index];
         stream_presentation_mode = invalid == 5 ? 2 : 1;
         framegen::selected = invalid == 6 ? framegen::Mode::Off : framegen::Mode::Predict;
-        assert(open_post_decode(unused, *state, item) == post::OpenResult::Unavailable);
+        assert(open_post_decode(unused, *state, item, attempted) == post::OpenResult::Unavailable);
+        assert(attempted == (invalid != 6));
         assert(!unused.active() && !screen.imports);
     }
     framegen::selected = framegen::Mode::Predict;
@@ -367,6 +372,30 @@ static void native_route(unsigned index, Fault fault)
         framegen::selected = framegen::Mode::Hold;
 #endif
     }
+#if PROSPEROLIGHT_UPSCALE
+    if (upscale)
+    {
+        state->output_width = 3840;
+        state->output_height = 2160;
+        if (standalone)
+        {
+            framegen::selected = framegen::Mode::Off;
+            assert(prosperolight::upscaling::save({UpscaleProfile::Off}));
+            assert(open_post_decode(unused, *state, item, attempted) ==
+                   post::OpenResult::Unavailable);
+            assert(!attempted && !screen.imports);
+            assert(prosperolight::upscaling::save({UpscaleProfile::Fsr}));
+            // Matching the PS5 display and Test Lab runs leave the saved filter out.
+            prosperolight::upscaling::session_blocked = true;
+            assert(open_post_decode(unused, *state, item, attempted) ==
+                   post::OpenResult::Unavailable);
+            assert(!attempted && !screen.imports);
+            prosperolight::upscaling::session_blocked = false;
+        }
+        screen.control = standalone;
+        framegen::selected = standalone ? framegen::Mode::Off : framegen::Mode::Lsfg;
+    }
+#endif
     publish_ready_frame(state, item);
     const auto released_before = state->frames.sequence;
     std::thread worker([&] { video_present_thread(state); });
@@ -378,22 +407,27 @@ static void native_route(unsigned index, Fault fault)
     pthread_mutex_unlock(&state->lock);
     worker.join();
     assert(state->frames.count(Pool::Free) == FRAME_SLOT_COUNT);
+    const bool import_failed = fault == Fault::Import || fault == Fault::Outdated;
+    const bool newer = fault == Fault::Supersede || fault == Fault::Outdated;
     const bool recovered =
         fault == Fault::Submit || fault == Fault::Scanout || fault == Fault::Timeout;
-    assert(state->frames.sequence ==
-           released_before + 1 + unsigned(fault == Fault::Supersede || recovered));
+    assert(state->frames.sequence == released_before + 1 + unsigned(newer || recovered));
     if (recovered)
         assert(state->not_displayed == 1 && state->present_errors == 1 &&
                !state->present_result.load());
     if (fault == Fault::Stale || fault == Fault::Alias || fault == Fault::NoSubmit)
         assert(screen.polls >= 4 && !screen.projected);
-    if (fault == Fault::Supersede)
+    if (newer)
         assert(state->not_displayed == 1);
+#if PROSPEROLIGHT_UPSCALE
+    if (standalone)
+        assert(!screen.lsfg && framegen::selected == framegen::Mode::Off &&
+               state->post_decode_refresh_x100 == (import_failed ? 0u : 6000u));
+#endif
     assert(screen.detached == 1 && screen.imports == 1);
-    assert(screen.agc_shutdown == unsigned(fault != Fault::Import));
-    assert(screen.wsi_release == unsigned(fault != Fault::Import && fault != Fault::Agc));
-    const bool fallback =
-        fault == Fault::Refresh || fault == Fault::Import || fault == Fault::Motion;
+    assert(screen.agc_shutdown == unsigned(!import_failed));
+    assert(screen.wsi_release == unsigned(!import_failed && fault != Fault::Agc));
+    const bool fallback = fault == Fault::Refresh || import_failed || fault == Fault::Motion;
     assert(submits == unsigned(fallback || recovered));
     assert(screen.real == unsigned(!fallback && fault != Fault::Agc));
     const bool presented = fault == Fault::None || fault == Fault::Supersede ||
@@ -402,24 +436,30 @@ static void native_route(unsigned index, Fault fault)
     assert(state->post_decode_handoff_failed ==
            (fault == Fault::Release || fault == Fault::UnsafeRelease || fault == Fault::Agc));
     assert(state->presented == unsigned(fallback || recovered || presented));
-    assert(state->post_decode_refresh_x100 == (presented ? 12000u : 0u));
+    assert(state->post_decode_refresh_x100 == (presented ? (standalone ? 6000u : 12000u) : 0u));
     assert(state->latency_calls == state->presented);
     assert(bool(connection_terminated) == !state->presented);
     renderer_sync_destroy(state);
     delete state;
 }
 
-static void native_cadence(bool hevc, framegen::Mode mode, Fault fault = Fault::None)
+static void native_cadence(bool hevc, framegen::Mode mode, Fault fault = Fault::None,
+                           bool upscale = false)
 {
     screen = {fault};
     screen.simulate = true;
-    screen.control = mode == framegen::Mode::Control;
+    screen.control = mode == framegen::Mode::Control || (upscale && fault == Fault::Refresh);
     screen.redraw = mode == framegen::Mode::Redraw;
     std::vector<uint8_t> pool(2 * fixture::stride);
     const post::Nv12Pool source{pool.data(), pool.size(), fixture::stride, 1920, 1080};
     const post::Nv12Frame surface{pool.data(), fixture::stride, 0, 2048, 1088};
     post::NativeSession session;
-    assert(session.open(source, surface, hevc, false, mode) == post::OpenResult::Ready);
+    assert(session.open(source, surface, hevc, false, mode, upscale ? 3840 : 1920,
+                        upscale ? 2160 : 1080) == post::OpenResult::Ready);
+#if PROSPEROLIGHT_LSFG
+    if (screen.control)
+        assert(!screen.lsfg);
+#endif
     native_agc_metrics_t hud{};
     hud.vsync_enabled = 1;
     const post::NativeSession::Callbacks cb{nullptr,
@@ -680,6 +720,22 @@ static void native_dispatch()
     regional_motion();
     // Keep these short runs out of the traces checked by test_post_decode.py.
     strcpy(storage::g_paths.performance, "unsaved");
+#if PROSPEROLIGHT_UPSCALE
+    strcpy(storage::g_paths.config, "./config.bin");
+    for (unsigned codec : {0u, 3u, 6u, 12u})
+    {
+        native_route(codec, Fault::None, true);
+        native_route(codec, Fault::None, true, true);
+        // The fake AGC output covers native fallback for the 8-bit modes only.
+        if (codec < 6)
+            native_route(codec, Fault::Outdated, true, true);
+    }
+    for (bool hevc : {false, true})
+    {
+        native_cadence(hevc, framegen::Mode::Lsfg, Fault::None, true);
+        native_cadence(hevc, framegen::Mode::Lsfg, Fault::Refresh, true);
+    }
+#endif
     late_flip(true, 60000, true);
     late_flip(true, 200000, false);
     late_flip(false, 200000, true);
@@ -690,9 +746,9 @@ static void native_dispatch()
     native_route(12, Fault::None); // HEVC Main10 SDR
     for (auto codec : {0u, 3u})
         for (auto fault :
-             {Fault::None, Fault::Import, Fault::Agc, Fault::Refresh, Fault::Motion, Fault::Submit,
-              Fault::Scanout, Fault::Supersede, Fault::Release, Fault::Stale, Fault::Alias,
-              Fault::NoSubmit, Fault::Timeout, Fault::UnsafeRelease})
+             {Fault::None, Fault::Import, Fault::Outdated, Fault::Agc, Fault::Refresh,
+              Fault::Motion, Fault::Submit, Fault::Scanout, Fault::Supersede, Fault::Release,
+              Fault::Stale, Fault::Alias, Fault::NoSubmit, Fault::Timeout, Fault::UnsafeRelease})
             native_route(codec, fault);
     for (bool hevc : {false, true})
         for (auto mode : {framegen::Mode::Control, framegen::Mode::Hold, framegen::Mode::Redraw})

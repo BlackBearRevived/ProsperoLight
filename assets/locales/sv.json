@@ -664,5 +664,18 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Bilden som Sunshine kodar. Ange TV-utgång under Video.",
   "Draw the same frame twice.": "Ritar samma bild två gånger.",
   "Measure motion without showing predictions.": "Mäter rörelse utan att visa förutsägelser.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "För HDR10 väljer du ”På när det stöds” för HDR i PS5-systemets videoutgång."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "För HDR10 väljer du ”På när det stöds” för HDR i PS5-systemets videoutgång.",
+  "Upscaling": "Uppskalning",
+  "Bilinear": "Bilinjär",
+  "Adaptive luma": "Adaptiv ljusstyrka",
+  "Sharpness": "Skärpa",
+  "Debanding": "Minska färgband",
+  "Split preview": "Delad förhandsvisning",
+  "Bilinear on the left, selected filter on the right.": "Bilinjärt till vänster, valt filter till höger.",
+  "Smooths bands in gradients.": "Jämnar ut band i färgövergångar.",
+  "Next stream": "Nästa ström",
+  "Real": "Verkliga",
+  "Generated": "Genererade",
+  "LS1 Quality": "LS1 Kvalitet",
+  "LS1 Performance": "LS1 Prestanda"
 }

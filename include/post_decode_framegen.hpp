@@ -26,7 +26,8 @@ class NativeSession
     NativeSession &operator=(const NativeSession &) = delete;
     ~NativeSession();
     OpenResult open(const Nv12Pool &pool, const Nv12Frame &first, bool hevc, bool tv_safe,
-                    pyrowave::probe::Mode mode) noexcept;
+                    pyrowave::probe::Mode mode, unsigned out_width = 1920,
+                    unsigned out_height = 1080) noexcept;
     bool active() const
     {
         return impl_ != nullptr;

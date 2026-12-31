@@ -101,7 +101,7 @@ struct NativeSession::Impl
     std::unique_ptr<Stage> generation;
     Refresh refresh;
     probe::Mode mode{probe::Mode::Off};
-    unsigned selected{}, pitch{};
+    unsigned selected{}, pitch{}, source_width{}, source_height{};
     uint32_t epoch{};
     bool owns_output{};
     bool motion_available{};
@@ -112,12 +112,13 @@ struct NativeSession::Impl
 };
 
 OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, bool hevc,
-                               bool tv_safe, probe::Mode mode) noexcept
+                               bool tv_safe, probe::Mode mode, unsigned out_width,
+                               unsigned out_height) noexcept
 {
     if (impl_ || handoff_failed_)
         return OpenResult::Failed;
     if (!pool.contains(first) || mode == probe::Mode::Off || (pool.ten_bit && !hevc) ||
-        !probe::shared_input(pool.width, pool.height, pool.width, pool.height, pool.ten_bit, false,
+        !probe::shared_input(pool.width, pool.height, out_width, out_height, pool.ten_bit, false,
                              mode) ||
         first.pitch != (pool.ten_bit ? 1920u : 2048u) || first.rows != 1088)
         return OpenResult::Unavailable;
@@ -136,12 +137,22 @@ OpenResult NativeSession::open(const Nv12Pool &pool, const Nv12Frame &first, boo
         s.owns_output = true;
         s.mode = mode;
         s.pitch = first.pitch;
+        s.source_width = pool.width;
+        s.source_height = pool.height;
         s.presenter.initialize(pool.width, pool.height, 60, false, pool.hdr, pool.ten_bit, true,
-                               tv_safe, 1, pool.width, pool.height, false,
-                               probe::high_refresh(mode));
+                               tv_safe, 1, out_width, out_height, false, probe::high_refresh(mode),
+                               probe::source_composition(mode));
         s.selected = unsigned(s.presenter.refresh_hz() * 100 + .5);
         const auto extent = s.presenter.output_extent();
-        if (extent.width != pool.width || extent.height != pool.height ||
+#if PROSPEROLIGHT_UPSCALE
+        if (probe::high_refresh(mode) && out_width == 3840 && out_height == 2160 &&
+            probe::matches(probe::Mode::Control, s.selected))
+        {
+            log_line("4K120 unavailable, continuing with real frames at 4K60");
+            s.mode = mode = probe::Mode::Control;
+        }
+#endif
+        if (extent.width != out_width || extent.height != out_height ||
             !probe::matches(mode, s.selected) || ps5_vrr_output_active())
             fail("fixed display mode unavailable");
 #if PROSPEROLIGHT_LSFG
@@ -247,8 +258,8 @@ void NativeSession::Impl::show(const Picture &picture, native_agc_metrics_t hud,
     refresh.observe(sample.dequeue_us, baseline, stage);
     sample.measured_x100 = refresh.measured;
     receipt.refresh_x100 = selected;
-    hud.stream_width = presenter.output_extent().width;
-    hud.stream_height = presenter.output_extent().height;
+    hud.stream_width = source_width;
+    hud.stream_height = source_height;
     hud.output_refresh_x100 = refresh.measured ? refresh.measured : selected;
     hud.mode_refresh_x100 = selected;
     hud.post_decode_active = 1;

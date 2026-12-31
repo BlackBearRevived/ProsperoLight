@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "pyrowave_renderer.hpp"
+#include "upscale_profile.hpp"
 #if PROSPEROLIGHT_LSFG
 #include "ps5_presentation_stats.hpp"
 #endif
@@ -22,7 +23,8 @@ class DecodedPresenter
     void initialize(unsigned width, unsigned height, unsigned fps, bool chroma444, bool hdr,
                     bool ten_bit, bool vsync, bool tv_safe, unsigned pacing,
                     unsigned out_width = 3840, unsigned out_height = 2160,
-                    bool immediate_vrr_flips = false, bool probe_high_refresh = false);
+                    bool immediate_vrr_flips = false, bool probe_high_refresh = false,
+                    bool source_composition = false);
     VideoFrameTiming present(void (*before_present)(void *) = nullptr, void *context = nullptr,
                              bool wait_for_prepared = true, bool repeat = false,
                              bool (*admit_repeat)(void *) = nullptr,
@@ -68,14 +70,26 @@ class DecodedPresenter
         }
     } midpoint;
 #endif
+#if PROSPEROLIGHT_UPSCALE
+    // Only change the requested profile before opening a display.
+    bool set_upscale_profile(UpscaleProfile profile)
+    {
+        if (swapchain_ || profile.sharpness > 100)
+            return false;
+        profile_override_ = true;
+        profile_ = profile;
+        return true;
+    }
+    const UpscaleProfile *active_upscale_profile() const;
+#endif
     void update_hud(const native_agc_metrics_t *metrics, bool enabled)
     {
-        renderer_.display_signal = display_.signal();
-        renderer_.update_hud(metrics, enabled);
+        display_renderer_->display_signal = display_.signal();
+        display_renderer_->update_hud(metrics, enabled);
     }
     bool hud_visible() const
     {
-        return renderer_.hud_visible();
+        return display_renderer_->hud_visible();
     }
     double refresh_hz() const
     {
@@ -106,6 +120,12 @@ class DecodedPresenter
     VulkanContext &c_;
     std::unique_ptr<Output> output_;
     PyroWaveRenderer renderer_;
+    PyroWaveRenderer *display_renderer_ = &renderer_;
+#if PROSPEROLIGHT_UPSCALE
+    bool profile_override_{};
+    UpscaleProfile profile_{};
+    std::shared_ptr<struct OutputScaler> scaler_;
+#endif
 
   private:
     virtual void open_source(unsigned width, unsigned height, bool chroma444, bool ten_bit) = 0;

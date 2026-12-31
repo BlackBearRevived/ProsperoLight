@@ -1,12 +1,14 @@
 # Native LSFG 2× for a 60 FPS stream
 
+For [4K output](USER_GUIDE.md#4k-upscaling), use an optional spatial filter alone at 60 Hz or combine it with LSFG or Hold at 120 Hz. Both settings default to Off.
+
 [Issue #189](https://github.com/BlackBearRevived/ProsperoLight/issues/189) now uses LSFG as the main post-decode experiment. It runs on the PS5 and shares the presentation path across PyroWave, H.264 and HEVC. It needs no changes to the game, host, Vibepollo or transport. Standard Vulkan builds include the [Video choices](USER_GUIDE.md#frame-generation). The saved per-PC preference starts Off.
 
 For gameplay, try **LSFG Quality** first and **LSFG Performance** second. Without the DLL, start with **Hold**. It does not generate pictures. See the [recommended order](USER_GUIDE.md#recommended-order) for the other options.
 
 ## Compatibility
 
-These are the supported inputs for the shared presenter. **Off** keeps normal codec presentation. Select **1080p60**, **4:2:0**, matching 1080p output, **Paced** and **V-Sync**. Use fixed 120 Hz for all active modes. A per-game override can change eligibility.
+These are the supported inputs for the shared presenter. **Off** disables interpolation. A separate 4K filter can still process real frames at 60 Hz. Select **1080p60**, **4:2:0**, matching 1080p output (or explicit 4K for Hold and LSFG), **Paced** and **V-Sync**. Use fixed 120 Hz for all active modes. A per-game override can change eligibility.
 
 | Stream | Hold, Redraw | Shadow, Predict | LSFG Performance, Quality |
 | --- | --- | --- | --- |
@@ -16,6 +18,8 @@ These are the supported inputs for the shared presenter. **Off** keeps normal co
 | 4:4:4, other resolutions, other source rates, Unpaced, Paced+VRR or V-Sync off | Inactive | Inactive | Inactive |
 
 The launcher skips unavailable selections. A stream that cannot start LSFG continues with real pictures. A 120 Hz TV signal alone cannot establish that LSFG generated pictures. Check the [console results](#hdr10-gameplay-results) for how to read the counters.
+
+LS1 Quality and Performance are optional spatial filters under Picture calibration. They use the same private DLL plus a [separate LS1 cache](UPSCALING.md#optional-ls1-setup). LSFG alone does not require the cache.
 
 ## Private resource file
 

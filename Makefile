@@ -84,6 +84,32 @@ lsfg-source:
 	@python3 tools/pyrowave/prepare-lsfg.py "$(EDEN_ARCHIVE)"
 app: lsfg-source
 endif
+# Include the picker with filters off by default. Explicit profiles are for developer builds.
+UPSCALE ?= $(if $(filter 1,$(LSFG)),auto,off)
+ifneq ($(UPSCALE),off)
+ifneq ($(LSFG),1)
+$(error UPSCALE requires LSFG=1)
+endif
+UPSCALE_ID_auto := 0
+UPSCALE_ID_linear := 1
+UPSCALE_ID_cas := 2
+UPSCALE_ID_fsr := 3
+UPSCALE_ID_luma := 4
+UPSCALE_ID := $(UPSCALE_ID_$(UPSCALE))
+ifeq ($(UPSCALE_ID),)
+$(error UPSCALE must be off, auto, linear, cas, fsr or luma)
+endif
+UPSCALE_SHARPNESS ?= 50
+UPSCALE_DEBAND ?= 0
+APP_DEFINITIONS += PROSPEROLIGHT_UPSCALE=1 PROSPEROLIGHT_UPSCALE_DEFAULT=$(UPSCALE_ID) \
+                   PROSPEROLIGHT_UPSCALE_SHARPNESS=$(UPSCALE_SHARPNESS) \
+                   PROSPEROLIGHT_UPSCALE_DEBAND=$(UPSCALE_DEBAND)
+.PHONY: upscale-source
+upscale-source:
+	@python3 tools/deps.py fetch --group upscale
+	@python3 tools/pyrowave/prepare-upscale.py
+app: upscale-source
+endif
 ifeq ($(POST_DECODE_FRAMEGEN),1)
 ifneq ($(PYROWAVE),1)
 $(error POST_DECODE_FRAMEGEN=1 requires the Vulkan stack built by PYROWAVE=1)
@@ -286,7 +312,9 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		$(HOST_CCACHE) $(HOST_CXX) -std=c++20 -O2 -pthread \
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
-		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
+		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -DPROSPEROLIGHT_PYROWAVE_PROBE=1 \
+			-DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1 -DPROSPEROLIGHT_UPSCALE=1 \
+			-pthread -Iinclude -Isrc \
 			-Ithird_party/moonlight-common-c/src \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
@@ -559,6 +587,8 @@ help:
 	  'Diagnostics:         LAN_TELEMETRY=1 enables the optional port-8767 development sink' \
 	  '                     POST_DECODE_FRAMEGEN=1 enables 1080p60 4:2:0 frame generation' \
 	  '                     LSFG=0 omits LSFG while keeping the other frame generation modes' \
+	  '                     UPSCALE=off omits 4K upscaling. auto, linear, cas, fsr or luma set its default' \
+	  '                     UPSCALE_SHARPNESS=0..100 and UPSCALE_DEBAND=0|1 set the default adjustments' \
 	  '                     PYROWAVE_PROBE=1 adds 60/120 Hz tests and predictive pans' \
 	  'Deploy variables:    FTP_PORT=2121, DEPLOY_DRY_RUN=0|1' \
 	  'Local defaults:      Copy .env.example to the ignored .env file' \

@@ -368,7 +368,7 @@ Press **Options** from PCs, Games or About to open Settings. Move with the D-pad
 
 | Left | Center | Right |
 | --- | --- | --- |
-| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, live test pattern and HDR tone mapping |
+| **Stream quality** · Resolution, FPS, codec, bitrate, HDR and chroma | **Video** · TV output, picture size, pacing, V-Sync, VRR and frame generation | **Picture calibration** · SDR adjustments, test pattern, HDR tone mapping and upscaling |
 | **Audio** · Channels, menu sounds and microphone | **Controller** · Speaker volume, battery and stream shortcuts | **PC settings** · Network, display matching, host options and PC commands |
 | **Decoder** · Native pipeline, CPU cores and buffering | **Diagnostics** · Statistics, graphs and logs | **General** · Language, console name and profiles (when available) |
 
@@ -378,12 +378,37 @@ Use **Up/Down** to choose a row and **Left/Right** to adjust its value. **Cross*
 
 **Circle** closes a prompt, returns from a topic to its tile, then returns from the grid to the tab you came from. Reopening a topic restores the last available row. **L1/R1** switch tabs. **Reset picture**, **Reset PC settings** and **Reset PC command options** all start on **Cancel**. Picture reset restores the four SDR adjustments for every PC.
 
+### 4K upscaling
+
+**Upscaling** and **Frame generation** both start **Off**. Upscaling changes picture detail. Frame generation changes motion. You can use either one alone or combine them. The PC still sends the resolution and FPS selected in **Stream quality**.
+
+1. Select a PC and turn **PC settings → Match PS5 display** off. Choose **1080p**, **60 FPS**, **4:2:0** and **HDR Off** under **Stream quality**.
+2. In **Video**, choose **4K** explicitly for **TV output**, **Paced** and **V-Sync On**. Keep VRR off. **Match stream** would send 1080p to the TV. Choose **Frame generation** from the table below.
+3. Open **Picture calibration → Upscaling**. Start at **Sharpness 50**, with **Debanding** and **Split preview** off. Reconnect to apply changes.
+4. Check **Detailed** statistics for the actual filter, resolution, refresh rate and generated FPS. A 120 Hz signal can include repeated pictures.
+
+| Goal with a 1080p60 stream | TV output | Frame generation | Upscaling |
+| --- | --- | --- | --- |
+| Leave scaling to the display chain | Match stream | Off | Off |
+| Sharper picture on a 4K60 TV or avoid interpolation delay | 4K | Off | LS1 Quality or AMD FSR 1 |
+| Bandwidth limits the PC to 1080p60 and the TV supports 4K120 | 4K | LSFG Quality | LS1 Quality, then LS1 Performance if needed |
+| Fixed 4K120 without private files or interpolation | 4K | Hold | AMD FSR 1 or Adaptive luma |
+| Smoother motion at matching 1080p120 | 1080p | LSFG Quality | Off |
+
+For **8-bit SDR**, try **LS1 Quality**, **LS1 Performance**, then **AMD FSR 1** in that order. The first two were the favorites in a [PS5 comparison](UPSCALING.md#ps5-comparison). Both need your own supported `Lossless.dll` and a [prepared LS1 cache](UPSCALING.md#optional-ls1-setup). **AMD FSR 1** is the first choice without those files. Try **Adaptive luma** for lower GPU cost, or **Bilinear** as a comparison. **Off** skips the optional filter. A 1080p picture still has to fill a 4K output. With LSFG at 4K that final resize uses bilinear sampling.
+
+**LSFG** needs the DLL alone and adds interpolation delay. Try LSFG Performance if motion processing falls behind. **Hold** keeps real pictures on screen at 120 Hz without creating intermediate pictures. **Redraw**, **Shadow** and **Predict** require 1080p output. See [frame generation](#frame-generation) for the trade-offs.
+
+**Sharpness** changes in steps of 25 for LS1 and five for FSR 1 and Adaptive luma. At zero, FSR 1 still reconstructs edges. Turn **Debanding** on for visible steps in gradients. **Split preview** shows bilinear on the left and your filter on the right. Turn it off for normal play. These adjustments are unavailable with Off and Bilinear.
+
+The upscaling profile applies across PCs for your user. A grayed-out row means you should check steps 1 and 2. HEVC and PyroWave **10-bit SDR** support FSR 1, Adaptive luma and Bilinear. **HDR10** offers Off and Bilinear. An unavailable saved enhancement falls back to Bilinear until you restore a compatible signal or select another filter. See [compatibility and fallback](UPSCALING.md#processing-and-fallback).
+
 ### Frame generation
 
 Select the PC you want to play on, then open **Settings → Video → Frame generation**. The default is **Off**. The choice is saved for that PC and takes effect at the next connection. **Reset PC settings** clears it. The Video page also contains the settings previously under Display & VRR.
 
 1. In **Stream quality**, choose 1080p, 60 FPS and 4:2:0. For the first test, use HDR Off (8-bit SDR). The PC still sends 60 FPS.
-2. In **Video**, set output to 1080p or Match stream, frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
+2. In **Video**, set output to 1080p or Match stream (or [explicit 4K](#4k-upscaling) for Hold and LSFG), frame pacing to Paced and V-Sync to On. Use fixed 120 Hz output on the PS5 and TV. Leave VRR off.
 3. Choose a mode below. If a game overrides a required stream setting or the negotiated format is incompatible, generation stays inactive. Your saved preference remains available for other games.
 
 #### Recommended order
@@ -399,7 +424,7 @@ Start with **LSFG Quality** for a game that sustains 60 FPS. Try the choices bel
 | 5 | **Predict (experimental)** | Try generated motion without a DLL on 8-bit SDR. Uses past pictures and skips uncertain predictions. Abrupt motion can look uneven. |
 | 6 | **120 Hz Redraw** | Troubleshooting option. Draws the same picture twice to check how the second draw affects pacing. |
 
-**Off** is the default. Choose it to return to standard playback, including for VRR, 4:4:4 or higher resolutions. Only LSFG and Predict generate new pictures.
+**Off** is the default. It disables generation while leaving [upscaling](#4k-upscaling) available at 4K60. Turn both settings off for standard playback. Only LSFG and Predict generate new pictures.
 
 Both LSFG modes use the same scheduler and full-size output. They need the next decoded picture to generate the midpoint. Expect roughly one extra 120 Hz refresh (8.3 ms) plus processing compared with Hold. Performance uses the current interpolation and recovery code with a smaller motion field.
 
@@ -445,6 +470,7 @@ The shared presenter runs after PyroWave, H.264 or HEVC decoding. See the [PS5 g
 | **Microphone passthrough / volume** | Off by default. Sends your microphone (the controller's, or a headset's) to the PC as the DualSense microphone; needs a Vibepollo host with controller microphone support. Volume is 0–200%, 100% by default, limited instead of clipping. The stream menu's Settings can also mute it for that stream |
 | **Send battery to PC** | On by default. Shows the DualSense battery level and charging state on the PC; see [Controller battery](#controller-battery). Off sends an unknown battery |
 | **Picture calibration** | Brightness, contrast, saturation and color temperature of the streamed picture, for every codec in SDR (HDR streams are left unchanged). Selecting one of these rows shows a test pattern beside the settings: make the dark boxes (except the first) just visible with Brightness and the bright boxes (except the last) with Contrast. Applies from the next stream |
+| **Upscaling / sharpness / debanding / split preview** | Off by default. Scales a 1080p60 stream to 4K output on the PS5; see [4K upscaling](#4k-upscaling). Saved per user and applies from the next stream |
 | **HDR tone mapping / TV peak brightness** | Off by default. Rolls off HDR highlights brighter than the TV can show; see [HDR tone mapping](PERFORMANCE_GUIDE.md#hdr-tone-mapping). Applies from the next stream |
 | **Language / menu sounds** | Console-language or manual localization; interface sounds on/off |
 | **Show statistics at stream start** | Off by default. Touchpad + R1 cycles statistics for the current stream. |

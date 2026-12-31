@@ -109,6 +109,10 @@ enum FormId
     kHostReconnect,
     kHostAutoBitrate,
     kFrameGeneration,
+    kUpscale,
+    kSharpness,
+    kDeband,
+    kSplitPreview,
     // The rows of one game's settings, in a form of their own.
     kGameResolution,
     kGameFrameRate,

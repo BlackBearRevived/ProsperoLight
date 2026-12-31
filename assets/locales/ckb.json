@@ -664,5 +664,18 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "وێنەکە Sunshine کۆدی دەکات. دەرچوونی تەلەفزیۆن لە ڤیدیۆ ڕێک بخە.",
   "Draw the same frame twice.": "هەمان فرەیم دوو جار دەکێشێت.",
   "Measure motion without showing predictions.": "جووڵە دەپێوێت بەبێ پیشاندانی پێشبینی.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "بۆ HDR10، لە ڕێکخستنەکانی دەرچووی ڤیدیۆی PS5، HDR بخەرە سەر «چالاک کاتێک پشتگیری دەکرێت»."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "بۆ HDR10، لە ڕێکخستنەکانی دەرچووی ڤیدیۆی PS5، HDR بخەرە سەر «چالاک کاتێک پشتگیری دەکرێت».",
+  "Upscaling": "گەورەکردنی وێنە",
+  "Bilinear": "دووهێڵی",
+  "Adaptive luma": "ڕووناکی گونجاو",
+  "Sharpness": "تیژی",
+  "Debanding": "لابردنی هێڵەکان",
+  "Split preview": "پێشبینینی دووبەشی",
+  "Bilinear on the left, selected filter on the right.": "دووهێڵی لە چەپ، پاڵاوتنی هەڵبژێردراو لە ڕاست.",
+  "Smooths bands in gradients.": "هێڵەکانی گۆڕانی ڕەنگ نەرم دەکات.",
+  "Next stream": "پەخشی داهاتوو",
+  "Real": "ڕاستەقینە",
+  "Generated": "دروستکراو",
+  "LS1 Quality": "LS1 کوالێتی",
+  "LS1 Performance": "LS1 کارایی"
 }

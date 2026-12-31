@@ -227,13 +227,16 @@ class DepsToolTests(unittest.TestCase):
                          "archives are left out unless bundle is set")
         self.assertFalse(any("/.git/" in name for name in names))
 
-    def test_bundle_rejects_tracked_private_dll(self):
-        (self.repo / "LOSSLESS.DLL").write_bytes(b"fixture")
-        git(self.repo, "add", "-f", "LOSSLESS.DLL")
-        result = self.deps("bundle", "dist/private.tar.gz", check=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("private Lossless.dll", result.stderr)
-        self.assertFalse((self.repo / "dist/private.tar.gz").exists())
+    def test_bundle_rejects_tracked_private_files(self):
+        for name, label in (("LOSSLESS.DLL", "Lossless.dll"), ("ls1.BIN", "LS1.bin")):
+            with self.subTest(name=name):
+                (self.repo / name).write_bytes(b"fixture")
+                git(self.repo, "add", "-f", name)
+                result = self.deps("bundle", "dist/private.tar.gz", check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"private {label}", result.stderr)
+                self.assertFalse((self.repo / "dist/private.tar.gz").exists())
+                git(self.repo, "rm", "-q", "-f", name)
 
     def test_manifest_validation(self):
         self.manifest["dependencies"][0]["commit"] = "abc"

@@ -664,5 +664,18 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Зображення, яке кодує Sunshine. Вихід на ТБ налаштуйте в розділі «Відео».",
   "Draw the same frame twice.": "Двічі відтворює той самий кадр.",
   "Measure motion without showing predictions.": "Вимірює рух без показу прогнозу.",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Для HDR10 у налаштуваннях відеовиходу PS5 виберіть для HDR «Увімкнути за наявності підтримки»."
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "Для HDR10 у налаштуваннях відеовиходу PS5 виберіть для HDR «Увімкнути за наявності підтримки».",
+  "Upscaling": "Масштабування",
+  "Bilinear": "Білінійне",
+  "Adaptive luma": "Адаптивна яскравість",
+  "Sharpness": "Різкість",
+  "Debanding": "Усунення смуг",
+  "Split preview": "Розділений перегляд",
+  "Bilinear on the left, selected filter on the right.": "Ліворуч білінійний фільтр, праворуч вибраний.",
+  "Smooths bands in gradients.": "Згладжує смуги на градієнтах.",
+  "Next stream": "Наступна трансляція",
+  "Real": "Справжні",
+  "Generated": "Створені",
+  "LS1 Quality": "LS1 Якість",
+  "LS1 Performance": "LS1 Швидкість"
 }

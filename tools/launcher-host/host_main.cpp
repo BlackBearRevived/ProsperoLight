@@ -29,6 +29,8 @@
 #include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
+#include "upscale_preferences.hpp"
+#include "lsfg_install.hpp"
 #include "video_calibration.hpp"
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
@@ -61,6 +63,24 @@
 #include <set>
 #include <unistd.h>
 #include <vector>
+
+// Exercise both private-file states without reading or packaging a Steam file.
+static bool private_models;
+extern "C" int __real_stat(const char *, struct stat *);
+extern "C" int __wrap_stat(const char *name, struct stat *info)
+{
+    namespace location = prosperolight::postdecode::lsfg;
+    if (private_models &&
+        (!std::strcmp(name, location::dll) || !std::strcmp(name, location::ls1_cache)))
+    {
+        *info = {};
+        info->st_mode = S_IFREG;
+        info->st_size =
+            !std::strcmp(name, location::dll) ? location::file_bytes : location::ls1_bytes;
+        return 0;
+    }
+    return __real_stat(name, info);
+}
 
 namespace
 {
@@ -1709,6 +1729,33 @@ int main(int argc, char **argv)
             moonlight_config_t layout{};
             expect(moonlight_config_load(&layout) && layout.host_count, "layout has a PC");
             layout.stream_fps = 60;
+#if PROSPEROLIGHT_UPSCALE
+            {
+                auto video = layout;
+                auto &pc = video.hosts[video.selected_host];
+                auto saved = prosperolight::host_preferences(&pc);
+                auto hold = saved;
+                hold.frame_generation = 1;
+                hold.match_ps5_display = false;
+                video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+                video.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+                video.hdr_enabled = MOONLIGHT_HDR_OFF;
+                video.chroma_sampling = MOONLIGHT_CHROMA_420;
+                video.vsync_enabled = 1;
+                expect(prosperolight::host_preferences_save(pc, hold) &&
+                           moonlight::save_presentation_mode(1) && prosperolight::hdr::save({}) &&
+                           prosperolight::upscaling::save({UpscaleProfile::Luma, 100, true, true}),
+                       "layout upscaling profile");
+                session(("layout-upscale-" + locale).c_str(),
+                        {settings, right, right, enter, down, down, down, down, down, down,
+                         picture("row-filter"), down, picture("row-sharpness"), down,
+                         picture("row-deband"), down, picture("row-preview"), leave, leave},
+                        "", &video);
+                expect(prosperolight::host_preferences_save(pc, saved) &&
+                           prosperolight::upscaling::save({}),
+                       "restore layout profile");
+            }
+#endif
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
             layout.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
             layout.hdr_enabled = MOONLIGHT_HDR_ON;
@@ -3533,6 +3580,47 @@ int main(int argc, char **argv)
                 {settings, right, enter, down, down, down, down, right, leave, leave}, "", &video);
         expect(prosperolight::host_preferences(&pc).frame_generation == 1,
                "HDR keeps 120 Hz Hold selectable");
+#if PROSPEROLIGHT_UPSCALE
+        namespace filters = prosperolight::upscaling;
+        auto tone = prosperolight::hdr::load();
+        expect(prosperolight::hdr::save({}) && filters::save({}), "reset filter fixture");
+        video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        auto standalone = prosperolight::host_preferences(&pc);
+        standalone.frame_generation = 0;
+        expect(prosperolight::host_preferences_save(pc, standalone), "disable frame generation");
+        session("upscale", {settings, right, right,          enter, down,
+                            down,     down,  down,           down,  down,
+                            right,    right, picture("fsr"), down,  right,
+                            down,     enter, down,           enter, picture("preview"),
+                            leave,    leave},
+                "", &video);
+        const UpscaleProfile selected{UpscaleProfile::Fsr, 55, true, true};
+        expect(filters::load() == selected, "save FSR, sharpness, debanding and preview");
+        expect(!prosperolight::host_preferences(&pc).frame_generation,
+               "standalone upscaling keeps frame generation off");
+        video.hdr_enabled = MOONLIGHT_HDR_ON;
+        session("upscale-hdr",
+                {settings, right, right, enter, down, down, down, down, down, down,
+                 picture("bilinear"), leave, leave},
+                "", &video);
+        expect(filters::load() == selected, "HDR preserves the SDR filter");
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        private_models = true;
+        session("upscale-ls1",
+                {settings, right, right, enter, down, down, down, down, down, down, right, right,
+                 picture("quality"), right, picture("performance"), down, right, leave, leave},
+                "", &video);
+        const UpscaleProfile ls1{UpscaleProfile::Ls1Performance, 75, true, true};
+        expect(filters::load() == ls1, "both LS1 choices use 25-point sharpness steps");
+        private_models = false;
+        session("upscale-no-cache",
+                {settings, right, right, enter, down, down, down, down, down, down,
+                 picture("fallback"), leave, leave},
+                "", &video);
+        expect(filters::load() == ls1, "absent private data preserves LS1 choice");
+        expect(prosperolight::hdr::save(tone) && filters::save({}), "restore picture fixture");
+#endif
         expect(prosperolight::host_preferences_save(pc, saved) &&
                    moonlight::save_presentation_mode(pacing),
                "restore video preferences");

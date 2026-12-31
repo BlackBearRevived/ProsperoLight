@@ -664,5 +664,18 @@
   "The picture Sunshine encodes. Set the TV output in Video.": "Sunshineがエンコードする映像です。テレビ出力は「映像」で設定します。",
   "Draw the same frame twice.": "同じフレームを2回描画します。",
   "Measure motion without showing predictions.": "予測を表示せずに動きを計測します。",
-  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 を使うには、PS5 の映像出力で HDR を「対応時のみオン」に設定してください。"
+  "For HDR10, set HDR to “On When Supported” in PS5 video output settings.": "HDR10 を使うには、PS5 の映像出力で HDR を「対応時のみオン」に設定してください。",
+  "Upscaling": "アップスケーリング",
+  "Bilinear": "バイリニア",
+  "Adaptive luma": "適応型輝度",
+  "Sharpness": "シャープネス",
+  "Debanding": "バンディング軽減",
+  "Split preview": "分割プレビュー",
+  "Bilinear on the left, selected filter on the right.": "左はバイリニア、右は選択したフィルターです。",
+  "Smooths bands in gradients.": "グラデーションの縞を滑らかにします。",
+  "Next stream": "次回の配信",
+  "Real": "実フレーム",
+  "Generated": "生成フレーム",
+  "LS1 Quality": "LS1 画質",
+  "LS1 Performance": "LS1 パフォーマンス"
 }

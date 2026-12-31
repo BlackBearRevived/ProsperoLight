@@ -26,4 +26,14 @@ inline bool installed()
     };
     return stat(dll, &info) == 0 && S_ISREG(info.st_mode) && info.st_size == file_bytes;
 }
+inline constexpr char ls1_cache[] = "/data/prosperolight/lossless/LS1.bin";
+inline constexpr uint32_t ls1_bytes = 484644;
+inline bool ls1_installed()
+{
+    struct stat info
+    {
+    };
+    return installed() && stat(ls1_cache, &info) == 0 && S_ISREG(info.st_mode) &&
+           info.st_size == ls1_bytes;
+}
 } // namespace prosperolight::postdecode::lsfg

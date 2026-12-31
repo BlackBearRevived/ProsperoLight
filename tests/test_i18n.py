@@ -14,6 +14,19 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 class I18nTests(unittest.TestCase):
+    def test_upscaling_settings_and_statistics(self):
+        keys = ["Off", "LS1 Quality", "LS1 Performance", "Upscaling", "Bilinear", "Adaptive luma", "Sharpness", "Debanding",
+                "Split preview", "Bilinear on the left, selected filter on the right.",
+                "Smooths bands in gradients.", "Next stream", "Real", "Generated"]
+        for directory in ("assets/locales", "assets/locales/rendered"):
+            catalogs = list((ROOT / directory).glob("*.json"))
+            self.assertEqual(len(catalogs), 31)
+            for path in catalogs:
+                catalog = json.loads(path.read_text())
+                labels = [catalog[key].strip() for key in keys]
+                self.assertTrue(all(labels), path.name)
+                self.assertEqual(len(set(labels)), len(labels), path.name)
+
     def test_frame_generation_choices(self):
         keys = ["Frame generation", "Hold frame", "Predict (experimental)",
                 "LSFG Performance", "LSFG Quality", "Draw the same frame twice.", "Measure motion without showing predictions.",

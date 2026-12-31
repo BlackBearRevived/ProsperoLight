@@ -12,6 +12,14 @@
 #include "moonlight_performance.hpp"
 #include "hdr_output.hpp"
 
+#if PROSPEROLIGHT_UPSCALE
+struct UpscaleStats
+{
+    unsigned filter, sharpness, deband, preview;
+    unsigned real_us, midpoint_us, generated_fps_x100;
+};
+#endif
+
 struct NativeAgcPerformance
 {
     moonlight::TimingHistogram prepare, cache_flush, submit, overlay;
@@ -105,6 +113,9 @@ typedef struct native_agc_metrics
 #if PROSPEROLIGHT_PYROWAVE_PROBE
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     uint32_t post_decode_active;
+#if PROSPEROLIGHT_UPSCALE
+    UpscaleStats upscale;
+#endif
 #endif
     char pyrowave_probe[96]; ///< Developer build only, detailed statistics card.
 #endif

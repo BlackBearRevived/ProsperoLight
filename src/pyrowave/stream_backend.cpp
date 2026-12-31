@@ -1571,7 +1571,7 @@ int submit(PDECODE_UNIT unit)
         session->high_water = std::max(session->high_water, session->queue.size());
     }
     session->wake.notify_one();
-    // The socket is not drained while this runs. Only this thread writes the maximum.
+    // Packets wait in the receive ring while this runs. Only this thread writes the maximum.
     const uint64_t submit_us = now_us() - submit_started;
     session->submit_total_us += submit_us;
     if (submit_us > session->submit_max_us.load(std::memory_order_relaxed))
@@ -1606,6 +1606,12 @@ void cleanup()
                                      : 0),
             (unsigned long long)session->submit_max_us.load(),
             (unsigned long long)session->allocation_failures.load());
+        LI_VIDEO_RECEIVE_STATS ring{};
+        if (LiGetVideoReceiveStats(&ring))
+            log_line("PyroWave receive ring: packets=%llu capacity=%u high_water=%u "
+                     "overflow_packets=%llu wait_max_us=%llu",
+                     (unsigned long long)ring.packets, ring.capacity, ring.highWater,
+                     (unsigned long long)ring.overflowPackets, (unsigned long long)ring.maxWaitUs);
         last_tally = session->tally.tally;
         requested_hdr = false;
         session->backend.reset();

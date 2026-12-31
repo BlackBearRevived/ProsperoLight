@@ -13,13 +13,13 @@ COMMON = ROOT / 'third_party/moonlight-common-c'
 
 # The real depacketizer and its real queue, fed whole frames on a fake clock.
 DEPACKETIZER = r"""
-#undef NDEBUG
 #include "Limelight-internal.h"
-#include <assert.h>
 static uint64_t now_us = 1000000;
 static uint64_t test_clock(void) { return now_us; }
 #define PltGetMicroseconds test_clock
 #include "VideoDepacketizer.c"
+#undef NDEBUG // Limelight-internal.h defines it
+#include <assert.h>
 
 int NegotiatedVideoFormat, AppVersionQuad[4];
 STREAM_CONFIGURATION StreamConfig;
@@ -149,9 +149,9 @@ int main(void) {
 """
 
 LOSS_TEST = r"""
-#undef NDEBUG
-#include <assert.h>
 #include "VideoStream.c"
+#undef NDEBUG // Limelight-internal.h defines it
+#include <assert.h>
 int main(void) {
     struct { RTP_PACKET rtp; char extension[4]; NV_VIDEO_PACKET video; } packet = {0};
     int length = sizeof(packet), dropped = 0;
@@ -196,7 +196,8 @@ class LossRecoveryPatchTests(unittest.TestCase):
             subprocess.run([str(p / 'check')], check=True, timeout=30)
 
     def test_each_method_recovers_and_falls_back_to_a_keyframe(self):
-        self.run_c(DEPACKETIZER, 'LinkedBlockingQueue.c', 'ByteBuffer.c', 'Platform.c')
+        self.run_c(DEPACKETIZER, 'LinkedBlockingQueue.c', 'ByteBuffer.c', 'Platform.c',
+                   'VideoPacketRing.c')
 
     def test_loss_test_discards_half_of_one_frame_in_n(self):
         self.run_c(LOSS_TEST)

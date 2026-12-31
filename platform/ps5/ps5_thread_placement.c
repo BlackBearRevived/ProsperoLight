@@ -32,6 +32,7 @@ int cpuset_setaffinity(int level, int which, int64_t id, size_t setsize, const c
 #define PS5_CPUSET_BYTES 8u
 
 static _Atomic uint64_t receive_mask;
+static _Atomic uint64_t assemble_mask;
 static _Atomic uint64_t audio_mask;
 static _Atomic uint64_t other_mask;
 static _Atomic uint32_t applied_count;
@@ -79,6 +80,7 @@ void ps5_thread_placement_configure(const ps5_thread_placement_t *placement)
     atomic_store(&applied_count, 0);
     atomic_store(&failed_count, 0);
     atomic_store(&receive_mask, placement ? placement->receive : 0);
+    atomic_store(&assemble_mask, placement ? placement->assemble : 0);
     atomic_store(&audio_mask, placement ? placement->audio : 0);
     atomic_store(&other_mask, placement ? placement->other : 0);
 }
@@ -95,6 +97,8 @@ void ps5_thread_placement_apply_name(const char *name)
 
     if (receive)
         mask = atomic_load(&receive_mask);
+    else if (name && strcmp(name, "VideoAssemble") == 0)
+        mask = atomic_load(&assemble_mask);
     else if (name && strncmp(name, "Audio", 5) == 0)
         mask = atomic_load(&audio_mask);
     if (!mask)

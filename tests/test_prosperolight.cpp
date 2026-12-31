@@ -109,6 +109,34 @@ static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
               1000);
 }
 
+#if PROSPEROLIGHT_UPSCALE
+TEST(Performance, HudFitsEveryUpscalingRowAtEverySize)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 1;
+    metrics.rendering_fps_x100 = 5994;
+    metrics.upscale = {UpscaleProfile::Ls1Performance, 100, 1, 1, 12345, 12345, 5994};
+    const auto base_height = [&]
+    {
+        return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
+                                        stream_overlay::kHudCardWidth);
+    };
+    for (unsigned size = 0; size < stream_panel::StatisticsSizeCount; ++size)
+    {
+        SCOPED_TRACE(size);
+        stream_panel::set_statistics_layout(stream_panel::StatisticsDetailed, uint8_t(size));
+        expect_hud_draws(metrics, 0);
+        // A larger size falls back to a smaller one. The smallest must hold every row.
+        EXPECT_LE(base_height(), float(stream_overlay::kHudMaxHeight));
+    }
+    stream_panel::set_statistics_layout(stream_panel::StatisticsDetailed,
+                                        stream_panel::StatisticsSmall);
+    const float full = base_height();
+    metrics.upscale = {};
+    EXPECT_GT(full, base_height());
+}
+#endif
+
 TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
 {
     char line[256];

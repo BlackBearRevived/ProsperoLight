@@ -751,7 +751,7 @@ std::string summary(const ui::Form &form, const SettingsMenu &menu, int tile, bo
     case SettingsMenu::picture:
     {
 #if PROSPEROLIGHT_UPSCALE
-        if (!form.row(kUpscale)->disabled)
+        if (!form.row(kUpscale)->disabled && form.choice_index(kUpscale) != 0)
             return "4K" + sep + form.choice_text(kUpscale);
 #endif
         const bool custom =

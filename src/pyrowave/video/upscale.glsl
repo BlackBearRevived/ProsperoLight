@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: MIT
+// ProsperoLight - Spatial filter passes for the 4K output.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Appended to yuv.frag's interface. Binding zero is the resolved RGB picture.
 #ifdef EASU_FINAL
 #define EASU 1

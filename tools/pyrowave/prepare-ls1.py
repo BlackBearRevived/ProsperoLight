@@ -6,6 +6,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 
@@ -46,6 +47,11 @@ def main():
     args = parser.parse_args()
     if Path(__file__).resolve().parents[2] in args.output.resolve().parents:
         parser.error("Store your private cache outside the checkout")
+    if args.output.exists():
+        parser.error(f"{args.output} already exists. Remove it or choose another name.")
+    for tool in ("vkd3d-compiler", "spirv-val"):
+        if not shutil.which(tool):
+            parser.error(f"{tool} was not found on PATH")
     data = args.dll.read_bytes()
     if hashlib.sha256(data).hexdigest() != DLL:
         parser.error("Expected Lossless.dll 3.2.2.0")

@@ -312,7 +312,9 @@ $(HOST_UNIT_TEST): include/host_session_exit.hpp include/idle_disconnect.hpp \
 		$(HOST_CCACHE) $(HOST_CXX) -std=c++20 -O2 -pthread \
 			-isystem "$$gtest/googletest/include" -I"$$gtest/googletest" \
 			-c "$$gtest/googletest/src/gtest_main.cc" -o $(@D)/gtest-main.o; \
-		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -pthread -Iinclude -Isrc \
+		$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -DPROSPEROLIGHT_PYROWAVE_PROBE=1 \
+			-DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1 -DPROSPEROLIGHT_UPSCALE=1 \
+			-pthread -Iinclude -Isrc \
 			-Ithird_party/moonlight-common-c/src \
 			-isystem "$$gtest/googletest/include" \
 			tests/test_prosperolight.cpp src/moonlight_config.cpp src/moonlight_discovery.cpp \
@@ -585,6 +587,8 @@ help:
 	  'Diagnostics:         LAN_TELEMETRY=1 enables the optional port-8767 development sink' \
 	  '                     POST_DECODE_FRAMEGEN=1 enables 1080p60 4:2:0 frame generation' \
 	  '                     LSFG=0 omits LSFG while keeping the other frame generation modes' \
+	  '                     UPSCALE=off omits 4K upscaling. auto, linear, cas, fsr or luma set its default' \
+	  '                     UPSCALE_SHARPNESS=0..100 and UPSCALE_DEBAND=0|1 set the default adjustments' \
 	  '                     PYROWAVE_PROBE=1 adds 60/120 Hz tests and predictive pans' \
 	  'Deploy variables:    FTP_PORT=2121, DEPLOY_DRY_RUN=0|1' \
 	  'Local defaults:      Copy .env.example to the ignored .env file' \

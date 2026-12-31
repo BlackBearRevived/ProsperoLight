@@ -1,15 +1,12 @@
-// SPDX-License-Identifier: MIT
+// ProsperoLight - Spatial scaling from the 1080p picture to the 4K output.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "ls1_scaler.hpp"
 #include "pyrowave_renderer.hpp"
 #include "upscale_profile.hpp"
 #include <algorithm>
 #include <memory>
-namespace pl_ls1
-{
-class Scaler;
-std::shared_ptr<Scaler> create(VulkanContext &, VkImageView &, UpscaleProfile);
-void record(Scaler &, VkCommandBuffer);
-} // namespace pl_ls1
 
 // The existing submission fence protects both single-slot render targets.
 // Never retain a picture for the next pair or sample the scanout image.

@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: MIT
+// ProsperoLight - Spatial filter settings for one session.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #if PROSPEROLIGHT_UPSCALE
 #ifndef PROSPEROLIGHT_UPSCALE_DEFAULT

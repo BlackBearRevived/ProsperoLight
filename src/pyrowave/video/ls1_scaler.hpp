@@ -220,13 +220,13 @@ class Scaler
         initialized = true;
     }
 };
-std::shared_ptr<Scaler> create(VulkanContext &c, VkImageView &input, UpscaleProfile p)
+inline std::shared_ptr<Scaler> create(VulkanContext &c, VkImageView &input, UpscaleProfile p)
 {
     auto result = std::make_shared<Scaler>(c, input, p);
     input = result->output();
     return result;
 }
-void record(Scaler &s, VkCommandBuffer cmd)
+inline void record(Scaler &s, VkCommandBuffer cmd)
 {
     s.record(cmd);
 }

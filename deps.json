@@ -470,6 +470,7 @@
       "extract": false,
       "path": ".deps/ffx-fsr/ffx_a.h",
       "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-FSR",
+      "bundle": true,
       "license": "MIT",
       "purpose": "FidelityFX FSR display scaler (ffx_a.h)",
       "groups": [
@@ -485,6 +486,7 @@
       "extract": false,
       "path": ".deps/ffx-fsr/ffx_fsr1.h",
       "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-FSR",
+      "bundle": true,
       "license": "MIT",
       "purpose": "FidelityFX FSR display scaler (ffx_fsr1.h)",
       "groups": [
@@ -500,6 +502,7 @@
       "extract": false,
       "path": ".deps/ffx-cas/ffx_a.h",
       "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-CAS",
+      "bundle": true,
       "license": "MIT",
       "purpose": "FidelityFX CAS display scaler (ffx_a.h)",
       "groups": [
@@ -515,6 +518,7 @@
       "extract": false,
       "path": ".deps/ffx-cas/ffx_cas.h",
       "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-CAS",
+      "bundle": true,
       "license": "MIT",
       "purpose": "FidelityFX CAS display scaler (ffx_cas.h)",
       "groups": [

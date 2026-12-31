@@ -24,7 +24,6 @@ static double clock_ms()
 #include "pyrowave_probe.hpp"
 #if PROSPEROLIGHT_UPSCALE
 #include "output_scaler.hpp"
-#include "ls1_scaler.hpp"
 #include "upscale_preferences.hpp"
 #endif
 #include "../lsfg/engine.hpp"
@@ -294,7 +293,7 @@ void DecodedPresenter::initialize(unsigned width, unsigned height, unsigned fps,
     if (upscale && (high || (refresh_ >= 59 && refresh_ <= 61)) && !ps5_vrr_output_active())
     {
         if (!profile_override_)
-            profile_ = prosperolight::upscaling::load();
+            profile_ = prosperolight::upscaling::session_profile();
         auto settings = profile_.effective(ten_bit, hdr);
         // LSFG composes both endpoints at 1080p. Even with enhancement off,
         // that pair still needs a plain size conversion to fill a 4K target.

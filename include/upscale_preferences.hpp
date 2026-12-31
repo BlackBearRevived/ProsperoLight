@@ -34,6 +34,13 @@ inline Profile load()
     // Version 1 started at Bilinear. Preserve all five saved choices.
     return {choices[b[4] + unsigned(b[3] == 1)], b[5], bool(b[6]), bool(b[7])};
 }
+// Set once per stream, before the presenter opens. Matching the PS5 display and
+// automated Test Lab sessions leave the saved filter out without changing it.
+inline bool session_blocked = false;
+inline Profile session_profile()
+{
+    return session_blocked ? Profile{Profile::Off, 0, false} : load();
+}
 inline bool save(Profile p)
 {
     if (p.sharpness > 100 || choices[index(p.filter)] != p.filter)

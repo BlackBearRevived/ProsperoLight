@@ -50,9 +50,11 @@ Standard Vulkan LSFG builds include the picker and default to `UPSCALE=auto` (Of
 | fsr | 3 | AMD FSR 1 EASU and optional RCAS, default attenuation 1 stop | 1080p and 2160p |
 | luma | 4 | Bilinear chroma with bounded directional luma enhancement | 1080p |
 
+LS1 Quality logs as 5 and LS1 Performance as 6. Both can only be chosen in Settings, not as a build option.
+
 At 8 bits, the one-pass filters use about 7.9 MiB of extra image storage. Two-pass FSR uses about 39.6 MiB. At 10 bits the FP16 intermediates require about 15.8 and 79.1 MiB respectively, before alignment and driver overhead. FSR uses explicit clamped texel reads in gather order. The initial textureGather variant crashed the software Vulkan driver. The luma experiment reduces gain on weak gradients, alternating strokes, saturated colors and high contrast. It caps the correction at 0.045 per channel and the local luma range. All variants apply the local overlay only at output size.
 
-Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and fixed refresh. Choose frame generation Off for 60 Hz, Hold for real pictures at 120 Hz or LSFG Quality or Performance for interpolation at 120 Hz. Auto maps 1080p to 1080p. The 4K120 experiment excludes VRR, Shadow, Redraw and Predict.
+Use **1080p60**, **4:2:0**, explicit **2160p TV output**, **Paced**, **V-Sync on**, **Match PS5 display off** and fixed refresh. Choose frame generation Off for 60 Hz, Hold for real pictures at 120 Hz or LSFG Quality or Performance for interpolation at 120 Hz. Auto maps 1080p to 1080p. The 4K120 experiment excludes VRR, Shadow, Redraw and Predict. While **Match PS5 display** is on, the saved filter stays unused. Automated [Test Lab](TEST_LAB.md) sessions also ignore it so that their results do not depend on a saved setting.
 
 ## Processing and fallback
 
@@ -67,7 +69,7 @@ The SDR filters are bypassed on HDR10. CAS remains an 8-bit reference. Bilinear,
 The build flags below supply defaults. A valid saved profile takes priority.
 
 - `UPSCALE_SHARPNESS=0..100` defaults to 50. At zero, FSR runs EASU directly to the display, skipping RCAS and the 4K scratch image. Luma at zero matches bilinear with debanding off.
-- `UPSCALE_DEBAND=1` enables a spatial correction in the final SDR pass of FSR or luma. It defaults to 0. It fades out at transitions of three 8-bit steps, limits each correction to half a step and leaves the control unchanged.
+- `UPSCALE_DEBAND=1` enables a spatial correction in the final SDR pass of FSR, luma or LS1. It defaults to 0. It fades out at transitions of three 8-bit steps, limits each correction to half a step and leaves the control unchanged.
 - For example, `make app UPSCALE=luma UPSCALE_SHARPNESS=50 UPSCALE_DEBAND=1` enables both effects. Session settings are fixed before the swapchain opens. Changes require a new stream.
 - If an enhanced filter fails to initialize, the presenter retries once with bilinear and retains source-sized LSFG. If that also fails, it uses ordinary output. A 4K60-only display keeps the selected compatible filter and skips generation. No allocation or mode change occurs between a midpoint and its real picture.
 

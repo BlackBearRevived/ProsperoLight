@@ -60,6 +60,10 @@ int main() {
     for (auto mode : choices) {
         const Profile p{mode, 75, true, true};
         assert(save(p) && load() == p);
+        assert(session_profile() == p);
+        session_blocked = true;
+        assert(session_profile().filter == Profile::Off && load() == p);
+        session_blocked = false;
         assert(!save({mode, 101}) && load() == p);
         assert(load().effective(true, true).filter == (mode == Profile::Off ? Profile::Off : Profile::Linear));
         assert(!load().effective(true, true).preview);

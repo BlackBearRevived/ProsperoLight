@@ -27,7 +27,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#define HUD_LINE_COUNT 12u
+#define HUD_LINE_COUNT 13u
 // The longest a detailed statistics row may be, in characters.
 #define HUD_TEXT_COLUMNS 81u
 // The keyboard spans the bottom of the screen; the other panels are a dock at the right.
@@ -300,8 +300,9 @@ inline void format_compact_line(char *line, size_t capacity, const native_agc_me
 
 typedef char HudLines[HUD_LINE_COUNT][112];
 
-// Twelve rows of at most HUD_TEXT_COLUMNS glyphs, grouped as stream and output,
-// network, decode, then the presentation path and its total.
+// Rows of at most HUD_TEXT_COLUMNS glyphs, grouped as stream and output, network,
+// decode, then the presentation path and its total. The last one is empty unless the
+// PC sends capture times.
 inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metrics,
                              uint32_t video_width, uint32_t video_height, uint32_t output_width,
                              uint32_t output_height, uint32_t output_refresh_x100, int hdr)
@@ -448,6 +449,18 @@ inline void format_hud_lines(HudLines &lines, const native_agc_metrics_t *metric
              "Latency ~%s ms estimated, host to flip (%s input and TV)",
              hud_ms(a, hud_pipeline_estimate_us(metrics)),
              metrics->rtt_valid ? "incl. RTT/2; excl." : "excl. network,");
+
+    lines[12][0] = '\0';
+    const auto &capture = metrics->capture;
+    if (capture.samples)
+    {
+        char f[16];
+        snprintf(lines[12], sizeof(lines[12]),
+                 "Capture %s ms +-%s | PC %s | network %s | decode %s | wait %s",
+                 hud_ms(a, capture.total_us), hud_ms(b, capture.uncertainty_us),
+                 hud_ms(c, capture.pc_us), hud_ms(d, capture.network_us),
+                 hud_ms(e, capture.decode_us), hud_ms(f, capture.wait_us));
+    }
 }
 
 /* Lines of `text` no wider than `room` at `glyph`, broken between words (the launcher
@@ -524,10 +537,15 @@ inline constexpr HudRow kHudRows[HUD_LINE_COUNT] = {
     {"Net", "Link"},     {"Loss 60s", "Loss 60 s"}, {"Decode", "Decoder"},
     {"Drops", "Drops"},  {"Host", "Host"},          {"Arrive", "Arrival"},
     {"Queue", "Queue"},  {"Present", "Present"},    {"Latency", "Estimate"},
+    {"Capture", "Capture to display"},
 };
 inline constexpr unsigned kHudNetworkRows[] = {3u, 4u, 8u};
 inline constexpr unsigned kHudStreamRows[] = {0u, 1u, 2u, 5u, 6u, 7u, 9u, 10u};
 inline constexpr unsigned kHudEstimateRow = 11u;
+inline constexpr unsigned kHudCaptureRows[] = {12u};
+inline constexpr const char *kHudCaptureNote =
+    "Capture to display is measured. It does not include the TV's own processing or the "
+    "controller's input delay.";
 inline constexpr float kHudScale[stream_panel::StatisticsSizeCount] = {1.0f, 1.25f, 1.6f};
 inline constexpr float kHudCardWidth = 440.0f;
 inline constexpr uint32_t kHudMaxHeight = kBaseHeight - 2u * (kHudMargin + kSafeInsetY);
@@ -682,6 +700,8 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
         canvas->fill_rect(pad, y, inner, std::max(1.0f, k), palette::divider);
     y += 10.0f * k;
     section("Stream", kHudStreamRows, std::size(kHudStreamRows));
+    if (metrics->capture.samples)
+        section("Measured delay", kHudCaptureRows, std::size(kHudCaptureRows));
 #if PROSPEROLIGHT_UPSCALE
     const auto &s = metrics->upscale;
     if (s.filter)
@@ -725,16 +745,20 @@ inline float hud_card(Canvas *canvas, const native_agc_metrics_t *metrics, int h
         y += (float)n * line_height;
     }
 
-    if (kHudEstimateRow < hud.lines)
+    const auto draw_note = [&](const char *note)
     {
         const float glyph = 10.0f * k;
         char lines[3][256];
-        const int n = overlay_wrap(hud_row_value(kHudEstimateRow), inner, glyph, lines, 3);
+        const int n = overlay_wrap(note, inner, glyph, lines, 3);
         y += 4.0f * k;
         for (int i = 0; canvas && i < n; ++i)
             canvas->text(lines[i], pad, y + (float)i * glyph * 1.4f, glyph, palette::dim, inner);
         y += (float)n * glyph * 1.4f;
-    }
+    };
+    if (kHudEstimateRow < hud.lines)
+        draw_note(hud_row_value(kHudEstimateRow));
+    if (metrics->capture.samples)
+        draw_note(kHudCaptureNote);
 
     // The frame graph: one bar per unique frame, 0-50 ms tall.
     y += 8.0f * k;

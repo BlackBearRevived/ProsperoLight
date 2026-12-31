@@ -8,6 +8,8 @@
 
 - **Measure the wait for the TV's refresh (#255).** With **Diagnostic logs** on, the log says after a fixed 60 or 120 Hz stream how long pictures waited for the refresh, and how much of that a PC that matches its capture to the TV could save. Nothing changes in the stream. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#waiting-for-the-tvs-refresh).
 
+- **The measured delay from the PC to the screen (#254).** With a PC that sends the capture time of each frame, the detailed statistics and the report show **Capture to display** with its uncertainty, split into PC, network, decode and waiting for the display. It does not include the TV's own processing or the controller's input delay. Sunshine, Apollo, Vibepollo and Vibeshine do not send capture times yet; with them the statistics stay as they were. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#capture-to-display).
+
 ## 1.000.460
 
 ### Upgrading from 1.000.440

@@ -32,7 +32,9 @@
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
 #include "decoder_overload.hpp"
+#include "capture_latency.hpp"
 #include "display_wait.hpp"
+#include "refresh_wait.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
 #include "moonlight_tuning.hpp"
@@ -172,6 +174,7 @@ TEST(Performance, HudFitsEveryUpscalingRowAtEverySize)
     metrics.video_codec = 1;
     metrics.rendering_fps_x100 = 5994;
     metrics.upscale = {UpscaleProfile::Ls1Performance, 100, 1, 1, 12345, 12345, 5994};
+    metrics.capture = {60, 18400, 450, 5100, 4200, 3100, 6000};
     const auto base_height = [&]
     {
         return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
@@ -439,6 +442,158 @@ TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
     EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
 }
 
+TEST(CaptureLatency, SplitsTheDelayIntoStagesThatAddUp)
+{
+    // The PC's clock is 1 s ahead: captured at 2.000 s on the console's clock.
+    const auto origin = moonlight::capture_origin(3000000, 50, -1000000, 400, 1);
+    EXPECT_EQ(origin.captured_us, 2000000u);
+    EXPECT_EQ(origin.host_us, 5000u);
+    moonlight::CaptureLatency latency;
+    EXPECT_EQ(latency.current(2020000).samples, 0u);
+    for (uint64_t i = 0; i <= 60; ++i)
+    {
+        auto frame = origin;
+        frame.captured_us += i * 16667;
+        const uint64_t at = frame.captured_us;
+        EXPECT_TRUE(latency.add(frame, at + 9000, at + 12000, at + 18000, 100));
+    }
+    const auto delay = latency.current(3020000);
+    EXPECT_EQ(delay.samples, 61u);
+    EXPECT_EQ(delay.total_us, 18000u);
+    EXPECT_EQ(delay.uncertainty_us, 500u);
+    EXPECT_EQ(delay.pc_us, 5000u);
+    EXPECT_EQ(delay.network_us, 4000u);
+    EXPECT_EQ(delay.decode_us, 3000u);
+    EXPECT_EQ(delay.wait_us, 6000u);
+    EXPECT_EQ(latency.total.count, 61u);
+    // No new measurement: the number leaves the screen.
+    EXPECT_EQ(latency.current(5100000).samples, 0u);
+}
+
+TEST(CaptureLatency, MeasuresNothingWithoutReliableClocks)
+{
+    using moonlight::capture_origin;
+    EXPECT_EQ(capture_origin(0, 50, 0, 400, 0).captured_us, 0u);        // no capture time
+    EXPECT_EQ(capture_origin(3000000, 0, 0, 400, 0).captured_us, 0u);   // no share of the PC
+    EXPECT_EQ(capture_origin(1000, 50, -2000, 400, 0).captured_us, 0u); // before the epoch
+    EXPECT_EQ(
+        capture_origin(3000000, 50, 0, moonlight::kCaptureMaxUncertaintyUs + 1, 0).captured_us, 0u);
+
+    moonlight::CaptureLatency latency;
+    EXPECT_FALSE(latency.add({}, 1, 2, 3));
+    EXPECT_EQ(latency.rejected, 0u);
+    const moonlight::CaptureOrigin origin{1000000, 5000, 400, 0};
+    EXPECT_FALSE(latency.add(origin, 999999, 1010000, 1020000));  // arrived before its capture
+    EXPECT_FALSE(latency.add(origin, 1004000, 1010000, 1020000)); // before the PC sent it
+    EXPECT_FALSE(latency.add(origin, 1009000, 1008000, 1020000));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 1009999));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 7000000));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 1040000, 20000));
+    EXPECT_EQ(latency.rejected, 6u);
+    EXPECT_EQ(latency.total.count, 0u);
+    // Within the uncertainty the network took no time, and the parts still add up.
+    EXPECT_TRUE(latency.add(origin, 1004700, 1010000, 1020000));
+    EXPECT_EQ(latency.network.total_us, 0u);
+    EXPECT_EQ(latency.pc.total_us, 4700u);
+}
+
+TEST(CaptureLatency, DoesNotAverageAcrossAClockStep)
+{
+    moonlight::CaptureLatency latency;
+    const auto add = [&](uint64_t at, uint64_t generation, uint64_t network)
+    {
+        return latency.add({at, 1000, 100, generation}, at + 1000 + network, at + 2000 + network,
+                           at + 3000 + network);
+    };
+    for (uint64_t at = 1000000; at <= 2000000; at += 100000)
+        EXPECT_TRUE(add(at, 0, 1000));
+    EXPECT_EQ(latency.current(2100000).total_us, 4000u);
+    EXPECT_TRUE(add(2100000, 1, 5000));
+    EXPECT_EQ(latency.current(2110000).samples, 0u);
+    for (uint64_t at = 2200000; at <= 3100000; at += 100000)
+        EXPECT_TRUE(add(at, 1, 5000));
+    EXPECT_EQ(latency.current(3110000).total_us, 8000u);
+}
+
+TEST(CaptureLatency, PolledFlipsCarryTheTimeBetweenPolls)
+{
+    moonlight::CaptureLatency latency;
+    moonlight::CaptureFlips flips;
+    const auto submit = [&](int frame, uint64_t argument, uint64_t at)
+    {
+        moonlight::CaptureFlips::Picture picture;
+        picture.origin = {at - 12000, 4000, 300, 0};
+        picture.frame = frame;
+        picture.arrived_us = at - 6000;
+        picture.image_wait_us = 2500;
+        picture.argument = argument;
+        picture.after_us = at;
+        flips.submitted(picture);
+    };
+    EXPECT_FALSE(flips.waiting(1000000));
+    submit(1, 10, 1000000);
+    // Of the 2.5 ms waiting for a display image, 1 ms was the decode's own.
+    flips.ready(1, 999000, 1000);
+    EXPECT_TRUE(flips.waiting(1000100));
+    flips.observe(UINT64_MAX, 1003000, latency); // nothing shown yet
+    flips.observe(9, 1004000, latency);
+    EXPECT_EQ(latency.total.count, 0u);
+    flips.observe(10, 1004200, latency);
+    EXPECT_FALSE(flips.waiting(1004300));
+    ASSERT_EQ(latency.total.count, 1u);
+    EXPECT_EQ(latency.total.total_us, 16100u);
+    EXPECT_EQ(latency.uncertainty.total_us, 400u);
+    EXPECT_EQ(latency.decode.total_us, 3500u);
+    EXPECT_EQ(latency.wait.total_us, 6600u);
+
+    // A picture whose GPU work was never seen finished is not measured.
+    submit(2, 11, 2000000);
+    flips.observe(11, 2001000, latency);
+    EXPECT_EQ(latency.total.count, 1u);
+    // A flip that never comes stops the polling. Neither do unmeasured frames start it.
+    submit(3, 12, 3000000);
+    EXPECT_TRUE(flips.waiting(3049999));
+    EXPECT_FALSE(flips.waiting(3050000));
+    moonlight::CaptureFlips unsupported;
+    unsupported.submitted({});
+    EXPECT_FALSE(unsupported.waiting(0));
+    // More pictures than it holds: the oldest gives way.
+    for (int i = 0; i < 9; ++i)
+    {
+        submit(4 + i, 13 + uint64_t(i), 4000000 + uint64_t(i) * 1000);
+        flips.ready(4 + i, 4000000 + uint64_t(i) * 1000, 5000);
+    }
+    flips.observe(21, 4009000, latency);
+    EXPECT_EQ(latency.total.count, 5u);
+}
+
+TEST(CaptureLatency, HudRowAppearsOnlyWithAMeasurement)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+    const auto height = [&]
+    {
+        return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
+                                        stream_overlay::kHudCardWidth);
+    };
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[12], "");
+    expect_hud_draws(metrics, 0);
+    const float without = height();
+
+    metrics.capture = {60, 18400, 450, 5100, 4200, 3100, 6000};
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[12], "Capture 18.40 ms +-0.45 | PC 5.10 | network 4.20 | decode 3.10 | "
+                            "wait 6.00");
+    expect_hud_draws(metrics, 0);
+    expect_hud_draws(metrics, 1);
+    EXPECT_GT(height(), without);
+    EXPECT_LE(height(), float(stream_overlay::kHudMaxHeight));
+    // The text says what the number leaves out.
+    EXPECT_NE(nullptr, std::strstr(stream_overlay::kHudCaptureNote, "TV's own processing"));
+    EXPECT_NE(nullptr, std::strstr(stream_overlay::kHudCaptureNote, "input delay"));
+}
+
 TEST(Performance, CompactHudShowsBitrateHostEncodeAndTotalLatency)
 {
     native_agc_metrics_t metrics{};
@@ -531,6 +686,7 @@ TEST(Performance, HudRowsFitTheOverlayWithWorstCaseValues)
         metrics.queue_delay_max_us = metrics.reassembly_average_us = metrics.reassembly_max_us =
             metrics.render_average_us = metrics.render_max_us = metrics.present_wait_average_us =
                 metrics.present_wait_max_us = metrics.pacing_reserve_us = UINT64_MAX / 8u;
+    metrics.capture = {1, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
 
     stream_overlay::HudLines lines;
     for (uint32_t codec = 0; codec < 3u; ++codec)
@@ -7080,4 +7236,159 @@ TEST(NetworkTest, TheSearchEndsNearTheLimitOfTheNetwork)
     EXPECT_EQ(network_test::pace_kbps(300, 0), 800000u);
     EXPECT_EQ(network_test::pace_kbps(60, 100), 80000u);
     EXPECT_EQ(network_test::pace_kbps(900, 1000), 900000u);
+}
+
+namespace
+{
+// A TV that refreshes at its own time and shows queued pictures one per refresh, seen only
+// through the counters the PS5 gives.
+struct SimulatedOutput
+{
+    double period_us, first_refresh_us;
+    std::deque<std::pair<uint64_t, uint64_t>> queued; // picture, submitted at
+    uint64_t refreshes{}, shown{UINT64_MAX};
+    std::vector<uint64_t> shown_at;
+
+    uint64_t refresh_at(uint64_t index) const
+    {
+        return uint64_t(first_refresh_us + double(index) * period_us);
+    }
+    void advance(uint64_t now)
+    {
+        while (refresh_at(refreshes + 1) <= now)
+        {
+            const uint64_t at = refresh_at(++refreshes);
+            if (queued.empty() || queued.front().second >= at)
+                continue;
+            shown = queued.front().first;
+            queued.pop_front();
+            shown_at.push_back(at);
+        }
+    }
+    void read(moonlight::RefreshWait &wait, uint64_t now)
+    {
+        advance(now);
+        wait.observe(shown, refreshes, now, now + 3);
+    }
+};
+} // namespace
+
+TEST(RefreshWait, FindsTheRefreshOfEachPictureFromTheCounters)
+{
+    for (const unsigned refresh : {5994u, 11988u})
+        for (const double drift : {0.9999, 1.0, 1.0001})
+        {
+            const unsigned fps = refresh > 9000 ? 120 : 60;
+            SimulatedOutput output{1e8 / refresh * drift, 1003217.0, {}, 0, UINT64_MAX, {}};
+            moonlight::RefreshWait wait;
+            ASSERT_TRUE(wait.configure(true, fps, refresh, 1000));
+            // The PC is slightly slower, so its pictures move through the whole refresh.
+            const auto ready_at = [&](unsigned i)
+            { return 1100000 + uint64_t(i * output.period_us * 1.0007) + i * 7919 % 700; };
+            uint64_t now = 1100000, total = 0, sum = 0;
+            for (unsigned i = 1; i <= 6000; ++i)
+            {
+                const uint64_t ready = ready_at(i);
+                // The worker is idle until the next picture, except for the extra reads.
+                for (uint64_t at; (at = wait.next_read(now)) && at < ready; now = at)
+                    output.read(wait, at);
+                now = ready;
+                output.read(wait, now);
+                output.queued.push_back({i, now + 100});
+                wait.submitted(i, ready, now + 100);
+                now += 200;
+                output.read(wait, now);
+                total = i;
+            }
+            output.read(wait, now + 100000);
+            ASSERT_EQ(output.shown_at.size(), total);
+            for (unsigned i = 1; i <= total; ++i)
+                sum += output.shown_at[i - 1] - ready_at(i);
+            const auto &waits = wait.stats().waits();
+            // Only the pictures before the refresh time was found are missing.
+            EXPECT_EQ(waits.count + wait.unknown(), total);
+            EXPECT_LT(wait.unknown(), 200u) << refresh << " " << drift;
+            EXPECT_NEAR(double(waits.total_us) / double(waits.count), double(sum) / double(total),
+                        400.0)
+                << refresh << " " << drift;
+        }
+}
+
+TEST(RefreshWait, RestartsWhenTheRefreshRateIsNotTheNominalOne)
+{
+    moonlight::RefreshWait wait;
+    ASSERT_TRUE(wait.configure(true, 60, 5994, 1000));
+    SimulatedOutput output{1e6 / 50.0, 1000000.0, {}, 0, UINT64_MAX, {}};
+    for (unsigned i = 1; i < 2000; ++i)
+    {
+        const uint64_t now = 1000000 + i * 16667;
+        output.read(wait, now);
+        output.queued.push_back({i, now});
+        wait.submitted(i, now, now);
+    }
+    char text[512];
+    ASSERT_TRUE(wait.describe(text, sizeof(text), "test", 1));
+    EXPECT_EQ(std::string(text).find("clock_restarts=0"), std::string::npos) << text;
+    EXPECT_EQ(wait.stats().waits().count, 0u) << text;
+}
+
+TEST(RefreshWait, EstimatesWhatMovingTheCaptureWouldSave)
+{
+    const auto run = [](uint64_t base, uint64_t jitter)
+    {
+        moonlight::RefreshWaitStats stats;
+        stats.configure(moonlight::fixed_refresh_period_ns(5994), 1000);
+        for (unsigned i = 0; i < moonlight::RefreshWaitStats::kWindow * 10; ++i)
+        {
+            const uint64_t wait = (base + (jitter ? i * 7919 % jitter : 0)) % 16683;
+            const uint64_t ready = 1000000 + i * 16683ull;
+            stats.add(ready, ready + wait);
+        }
+        EXPECT_EQ(stats.windows(), 10u);
+        return stats;
+    };
+    // Steady pictures 12 ms early need only the margin.
+    auto stats = run(12000, 0);
+    EXPECT_EQ(stats.window_mean_us(), 12000u);
+    EXPECT_EQ(stats.synced_mean_us(), 1000u);
+    // Jitter stays, also when it crosses a refresh: the mean is the margin plus about half of it.
+    for (const uint64_t base : {9000u, 15500u})
+    {
+        stats = run(base, 3000);
+        EXPECT_NEAR(double(stats.synced_mean_us()), 2500.0, 700.0) << base;
+    }
+    // Pictures that already arrive just in time, or at any moment, have nothing to gain.
+    stats = run(300, 0);
+    EXPECT_EQ(stats.synced_mean_us(), stats.window_mean_us());
+    stats = run(0, 16683);
+    EXPECT_LT(stats.window_mean_us() - stats.synced_mean_us(), 1500u);
+}
+
+TEST(RefreshWait, IgnoresPausesAndUnsuitableModes)
+{
+    moonlight::RefreshWaitStats stats;
+    stats.configure(moonlight::fixed_refresh_period_ns(11988), 1000);
+    uint64_t ready = 1000000;
+    for (unsigned i = 0; i < 200; ++i)
+    {
+        ready += i % 40 ? 8342 : 500000; // A static desktop between short movements.
+        stats.add(ready, ready + 4000);
+    }
+    EXPECT_EQ(stats.waits().count, 200u);
+    EXPECT_EQ(stats.windows(), 0u);
+
+    moonlight::RefreshWait wait;
+    EXPECT_TRUE(wait.configure(true, 60, 6000, 1000));
+    EXPECT_TRUE(wait.configure(true, 60, 12000, 1000));
+    EXPECT_FALSE(wait.configure(true, 90, 11988, 1000));
+    EXPECT_FALSE(wait.configure(true, 120, 5994, 1000));
+    EXPECT_FALSE(wait.configure(true, 90, 8991, 1000));
+    EXPECT_FALSE(wait.configure(true, 0, 5994, 1000));
+    EXPECT_FALSE(wait.configure(false, 60, 5994, 1000));
+    // Switched off, it asks for no reads and reports nothing.
+    char text[512];
+    wait.submitted(1, 1000, 1000);
+    wait.observe(1, 5, 2000, 2003);
+    EXPECT_EQ(wait.next_read(3000), 0u);
+    EXPECT_FALSE(wait.describe(text, sizeof(text), "test", 1));
 }

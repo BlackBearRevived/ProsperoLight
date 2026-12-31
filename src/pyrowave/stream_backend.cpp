@@ -1,6 +1,7 @@
 #include "auto_bitrate.hpp"
 #include "app_storage.hpp"
 #include "display_wait.hpp"
+#include "refresh_wait.hpp"
 #include "frame_cadence.hpp"
 #include "frame_pacing.hpp"
 #include "ps5_pacing_feedback.hpp"
@@ -89,8 +90,9 @@ struct Frame
     uint64_t callback_us{}, host_us{}, entered_us{}, copied_us{};
     unsigned payload_bytes{};
 #endif
+    uint64_t capture_host_us{};
     uint32_t rtp_timestamp{};
-    uint16_t critical{};
+    uint16_t critical{}, host_tenths_ms{};
     int number{};
 };
 struct Session
@@ -118,6 +120,7 @@ struct Session
     std::atomic<int64_t> last_frame_number{-1};
     std::atomic<uint64_t> missing{0}; // frames that never arrived, from gaps in the numbers
     moonlight::StreamTally tally;     // worker only
+    moonlight::CaptureLatency capture_latency; // worker, then cleanup() once it has joined
     uint32_t host_latency_frames{}, host_latency_min_tenths_ms{}, host_latency_max_tenths_ms{};
     uint64_t host_latency_total_tenths_ms{};
     size_t high_water{};
@@ -235,6 +238,27 @@ struct OutputTrace
             ok = false;
         if (!ok || rename(temporary, destination) != 0)
             remove(temporary);
+    }
+};
+
+// Issue #255: measured only with diagnostic logs on, and reported when the worker ends.
+struct RefreshWaitReport
+{
+    moonlight::RefreshWait wait;
+    unsigned mode;
+    PresentationStats read()
+    {
+        const uint64_t before = now_us();
+        const auto output = ps5_presentation_stats();
+        if (output.available && output.vblank_available)
+            wait.observe(output.shown, output.vblanks, before, now_us());
+        return output;
+    }
+    ~RefreshWaitReport()
+    {
+        char text[512];
+        if (wait.describe(text, sizeof(text), "pyrowave", mode))
+            log_line("%s", text);
     }
 };
 
@@ -513,6 +537,16 @@ void *worker(void *)
     initial_hud.chroma_444 = s.chroma444 ? 1u : 0u;
     s.backend->update_hud(&initial_hud, native_agc_hud_enabled() != 0);
 
+    // Unpaced does not learn when its GPU work ends, and frame generation adds pictures.
+    RefreshWaitReport refresh_wait{{}, mode};
+    bool real_pictures_only = true;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    real_pictures_only = s.probe_mode == probe::Mode::Off;
+#endif
+    refresh_wait.wait.configure(prosperolight_logs_enabled() && paced && selected_vsync &&
+                                    !ps5_vrr_output_active() && real_pictures_only,
+                                s.fps, selected_refresh_x100, 1000);
+
     auto counters = ps5_presentation_stats();
     uint64_t vblanks = counters.vblanks;
     bool refresh_reported = false;
@@ -529,11 +563,16 @@ void *worker(void *)
         uint32_t number{};
         uint64_t pts{}, ready{}, requested_argument{}, requested_at_us{};
     } pending_feedback;
+    // The capture-to-display delay (#254), on this thread's clock.
+    moonlight::CaptureFlips capture_flips;
+    s.capture_latency.negotiated = LiIsCaptureTimingEnabled();
 #if PROSPEROLIGHT_TEST_LAB
     prosperolight::test_lab::OutputEvidence test_output_evidence;
 #endif
     const auto observe_feedback = [&](const auto &output)
     {
+        if (output.available)
+            capture_flips.observe(output.shown, now_us(), s.capture_latency);
 #if PROSPEROLIGHT_TEST_LAB
         if (output.available && test_output_evidence.observe(output.shown, output.flip_count))
             confirmed_unique_count.fetch_add(1, std::memory_order_relaxed);
@@ -555,6 +594,7 @@ void *worker(void *)
 #endif
         if (!output.available)
             return;
+        capture_flips.observe(output.shown, observed, s.capture_latency);
         scanout_trace.observe(output.flip_count, output.shown, observed,
                               output.shown == repeat_argument);
         // The same worker owns feedback during all previous-flip polls.
@@ -583,6 +623,9 @@ void *worker(void *)
             render_max_ms = std::max(render_max_ms, picture.render_ms);
             ++gpu_samples;
             last_completed = picture;
+            if (!paced)
+                capture_flips.ready(picture.frame, picture.observed_us,
+                                    uint64_t(picture.decode_ms * 1000.0));
         }
     };
     bool repeating = false;
@@ -608,10 +651,26 @@ void *worker(void *)
                                             [&] { return !s.running || !s.queue.empty(); });
                         continue;
                     }
+                    // Only a measured picture is watched until its flip. A new frame
+                    // still wakes this wait at once.
+                    if (!ps5_vrr_output_active() && capture_flips.waiting(now_us()))
+                    {
+                        observe_feedback(refresh_wait.read());
+                        s.wake.wait_for(lock, std::chrono::microseconds(PROSPEROLIGHT_FLIP_POLL_US),
+                                        [&] { return !s.running || !s.queue.empty(); });
+                        continue;
+                    }
                     // A fixed-refresh television holds the last picture by itself.
                     if (!last_scanout_us || !ps5_vrr_output_active())
                     {
-                        s.wake.wait(lock, [&] { return !s.running || !s.queue.empty(); });
+                        const auto awake = [&] { return !s.running || !s.queue.empty(); };
+                        const uint64_t current = now_us();
+                        const uint64_t read_at = refresh_wait.wait.next_read(current);
+                        if (!read_at)
+                            s.wake.wait(lock, awake);
+                        else if (!s.wake.wait_for(
+                                     lock, std::chrono::microseconds(read_at - current), awake))
+                            refresh_wait.read();
                         continue;
                     }
                     // vkQueuePresent/GPU fences are not display completion.
@@ -821,6 +880,8 @@ void *worker(void *)
                     break;
             }
 
+            if (refresh_wait.wait.active())
+                refresh_wait.read();
             const uint64_t dequeued = now_us();
             // Unpaced never waits for a stale image when an actual successor
             // arrived after the first latest-picture selection. Skip work
@@ -853,6 +914,18 @@ void *worker(void *)
                 reassembly_us += reassembly;
                 reassembly_max_us = std::max(reassembly_max_us, reassembly);
                 ++reassembly_count;
+            }
+            moonlight::CaptureOrigin capture;
+            uint64_t arrived_us = 0;
+            LI_CAPTURE_CLOCK_ESTIMATE clock{};
+            if (LiGetCaptureClockEstimate(frame.capture_host_us, &clock))
+            {
+                // moonlight-common-c has its own epoch.
+                const int64_t local = int64_t(now_us()) - int64_t(LiGetMicroseconds());
+                capture = moonlight::capture_origin(frame.capture_host_us, frame.host_tenths_ms,
+                                                    clock.offsetUs + local, clock.uncertaintyUs,
+                                                    clock.generation);
+                arrived_us = uint64_t(int64_t(frame.enqueue_us) + local);
             }
             s.decisions.record(frame.number, frame.rtp_timestamp, dequeued, 0, "dequeue");
             frame.presentation_us = source_clock.update(frame.rtp_timestamp, frame.presentation_us);
@@ -974,6 +1047,18 @@ void *worker(void *)
                                    "shutdown-present-drained");
                 break; // Acquired WSI image was still released by vkQueuePresent.
             }
+            // Paced modes waited for the GPU before pacing; Unpaced learns of it later.
+            moonlight::CaptureFlips::Picture measured;
+            measured.origin = capture;
+            measured.frame = frame.number;
+            measured.arrived_us = arrived_us;
+            measured.image_wait_us = uint64_t(std::max(0.0, timing.acquire_ms) * 1000.0);
+            measured.argument = s.backend->requested();
+            measured.after_us = wait.submit_us ? wait.submit_us : now_us();
+            capture_flips.submitted(measured);
+            if (paced)
+                capture_flips.ready(frame.number, wait.ready_us,
+                                    uint64_t(std::max(0.0, timing.decode_ms) * 1000.0));
             preparation_lead.observe(uint64_t(
                 std::max(0.0, timing.decode_submit_ms + timing.acquire_ms + timing.record_ms +
                                   timing.submit_ms + timing.prepared_wait_ms) *
@@ -1042,7 +1127,17 @@ void *worker(void *)
                 present_wait_max_ms = std::max(present_wait_max_ms, wait_ms);
             }
             ++samples;
-            counters = ps5_presentation_stats();
+            if (wait.submit_us && wait.ready_us)
+            {
+                // The picture was decoded while it waited for a display image. Count that part
+                // of the wait too: earlier pictures were still queued for their refresh.
+                const double blocked_ms =
+                    std::max(0.0, timing.acquire_ms - last_completed.decode_ms);
+                refresh_wait.wait.submitted(s.backend->requested(),
+                                            wait.ready_us - uint64_t(blocked_ms * 1000.0),
+                                            wait.submit_us);
+            }
+            counters = refresh_wait.read();
             if (counters.available)
             {
                 scanout_trace.observe(counters.flip_count, counters.shown, now_us(),
@@ -1204,6 +1299,7 @@ void *worker(void *)
                     s.stale.load() - stale, s.incoming.load() - incoming);
                 hud.bit_depth = s.ten_bit ? 10u : 8u;
                 hud.chroma_444 = s.chroma444 ? 1u : 0u;
+                hud.capture = s.capture_latency.current(now);
                 recent_lost.update(now, s.losses.load());
                 hud.lost_packets = recent_lost.total();
                 // Like the Loss row, the last 60 seconds; the session summary keeps totals.
@@ -1500,6 +1596,8 @@ int submit(PDECODE_UNIT unit)
     frame.callback_us = LiGetMicroseconds();
     frame.host_us = uint64_t(unit->frameHostProcessingLatency) * 100;
 #endif
+    frame.capture_host_us = unit->captureStartHostUs;
+    frame.host_tenths_ms = unit->frameHostProcessingLatency;
     frame.critical = unit->pyrowaveCriticalPackets;
     frame.number = unit->frameNumber;
     RTP_VIDEO_STATS rtp{};
@@ -1606,6 +1704,23 @@ void cleanup()
                                      : 0),
             (unsigned long long)session->submit_max_us.load(),
             (unsigned long long)session->allocation_failures.load());
+        const auto &capture = session->capture_latency;
+        const auto mean = [](const moonlight::TimingHistogram &t)
+        { return (unsigned long long)(t.count ? t.total_us / t.count : 0); };
+        if (capture.total.count)
+            log_line("PyroWave capture to display: frames=%llu mean_us=%llu p95_us=%llu "
+                     "p99_us=%llu max_us=%llu uncertainty_us=%llu pc_us=%llu network_us=%llu "
+                     "decode_us=%llu display_wait_us=%llu rejected=%llu "
+                     "excludes=TV-processing,controller-input",
+                     (unsigned long long)capture.total.count, mean(capture.total),
+                     (unsigned long long)capture.total.percentile(95),
+                     (unsigned long long)capture.total.percentile(99),
+                     (unsigned long long)capture.total.max_us, mean(capture.uncertainty),
+                     mean(capture.pc), mean(capture.network), mean(capture.decode),
+                     mean(capture.wait), (unsigned long long)capture.rejected);
+        else
+            log_line("PyroWave capture to display: not measured, supported=%d rejected=%llu",
+                     capture.negotiated ? 1 : 0, (unsigned long long)capture.rejected);
         LI_VIDEO_RECEIVE_STATS ring{};
         if (LiGetVideoReceiveStats(&ring))
             log_line("PyroWave receive ring: packets=%llu capacity=%u high_water=%u "

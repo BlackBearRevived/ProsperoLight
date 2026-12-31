@@ -363,6 +363,11 @@ class RepeatRetryPolicy
 // reserves time only when source-to-ready intervals show recurring positive
 // jitter. The buffer gradually decays when delivery becomes stable. This is
 // intentionally simpler than Nonary's full OS-dependent feedback controller.
+//
+// Each source rate keeps its own samples and buffer, so a game that moves
+// between 30 and 110 FPS returns to what worked there instead of learning it
+// again. A rate that is new starts from the previous one, scaled to its frame
+// interval. A stream that stays at one rate learns exactly as with one buffer.
 class VrrReadinessReserve
 {
   public:
@@ -376,61 +381,205 @@ class VrrReadinessReserve
     {
         if (!pts || !ready)
             return;
-        if (last_pts_ && last_ready_ && pts > last_pts_ && ready >= last_ready_ &&
-            (!frame_number || !last_frame_number_ || frame_number == last_frame_number_ + 1u))
+        if (last_pts_)
         {
-            const uint64_t source_delta = pts - last_pts_;
-            const uint64_t ready_delta = ready - last_ready_;
-            if (source_delta >= 6000 && source_delta <= 50000 && ready_delta <= 100000)
-            {
-                const uint64_t late = ready_delta > source_delta ? ready_delta - source_delta : 0;
-                samples_[next_] = std::min<uint64_t>(late, 16000);
-                next_ = (next_ + 1u) % samples_.size();
-                count_ = std::min<size_t>(count_ + 1u, samples_.size());
-                if (count_ >= 12 && cap_)
-                {
-                    auto ordered = samples_;
-                    const std::size_t percentile = profile_ == 2 ? 95u : 90u;
-                    const std::size_t index = (count_ - 1u) * percentile / 100u;
-                    std::nth_element(ordered.begin(), ordered.begin() + index,
-                                     ordered.begin() + count_);
-                    const uint64_t selected = ordered[index];
-                    const uint64_t target =
-                        std::min<uint64_t>(cap_, selected > 500 ? selected - 500 : 0);
-                    if (target > reserve_us_)
-                        reserve_us_ = std::min(target, reserve_us_ + 250);
-                    else if (reserve_us_ > target)
-                        reserve_us_ -= std::min<uint64_t>(reserve_us_ - target, 50);
-                }
-            }
+            const bool numbered = frame_number && last_frame_number_;
+            const uint32_t frames = numbered ? frame_number - last_frame_number_ : 1u;
+            if (pts <= last_pts_ || ready < last_ready_ || !frames || frames >= 120)
+                interrupt();
             else
-                clear_window();
+                observe_interval(pts - last_pts_, ready - last_ready_, frames);
         }
-        else if (last_pts_)
-            clear_window();
         last_pts_ = pts;
         last_ready_ = ready;
         last_frame_number_ = frame_number;
     }
+    // Nothing is held back after an interruption until the rate is known again.
     uint64_t reserve_us() const
     {
-        return reserve_us_;
+        return interrupted_ ? 0 : active_.reserve_us;
     }
 
   private:
-    void clear_window()
+    static constexpr std::size_t kWindow = 32;
+    // A rate seen for less than this is not worth a saved buffer.
+    static constexpr uint64_t kKnownRateUs = 1000000;
+
+    struct Rate
     {
-        samples_.fill(0);
-        next_ = count_ = 0;
-        // A source discontinuity must not carry old latency into the new scene.
-        reserve_us_ = 0;
+        std::array<uint64_t, kWindow> samples{};
+        std::size_t next{}, count{};
+        uint64_t period_us{}, reserve_us{}, seen_us{}, last_used{};
+    };
+
+    static bool same_rate(uint64_t a, uint64_t b)
+    {
+        return std::max(a, b) * 100 <= std::min(a, b) * 115;
     }
-    std::array<uint64_t, 32> samples_{};
-    std::size_t next_{}, count_{};
-    uint64_t last_pts_{}, last_ready_{}, reserve_us_{};
+    static bool distant_rate(uint64_t a, uint64_t b)
+    {
+        return std::max(a, b) * 100 > std::min(a, b) * 130;
+    }
+
+    void observe_interval(uint64_t source_delta, uint64_t ready_delta, uint32_t frames)
+    {
+        const uint64_t frame_delta = source_delta / frames;
+        if (frame_delta > 50000 || ready_delta > 100000)
+        {
+            interrupt();
+            return;
+        }
+        if (frames == 1 && source_delta >= 6000)
+        {
+            if (!interrupted_)
+                learn(source_delta, ready_delta);
+        }
+        else
+        {
+            // A lost frame or a capture burst says nothing about jitter. Keep the
+            // buffer, but let it run out if usable intervals never come back.
+            active_.reserve_us -= std::min<uint64_t>(active_.reserve_us, 50);
+        }
+        intervals_[run_ % intervals_.size()] = frame_delta;
+        ++run_;
+        if (const uint64_t period = measured_period())
+            enter_rate(period);
+    }
+    void learn(uint64_t source_delta, uint64_t ready_delta)
+    {
+        const uint64_t late = ready_delta > source_delta ? ready_delta - source_delta : 0;
+        active_.samples[active_.next] = std::min<uint64_t>(late, 16000);
+        active_.next = (active_.next + 1u) % kWindow;
+        active_.count = std::min(active_.count + 1u, kWindow);
+        active_.seen_us += source_delta;
+        fresh_ = std::min(fresh_ + 1u, kWindow);
+        if (active_.count < 12 || !cap_)
+            return;
+        auto ordered = active_.samples;
+        const std::size_t percentile = profile_ == 2 ? 95u : 90u;
+        const std::size_t index = (active_.count - 1u) * percentile / 100u;
+        std::nth_element(ordered.begin(), ordered.begin() + index, ordered.begin() + active_.count);
+        const uint64_t selected = ordered[index];
+        const uint64_t target = std::min<uint64_t>(cap_, selected > 500 ? selected - 500 : 0);
+        uint64_t &reserve = active_.reserve_us;
+        if (target > reserve)
+            reserve = std::min(target, reserve + 250);
+        else
+        {
+            // A remembered value that a whole window of new intervals does not
+            // support is out of date: drop it as fast as it could have grown.
+            const uint64_t step = remembered_ && fresh_ == kWindow ? 250 : 50;
+            reserve -= std::min(reserve - target, step);
+            if (fresh_ == kWindow && reserve == target)
+                remembered_ = false;
+        }
+    }
+    // The frame interval of the latest pictures, or 0 while it is not clear.
+    // Four equal intervals settle a large change. Anything closer needs eight:
+    // 100 FPS captured on a 120 Hz grid also has runs of four equal intervals.
+    uint64_t measured_period() const
+    {
+        if (run_ < 4)
+            return 0;
+        const auto recent = [this](std::size_t age) {
+            return intervals_[(run_ - 1u - age) % intervals_.size()];
+        };
+        uint64_t newer = 0, shortest = UINT64_MAX, longest = 0;
+        for (std::size_t age = 0; age < 4; ++age)
+        {
+            newer += recent(age);
+            shortest = std::min(shortest, recent(age));
+            longest = std::max(longest, recent(age));
+        }
+        const uint64_t known = active_.period_us;
+        if (same_rate(shortest, longest) &&
+            (!known || same_rate(newer / 4, known) || distant_rate(newer / 4, known)))
+            return newer / 4;
+        if (run_ < intervals_.size())
+            return 0;
+        uint64_t older = 0;
+        for (std::size_t age = 4; age < 8; ++age)
+            older += recent(age);
+        // Uneven delivery after an interruption must not block learning for good.
+        if (same_rate(older, newer) || (interrupted_ && run_ >= 12))
+            return (older + newer) / 8;
+        return 0;
+    }
+    void enter_rate(uint64_t period)
+    {
+        if (!period)
+            return;
+        if (!active_.period_us)
+            active_.period_us = period;
+        else if (!same_rate(period, active_.period_us))
+            change_rate(period);
+        else if (!interrupted_)
+            return;
+        else
+            remember();
+        interrupted_ = false;
+    }
+    void change_rate(uint64_t period)
+    {
+        const Rate previous = active_;
+        Rate *known = nullptr;
+        for (Rate &rate : saved_)
+            if (rate.period_us && same_rate(rate.period_us, period) &&
+                (!known || distance(rate.period_us, period) < distance(known->period_us, period)))
+                known = &rate;
+        if (known)
+        {
+            active_ = *known;
+            *known = Rate{};
+        }
+        else
+        {
+            const auto scaled = [&](uint64_t value) { return value * period / previous.period_us; };
+            for (uint64_t &sample : active_.samples)
+                sample = std::min<uint64_t>(scaled(sample), 16000);
+            active_.reserve_us = std::min(scaled(previous.reserve_us), cap_);
+            active_.period_us = period;
+            active_.seen_us = 0;
+        }
+        if (previous.seen_us >= kKnownRateUs)
+            save(previous);
+        run_ = 0;
+        remember();
+    }
+    void save(const Rate &rate)
+    {
+        // Unused entries have last_used 0, so they go before the oldest rate.
+        Rate &slot =
+            *std::min_element(saved_.begin(), saved_.end(), [](const Rate &a, const Rate &b) {
+                return a.last_used < b.last_used;
+            });
+        slot = rate;
+        slot.last_used = ++uses_;
+    }
+    void remember()
+    {
+        remembered_ = true;
+        fresh_ = 0;
+    }
+    void interrupt()
+    {
+        interrupted_ = true;
+        run_ = 0;
+    }
+    static uint64_t distance(uint64_t a, uint64_t b)
+    {
+        return a > b ? a - b : b - a;
+    }
+
+    Rate active_{};
+    std::array<Rate, 4> saved_{};
+    std::array<uint64_t, 8> intervals_{};
+    std::size_t run_{}, fresh_{};
+    uint64_t last_pts_{}, last_ready_{}, uses_{};
     uint32_t last_frame_number_{};
     uint64_t cap_{};
     unsigned profile_{1};
+    bool interrupted_{}, remembered_{};
 };
 
 // Adaptive preparation lead for PS5 Vulkan; use bounded recent maximum and

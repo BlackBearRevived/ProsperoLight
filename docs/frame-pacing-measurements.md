@@ -160,6 +160,18 @@ reserve by 250 µs after three consecutive misses; other samples release 40 µs.
 Lost confirmation or source discontinuity resets feedback history and reserve.
 `feedback_misses` is a learning counter, not a count of dropped pictures.
 
+The readiness learner keeps separate samples and a separate reserve for each
+source rate. Rates within 15% share one. A large change is recognised after four
+even intervals, a smaller one after eight. A known rate gets its own reserve
+back at once; a new one starts from the previous samples and reserve, scaled to
+its frame interval and within the profile limit. A rate is saved after one
+second of learning, and the four last used are kept until the stream ends. When
+32 new intervals do not support a restored or scaled reserve, it releases by
+250 µs per sample instead of 50 µs. A source gap over 50 ms per picture, a
+readiness gap over 100 ms or nonmonotonic timestamps set the reserve to zero
+until the rate is recognised again. A lost picture keeps the reserve, less
+50 µs. Output-spacing feedback has no such memory.
+
 Low Latency / Balanced / Smooth cap the two reserve estimates at 0 / 8 / 16 ms.
 Effective reserve is their maximum, not their sum. Retained copies do not train
 unique-frame feedback. Fixed output uses its own pacing learner; these VRR

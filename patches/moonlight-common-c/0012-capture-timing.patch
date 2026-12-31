@@ -1,0 +1,458 @@
+diff --git a/src/CaptureClock.h b/src/CaptureClock.h
+new file mode 100644
+index 0000000..527cd59
+--- /dev/null
++++ b/src/CaptureClock.h
+@@ -0,0 +1,170 @@
++#pragma once
++
++// Maps the host's capture clock onto LiGetMicroseconds().
++// Derived from CaptureClock.h in Nonary/moonlight-common-c (GPL-3.0).
++//
++// The client sends its own time, and the host answers with that time, the time it
++// received the probe and the time it answered. One round trip bounds the offset
++// between the clocks: the reply cannot have left before the probe arrived, so the
++// error is at most half of the time spent on the network, however unequal the two
++// directions are. The bound then widens with age, because the clocks drift.
++
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "Limelight.h"
++
++// Hosts may answer only one probe every 500 ms.
++#define CAPTURE_CLOCK_PERIOD_US 600000
++#define CAPTURE_CLOCK_REPLY_TIMEOUT_US 1000000
++// Older probes no longer say anything about the clocks.
++#define CAPTURE_CLOCK_WINDOW_US 3000000
++#define CAPTURE_CLOCK_DRIFT_PPM 500
++#define CAPTURE_CLOCK_MAX_FRAME_AGE_US 5000000
++#define CAPTURE_CLOCK_HISTORY 8
++
++typedef struct {
++    uint64_t clientReceivedUs;
++    uint64_t hostReceivedUs;
++    uint64_t hostSentUs;
++    uint64_t delayUs; // Round trip without the host's own time
++    int64_t offsetUs; // Client clock = host clock + offset, for equal directions
++} CAPTURE_CLOCK_OBSERVATION;
++
++typedef struct {
++    CAPTURE_CLOCK_OBSERVATION history[CAPTURE_CLOCK_HISTORY];
++    unsigned int next;
++    uint64_t probeUs;
++    uint64_t generation;
++    bool pending;
++    // Two probes contradicted each other: one more has to agree with the last.
++    bool needsConfirmation;
++} CAPTURE_CLOCK_TRACKER;
++
++typedef struct {
++    int64_t lower;
++    int64_t upper;
++} CAPTURE_CLOCK_INTERVAL;
++
++static inline uint64_t captureClockDrift(uint64_t distanceUs) {
++    return (distanceUs * CAPTURE_CLOCK_DRIFT_PPM + 999999) / 1000000;
++}
++
++static inline uint64_t captureClockDistance(uint64_t a, uint64_t b) {
++    return a < b ? b - a : a - b;
++}
++
++static inline bool captureClockBeginProbe(CAPTURE_CLOCK_TRACKER* tracker, uint64_t nowUs) {
++    // The probe's time identifies its reply, so it has to be new
++    if (nowUs <= tracker->probeUs) {
++        return false;
++    }
++    if (tracker->probeUs && nowUs - tracker->probeUs <
++            (tracker->pending ? CAPTURE_CLOCK_REPLY_TIMEOUT_US : CAPTURE_CLOCK_PERIOD_US)) {
++        return false;
++    }
++    tracker->probeUs = nowUs;
++    tracker->pending = true;
++    return true;
++}
++
++static inline bool captureClockFresh(const CAPTURE_CLOCK_OBSERVATION* observation, uint64_t nowUs) {
++    return observation->clientReceivedUs && nowUs >= observation->clientReceivedUs &&
++        nowUs - observation->clientReceivedUs < CAPTURE_CLOCK_WINDOW_US;
++}
++
++// The offsets that one probe allows at a host time, or now if that is 0
++static inline bool captureClockInterval(const CAPTURE_CLOCK_OBSERVATION* observation, uint64_t nowUs,
++                                        uint64_t hostCaptureUs, CAPTURE_CLOCK_INTERVAL* interval) {
++    uint64_t fromReceived, fromSent;
++    if (hostCaptureUs) {
++        const uint64_t horizon = CAPTURE_CLOCK_WINDOW_US + CAPTURE_CLOCK_MAX_FRAME_AGE_US +
++            CAPTURE_CLOCK_REPLY_TIMEOUT_US;
++        fromReceived = captureClockDistance(hostCaptureUs, observation->hostReceivedUs);
++        fromSent = captureClockDistance(hostCaptureUs, observation->hostSentUs);
++        if (fromReceived > horizon || fromSent > horizon) {
++            return false;
++        }
++    }
++    else {
++        // The time since the probe left, on the fastest host clock the drift allows
++        const uint64_t elapsed = nowUs - observation->clientReceivedUs + observation->delayUs +
++            (observation->hostSentUs - observation->hostReceivedUs);
++        const uint64_t slowest = 1000000 - CAPTURE_CLOCK_DRIFT_PPM;
++        fromReceived = fromSent = (elapsed * 1000000 + slowest - 1) / slowest;
++    }
++
++    // One more microsecond for the rounding of the timestamps
++    interval->lower = observation->offsetUs -
++        (int64_t)(observation->delayUs / 2 + captureClockDrift(fromReceived) + 1);
++    interval->upper = observation->offsetUs +
++        (int64_t)((observation->delayUs + 1) / 2 + captureClockDrift(fromSent) + 1);
++    return true;
++}
++
++// The tightest bound of the recent probes. Bounds are never combined: a host clock
++// that steps between two probes would make their intersection wrong, not empty.
++static inline bool captureClockSelect(const CAPTURE_CLOCK_TRACKER* tracker, uint64_t nowUs,
++                                      uint64_t hostCaptureUs, LI_CAPTURE_CLOCK_ESTIMATE* estimate) {
++    uint64_t best = UINT64_MAX;
++    if (tracker->needsConfirmation) {
++        return false;
++    }
++    for (unsigned int i = 0; i < CAPTURE_CLOCK_HISTORY; ++i) {
++        CAPTURE_CLOCK_INTERVAL interval;
++        if (!captureClockFresh(&tracker->history[i], nowUs) ||
++                !captureClockInterval(&tracker->history[i], nowUs, hostCaptureUs, &interval)) {
++            continue;
++        }
++        const uint64_t width = (uint64_t)(interval.upper - interval.lower);
++        if (width < best) {
++            best = width;
++            estimate->offsetUs = interval.lower + (int64_t)(width / 2);
++            estimate->uncertaintyUs = (width + 1) / 2;
++            estimate->generation = tracker->generation;
++        }
++    }
++    return best != UINT64_MAX;
++}
++
++static inline bool captureClockAccept(CAPTURE_CLOCK_TRACKER* tracker, uint64_t clientSentUs,
++                                      uint64_t hostReceivedUs, uint64_t hostSentUs,
++                                      uint64_t clientReceivedUs) {
++    if (!tracker->pending || clientSentUs != tracker->probeUs || !hostReceivedUs ||
++            hostSentUs < hostReceivedUs || hostSentUs > INT64_MAX ||
++            clientReceivedUs > INT64_MAX || clientReceivedUs < clientSentUs ||
++            clientReceivedUs - clientSentUs >= CAPTURE_CLOCK_REPLY_TIMEOUT_US ||
++            hostSentUs - hostReceivedUs > clientReceivedUs - clientSentUs) {
++        return false;
++    }
++
++    CAPTURE_CLOCK_OBSERVATION observation = {clientReceivedUs, hostReceivedUs, hostSentUs, 0, 0};
++    observation.delayUs = (clientReceivedUs - clientSentUs) - (hostSentUs - hostReceivedUs);
++    observation.offsetUs = (int64_t)clientSentUs - (int64_t)hostReceivedUs +
++        (int64_t)(observation.delayUs / 2);
++
++    const CAPTURE_CLOCK_OBSERVATION* previous =
++        &tracker->history[(tracker->next + CAPTURE_CLOCK_HISTORY - 1) % CAPTURE_CLOCK_HISTORY];
++    CAPTURE_CLOCK_INTERVAL current, prior;
++    captureClockInterval(&observation, clientReceivedUs, 0, &current);
++    if (captureClockFresh(previous, clientReceivedUs)) {
++        captureClockInterval(previous, clientReceivedUs, 0, &prior);
++        // No offset satisfies both: a clock stepped, so the history is worthless
++        tracker->needsConfirmation = current.upper < prior.lower || current.lower > prior.upper;
++        if (tracker->needsConfirmation) {
++            memset(tracker->history, 0, sizeof(tracker->history));
++            ++tracker->generation;
++        }
++    }
++    else if (previous->clientReceivedUs) {
++        // Nothing connects the clocks across a long silence, such as a PC that slept
++        memset(tracker->history, 0, sizeof(tracker->history));
++        ++tracker->generation;
++    }
++
++    tracker->history[tracker->next] = observation;
++    tracker->next = (tracker->next + 1) % CAPTURE_CLOCK_HISTORY;
++    tracker->pending = false;
++    return true;
++}
+diff --git a/src/Connection.c b/src/Connection.c
+index 34b3c4d..2ed93bb 100644
+--- a/src/Connection.c
++++ b/src/Connection.c
+@@ -35,6 +35,7 @@ SS_PING AudioPingPayload;
+ SS_PING VideoPingPayload;
+ uint32_t ControlConnectData;
+ uint32_t SunshineFeatureFlags;
++bool CaptureTimingEnabled;
+ uint32_t EncryptionFeaturesSupported;
+ uint32_t EncryptionFeaturesRequested;
+ uint32_t EncryptionFeaturesEnabled;
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+index 154c6ef..860bde1 100644
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -1,4 +1,5 @@
+ #include "Limelight-internal.h"
++#include "CaptureClock.h"
+ #include "ControllerHaptics.h"
+ #include "ControllerSpeakerPcm.h"
+ #include "ControllerMic.h"
+@@ -319,6 +320,63 @@ static bool supportsIdrFrameRequest;
+ #define LOSS_REPORT_INTERVAL_MS 50
+ #define PERIODIC_PING_INTERVAL_MS 100
+ 
++#define CAPTURE_CLOCK_REQUEST_PTYPE 0x5510
++#define CAPTURE_CLOCK_REPLY_PTYPE 0x5511
++static PLT_MUTEX captureClockMutex;
++static CAPTURE_CLOCK_TRACKER captureClock;
++
++bool LiIsCaptureTimingEnabled(void) {
++    return CaptureTimingEnabled;
++}
++
++bool LiGetCaptureClockEstimate(uint64_t hostCaptureUs, LI_CAPTURE_CLOCK_ESTIMATE* estimate) {
++    bool valid;
++
++    if (!CaptureTimingEnabled || !hostCaptureUs) {
++        return false;
++    }
++    PltLockMutex(&captureClockMutex);
++    valid = captureClockSelect(&captureClock, PltGetMicroseconds(), hostCaptureUs, estimate);
++    PltUnlockMutex(&captureClockMutex);
++    return valid;
++}
++
++static bool sendMessageEnet(short ptype, unsigned int paylen, const void* payload, uint8_t channelId, uint32_t flags, bool moreData);
++
++static void sendCaptureClockProbe(void) {
++    BYTE_BUFFER byteBuffer;
++    char payload[8];
++    const uint64_t nowUs = PltGetMicroseconds();
++    bool due;
++
++    PltLockMutex(&captureClockMutex);
++    due = captureClockBeginProbe(&captureClock, nowUs);
++    PltUnlockMutex(&captureClockMutex);
++    if (due) {
++        // A lost probe is not worth sending again, and its failure says nothing about the stream
++        BbInitializeWrappedBuffer(&byteBuffer, payload, 0, sizeof(payload), BYTE_ORDER_LITTLE);
++        BbPut64(&byteBuffer, nowUs);
++        sendMessageEnet(CAPTURE_CLOCK_REQUEST_PTYPE, sizeof(payload), payload,
++                        CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, false);
++    }
++}
++
++static void receiveCaptureClockReply(char* payload, int length, uint64_t receivedUs) {
++    BYTE_BUFFER byteBuffer;
++    uint64_t clientSentUs, hostReceivedUs, hostSentUs;
++
++    if (length != 24) {
++        return;
++    }
++    BbInitializeWrappedBuffer(&byteBuffer, payload, 0, length, BYTE_ORDER_LITTLE);
++    BbGet64(&byteBuffer, &clientSentUs);
++    BbGet64(&byteBuffer, &hostReceivedUs);
++    BbGet64(&byteBuffer, &hostSentUs);
++    PltLockMutex(&captureClockMutex);
++    captureClockAccept(&captureClock, clientSentUs, hostReceivedUs, hostSentUs, receivedUs);
++    PltUnlockMutex(&captureClockMutex);
++}
++
+ // Initializes the control stream
+ int initializeControlStream(void) {
+     stopping = false;
+@@ -328,6 +386,8 @@ int initializeControlStream(void) {
+     LbqInitializeLinkedBlockingQueue(&asyncCallbackQueue, 30);
+     PltCreateMutex(&enetMutex);
+     PltCreateMutex(&hdrMutex);
++    PltCreateMutex(&captureClockMutex);
++    memset(&captureClock, 0, sizeof(captureClock));
+ 
+     encryptedControlStream = APP_VERSION_AT_LEAST(7, 1, 431);
+ 
+@@ -406,6 +466,8 @@ void destroyControlStream(void) {
+     freeBasicLbqList(LbqDestroyLinkedBlockingQueue(&frameFecStatusQueue));
+     freeBasicLbqList(LbqDestroyLinkedBlockingQueue(&asyncCallbackQueue));
+ 
++    CaptureTimingEnabled = false;
++    PltDeleteMutex(&captureClockMutex);
+     PltDeleteMutex(&hdrMutex);
+     PltDeleteMutex(&enetMutex);
+ }
+@@ -1396,6 +1458,7 @@ static void controlReceiveThreadFunc(void* context) {
+         }
+ 
+         if (event.type == ENET_EVENT_TYPE_RECEIVE) {
++            const uint64_t receivedUs = CaptureTimingEnabled ? PltGetMicroseconds() : 0;
+             PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr;
+             int packetLength;
+ 
+@@ -1479,6 +1542,12 @@ static void controlReceiveThreadFunc(void* context) {
+ 
+             // All below codepaths must free ctlHdr!!!
+ 
++            if (CaptureTimingEnabled && ctlHdr->type == CAPTURE_CLOCK_REPLY_PTYPE) {
++                receiveCaptureClockReply((char*)(ctlHdr + 1), packetLength - (int)sizeof(*ctlHdr), receivedUs);
++                free(ctlHdr);
++                continue;
++            }
++
+             // Process HDR data immediately to update global HDR enabled state and HDR metadata.
+             // The actual client callback will be invoked in the async callback thread.
+             if (ctlHdr->type == packetTypes[IDX_HDR_INFO]) {
+@@ -1680,6 +1749,11 @@ static void lossStatsThreadFunc(void* context) {
+                 return;
+             }
+ 
++            // After the ping, because a host answers only a client it knows
++            if (CaptureTimingEnabled) {
++                sendCaptureClockProbe();
++            }
++
+             // Wait a bit
+             PltSleepMsInterruptible(&lossStatsThread, PERIODIC_PING_INTERVAL_MS);
+         }
+diff --git a/src/Limelight-internal.h b/src/Limelight-internal.h
+index b969143..8d68aa0 100644
+--- a/src/Limelight-internal.h
++++ b/src/Limelight-internal.h
+@@ -46,6 +46,7 @@ extern SS_PING VideoPingPayload;
+ extern uint32_t ControlConnectData;
+ 
+ extern uint32_t SunshineFeatureFlags;
++extern bool CaptureTimingEnabled;
+ 
+ // Encryption flags shared by Sunshine and Moonlight in RTSP
+ #define SS_ENC_CONTROL_V2 0x01
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 7751304..1ba7dff 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -218,6 +218,10 @@ typedef struct _DECODE_UNIT {
+     // in the frame header, or 0 if it did not. A frame that lost any of them
+     // cannot be decoded; a loss after them only blurs part of the picture.
+     uint16_t pyrowaveCriticalPackets;
++
++    // When the host started to capture the frame, in microseconds of its own clock
++    // (LiGetCaptureClockEstimate() translates it), or 0 if the host did not say.
++    uint64_t captureStartHostUs;
+ } DECODE_UNIT, *PDECODE_UNIT;
+ 
+ // Specifies that the audio stream should be encoded in stereo (default)
+@@ -956,6 +960,23 @@ int LiSendHighResHScrollEvent(short scrollAmount);
+ // It should only ever be compared with the return value from a previous call to itself.
+ uint64_t LiGetMicroseconds(void);
+ 
++// True when the host of this connection sends the capture time of each frame.
++bool LiIsCaptureTimingEnabled(void);
++
++// Host capture time + offsetUs = LiGetMicroseconds() time, within +-uncertaintyUs
++// while the clocks drift by at most 500 ppm. Estimates of different generations
++// have no common clock.
++typedef struct _LI_CAPTURE_CLOCK_ESTIMATE {
++    int64_t offsetUs;
++    uint64_t uncertaintyUs;
++    uint64_t generation;
++} LI_CAPTURE_CLOCK_ESTIMATE;
++
++// The estimate for a frame's captureStartHostUs. False without capture timing, and
++// while the clocks are not known: before the first reply, after a few seconds
++// without one, and after a clock stepped.
++bool LiGetCaptureClockEstimate(uint64_t hostCaptureUs, LI_CAPTURE_CLOCK_ESTIMATE* estimate);
++
+ // This function returns a time in milliseconds with an implementation-defined epoch.
+ // It should only ever be compared with the return value from a previous call to itself.
+ uint64_t LiGetMillis(void);
+diff --git a/src/RtspConnection.c b/src/RtspConnection.c
+index 8b32efb..c4e0811 100644
+--- a/src/RtspConnection.c
++++ b/src/RtspConnection.c
+@@ -970,6 +970,17 @@ bool parseSdpAttributeToInt(const char* payload, const char* name, int* val) {
+     return true;
+ }
+ 
++// Capture timing makes the frame header longer, so the offer has to be exactly version 1.
++// The clock probes need the encrypted control stream, which every Sunshine host uses.
++static bool isCaptureTimingOffered(const char* payload) {
++    const char* value = strstr(payload, "a=x-ss-video.captureTiming:");
++    if (value == NULL || !IS_SUNSHINE() || !APP_VERSION_AT_LEAST(7, 1, 431)) {
++        return false;
++    }
++    value = strchr(value, ':') + 1;
++    return value[0] == '1' && (value[1] == '\0' || value[1] == '\r' || value[1] == '\n');
++}
++
+ // Perform RTSP Handshake with the streaming server machine as part of the connection process
+ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
+     int ret;
+@@ -1211,6 +1222,9 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
+             SunshineFeatureFlags = 0;
+         }
+ 
++        CaptureTimingEnabled = isCaptureTimingOffered(response.payload);
++        Limelog("Capture timing: %s\n", CaptureTimingEnabled ? "on" : "not offered by this host");
++
+         // Look for the Sunshine encryption flags in the SDP attributes
+         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {
+             EncryptionFeaturesSupported = 0;
+diff --git a/src/SdpGenerator.c b/src/SdpGenerator.c
+index 9e91238..1627587 100644
+--- a/src/SdpGenerator.c
++++ b/src/SdpGenerator.c
+@@ -279,6 +279,10 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
+         snprintf(payloadStr, sizeof(payloadStr), "%" PRIu32, moonlightFeatureFlags);
+         err |= addAttributeString(&optionHead, "x-ml-general.featureFlags", payloadStr);
+ 
++        if (CaptureTimingEnabled) {
++            err |= addAttributeString(&optionHead, "x-ml-video.captureTiming", "1");
++        }
++
+         // New-style control stream encryption is low overhead, so we enable it any time it is supported
+         if (EncryptionFeaturesSupported & SS_ENC_CONTROL_V2) {
+             EncryptionFeaturesEnabled |= SS_ENC_CONTROL_V2;
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+index 065ec40..f95e319 100644
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -88,6 +88,7 @@ static bool intraRefreshRecovery;
+ static uint64_t refInvalWaitStartUs;
+ static uint64_t syntheticPtsBaseUs;
+ static uint16_t frameHostProcessingLatency;
++static uint64_t captureStartHostUs;
+ static uint64_t firstPacketReceiveTimeUs;
+ static uint64_t firstPacketPresentationTime;
+ static uint32_t firstPacketRtpTimestamp;
+@@ -147,6 +148,7 @@ void initializeVideoDepacketizer(int pktSize) {
+     decodingFrame = false;
+     syntheticPtsBaseUs = 0;
+     frameHostProcessingLatency = 0;
++    captureStartHostUs = 0;
+     firstPacketReceiveTimeUs = 0;
+     firstPacketPresentationTime = 0;
+     firstPacketRtpTimestamp = 0;
+@@ -585,6 +587,7 @@ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
+             qdu->decodeUnit.frameType = frameType;
+             qdu->decodeUnit.frameNumber = frameNumber;
+             qdu->decodeUnit.frameHostProcessingLatency = frameHostProcessingLatency;
++            qdu->decodeUnit.captureStartHostUs = captureStartHostUs;
+             qdu->decodeUnit.receiveTimeUs = firstPacketReceiveTimeUs;
+             qdu->decodeUnit.presentationTimeUs = firstPacketPresentationTime;
+             qdu->decodeUnit.rtpTimestamp = firstPacketRtpTimestamp;
+@@ -1156,6 +1159,18 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
+             frameHeaderSize = 0;
+         }
+ 
++        // With capture timing, the capture time follows the short frame header
++        captureStartHostUs = 0;
++        if (CaptureTimingEnabled && frameHeaderSize == 8 && currentPos.data[currentPos.offset] == 0x01) {
++            BYTE_BUFFER bb;
++            frameHeaderSize += 8;
++            if (currentPos.length < frameHeaderSize) {
++                goto corruptFrame;
++            }
++            BbInitializeWrappedBuffer(&bb, currentPos.data, currentPos.offset + 8, 8, BYTE_ORDER_LITTLE);
++            BbGet64(&bb, &captureStartHostUs);
++        }
++
+         LC_ASSERT_VT(currentPos.length >= frameHeaderSize);
+         if (currentPos.length >= frameHeaderSize) {
+             // Skip past the frame header

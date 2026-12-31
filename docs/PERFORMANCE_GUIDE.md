@@ -186,6 +186,23 @@ Actual transitions involve hysteresis, source timestamp fitting, repeat admissio
 
 Implementation and measurement details: [Configuration](CONFIGURATION.md#source-clock-frame-pacing), [frame-pacing measurements](frame-pacing-measurements.md) and the [repeatable test matrix](PACING_TEST_MATRIX.md).
 
+### Waiting for the TV's refresh
+
+A picture that is ready just after a refresh waits for the next one: up to 16.7 ms at 60 Hz and 8.3 ms at 120 Hz. If the PC moved its capture to match the TV, part of that wait would go away ([#255](https://github.com/BlackBearRevived/ProsperoLight/issues/255)). No PC program does this for ProsperoLight yet. To see how much it could save on your setup, ProsperoLight measures the wait.
+
+Turn on **Settings → Diagnostics → Diagnostic logs**, stream moving content for a few minutes with V-Sync on, and end the stream. The log then has one line starting with `Refresh wait:`. It needs a fixed 60 or 120 Hz output and a frame rate that divides it evenly. PyroWave also needs **Paced**, with frame generation and upscaling off. There is no line with active VRR.
+
+| Field | Meaning |
+| --- | --- |
+| `frames`, `unknown` | Pictures measured, and pictures whose refresh could not be determined |
+| `mean_us`, `p50_us`, `p95_us`, `p99_us`, `max_us` | Time from ready to the refresh that showed the picture. The percentiles are rounded up to 0.5 ms |
+| `window_mean_us` | The same mean over complete groups of 64 pictures |
+| `synced_mean_us` | An estimate of that mean if the capture were moved once per group, so that at least 95% of the pictures arrive `margin_us` or more before a refresh |
+| `possible_gain_us` | The difference between the last two: the most that moving the capture could save |
+| `clock_restarts` | How often the refresh counter did not match the expected rate. Do not trust the line if this keeps growing |
+
+The estimate assumes that the game renders later when the capture moves later. If it does not, the PC only sends an older picture and nothing is gained. For H.264 and HEVC the wait includes drawing the picture. The values come from software counters, not from the HDMI signal, so use them to compare streams with the same codec.
+
 ## Reading the statistics overlay
 
 Press **Touchpad + R1** or choose **Statistics** in the stream menu to cycle through Compact → Detailed → Graphs → Off. Under **Settings → Diagnostics**, turn off **Statistics graphs** to skip Graphs or change **Graph window** from 5 seconds to 2 or 10 seconds.
@@ -219,10 +236,32 @@ Rows are grouped from the host to the screen:
 | **Queue** | Decoded frames waiting and how long they waited. |
 | **Present** | Render or submit time and the wait before submission (average/maximum over the last second), and the pacing reserve. |
 | **Latency** | Sum of Host, half the RTT, Arrive, Decode, Queue, wait and render averages over the last second. It is an estimate that excludes controller input and the TV's own processing. |
+| **Capture to display** | Only with a PC that sends capture times. The measured age of the picture when it is shown, with its uncertainty, and its four parts. See [Capture to display](#capture-to-display). |
 
 Decode, Drops shares, Host, Arrive, Queue and Present cover the last second, so a spike leaves them a second later. Counters above 99999 are shortened to `K` or `M`, and times of 100 ms or more drop their decimals, so every row stays within the overlay.
 
 The compact style keeps one line for the couch: displayed frame rate, resolution and codec, the Net row's bitrate, the Latency row's total with the host's processing time (`enc`), the decode average (`dec`) and the RTT, then frame loss. For example `120.0 FPS  2160p PyroWave HDR  937.0 Mbps  total 12.7 ms: enc 1.6 dec 0.3 RTT 1  loss 0.00%`. `enc` and `RTT` read `N/A` until the host and the network have reported them, and the total leaves them out until then.
+
+### Capture to display
+
+The **Latency** estimate adds up separate averages and guesses the network's share from half the round trip. **Capture to display** measures instead: the PC sends the time it started to capture each frame, and ProsperoLight matches the PC's clock to its own with a small message about every 0.6 seconds. For example `18.40 ms +-0.45 | PC 5.10 | network 4.20 | decode 3.10 | wait 6.00`, averaged over the last second:
+
+| Part | From | To |
+| --- | --- | --- |
+| **PC** | Capture starts | The PC sends the frame |
+| **network** | The PC sends the frame | All of it has arrived |
+| **decode** | All of it has arrived | The picture is decoded, including any wait for the decoder; with PyroWave also drawn |
+| **wait** | The picture is ready | VideoOut shows it |
+
+The number after `+-` is the largest error the clocks allow, plus the time between two checks of VideoOut with PyroWave. It moves time between the PC and the network as well as the total. Compare two settings only when they differ by more than this.
+
+It does not include the TV's own processing or the controller's input delay. Use a camera or a latency tester for those.
+
+The row is missing, not guessed, when the PC does not send capture times, for a moment after connecting, after the PC slept or its clock jumped, and while the uncertainty is above 20 ms, as on a connection with a round trip above about 40 ms.
+
+The PC must offer capture timing version 1 (`x-ss-video.captureTiming:1`). In December 2026 the source of Moonshine and Amaterasu has it. Sunshine, Apollo, Vibepollo and Vibeshine do not have it yet, and keep the other statistics. Capture timing is used only over the encrypted control connection.
+
+The report after a stream (`performance-last.json`) has the same parts for the whole session under `capture_to_display`. PyroWave writes them to the log as `PyroWave capture to display`.
 
 ## Comparing 4K upscaling
 

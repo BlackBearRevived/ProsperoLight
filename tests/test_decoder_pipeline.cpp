@@ -104,6 +104,10 @@ extern "C"
         return monotonic_us();
     }
 #ifdef LI_VIDEO_DELIVERY_STATS_VERSION
+    bool LiGetCaptureClockEstimate(uint64_t, LI_CAPTURE_CLOCK_ESTIMATE *)
+    {
+        return false;
+    }
     bool LiGetVideoDeliveryStats(LI_VIDEO_DELIVERY_STATS *)
     {
         return false;

@@ -84,6 +84,7 @@
 #include "i18n.hpp"
 #include <string>
 #include "moonlight_performance.hpp"
+#include "refresh_wait.hpp"
 #include "decoder_overload.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
@@ -634,6 +635,7 @@ typedef struct stream_submission
     uint64_t enqueue_us; // moonlight-common-c clock
     uint64_t pts_us;
     int32_t frame;
+    moonlight::CaptureOrigin capture;
     moonlight::FrameTrace::Sample *trace;
 } stream_submission_t;
 
@@ -646,6 +648,7 @@ typedef struct stream_ready_frame
     uint32_t pitch, height;
     int32_t frame;
     uint64_t arrival_us, enqueue_us, ready_us, pts_us;
+    moonlight::CaptureOrigin capture;
     moonlight::FrameTrace::Sample *trace;
     native_agc_metrics_t hud;
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
@@ -792,6 +795,7 @@ typedef struct native_renderer_state
     moonlight::StreamTally tally; // decode owner, for the bitrate suggestion
     // Presentation worker: one-second submit and wait windows for the overlay.
     moonlight::WindowedTiming present_window, present_wait_window;
+    moonlight::CaptureLatency capture_latency;
     moonlight::OverloadGuard overload;
     uint32_t seen_overflows{};
     moonlight::TimingHistogram copy_timing, decode_timing, queue_timing, reassembly_timing;
@@ -1369,6 +1373,33 @@ static void save_performance_summary(const native_renderer_state_t &state,
                              controller_summary.peak, controller_summary.arrivals,
                              controller_summary.removals, controller_summary.open_errors,
                              controller_summary.send_errors, controller_summary.scan_errors);
+    const auto &capture = state.capture_latency;
+    ok = ok &&
+         report_append(report, sizeof(report), &length,
+                       "\"capture_to_display\":{\"supported\":%s,\"rejected\":%llu,"
+                       "\"excludes\":\"TV processing and controller input\"",
+                       capture.negotiated ? "true" : "false", (unsigned long long)capture.rejected);
+    const struct
+    {
+        const char *name;
+        const moonlight::TimingHistogram *timing;
+    } stages[] = {{"total_us", &capture.total},   {"uncertainty_us", &capture.uncertainty},
+                  {"pc_us", &capture.pc},         {"network_us", &capture.network},
+                  {"decode_us", &capture.decode}, {"display_wait_us", &capture.wait}};
+    // Without a measurement there are no numbers, rather than zeros.
+    for (size_t i = 0; capture.total.count && i < sizeof(stages) / sizeof(stages[0]); ++i)
+    {
+        const auto &t = *stages[i].timing;
+        ok =
+            ok && report_append(report, sizeof(report), &length,
+                                ",\"%s\":{\"count\":%llu,\"mean\":%llu,\"p95_upper\":%llu,"
+                                "\"p99_upper\":%llu,\"max\":%llu}",
+                                stages[i].name, (unsigned long long)t.count,
+                                (unsigned long long)(t.total_us / t.count),
+                                (unsigned long long)t.percentile(95),
+                                (unsigned long long)t.percentile(99), (unsigned long long)t.max_us);
+    }
+    ok = ok && report_append(report, sizeof(report), &length, "},\n");
     const auto &audio_stats = audio_playout.buffer.stats();
     ok = ok &&
          report_append(
@@ -2270,6 +2301,7 @@ static int32_t settle_decoder_call(native_renderer_state_t *state, int offered,
         ready.enqueue_us = submission.enqueue_us;
         ready.ready_us = completed_us;
         ready.pts_us = submission.pts_us;
+        ready.capture = submission.capture;
         ready.trace = submission.trace;
         state->bandwidth.update(completed_us, state->stream_bytes);
         snapshot_hud_metrics(state, pending, &ready.hud);
@@ -3126,6 +3158,12 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
             state->host_timing.add(static_cast<uint64_t>(latency) * 100u);
         state->host_latency.add(network_enqueue_us, latency);
     }
+    moonlight::CaptureOrigin capture;
+    LI_CAPTURE_CLOCK_ESTIMATE clock{};
+    if (LiGetCaptureClockEstimate(decode_unit->captureStartHostUs, &clock))
+        capture = moonlight::capture_origin(decode_unit->captureStartHostUs,
+                                            decode_unit->frameHostProcessingLatency, clock.offsetUs,
+                                            clock.uncertaintyUs, clock.generation);
     if (decoder_overloaded(state, arrival_us, elapsed, pending_video,
                            decode_unit->frameType == FRAME_TYPE_IDR))
     {
@@ -3247,6 +3285,7 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
         submission.pts_us =
             state->source_clock.update(decode_unit->rtpTimestamp, decode_unit->presentationTimeUs);
         submission.frame = decode_unit->frameNumber;
+        submission.capture = capture;
         submission.trace = trace;
         ++state->submission_count;
     }
@@ -3639,6 +3678,7 @@ static native_agc_metrics_t presentation_hud(native_renderer_state_t *state,
     hud.render_max_us = state->present_window.last_max_us;
     hud.present_wait_average_us = state->present_wait_window.last_mean_us;
     hud.present_wait_max_us = state->present_wait_window.last_max_us;
+    hud.capture = state->capture_latency.current(PltGetMicroseconds());
     if (prosperolight_debug_enabled() == 1)
     {
         // The numbers of the statistics overlay, once a second, on this (presentation) thread.
@@ -3728,6 +3768,10 @@ static int retire_real_picture(native_renderer_state_t *state, const stream_read
     state->last_present_us = flipped_us;
     state->frame_age_timing.add(
         flipped_network_us > item.enqueue_us ? flipped_network_us - item.enqueue_us : 0);
+    if (flipped_us >= item.ready_us)
+        (void)state->capture_latency.add(item.capture, item.enqueue_us,
+                                         flipped_network_us - (flipped_us - item.ready_us),
+                                         flipped_network_us);
     const uint64_t elapsed = flipped_us > item.arrival_us ? flipped_us - item.arrival_us : 0;
     state->callback_to_flip_total_us += elapsed;
     if (state->latency_calls == 0 || elapsed < state->callback_to_flip_min_us)
@@ -3995,6 +4039,19 @@ static void *video_present_thread(void *context)
                      (unsigned long long)vrr.feedback_epoch_resets());
         }
     } vrr_summary{vrr_repeats};
+    // Issue #255: measured only with diagnostic logs on. The margin is larger than
+    // PyroWave's because a picture is drawn after it is ready.
+    struct RefreshWaitReport
+    {
+        moonlight::RefreshWait wait{};
+        bool configured{};
+        ~RefreshWaitReport()
+        {
+            char text[512];
+            if (wait.describe(text, sizeof(text), "native", stream_presentation_mode))
+                LOGI("%s", text);
+        }
+    } refresh_wait;
 
     if (state->layout.present)
         state->present_placement_result = ps5_thread_affinity_set(state->layout.present);
@@ -4017,6 +4074,17 @@ static void *video_present_thread(void *context)
             }
             flip_pending = false;
             last_scanout_us = monotonic_us();
+            if (!refresh_wait.configured)
+            {
+                // The first picture has opened the output, so its mode is known.
+                refresh_wait.configured = true;
+                refresh_wait.wait.configure(
+                    prosperolight_logs_enabled() && native_agc_vsync_active() &&
+                        !native_agc_vrr_active(),
+                    state->stream_fps, native_agc_configured_refresh_x100(), 2000);
+            }
+            else
+                refresh_wait.wait.shown(current.ready_us, state->last_present_us);
             // Learn only after the unique flip is reported complete by
             // VideoOut. Observation time is not a physical HDMI timestamp.
             vrr_repeats.observe_output_feedback(uint32_t(current.frame), current.pts_us,
@@ -8541,6 +8609,7 @@ configure_stream:
         &moonlight_audio_callbacks, &renderer, 0, NULL, 0, moonlight_speaker_callback);
     std::atomic_store_explicit(&loading.connection_pending, 0, std::memory_order_release);
     stop_connection_loading();
+    renderer.capture_latency.negotiated = connection_result == 0 && LiIsCaptureTimingEnabled();
     if (connection_result != 0)
     {
         if (controller.requested_stop)

@@ -39,6 +39,8 @@ std::atomic<int> wake_send_count{0};
 std::atomic<int> wake_last_mac_valid_count{0};
 std::atomic<bool> wake_failure{false};
 std::atomic<int> sleep_request_count{0};
+std::atomic<int> network_test_count{0};
+std::atomic<int> network_test_stage{0};
 std::atomic<int> refresh_call_count{0};
 std::atomic<int> library_call_count{0};
 std::atomic<bool> library_failure{false};
@@ -74,6 +76,8 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
             MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN |
             (pc->sleep_supported ? MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED : 0u) |
             (pc->sleep_allowed ? MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED : 0u);
+    if (pc->paired && pc->network_test)
+        snapshot->host_capabilities |= MOONLIGHT_BACKEND_HOST_NETWORK_TEST;
     snapshot->mac_valid = pc->mac_valid ? 1u : 0u;
     std::memcpy(snapshot->mac, pc->mac, sizeof(snapshot->mac));
     snapshot->https_port = static_cast<std::uint16_t>(pc->port - 5);
@@ -111,6 +115,16 @@ int describe(const char *host, std::uint16_t port, moonlight_backend_snapshot_t 
 std::vector<Pc> &world()
 {
     return pcs;
+}
+
+int network_tests()
+{
+    return network_test_count;
+}
+
+void advance_network_test()
+{
+    ++network_test_stage;
 }
 
 std::map<std::string, std::string> &pins()
@@ -364,6 +378,40 @@ extern "C"
         if (Pc *pc = find(host, http_port); pc && !pc->keeps_app)
             pc->current_app = 0;
         return describe(host, http_port, snapshot);
+    }
+
+    moonlight_network_outcome_t moonlight_backend_test_network(
+        const char *host, uint16_t http_port, const moonlight_network_options_t *options,
+        moonlight::network_test::Control *control, unsigned *mbps)
+    {
+        *mbps = 0;
+        moonlight_network_outcome_t answer = MOONLIGHT_NETWORK_NO_ANSWER;
+        unsigned found = 0;
+        {
+            std::lock_guard<std::mutex> lock(guard);
+            ++network_test_count;
+            network_test_stage = 0;
+            if (const fake::Pc *pc = find(host, http_port); pc && pc->online)
+            {
+                answer = pc->network_answer;
+                found = pc->network_mbps;
+            }
+        }
+        for (int stage = 0; (stage = network_test_stage.load()) < 2 && !control->cancel;)
+        {
+            control->mbps = stage ? found : options->start_mbps;
+            control->confirming = stage == 1;
+            usleep(1000);
+        }
+        if (control->cancel)
+            return MOONLIGHT_NETWORK_CANCELLED;
+        *mbps = answer == MOONLIGHT_NETWORK_DONE ? found : 0;
+        return answer;
+    }
+
+    void moonlight_backend_cancel_network_test(moonlight::network_test::Control *control)
+    {
+        control->cancel = true;
     }
 
     host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,

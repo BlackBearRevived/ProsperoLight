@@ -4,6 +4,21 @@
   "mirror": null,
   "dependencies": [
     {
+      "name": "eden-lsfg",
+      "kind": "archive",
+      "version": "67bada77f8a43a90da2e94e89b8e7da73c256989",
+      "url": "https://codeload.github.com/eden-emulator/mirror/tar.gz/{version}",
+      "sha256": "d42b6fb492c65eb5e98ab72a786dff01fd64384d073a739b9c9ff475414366ee",
+      "extract": false,
+      "path": ".deps/eden-lsfg-{version}.tar.gz",
+      "homepage": "https://github.com/eden-emulator/mirror",
+      "license": "GPL-3.0-or-later",
+      "purpose": "Opt-in LSFG Vulkan chain and native SPIR-V reader",
+      "groups": [
+        "lsfg"
+      ]
+    },
+    {
       "name": "moonlight-common-c",
       "kind": "git",
       "url": "https://github.com/moonlight-stream/moonlight-common-c.git",
@@ -444,6 +459,70 @@
       "purpose": "Builds the release PKG (release workflow only)",
       "groups": [
         "release"
+      ]
+    },
+    {
+      "name": "amd-fsr-ffx-a",
+      "kind": "archive",
+      "version": "a21ffb8f6c13233ba336352bdff293894c706575",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Effects/FidelityFX-FSR/{version}/ffx-fsr/ffx_a.h",
+      "sha256": "f60e2722fcd13989523b9164d776ab382b3692791767f3bf8bb19967f763f3fb",
+      "extract": false,
+      "path": ".deps/ffx-fsr/ffx_a.h",
+      "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-FSR",
+      "bundle": true,
+      "license": "MIT",
+      "purpose": "FidelityFX FSR display scaler (ffx_a.h)",
+      "groups": [
+        "upscale"
+      ]
+    },
+    {
+      "name": "amd-fsr-ffx-fsr1",
+      "kind": "archive",
+      "version": "a21ffb8f6c13233ba336352bdff293894c706575",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Effects/FidelityFX-FSR/{version}/ffx-fsr/ffx_fsr1.h",
+      "sha256": "93c3922362ea7fc99cbcc698ca30c98de4f8c246d1fbb0b09e015ddef38ce3a5",
+      "extract": false,
+      "path": ".deps/ffx-fsr/ffx_fsr1.h",
+      "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-FSR",
+      "bundle": true,
+      "license": "MIT",
+      "purpose": "FidelityFX FSR display scaler (ffx_fsr1.h)",
+      "groups": [
+        "upscale"
+      ]
+    },
+    {
+      "name": "amd-cas-ffx-a",
+      "kind": "archive",
+      "version": "9fabcc9a2c45f958aff55ddfda337e74ef894b7f",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Effects/FidelityFX-CAS/{version}/ffx-cas/ffx_a.h",
+      "sha256": "ab5d9fbcda3399e3793a67e92ccebe510a671e9913a7e3ec74bf00d489162c5f",
+      "extract": false,
+      "path": ".deps/ffx-cas/ffx_a.h",
+      "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-CAS",
+      "bundle": true,
+      "license": "MIT",
+      "purpose": "FidelityFX CAS display scaler (ffx_a.h)",
+      "groups": [
+        "upscale"
+      ]
+    },
+    {
+      "name": "amd-cas-ffx-cas",
+      "kind": "archive",
+      "version": "9fabcc9a2c45f958aff55ddfda337e74ef894b7f",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Effects/FidelityFX-CAS/{version}/ffx-cas/ffx_cas.h",
+      "sha256": "3224935584202390ca9bc0149a45973ad2269f4d874abb2ff13625263fc036e0",
+      "extract": false,
+      "path": ".deps/ffx-cas/ffx_cas.h",
+      "homepage": "https://github.com/GPUOpen-Effects/FidelityFX-CAS",
+      "bundle": true,
+      "license": "MIT",
+      "purpose": "FidelityFX CAS display scaler (ffx_cas.h)",
+      "groups": [
+        "upscale"
       ]
     }
   ]

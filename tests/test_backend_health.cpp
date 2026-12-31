@@ -7,6 +7,8 @@
 #include "gamestream/client.h"
 #include "gamestream/gs_errors.h"
 #include "gamestream/gs_http.h"
+#include "gamestream/network_probe.h"
+#include "lan_http_report.hpp"
 #include <cassert>
 #include <string>
 
@@ -16,6 +18,12 @@ static int status_requests, list_requests;
 static bool https_open = true, pinned = true, https_fails = false;
 static int plain_requests, lost_every;
 static int claim_result = GS_OK;
+// The network test: what the pretend network carries, and what the PC answers.
+static bool offers_test = true;
+static unsigned carries_kbps = 400000, probes, busy_probes, interrupts;
+static gs_probe_outcome_t probe_answer = GS_PROBE_DONE;
+static gs_probe_request_t last_probe;
+static moonlight::network_test::Control control;
 static void *(*pair_worker)(void *);
 static std::string paired_name;
 static std::string paired_secret;
@@ -49,6 +57,8 @@ extern "C"
             return GS_IO_ERROR;
         server->paired = paired;
         server->current_game = paired ? 42 : 0;
+        server->host_capabilities = offers_test ? GS_HOST_NETWORK_TEST : 0;
+        server->host_link_mbps = 2500;
         return reachable ? GS_OK : GS_IO_ERROR;
     }
     int http_get(const char *, unsigned short port, int use_tls, const char *, const char *path,
@@ -79,6 +89,45 @@ extern "C"
     }
     void xml_applist_free(app_entry_t *)
     {
+    }
+    const char *http_last_ipv6(void)
+    {
+        return "";
+    }
+    void http_interrupt(void)
+    {
+        ++interrupts;
+    }
+    void prosperolight_debug_line(const char *, const char *, ...)
+    {
+    }
+    gs_probe_outcome_t gs_network_probe(gs_server_t *, const gs_probe_request_t *request,
+                                        uint32_t *arrival_us, uint32_t capacity,
+                                        gs_probe_reply_t *reply)
+    {
+        ++probes;
+        last_probe = *request;
+        assert(control.mbps == request->kbps / 1000u);
+        assert(control.confirming == (request->fps != 0));
+        if (busy_probes)
+        {
+            --busy_probes;
+            return GS_PROBE_BUSY;
+        }
+        if (probe_answer != GS_PROBE_DONE)
+            return probe_answer;
+        moonlight::network_test::Shape shape;
+        shape.kbps = request->kbps;
+        shape.packet_size = request->packet_size;
+        shape.fps = request->fps;
+        shape.pace_kbps = request->pace_kbps;
+        assert(capacity == shape.packets());
+        const bool clean = request->kbps <= carries_kbps;
+        for (uint32_t i = 0; i < capacity; ++i)
+            arrival_us[i] = !clean && i % 20u == 0 ? GS_PROBE_MISSING
+                                                   : static_cast<uint32_t>(shape.sent_us(i)) + 900u;
+        *reply = {capacity, capacity, 2000.4};
+        return GS_PROBE_DONE;
     }
     int scePthreadCreate(void **, const void *, void *(*entry)(void *), void *, const char *)
     {
@@ -202,4 +251,40 @@ int main()
     assert(moonlight_backend_check(host, 47989, &connection) != GS_OK);
     assert(!connection.http_answers && !connection.answers && plain_requests == 0);
     assert(list_requests == lists);
+
+    // The network test ends under what the network carries, with a stream's own bursts.
+    const moonlight_network_options_t options{150, 120, 1392};
+    unsigned mbps = 1;
+    const auto test = [&]
+    { return moonlight_backend_test_network(host, 0, &options, &control, &mbps); };
+    assert(test() == MOONLIGHT_NETWORK_NO_ANSWER && !mbps && !probes);
+    reachable = true;
+    https_fails = false;
+    paired = true;
+    assert(test() == MOONLIGHT_NETWORK_DONE && mbps >= 340 && mbps <= 400);
+    assert(last_probe.fps == 120 && last_probe.pace_kbps == 800000);
+    assert(last_probe.packet_size == 1392 && last_probe.kbps == mbps * 1000u);
+    carries_kbps = 0;
+    assert(test() == MOONLIGHT_NETWORK_UNRELIABLE && !mbps);
+    // The last two seconds of a cancelled test are waited for once.
+    carries_kbps = 400000;
+    busy_probes = 1;
+    assert(test() == MOONLIGHT_NETWORK_DONE && mbps);
+    busy_probes = 2;
+    assert(test() == MOONLIGHT_NETWORK_BUSY && !mbps);
+    probe_answer = GS_PROBE_BLOCKED;
+    assert(test() == MOONLIGHT_NETWORK_BLOCKED);
+    probe_answer = GS_PROBE_NO_ANSWER;
+    assert(test() == MOONLIGHT_NETWORK_NO_ANSWER);
+    probe_answer = GS_PROBE_DONE;
+    // Cancelled before it began, and a PC that does not offer it: no probe is sent.
+    probes = 0;
+    moonlight_backend_cancel_network_test(&control);
+    assert(interrupts == 1 && test() == MOONLIGHT_NETWORK_CANCELLED && !probes);
+    control.cancel = false;
+    offers_test = false;
+    assert(test() == MOONLIGHT_NETWORK_UNSUPPORTED && !probes);
+    offers_test = true;
+    paired = false;
+    assert(test() == MOONLIGHT_NETWORK_UNSUPPORTED && !probes);
 }

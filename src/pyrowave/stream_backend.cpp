@@ -18,9 +18,13 @@
 #include "bitrate_suggestion.hpp"
 #include "native_agc_present.hpp"
 #include "stream_overlay.hpp"
+
 #include "stream_backend.hpp"
 #include "video/ps5_presentation_stats.hpp"
 #include "video/pyrowave_video_backend.hpp"
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#include "post_decode_stage.hpp"
+#endif
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -31,7 +35,7 @@
 #include <pthread.h>
 
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <= 2000,
               "Scanout polling must match the native presentation bounds");
@@ -81,6 +85,10 @@ struct Frame
     FrameBytes bytes;
     std::vector<PyroWaveFraming::Segment> segments;
     uint64_t presentation_us{}, receive_us{}, enqueue_us{}, queued_us{};
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    uint64_t callback_us{}, host_us{}, entered_us{}, copied_us{};
+    unsigned payload_bytes{};
+#endif
     uint32_t rtp_timestamp{};
     uint16_t critical{};
     int number{};
@@ -89,17 +97,23 @@ struct Session
 {
     std::mutex mutex;
     std::condition_variable wake;
+
     std::deque<Frame> queue;
     PacingDecisionTrace decisions{"pyrowave", selected_pacing};
     bool running{}, started{};
     pthread_t worker{};
     unsigned width{}, height{}, fps{};
     bool chroma444{}, hdr{}, ten_bit{}; // ten bits without HDR is 10-bit SDR
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    probe::Mode probe_mode{probe::Mode::Off};
+    bool motion_available{};
+#endif
     std::unique_ptr<VulkanContext> context;
     std::unique_ptr<PyroWaveVideoBackend> backend;
     std::atomic<uint64_t> incoming{0}, decoded{0}, shown{0}, stale{0}, partial{0}, rejected{0},
         losses{0}, bytes{0};
     std::atomic<uint64_t> rtp_packets{0}, fec_recovered{0}, fec_failed{0}, invalid_packets{0};
+    std::atomic<uint64_t> tail_lost{0}; // frames delivered without their last packets
     // Newest host frame number seen, lost frames included; -1 before the first frame.
     std::atomic<int64_t> last_frame_number{-1};
     std::atomic<uint64_t> missing{0}; // frames that never arrived, from gaps in the numbers
@@ -240,10 +254,17 @@ struct PacingWait
     uint64_t frame_dequeued_us{};
     moonlight::Ps5ReadinessEstimator *readiness{};
     bool repeat{};
+    bool yield_midpoint{};
     bool cancelled{}; // Stop requested after acquiring swapchain image.
     void (*observe_output)(void *, const PresentationStats &, uint64_t){};
     void *observation_context{};
     uint64_t minimum_deadline{};
+    uint64_t source_cap_us{10000}, target_us{};
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    probe::SlotClock *phase{};
+    bool phase_trim{};
+    uint64_t planned_real{};
+#endif
 };
 
 bool admit_idle_repeat(void *context)
@@ -256,6 +277,20 @@ bool admit_idle_repeat(void *context)
         s.decisions.record(0, 0, now_us(), wait.minimum_deadline, "repeat-superseded");
     return admitted;
 }
+
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+// This draw uses the same decoded planes and HUD. It has no source-clock
+// target, receive deadline, decode, or contribution to the real-frame pacer.
+const char *draw_probe(Session &s, probe::Sample &sample, uint64_t latest_start)
+{
+    return postdecode::Stage::draw(*s.backend, s.probe_mode, sample, latest_start, now_us,
+                                   [&]
+                                   {
+                                       std::unique_lock<std::mutex> lock(s.mutex, std::try_to_lock);
+                                       return lock && s.running && s.queue.empty();
+                                   });
+}
+#endif
 
 void wait_prepared_frame(void *context)
 {
@@ -341,8 +376,14 @@ void wait_prepared_frame(void *context)
                   // rather than always assuming exactly 1 ms.
                   wait.readiness
                       ? std::clamp<uint64_t>(wait.readiness->percentile_us() / 4, 250, 2000)
-                      : 1000);
+                      : 1000,
+                  wait.source_cap_us, wait.yield_midpoint);
     const uint64_t deadline = std::max(pacing_deadline, wait.minimum_deadline);
+    wait.target_us = deadline;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    if (wait.phase)
+        wait.planned_real = wait.phase->first_possible(deadline, display_period);
+#endif
     if (!wait.repeat && wait.frame && wait.readiness)
     {
         // Convert the PS5 CLOCK_MONOTONIC target to LiGetMicroseconds time
@@ -425,6 +466,22 @@ void *worker(void *)
     OutputTrace trace(pacer, vrr_repeats, mode, s.fps);
     ScanoutTrace scanout_trace("pyrowave", mode);
     uint64_t repeat_argument = 0;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    const auto extent = s.backend->output_extent();
+    if (s.probe_mode != probe::Mode::Off &&
+        (ps5_vrr_output_active() || extent.width != selected_output_width ||
+         extent.height != selected_output_height))
+    {
+        log_line("PyroWave probe disabled: variable output or fallback resolution");
+        s.probe_mode = probe::Mode::Off;
+    }
+    postdecode::Stage generation(s.probe_mode, selected_refresh_x100, s.width, s.height, extent,
+                                 s.hdr, s.chroma444, "pyrowave", s.ten_bit);
+    auto &probe_trace = generation.trace;
+    auto &arrivals = generation.arrivals;
+    auto &phase = generation.phase;
+    unsigned measured_refresh_x100 = 0;
+#endif
     log_line("PyroWave pacing: mode=%u requested_fps=%u selected_refresh_x100=%u "
              "source_clock=1 variable_output=%u flip_poll_us=%u",
              mode, s.fps, selected_refresh_x100, ps5_vrr_output_active() ? 1u : 0u,
@@ -816,10 +873,17 @@ void *worker(void *)
                 ++s.partial;
             // Decode at once. Only the render needs a display image.
             const uint64_t preparation_started = now_us();
+#if PROSPEROLIGHT_LSFG
+            // Decided before the decode and any display wait, from the time left now.
+            if (s.probe_mode == probe::Mode::Lsfg && probe_trace.enabled())
+                s.backend->begin_pair(frame.number, frame.presentation_us, frame.queued_us,
+                                      parsed.partial, successor_queued);
+#endif
             s.backend->decode(frame.number, frame.presentation_us);
             ++s.decoded;
-            s.decisions.record(frame.number, frame.presentation_us, now_us(), preparation_started,
-                               "decode-submit");
+            const uint64_t display_wait_started = now_us();
+            s.decisions.record(frame.number, frame.presentation_us, display_wait_started,
+                               preparation_started, "decode-submit");
             const bool was_compensating = vrr_repeats.compensating();
             vrr_repeats.observe_picture(frame.presentation_us, uint32_t(frame.number));
             // Readiness is recorded after GPU preparation in
@@ -851,6 +915,23 @@ void *worker(void *)
             wait.frame_dequeued_us = dequeued;
             wait.readiness = &readiness;
             wait.previous_request = s.backend->requested();
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+            if (probe_trace.enabled() && probe::high_refresh(s.probe_mode) &&
+                selected_refresh_x100 >= 11900 && selected_refresh_x100 <= 12100 &&
+                !ps5_vrr_output_active())
+            {
+                wait.phase_trim = arrivals.update(frame.queued_us, successor_queued) != 0;
+                wait.source_cap_us = probe::ArrivalWindow::source_cap_us;
+                const auto *previous = probe_trace.latest();
+                if (!previous || int64_t(frame.number) != int64_t(previous->frame) + 1)
+                    phase = {};
+                wait.phase = &phase;
+            }
+#endif
+#if PROSPEROLIGHT_LSFG
+            if (s.probe_mode == probe::Mode::Lsfg && probe_trace.enabled())
+                wait.yield_midpoint = s.backend->midpoint.drain;
+#endif
             const auto display = moonlight::wait_for_display(
                 !paced,
                 // Paced modes sleep in the driver, which wakes at the vblank that frees an
@@ -876,6 +957,17 @@ void *worker(void *)
             }
             s.backend->update_hud(nullptr, native_agc_hud_enabled() != 0);
             auto timing = s.backend->present(wait_prepared_frame, &wait, paced);
+#if PROSPEROLIGHT_LSFG
+            const auto &mid = s.backend->midpoint;
+            if (mid.argument)
+            {
+                if (mid.previous_by)
+                    record_output(mid.previous, mid.previous_by);
+                repeat_argument = mid.argument;
+                if (mid.by)
+                    record_output(mid.shown, mid.by);
+            }
+#endif
             if (wait.cancelled)
             {
                 s.decisions.record(frame.number, frame.presentation_us, now_us(), 0,
@@ -970,7 +1062,15 @@ void *worker(void *)
                           wait.submit_us ? wait.submit_us : now_us(), now_us(),
                           counters.flip_count});
             s.shown = counters.flip_count;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#if PROSPEROLIGHT_LSFG
+            presented_count = probe_trace.real_flips(counters, mid.argument);
+#else
+            presented_count = probe_trace.real_flips(counters);
+#endif
+#else
             presented_count = counters.flip_count;
+#endif
             const uint64_t now = now_us(), elapsed = now - last;
             if (elapsed >= 1000000)
             {
@@ -993,6 +1093,11 @@ void *worker(void *)
                 const double seconds = elapsed / 1e6;
                 const double observed_refresh_hz =
                     counters.vblank_available ? (counters.vblanks - vblanks) / seconds : 0;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+                measured_refresh_x100 = observed_refresh_hz > 0 && observed_refresh_hz < 200
+                                            ? unsigned(observed_refresh_hz * 100.0 + 0.5)
+                                            : 0;
+#endif
                 if (!refresh_reported && ++windows >= 3)
                 {
                     log_line("PyroWave VideoOut actual %.3f Hz; selected %.3f Hz",
@@ -1003,15 +1108,6 @@ void *worker(void *)
                                  "continuing stream",
                                  observed_refresh_hz);
                     refresh_reported = true;
-                }
-                if (s.hdr && windows >= 3 && ps5_hdr_output_active() != 1)
-                {
-                    record_error("HDR10 output unavailable: enable HDR in PS5 settings and use an "
-                                 "HDR display");
-                    log_line("PyroWave HDR10 stopped: physical VideoOut is not HDR");
-                    if (error_callback)
-                        error_callback(-1);
-                    return nullptr;
                 }
                 if (s.shown.load() == shown && counters.failed && samples)
                 {
@@ -1132,11 +1228,15 @@ void *worker(void *)
                     hud.vrr_repeat_factor = vrr_repeats.repeat_factor();
                     hud.vrr_target_x100 = vrr_repeats.target_refresh_x100();
                 }
-                // Flips include VRR repeats, unlike the unique-picture rate above.
+                // Flips include VRR repeats and probe redraws, unlike the unique rate above.
                 hud.scanout_fps_x100 = uint32_t((s.shown.load() - shown) * 100 / seconds);
                 hud.flip_errors = recent_flip_errors.total();
                 hud.decoder_drop_percent_x100 = 0;
                 graph_latency_us = stream_overlay::hud_pipeline_estimate_us(&hud);
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+                if (probe_trace.enabled())
+                    probe_trace.describe(hud.pyrowave_probe, seconds, measured_refresh_x100);
+#endif
                 s.backend->update_hud(&hud, native_agc_hud_enabled() != 0);
                 prior_unique_presented = unique_presented;
                 last = now;
@@ -1156,6 +1256,71 @@ void *worker(void *)
                 queue_age_count = 0;
                 samples = 0;
             }
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+            if (probe_trace.enabled())
+            {
+                probe::Sample sample{};
+                sample.frame = frame.number;
+                sample.pts_us = frame.presentation_us;
+                sample.partial = parsed.partial;
+                sample.arrival_us = frame.queued_us;
+                sample.dequeue_us = dequeued;
+                sample.ready_us = wait.ready_us;
+                sample.receive_us = frame.receive_us;
+                sample.enqueue_us = frame.enqueue_us;
+                sample.callback_us = frame.callback_us;
+                sample.host_us = frame.host_us;
+                sample.decode_us = uint64_t(timing.decode_ms * 1000.0 + 0.5);
+                sample.entered_us = frame.entered_us;
+                sample.copied_us = frame.copied_us;
+                sample.payload_bytes = frame.payload_bytes;
+                sample.before_acquire_us = display_wait_started;
+                sample.acquire_us = uint64_t(timing.acquire_ms * 1000.0 + 0.5);
+                sample.record_us = uint64_t(timing.record_ms * 1000.0 + 0.5);
+                sample.submit_cost_us = uint64_t(timing.submit_ms * 1000.0 + 0.5);
+                sample.fence_us = uint64_t(timing.prepared_wait_ms * 1000.0 + 0.5);
+                sample.interval_us = arrivals.interval_us;
+                sample.jitter_us = arrivals.jitter_us;
+                sample.cap_us = wait.source_cap_us;
+                sample.phase_trim = wait.phase_trim;
+                sample.planned_real = wait.planned_real;
+                sample.target_us = wait.target_us;
+                sample.real = {s.backend->requested(), actual_submit,
+                               uint64_t(timing.total_ms * 1000.0 + 0.5),
+                               uint64_t(timing.render_ms * 1000.0 + 0.5)};
+                sample.measured_x100 = measured_refresh_x100;
+                const auto poll = [&]
+                {
+                    const auto before = now_us();
+                    const auto output =
+                        s.probe_mode == probe::Mode::Predict || s.probe_mode == probe::Mode::Shadow
+                            ? ps5_probe_stats()
+                            : ps5_presentation_stats();
+                    const auto observed = now_us();
+                    probe_trace.observe_previous(output, before, observed);
+                    record_output(output, observed);
+                    return output;
+                };
+                const auto idle = [&](unsigned delay)
+                {
+                    std::unique_lock<std::mutex> lock(s.mutex);
+                    const auto interrupted = [&] { return !s.running || !s.queue.empty(); };
+                    return delay ? !s.wake.wait_for(lock, std::chrono::microseconds(delay),
+                                                    interrupted)
+                                 : !interrupted();
+                };
+                const auto draw = [&](probe::Sample &row, uint64_t cutoff)
+                {
+                    const auto decision = draw_probe(s, row, cutoff);
+                    if (row.redraw.argument)
+                        repeat_argument = row.redraw.argument;
+                    return decision;
+                };
+                const auto extra = [&] {};
+                generation.after_real(*s.backend, sample, s.motion_available,
+                                      PROSPEROLIGHT_FLIP_POLL_US, now_us, poll, idle, draw, extra);
+            }
+#endif
         }
     }
     catch (const std::exception &e)
@@ -1190,10 +1355,50 @@ int setup(int format, int width, int height, int fps, void *, int flags)
         s.context = std::make_unique<VulkanContext>();
         s.context->init(true);
         s.backend = std::make_unique<PyroWaveVideoBackend>(*s.context);
+        bool probe_high_refresh = false, source_composition = false;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+        if (probe::eligible(s.fps, selected_pacing, selected_vsync))
+            s.probe_mode = probe::selected;
+        else if (probe::selected != probe::Mode::Off)
+            log_line("PyroWave probe disabled: needs 60 FPS, Paced and V-Sync");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+        if (s.probe_mode != probe::Mode::Off &&
+            !probe::shared_input(s.width, s.height, selected_output_width, selected_output_height,
+                                 s.ten_bit, s.chroma444, s.probe_mode))
+        {
+            log_line("Post-decode disabled: needs compatible 1080p 4:2:0 mode");
+            s.probe_mode = probe::Mode::Off;
+        }
+#endif
+        probe_high_refresh = probe::high_refresh(s.probe_mode);
+        source_composition = probe::source_composition(s.probe_mode);
+#endif
         s.backend->initialize(
             width, height, fps, s.chroma444, s.hdr, s.ten_bit, selected_vsync, selected_tv_safe,
             selected_pacing, selected_output_width, selected_output_height,
-            selected_pacing == 2 && moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips));
+            selected_pacing == 2 && moonlight::vrr_option(moonlight::kVrrOptionImmediateFlips),
+            probe_high_refresh, source_composition);
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#if PROSPEROLIGHT_LSFG
+#if PROSPEROLIGHT_UPSCALE
+        if (selected_output_width == 3840 && probe_high_refresh &&
+            (s.backend->refresh_hz() < 119 || s.backend->refresh_hz() > 121))
+        {
+            log_line("4K120 unavailable, continuing with real pictures");
+            s.probe_mode = probe::Mode::Off;
+        }
+#endif
+        if (s.probe_mode == probe::Mode::Lsfg && !s.backend->enable_lsfg())
+        {
+            const auto hz = s.backend->refresh_hz();
+            s.probe_mode = hz >= 119 && hz <= 121 && !ps5_vrr_output_active() ? probe::Mode::Hold
+                                                                              : probe::Mode::Off;
+            log_line("LSFG startup failed, continuing with real pictures only");
+        }
+#endif
+        if (probe::estimates_motion(s.probe_mode))
+            s.motion_available = s.backend->enable_motion(s.probe_mode == probe::Mode::Predict);
+#endif
 #if PROSPEROLIGHT_TEST_LAB
         if (prosperolight::test_lab::active())
             prosperolight::test_lab::context().negotiated(format, width, height, fps);
@@ -1266,6 +1471,9 @@ int submit(PDECODE_UNIT unit)
     }
     const uint64_t submit_started = now_us();
     Frame frame;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    frame.entered_us = LiGetMicroseconds();
+#endif
     size_t buffers = 0;
     for (auto *buffer = unit->bufferList; buffer; buffer = buffer->next)
         ++buffers;
@@ -1288,6 +1496,10 @@ int submit(PDECODE_UNIT unit)
     frame.queued_us = now_us();
     frame.receive_us = unit->receiveTimeUs;
     frame.enqueue_us = unit->enqueueTimeUs;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    frame.callback_us = LiGetMicroseconds();
+    frame.host_us = uint64_t(unit->frameHostProcessingLatency) * 100;
+#endif
     frame.critical = unit->pyrowaveCriticalPackets;
     frame.number = unit->frameNumber;
     RTP_VIDEO_STATS rtp{};
@@ -1300,6 +1512,7 @@ int submit(PDECODE_UNIT unit)
              rtp.packetCountFecFailed, 0, uint32_t(frame.number)});
     session->fec_recovered.store(rtp.packetCountFecRecovered, std::memory_order_relaxed);
     session->fec_failed.store(rtp.packetCountFecFailed, std::memory_order_relaxed);
+    session->tail_lost.store(rtp.frameCountTailLost, std::memory_order_relaxed);
     session->invalid_packets.store((uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid,
                                    std::memory_order_relaxed);
     size_t offset = 0;
@@ -1321,6 +1534,10 @@ int submit(PDECODE_UNIT unit)
     }
     if (offset != frame.bytes.size())
         return DR_OK;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+    frame.copied_us = LiGetMicroseconds();
+    frame.payload_bytes = unsigned(frame.bytes.size());
+#endif
     {
         std::lock_guard<std::mutex> lock(session->mutex);
         if (!session->running)
@@ -1371,7 +1588,8 @@ void cleanup()
         log_line(
             "PyroWave session summary: incoming=%llu decoded=%llu shown=%llu "
             "stale=%llu "
-            "partial=%llu rejected=%llu lost_packets=%llu fec_recovered=%llu fec_failed=%llu "
+            "partial=%llu rejected=%llu lost_packets=%llu tail_lost_frames=%llu "
+            "fec_recovered=%llu fec_failed=%llu "
             "invalid_packets=%llu high_water=%zu submit_mean_us=%llu submit_max_us=%llu "
             "allocation_failures=%llu",
             (unsigned long long)session->incoming.load(),
@@ -1379,6 +1597,7 @@ void cleanup()
             (unsigned long long)session->stale.load(), (unsigned long long)session->partial.load(),
             (unsigned long long)session->rejected.load(),
             (unsigned long long)session->losses.load(),
+            (unsigned long long)session->tail_lost.load(),
             (unsigned long long)session->fec_recovered.load(),
             (unsigned long long)session->fec_failed.load(),
             (unsigned long long)session->invalid_packets.load(), session->high_water,

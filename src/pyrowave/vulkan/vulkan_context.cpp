@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "vulkan_context.hpp"
+#if PROSPEROLIGHT_LSFG
+#include "pyrowave_probe.hpp"
+#endif
 #ifdef __PROSPERO__
 extern "C" VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance,
                                                                               const char *);
@@ -12,16 +15,17 @@ static void require(bool ok, const char *reason)
         fail(reason);
     }
 }
-void VulkanContext::init(bool presentation)
+void VulkanContext::init(bool presentation, bool import_host)
 {
-    Util::register_thread_index(0);
+    if (!import_host)
+        Util::register_thread_index(0);
 #ifdef __PROSPERO__
     volkInitializeCustom(vk_icdGetInstanceProcAddr);
 #else
     VK_OK(volkInitialize());
 #endif
     require(vkCreateInstance != nullptr, "no Vulkan instance entry point");
-    app.pApplicationName = "ProsperoLight PyroWave";
+    app.pApplicationName = import_host ? "ProsperoLight NV12" : "ProsperoLight PyroWave";
     app.apiVersion = VK_API_VERSION_1_3;
     ici.pApplicationInfo = &app;
     static const char *instance_ext[] = {VK_KHR_SURFACE_EXTENSION_NAME,
@@ -63,7 +67,24 @@ void VulkanContext::init(bool presentation)
     features.pNext = &f11;
     f11.pNext = &f12;
     f12.pNext = &f13;
+#if PROSPEROLIGHT_LSFG
+    namespace probe = prosperolight::pyrowave::probe;
+    const bool lsfg = probe::selected == probe::Mode::Lsfg;
+    if (lsfg)
+        f13.pNext = &robust;
+#endif
     vkGetPhysicalDeviceFeatures2(physical, &features);
+#if PROSPEROLIGHT_LSFG
+    if (lsfg)
+    {
+        lsfg_supported = robust.nullDescriptor && f12.vulkanMemoryModel && f12.shaderFloat16 &&
+                         features.features.shaderStorageImageWriteWithoutFormat &&
+                         props.limits.maxComputeWorkGroupInvocations >= 1024;
+        if (!lsfg_supported)
+            f13.pNext = nullptr;
+        robust.robustBufferAccess2 = robust.robustImageAccess2 = VK_FALSE;
+    }
+#endif
     log_line("subgroupSizeControl=%u computeFullSubgroups=%u synchronization2=%u "
              "timelineSemaphore=%u storageBuffer8BitAccess=%u shaderInt16=%u",
              f13.subgroupSizeControl, f13.computeFullSubgroups, f13.synchronization2,
@@ -99,31 +120,35 @@ void VulkanContext::init(bool presentation)
     require(driver.driverID == VK_DRIVER_ID_MESA_RADV, "device is not Mesa RADV");
 #endif
     require(family != UINT32_MAX, "no graphics+compute queue");
-    require(subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT,
-            "compute subgroup stage missing");
-    for (unsigned i = 0; i < 6; i++)
-        require(subgroup.supportedOperations & ops[i], names[i]);
-    require(f13.subgroupSizeControl, "subgroupSizeControl missing");
-    require(f13.computeFullSubgroups,
-            "computeFullSubgroups missing (pinned decoder requires full groups)");
-    require(control.minSubgroupSize <= 128 && control.maxSubgroupSize >= 4,
-            "no subgroup size overlap with wave4..128");
-    require((control.minSubgroupSize >= 4 && control.maxSubgroupSize <= 128) ||
-                (control.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT),
-            "cannot select compatible compute subgroup size");
-    require(props.limits.maxComputeWorkGroupSize[0] >= 128 &&
-                props.limits.maxComputeWorkGroupInvocations >= 128,
-            "decoder needs 128-thread workgroups");
-    require(f13.synchronization2, "Granite synchronization2 missing");
+    if (!import_host)
+    {
+        require(subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT,
+                "compute subgroup stage missing");
+        for (unsigned i = 0; i < 6; i++)
+            require(subgroup.supportedOperations & ops[i], names[i]);
+        require(f13.subgroupSizeControl, "subgroupSizeControl missing");
+        require(f13.computeFullSubgroups,
+                "computeFullSubgroups missing (pinned decoder requires full groups)");
+        require(control.minSubgroupSize <= 128 && control.maxSubgroupSize >= 4,
+                "no subgroup size overlap with wave4..128");
+        require((control.minSubgroupSize >= 4 && control.maxSubgroupSize <= 128) ||
+                    (control.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT),
+                "cannot select compatible compute subgroup size");
+        require(props.limits.maxComputeWorkGroupSize[0] >= 128 &&
+                    props.limits.maxComputeWorkGroupInvocations >= 128,
+                "decoder needs 128-thread workgroups");
+        require(f13.synchronization2, "Granite synchronization2 missing");
+    }
     require(timestamp_bits > 0 && timestamp_bits <= 64 && props.limits.timestampPeriod > 0 &&
                 props.limits.timestampComputeAndGraphics,
             "graphics+compute timestamps unavailable");
     VkFormatProperties format;
-    vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_R16_UNORM, &format);
+    vkGetPhysicalDeviceFormatProperties(
+        physical, import_host ? VK_FORMAT_R8_UNORM : VK_FORMAT_R16_UNORM, &format);
     require((format.optimalTilingFeatures &
              (VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT)) ==
                 (VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT),
-            "R16_UNORM storage/transfer-src unavailable");
+            "plane storage/transfer-src unavailable");
     require(features.features.shaderStorageImageExtendedFormats,
             "R8 storage image extended formats missing");
     // Enable supported core features Granite may use; encoder-only features are never
@@ -135,37 +160,80 @@ void VulkanContext::init(bool presentation)
     dci.pNext = &features;
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
-    static const char *device_ext[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-    if (presentation)
+    static const char *device_ext[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+                                       VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME};
+    if (presentation || import_host)
     {
-        dci.enabledExtensionCount = 1;
-        dci.ppEnabledExtensionNames = device_ext;
+        // vkCreateDevice rejects unavailable extensions before the display changes hands.
+        dci.enabledExtensionCount = unsigned(presentation) + unsigned(import_host);
+        dci.ppEnabledExtensionNames = device_ext + (presentation ? 0 : 1);
     }
+#if PROSPEROLIGHT_LSFG
+    static const char *extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+                                       VK_EXT_ROBUSTNESS_2_EXTENSION_NAME,
+                                       VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME};
+    if (lsfg_supported)
+    {
+        dci.enabledExtensionCount = 1 + unsigned(presentation) + unsigned(import_host);
+        dci.ppEnabledExtensionNames = extensions + (presentation ? 0 : 1);
+    }
+#endif
     VK_OK(vkCreateDevice(physical, &dci, nullptr, &device));
     volkLoadDevice(device);
     vkGetDeviceQueue(device, family, 0, &queue);
     vkGetPhysicalDeviceMemoryProperties(physical, &memory);
     log_line("RADV Vulkan device created; selected queue=%u", family);
-    qi = {queue, family, 0};
+    if (!import_host)
+    {
+        qi = {queue, family, 0};
 #ifdef __PROSPERO__
-    pci.GetInstanceProcAddr = vk_icdGetInstanceProcAddr;
+        pci.GetInstanceProcAddr = vk_icdGetInstanceProcAddr;
 #else
-    pci.GetInstanceProcAddr = vkGetInstanceProcAddr;
+        pci.GetInstanceProcAddr = vkGetInstanceProcAddr;
 #endif
-    pci.instance = instance;
-    pci.physical_device = physical;
-    pci.device = device;
-    pci.instance_create_info = &ici;
-    pci.device_create_info = &dci;
-    pci.queue_info = &qi;
-    pci.queue_info_count = 1;
-    PW_OK(pyrowave_create_device(&pci, &pyro));
-    PW_OK(pyrowave_device_set_queue_type(pyro, VK_QUEUE_GRAPHICS_BIT));
-    log_line("PyroWave device created commit=%s", PYRO_COMMIT);
+        pci.instance = instance;
+        pci.physical_device = physical;
+        pci.device = device;
+        pci.instance_create_info = &ici;
+        pci.device_create_info = &dci;
+        pci.queue_info = &qi;
+        pci.queue_info_count = 1;
+        PW_OK(pyrowave_create_device(&pci, &pyro));
+        PW_OK(pyrowave_device_set_queue_type(pyro, VK_QUEUE_GRAPHICS_BIT));
+        log_line("PyroWave device created commit=%s", PYRO_COMMIT);
+    }
     VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pi.queueFamilyIndex = family;
     pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     VK_OK(vkCreateCommandPool(device, &pi, nullptr, &pool));
+    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    ai.commandPool = pool;
+    ai.commandBufferCount = 1;
+    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    VK_OK(vkAllocateCommandBuffers(device, &ai, &cmd));
+    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VK_OK(vkCreateFence(device, &fi, nullptr, &fence));
+    VkQueryPoolCreateInfo qi2 = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qi2.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi2.queryCount = 4;
+    VK_OK(vkCreateQueryPool(device, &qi2, nullptr, &queries));
+}
+void VulkanContext::begin()
+{
+    VK_OK(vkResetCommandBuffer(cmd, 0));
+    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VK_OK(vkBeginCommandBuffer(cmd, &bi));
+}
+void VulkanContext::submit_wait()
+{
+    VK_OK(vkEndCommandBuffer(cmd));
+    VK_OK(vkResetFences(device, 1, &fence));
+    VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+    VK_OK(vkQueueSubmit(queue, 1, &si, fence));
+    VK_OK(vkWaitForFences(device, 1, &fence, VK_TRUE, 30000000000ull));
 }
 unsigned VulkanContext::memory_type(uint32_t bits, VkMemoryPropertyFlags required)
 {
@@ -182,6 +250,10 @@ VulkanContext::~VulkanContext()
         pyrowave_device_destroy(pyro);
     if (device)
     {
+        if (queries)
+            vkDestroyQueryPool(device, queries, nullptr);
+        if (fence)
+            vkDestroyFence(device, fence, nullptr);
         if (pool)
             vkDestroyCommandPool(device, pool, nullptr);
         vkDestroyDevice(device, nullptr);
@@ -192,46 +264,60 @@ VulkanContext::~VulkanContext()
 Output::Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth, bool chroma444)
     : c(ctx), bit_depth(depth)
 {
-    for (unsigned p = 0; p < 3; p++)
+    try
     {
-        auto &plane = planes[p];
-        plane.width = p && !chroma444 ? w / 2 : w;
-        plane.height = p && !chroma444 ? h / 2 : h;
-        VkImageCreateInfo ii = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        ii.imageType = VK_IMAGE_TYPE_2D;
-        ii.format = depth == 10 ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM;
-        ii.extent = {plane.width, plane.height, 1};
-        ii.mipLevels = 1;
-        ii.arrayLayers = 1;
-        ii.samples = VK_SAMPLE_COUNT_1_BIT;
-        ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-        ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        VK_OK(vkCreateImage(c.device, &ii, nullptr, &plane.image));
-        VkMemoryRequirements req;
-        vkGetImageMemoryRequirements(c.device, plane.image, &req);
-        VkMemoryAllocateInfo mi = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        mi.allocationSize = req.size;
-        mi.memoryTypeIndex = c.memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        VK_OK(vkAllocateMemory(c.device, &mi, nullptr, &plane.allocation));
-        VK_OK(vkBindImageMemory(c.device, plane.image, plane.allocation, 0));
-        auto &v = views.planes[p];
-        v.image = plane.image;
-        v.width = plane.width;
-        v.height = plane.height;
-        v.image_format = v.view_format = ii.format;
-        v.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-        v.swizzle = VK_COMPONENT_SWIZZLE_IDENTITY;
-        v.layout = VK_IMAGE_LAYOUT_GENERAL;
+        for (unsigned p = 0; p < 3; p++)
+        {
+            auto &plane = planes[p];
+            plane.width = p && !chroma444 ? w / 2 : w;
+            plane.height = p && !chroma444 ? h / 2 : h;
+            VkImageCreateInfo ii = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ii.imageType = VK_IMAGE_TYPE_2D;
+            ii.format = depth == 10 ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM;
+            ii.extent = {plane.width, plane.height, 1};
+            ii.mipLevels = 1;
+            ii.arrayLayers = 1;
+            ii.samples = VK_SAMPLE_COUNT_1_BIT;
+            ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            VK_OK(vkCreateImage(c.device, &ii, nullptr, &plane.image));
+            VkMemoryRequirements req;
+            vkGetImageMemoryRequirements(c.device, plane.image, &req);
+            VkMemoryAllocateInfo mi = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            mi.allocationSize = req.size;
+            mi.memoryTypeIndex =
+                c.memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            VK_OK(vkAllocateMemory(c.device, &mi, nullptr, &plane.allocation));
+            VK_OK(vkBindImageMemory(c.device, plane.image, plane.allocation, 0));
+            auto &v = views.planes[p];
+            v.image = plane.image;
+            v.width = plane.width;
+            v.height = plane.height;
+            v.image_format = v.view_format = ii.format;
+            v.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+            v.swizzle = VK_COMPONENT_SWIZZLE_IDENTITY;
+            v.layout = VK_IMAGE_LAYOUT_GENERAL;
+        }
+    }
+    catch (...)
+    {
+        // A failed preflight must leave the original presenter usable.
+        release_planes();
+        throw;
     }
 }
-void Output::prepare(VkCommandBuffer cmd)
+void Output::prepare()
+{
+    prepare(c.cmd);
+}
+void Output::prepare(VkCommandBuffer cmd, VkImage luma)
 {
     VkImageMemoryBarrier b[3] = {};
     for (unsigned p = 0; p < 3; p++)
     {
         b[p].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        b[p].image = planes[p].image;
+        b[p].image = p == 0 && luma ? luma : views.planes[p].image;
         b[p].srcQueueFamilyIndex = b[p].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b[p].oldLayout = initialized ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
         b[p].newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -246,6 +332,10 @@ void Output::prepare(VkCommandBuffer cmd)
     initialized = true;
 }
 Output::~Output()
+{
+    release_planes();
+}
+void Output::release_planes()
 {
     for (auto &p : planes)
     {

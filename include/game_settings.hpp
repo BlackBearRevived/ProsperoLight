@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include "bitrate_preset.hpp"
 #include "bitrate_suggestion.hpp"
 #include "game_library.hpp"
 #include "moonlight_gyro_mouse.hpp"
@@ -211,10 +212,12 @@ constexpr unsigned bitrate_max(unsigned codec)
  * `options` holds the global settings and gets the final ones. The rules of Stream quality
  * hold for the result, whichever level each value came from: H.264 has no HDR and no 10 bits, and
  * 4:4:4 needs PyroWave. The game's own value wins; between two of its own, the codec.
- * `host_bitrates` is the PC's own bitrate per codec, 0 for none.
+ * `host_bitrates` is the PC's own bitrate per codec, 0 for none. Without either, `preset`
+ * (moonlight::bitrate_preset) gives PyroWave the bitrate for the final settings.
  */
 inline void resolve(const Settings &own, const std::array<unsigned, 3> &host_bitrates,
-                    moonlight_stream_options_t &options)
+                    moonlight_stream_options_t &options,
+                    unsigned preset = moonlight::bitrate_preset::Custom)
 {
     options.stream_resolution = own.resolution.value_or(options.stream_resolution);
     options.stream_fps = own.fps.value_or(options.stream_fps);
@@ -239,6 +242,8 @@ inline void resolve(const Settings &own, const std::array<unsigned, 3> &host_bit
         options.bitrate_kbps = *own.bitrate_mbps * 1000u;
     else if (codec < host_bitrates.size() && host_bitrates[codec])
         options.bitrate_kbps = host_bitrates[codec] * 1000u;
+    else if (const unsigned mbps = moonlight::bitrate_preset::mbps(preset, options))
+        options.bitrate_kbps = mbps * 1000u;
 
     options.game = {};
     options.game.own = (own.bitrate_mbps ? MOONLIGHT_GAME_OWN_BITRATE : 0u) |

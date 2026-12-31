@@ -173,6 +173,7 @@ static int load_server_info(gs_server_t *server, bool https)
     (void)xml_search(response.body, response.length, "uniqueid", &unique_id);
     (void)xml_search(response.body, response.length, "mac", &mac);
     server->host_capabilities = 0;
+    server->host_link_mbps = 0;
     {
         const char *tags[] = {"VirtualDisplayCapable", "VirtualDisplayDriverReady",
                               "VirtualDisplayHDRCapable", "FrameLimiterSupported",
@@ -217,6 +218,23 @@ static int load_server_info(gs_server_t *server, bool https)
         server->host_capabilities |= (sleep.known ? GS_HOST_SLEEP_KNOWN : 0u) |
                                      (sleep.supported ? GS_HOST_SLEEP_SUPPORTED : 0u) |
                                      (sleep.allowed ? GS_HOST_SLEEP_ALLOWED : 0u);
+        // Vibepollo with PyroWave (first stable release: 2.0.1).
+        const char *versions[] = {"PyroWaveUdpProbeVersion", "PyroWaveUdpHandshakeVersion",
+                                  "PyroWaveUdpProbeBurstVersion"};
+        unsigned known = 0;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            char *value = NULL;
+            known += xml_search(response.body, response.length, versions[i], &value) == GS_OK &&
+                     value && !strcmp(value, "1");
+            free(value);
+        }
+        server->host_capabilities |= known == 3 ? GS_HOST_NETWORK_TEST : 0u;
+        char *link = NULL;
+        if (xml_search(response.body, response.length, "PyroWaveHostLinkMbps", &link) == GS_OK &&
+            link)
+            server->host_link_mbps = (unsigned)strtoul(link, NULL, 10);
+        free(link);
     }
     server->paired = !strcmp(paired, "1");
     server->current_game = atoi(current_game);

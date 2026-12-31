@@ -652,6 +652,10 @@ def render_notices(manifest, text):
 
 # ------------------------------------------------------------------ bundle --
 
+# The player's own files, which no release may contain.
+PRIVATE_FILES = {"lossless.dll": "Lossless.dll", "ls1.bin": "LS1.bin"}
+
+
 def bundle(manifest, output, deps):
     """Write the repository's files and every fetched source tree into one tarball."""
     prefix = output.name
@@ -665,6 +669,10 @@ def bundle(manifest, output, deps):
         path = fetch(dep, manifest)
         files += bundle_files(dep, path)
         files.append(stamp_path(dep))
+    for path in files:
+        private = PRIVATE_FILES.get(path.name.casefold())
+        if private:
+            raise DepsError(f"Cannot bundle private {private}: {path}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(output, "w:gz") as archive:
         for path in files:

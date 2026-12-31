@@ -12,7 +12,83 @@ layout(push_constant) uniform Conversion {
     vec4 range; // luma offset/scale, chroma scale, display area scale
     vec4 adjust; // picture calibration: R, G, B gain, then the bias added before them
     vec4 tone; // HDR tone mapping: knee, inverse, third; 1, 0, 0 changes nothing. Then the dither step
+#ifdef PREDICT
+    vec2 stepUV;
+#ifdef REGIONAL
+    uint supportedCells;
+    uint flowMask;
+    float flowFraction;
+#endif
+#endif
+#ifdef SPATIAL_REDRAW
+    uint expectedFrame;
+#endif
 } conversion;
+#ifdef SPATIAL_REDRAW
+// Offline 1:1 SDR redraw. Each prediction word holds Y in the low byte.
+// Bind only retired fields. A mismatched owner falls back to decoded Y.
+layout(set=0,binding=4,std430) readonly buffer Spatial {
+    uint counters[9];
+    uint selected;
+    uint owner;
+} field;
+layout(set=0,binding=5) uniform samplerBuffer prediction;
+#endif
+#ifdef PREDICT
+layout(set=1,binding=3) uniform sampler2D history;
+#ifdef REGIONAL
+layout(set=1,binding=1) uniform sampler2D priorHistory;
+layout(set=1,binding=8,std430) readonly buffer Vectors { uint motion[]; };
+vec3 cell(ivec2 p) {
+    p=clamp(p,ivec2(0),ivec2(59,33));
+    int region = ((2*p.y+1)*4/68)*6+p.x/10;
+    uint bits = motion[p.y*60+p.x];
+    if (bits==0 || (conversion.flowMask & (1u << region))==0) return vec3(0);
+    return vec3(unpackSnorm2x16(bits)*(32.0*conversion.flowFraction),1.0);
+}
+
+float confidenceAt(vec2 uv, vec2 delta) {
+    // Reject stationary detail and disocclusions at each end. The blue
+    // channel holds the error of assuming a stationary sample.
+    vec4 now = textureLod(history, uv, 0);
+    float before = textureLod(priorHistory, uv - 2.0*delta, 0).r;
+    float error = abs(now.r - before);
+    return (1.0 - smoothstep(0.025, 0.11, error)) *
+           (1.0 - smoothstep(0.004, 0.04, error - now.b));
+}
+vec2 regional(vec2 uv) {
+    vec2 pos = uv * vec2(60,34) - 0.5;
+    ivec2 p = ivec2(floor(pos));
+    vec2 t = fract(pos);
+    vec3 step = mix(mix(cell(p), cell(p+ivec2(1,0)), t.x),
+                    mix(cell(p+ivec2(0,1)), cell(p+ivec2(1,1)), t.x), t.y);
+    vec2 size = vec2(textureSize(history, 0));
+    vec2 delta = step.xy / (max(step.z, 0.001) * size);
+    vec2 at = uv - delta;
+    vec2 edge = min(at, 1.0-at) * size;
+    float border = smoothstep(0.0, 1.5, min(edge.x, edge.y));
+    float trust = min(confidenceAt(uv,delta), confidenceAt(at,delta));
+    return mix(uv, at, trust * border * smoothstep(0.20,0.85,step.z));
+}
+#endif
+float risk(vec2 uv) {
+    // Cover both ends of the projected vector so stationary features are
+    // neither removed from their old positions nor copied to new positions.
+    vec4 m = textureGather(history, uv, 1);
+    return max(max(m.x, m.y), max(m.z, m.w));
+}
+vec2 project(vec2 uv) {
+#ifdef REGIONAL
+    if (conversion.supportedCells != 0u)
+        return regional(uv);
+#endif
+    vec2 at = uv - conversion.stepUV;
+    vec2 edge = min(at, 1.0-at) * vec2(textureSize(history, 0));
+    float border = smoothstep(0.0, 1.5, min(edge.x, edge.y));
+    float trust = 1.0 - max(risk(uv), risk(at));
+    return mix(uv, at, trust * border);
+}
+#endif
 // The NV12 overlay drawn by the common native/RADV overlay code (stream_overlay.hpp),
 // with where it goes and how opaque it is.
 layout(set=0,binding=3,std430) readonly buffer Overlay {
@@ -28,7 +104,19 @@ void main() {
     vec2 uv=gl_FragCoord.xy/conversion.blueExtent.yz;
     uv=(uv-0.5)/conversion.range.w+0.5;
     bool outside=any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)));
+#ifdef PREDICT
+    uv=project(uv);
+#endif
     float y=(texture(yPlane,uv).r-conversion.range.x)*conversion.range.y;
+#ifdef SPATIAL_REDRAW
+    if(field.selected!=0u && field.owner==conversion.expectedFrame &&
+       conversion.expectedFrame!=0u && conversion.blueExtent.w==0.0 &&
+       conversion.range.w==1.0 && conversion.blueExtent.yz==vec2(1920,1080) &&
+       textureSize(yPlane,0)==ivec2(1920,1080)) {
+        uint index=uint(gl_FragCoord.y)*1920u+uint(gl_FragCoord.x);
+        y=(texelFetch(prediction,int(index)).r-conversion.range.x)*conversion.range.y;
+    }
+#endif
     float cb=(texture(cbPlane,uv).r-conversion.redGreen.w)*conversion.range.z;
     float cr=(texture(crPlane,uv).r-conversion.redGreen.w)*conversion.range.z;
     vec3 color=vec3(y+conversion.redGreen.x*cr,

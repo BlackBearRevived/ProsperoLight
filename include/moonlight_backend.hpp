@@ -16,6 +16,7 @@
 
 #include "host_sleep.h"
 #include "moonlight_wol.hpp"
+#include "network_test.hpp"
 
 #ifdef __cplusplus
 extern "C"
@@ -29,6 +30,8 @@ extern "C"
 #define MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN (1u << 6)
 #define MOONLIGHT_BACKEND_HOST_SLEEP_SUPPORTED (1u << 7)
 #define MOONLIGHT_BACKEND_HOST_SLEEP_ALLOWED (1u << 8)
+/* The PC can send test packets for a network test (GS_HOST_NETWORK_TEST). */
+#define MOONLIGHT_BACKEND_HOST_NETWORK_TEST (1u << 9)
 
     typedef enum moonlight_backend_pair_state
     {
@@ -134,6 +137,24 @@ extern "C"
         uint32_t maximum_us;
     } moonlight_connection_check_t;
 
+    typedef enum moonlight_network_outcome
+    {
+        MOONLIGHT_NETWORK_DONE = 0,
+        MOONLIGHT_NETWORK_UNRELIABLE, /* packets arrived, but at no bitrate reliably */
+        MOONLIGHT_NETWORK_CANCELLED,
+        MOONLIGHT_NETWORK_NO_ANSWER,
+        MOONLIGHT_NETWORK_BLOCKED, /* the PC answers, its test packets do not arrive */
+        MOONLIGHT_NETWORK_BUSY,    /* the PC is streaming, or testing with another device */
+        MOONLIGHT_NETWORK_UNSUPPORTED
+    } moonlight_network_outcome_t;
+
+    typedef struct moonlight_network_options
+    {
+        unsigned start_mbps;
+        unsigned fps;
+        unsigned packet_size;
+    } moonlight_network_options_t;
+
     /* http_port is the PC's Sunshine port; 0 selects the default. */
     int moonlight_backend_refresh(const char *host, uint16_t http_port,
                                   moonlight_backend_snapshot_t *snapshot);
@@ -162,6 +183,14 @@ extern "C"
        confirmed_app_id. The PC is not refreshed: it may be asleep already. */
     host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,
                                                 int confirmed_app_id);
+    /* Finds the highest PyroWave bitrate the network carries reliably, in about 30 seconds,
+       and stores it in *mbps. It starts no stream and changes nothing. */
+    moonlight_network_outcome_t
+    moonlight_backend_test_network(const char *host, uint16_t http_port,
+                                   const moonlight_network_options_t *options,
+                                   moonlight::network_test::Control *control, unsigned *mbps);
+    /* From another thread: ends the test that uses `control`, and only that one. */
+    void moonlight_backend_cancel_network_test(moonlight::network_test::Control *control);
     int moonlight_backend_fetch_app_artwork(const char *host, uint16_t http_port,
                                             uint16_t https_port, int app_id);
     const unsigned char *moonlight_backend_find_app_artwork(int app_id, size_t *size);

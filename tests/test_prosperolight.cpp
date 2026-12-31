@@ -19,7 +19,9 @@
 #include "idle_disconnect.hpp"
 #include "stream_panel.hpp"
 #include "host_commands.hpp"
+#include "bitrate_preset.hpp"
 #include "bitrate_suggestion.hpp"
+#include "network_test.hpp"
 #include "moonlight_config.hpp"
 #include "app_storage.hpp"
 #include "mdns_packet.h"
@@ -163,6 +165,34 @@ static void expect_hud_draws(const native_agc_metrics_t &metrics, int hdr)
               1000);
 }
 
+#if PROSPEROLIGHT_UPSCALE
+TEST(Performance, HudFitsEveryUpscalingRowAtEverySize)
+{
+    native_agc_metrics_t metrics{};
+    metrics.video_codec = 1;
+    metrics.rendering_fps_x100 = 5994;
+    metrics.upscale = {UpscaleProfile::Ls1Performance, 100, 1, 1, 12345, 12345, 5994};
+    const auto base_height = [&]
+    {
+        return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
+                                        stream_overlay::kHudCardWidth);
+    };
+    for (unsigned size = 0; size < stream_panel::StatisticsSizeCount; ++size)
+    {
+        SCOPED_TRACE(size);
+        stream_panel::set_statistics_layout(stream_panel::StatisticsDetailed, uint8_t(size));
+        expect_hud_draws(metrics, 0);
+        // A larger size falls back to a smaller one. The smallest must hold every row.
+        EXPECT_LE(base_height(), float(stream_overlay::kHudMaxHeight));
+    }
+    stream_panel::set_statistics_layout(stream_panel::StatisticsDetailed,
+                                        stream_panel::StatisticsSmall);
+    const float full = base_height();
+    metrics.upscale = {};
+    EXPECT_GT(full, base_height());
+}
+#endif
+
 TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
 {
     char line[256];
@@ -177,6 +207,89 @@ TEST(Performance, HudShowsRequestedHostRateOnlyWhenMatching)
     stream_overlay::host_mode = {2560, 1440, 119880, true};
     expect_hud_draws({}, 1);
     stream_overlay::host_mode = {};
+}
+
+TEST(VideoOut, HdrStatusNeedsSuccessfulEvidence)
+{
+    using namespace prosperolight::hdr;
+    OutputStatus sample{7, 0, 2, 1, 13, 0xb00000000ULL};
+    EXPECT_EQ(sample.signal(), Signal::Sdr);
+    sample.range = 0;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+    sample.flags |= 1;
+    EXPECT_EQ(sample.signal(), Signal::Hdr);
+    sample.flags = 0;
+    sample.range = 2;
+    EXPECT_EQ(sample.signal(), Signal::Hdr);
+    sample.rc = -1;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+    sample.rc = 0;
+    sample.handle = -1;
+    EXPECT_EQ(sample.signal(), Signal::Unknown);
+}
+
+TEST(VideoOut, PersistentSdrRetriesOnceAndContinues)
+{
+    using namespace prosperolight::hdr;
+    using Action = OutputMonitor::Action;
+    OutputMonitor monitor;
+    OutputStatus sample{7, 0, 2, 1, 13};
+    for (uint64_t i = 0; i < 4; i++)
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+    EXPECT_FALSE(monitor.due(3999999));
+    EXPECT_EQ(monitor.observe(4000000, sample), Action::Retry);
+    EXPECT_EQ(monitor.signal(), Signal::Sdr);
+    EXPECT_EQ(monitor.observe(5000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(6000000, sample), Action::Continue);
+    EXPECT_EQ(monitor.signal(), Signal::Sdr);
+    for (uint64_t i = 7; i < 60; i++)
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+    sample.range = 2;
+    EXPECT_EQ(monitor.observe(60000000, sample), Action::Recovered);
+    EXPECT_EQ(monitor.signal(), Signal::Hdr);
+    sample.range = 1;
+    EXPECT_EQ(monitor.observe(61000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(62000000, sample), Action::Continue);
+}
+
+TEST(VideoOut, MissingQueriesAndModeChangesBreakSdrStreak)
+{
+    using namespace prosperolight::hdr;
+    using Action = OutputMonitor::Action;
+    OutputMonitor monitor;
+    OutputStatus sample{7, 0, 2, 1, 3};
+    for (uint64_t i = 0; i < 60; i++)
+    {
+        sample.rc = i % 2 == 0 ? -1 : 0;
+        EXPECT_EQ(monitor.observe(i * 1000000, sample), Action::None);
+        EXPECT_EQ(monitor.signal(), Signal::Unknown);
+    }
+    sample.refresh = 13;
+    EXPECT_EQ(monitor.observe(60000000, sample), Action::None);
+    EXPECT_EQ(monitor.observe(63000000, sample), Action::None);
+    sample.handle = 8;
+    EXPECT_EQ(monitor.observe(64000000, sample), Action::None);
+    sample.range = 2;
+    EXPECT_EQ(monitor.observe(65000000, sample), Action::None);
+    EXPECT_EQ(monitor.signal(), Signal::Hdr);
+}
+
+TEST(Performance, HdrStreamAndOutputAreSeparate)
+{
+    native_agc_metrics_t metrics{};
+    metrics.display_signal = prosperolight::hdr::Signal::Sdr;
+    metrics.bit_depth = 10;
+    metrics.video_codec = 1;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[0], "10-bit HDR"), nullptr);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV SDR"), nullptr);
+    metrics.display_signal = prosperolight::hdr::Signal::Unknown;
+    metrics.video_codec = 2;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV ?"), nullptr);
+    metrics.display_signal = prosperolight::hdr::Signal::Hdr;
+    expect_hud_draws(metrics, 1);
+    EXPECT_NE(std::strstr(stream_overlay::hud.text[1], "TV HDR"), nullptr);
 }
 
 TEST(Performance, HudShowsTheAddressFamily)
@@ -949,12 +1062,14 @@ TEST(Performance, BoundedTimingPercentilesIncludeOverflow)
     EXPECT_EQ(timing.percentile(100), 3000000u);
 }
 
-TEST(Performance, ExtraTimingIsDisabledInOrdinaryBuilds)
+// tests/test_performance_options.py covers PERFORMANCE_DETAIL=0.
+TEST(Performance, ExtraTimingIsEnabledInOrdinaryBuilds)
 {
     moonlight::TimingHistogram timing;
-    EXPECT_EQ(moonlight::performance_now_us(), 0u);
-    moonlight::record_performance_elapsed(timing, 1u);
-    EXPECT_EQ(timing.count, 0u);
+    const uint64_t start_us = moonlight::performance_now_us();
+    EXPECT_GT(start_us, 0u);
+    moonlight::record_performance_elapsed(timing, start_us);
+    EXPECT_EQ(timing.count, 1u);
 }
 
 TEST(Performance, RateWindowReflectsRecentSlowdownAndCounterReset)
@@ -6417,6 +6532,74 @@ TEST(BitrateSuggestion, HeadroomStaysWithinTheKnownLimits)
     EXPECT_EQ(suggest(MOONLIGHT_VIDEO_CODEC_PYROWAVE, k4K, 120, 450).suggested_mbps, 500u);
 }
 
+TEST(BitrateSuggestion, APresetIsNeverRaised)
+{
+    const auto options =
+        BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, MOONLIGHT_STREAM_RESOLUTION_2160P, 120, 400);
+    EXPECT_EQ(moonlight::suggest_bitrate(CleanTally(400), options).suggested_mbps, 500u);
+    const auto kept = moonlight::suggest_bitrate(CleanTally(400), options, true);
+    EXPECT_EQ(kept.reason, moonlight::BitrateReason::AtLimit);
+    EXPECT_EQ(kept.suggested_mbps, 0u);
+    // A network that cannot carry it is still a reason to go lower.
+    auto lossy = CleanTally(400);
+    lossy.lossy_seconds = 100;
+    EXPECT_EQ(moonlight::suggest_bitrate(lossy, options, true).suggested_mbps, 300u);
+}
+
+TEST(BitratePreset, ValuesOfThePerformanceGuide)
+{
+    using namespace moonlight::bitrate_preset;
+    struct Row
+    {
+        unsigned resolution, fps, hdr, low, balanced, best;
+    };
+    constexpr unsigned k1080 = MOONLIGHT_STREAM_RESOLUTION_1080P,
+                       k1440 = MOONLIGHT_STREAM_RESOLUTION_1440P,
+                       k4K = MOONLIGHT_STREAM_RESOLUTION_2160P;
+    constexpr Row kRows[] = {{k1080, 60, 0, 70, 100, 200},   {k1080, 60, 1, 80, 120, 240},
+                             {k1080, 120, 0, 130, 200, 400}, {k1080, 120, 1, 160, 240, 480},
+                             {k1440, 60, 0, 100, 140, 290},  {k1440, 60, 1, 120, 170, 350},
+                             {k1440, 120, 0, 190, 290, 580}, {k1440, 120, 1, 230, 350, 690},
+                             {k4K, 60, 0, 170, 250, 500},    {k4K, 60, 1, 200, 300, 600},
+                             {k4K, 120, 0, 330, 500, 800},   {k4K, 120, 1, 400, 600, 800}};
+    for (const Row &row : kRows)
+    {
+        auto options = BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, row.resolution, row.fps, 20);
+        options.hdr_enabled = row.hdr;
+        EXPECT_EQ(mbps(LowLatency, options), row.low) << row.resolution << ' ' << row.fps;
+        EXPECT_EQ(mbps(Balanced, options), row.balanced) << row.resolution << ' ' << row.fps;
+        EXPECT_EQ(mbps(BestQuality, options), row.best) << row.resolution << ' ' << row.fps;
+    }
+}
+
+TEST(BitratePreset, OnlyPyroWaveAndWithinTheSlider)
+{
+    using namespace moonlight::bitrate_preset;
+    for (unsigned resolution = 0; resolution <= MOONLIGHT_STREAM_RESOLUTION_720P; ++resolution)
+        for (unsigned fps = MOONLIGHT_STREAM_FPS_MIN; fps <= MOONLIGHT_STREAM_FPS_MAX; ++fps)
+            for (unsigned hdr = 0; hdr < 3; ++hdr)
+                for (unsigned chroma = 0; chroma < 2; ++chroma)
+                {
+                    auto options =
+                        BitrateOptions(MOONLIGHT_VIDEO_CODEC_PYROWAVE, resolution, fps, 20);
+                    options.hdr_enabled = hdr;
+                    options.chroma_sampling = chroma;
+                    const unsigned low = mbps(LowLatency, options);
+                    const unsigned balanced = mbps(Balanced, options);
+                    const unsigned best = mbps(BestQuality, options);
+                    EXPECT_TRUE(low >= 10 && low < balanced && balanced < best && best <= 800);
+                    EXPECT_EQ(low % 10 + balanced % 10 + best % 10, 0u);
+                    EXPECT_EQ(mbps(Custom, options), 0u);
+                    EXPECT_EQ(mbps(Count, options), 0u);
+                    options.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+                    EXPECT_EQ(mbps(BestQuality, options), 0u);
+                }
+    // The figures of issue #251.
+    EXPECT_NEAR(wire_ms(800, 120), 5.5, 0.05);
+    EXPECT_NEAR(wire_ms(400, 120), 2.8, 0.05);
+    EXPECT_EQ(wire_ms(400, 0), 0.0);
+}
+
 TEST(BitrateSuggestion, HdrInH264CountsAsHevc)
 {
     EXPECT_EQ(moonlight::streamed_codec(MOONLIGHT_VIDEO_CODEC_H264, true),
@@ -6753,4 +6936,130 @@ TEST(ConnectingScreen, OnlyTheRowsThatChangeAreKeptForReconnecting)
     EXPECT_EQ(from, to);
     to.pop_back();
     EXPECT_EQ(connecting::changed_rows(from, to).bytes, 0u);
+}
+
+namespace network_test = moonlight::network_test;
+
+TEST(NetworkTest, PacketsAreExpectedWhenThePcSendsThem)
+{
+    // Vibepollo's sending loop (src/pyrowave_udp_probe.h), as the reference.
+    for (const unsigned kbps : {10000u, 150000u, 500000u, 950000u})
+        for (const unsigned fps : {0u, 60u, 119u, 120u})
+        {
+            network_test::Shape shape;
+            shape.kbps = kbps;
+            shape.fps = fps;
+            shape.pace_kbps = std::max(800000u, kbps);
+            const uint64_t expected = uint64_t(kbps) * 2000u / (8u * (1392u + 134u));
+            ASSERT_EQ(shape.packets(), expected);
+            uint32_t seq = 0;
+            const auto send_until = [&](uint64_t end, uint64_t at)
+            {
+                for (; seq < end; ++seq)
+                    ASSERT_EQ(shape.sent_us(seq), at) << kbps << " " << fps << " " << seq;
+            };
+            if (!fps)
+                for (unsigned tick = 0; tick < 2000; ++tick)
+                    send_until(expected * (tick + 1u) / 2000u, tick * 1000u);
+            const uint64_t frames = fps * 2u;
+            const uint64_t group = shape.pace_kbps / 8u / (1440u + 8u + 20u + 38u);
+            for (uint64_t frame = 0; frame < frames; ++frame)
+            {
+                const uint64_t end = expected * (frame + 1u) / frames;
+                for (uint64_t quantum = 0; seq < end; ++quantum)
+                    send_until(std::min(end, seq + group),
+                               2000000u * frame / frames + quantum * 1000u);
+            }
+            EXPECT_EQ(seq, expected);
+        }
+}
+
+TEST(NetworkTest, LossAndGrowingDelayFailAProbe)
+{
+    using network_test::Verdict;
+    network_test::Shape shape;
+    shape.kbps = 200000;
+    std::vector<uint32_t> clean(shape.packets());
+    for (uint32_t i = 0; i < clean.size(); ++i)
+        clean[i] = static_cast<uint32_t>(shape.sent_us(i)) + 70000u + i % 7u * 100u;
+    const auto verdict = [&](const std::vector<uint32_t> &arrivals, double elapsed = 2001.0)
+    { return judge(shape, network_test::score(shape, arrivals), shape.packets(), elapsed); };
+    // How far apart the two clocks are does not matter.
+    EXPECT_EQ(verdict(clean), Verdict::Pass);
+    EXPECT_NEAR(network_test::score(shape, clean).late_ms, 0.6, 0.01);
+
+    // A few packets lost together: under 0.1% of all, over 1% of their 100 ms.
+    auto gap = clean;
+    std::fill_n(gap.begin() + 5000, 25, network_test::kMissing);
+    EXPECT_LT(network_test::score(shape, gap).loss_percent, 0.1);
+    EXPECT_EQ(verdict(gap), Verdict::Doubtful);
+    // The last packets count too, although nothing comes after them.
+    auto tail = clean;
+    std::fill_n(tail.end() - 2000, 2000, network_test::kMissing);
+    EXPECT_EQ(verdict(tail), Verdict::Fail);
+    // A queue that grows while nothing is lost yet.
+    auto queue = clean;
+    for (uint32_t i = 0; i < queue.size(); ++i)
+        queue[i] += i;
+    EXPECT_EQ(verdict(queue), Verdict::Fail);
+    // The PC could not send it in time, or not all of it.
+    EXPECT_EQ(verdict(clean, 2100.0), Verdict::Doubtful);
+    EXPECT_NE(judge(shape, network_test::score(shape, clean), shape.packets() - 1u, 2000.0),
+              Verdict::Pass);
+    const std::vector<uint32_t> none(shape.packets(), network_test::kMissing);
+    EXPECT_EQ(verdict(none), Verdict::Fail);
+}
+
+TEST(NetworkTest, TheSearchEndsNearTheLimitOfTheNetwork)
+{
+    using network_test::Verdict;
+    unsigned probes = 0;
+    // spread and bursts: the most the network carries of each.
+    const auto search = [&](unsigned start, unsigned spread, unsigned bursts, unsigned link)
+    {
+        network_test::Search search(start, network_test::highest_mbps(link));
+        for (probes = 0; search.mbps(); ++probes)
+        {
+            EXPECT_EQ(search.mbps() % 10u, 0u);
+            EXPECT_LE(search.mbps(), network_test::highest_mbps(link));
+            search.report(search.mbps() <= (search.bursts() ? bursts : spread) ? Verdict::Pass
+                                                                               : Verdict::Fail);
+        }
+        EXPECT_LE(probes, network_test::Search::kProbes);
+        return search.result();
+    };
+    EXPECT_EQ(network_test::highest_mbps(0), 950u);
+    EXPECT_EQ(network_test::highest_mbps(2500), 950u);
+    EXPECT_EQ(network_test::highest_mbps(100), 90u);
+    // A clear network: straight to the top, from any setting.
+    for (const unsigned start : {1u, 20u, 150u, 500u, 1000u})
+    {
+        EXPECT_EQ(search(start, 1000, 1000, 1000), 900u) << start;
+        EXPECT_LE(probes, 9u);
+    }
+    // A limited one: at or under its limit and never far below, whatever the start.
+    for (unsigned limit = 30; limit <= 900; limit += 10)
+        for (const unsigned start : {20u, 150u, 500u, 1000u})
+        {
+            const unsigned found = search(start, limit, limit, 0);
+            EXPECT_LE(found, limit) << start;
+            EXPECT_GE(found + std::max(20u, limit / 5u), limit) << start;
+        }
+    // Bursts can fail where evenly spread packets pass: the bitrate goes down for them.
+    const unsigned found = search(150, 900, 400, 0);
+    EXPECT_GE(found, 300u);
+    EXPECT_LE(found, 400u);
+    EXPECT_EQ(search(500, 0, 0, 0), 0u);
+    EXPECT_EQ(search(500, 1000, 0, 0), 0u);
+
+    // One disturbance is asked about again and does not lower the result.
+    network_test::Search disturbed(150, 950);
+    for (unsigned i = 0; disturbed.mbps(); ++i)
+        disturbed.report(i == 1 ? Verdict::Doubtful : Verdict::Pass);
+    EXPECT_EQ(disturbed.result(), 900u);
+    // A stream sends a frame at 80% of the slower link, or as fast as its bitrate needs.
+    EXPECT_EQ(network_test::pace_kbps(300, 2500), 800000u);
+    EXPECT_EQ(network_test::pace_kbps(300, 0), 800000u);
+    EXPECT_EQ(network_test::pace_kbps(60, 100), 80000u);
+    EXPECT_EQ(network_test::pace_kbps(900, 1000), 900000u);
 }

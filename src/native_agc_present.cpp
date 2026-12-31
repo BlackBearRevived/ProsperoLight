@@ -42,7 +42,7 @@ static_assert(PROSPEROLIGHT_GPU_TIMESTAMPS == 0 || PROSPEROLIGHT_GPU_TIMESTAMPS 
 #define PROSPEROLIGHT_PRESENT_OVERLAP 1
 #endif
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <= 2000,
               "Flip polling experiment must stay between 100 and 2000 microseconds");
@@ -1274,12 +1274,13 @@ static int configure_launcher_output(int32_t handle)
 // Same 48-byte output status already used by the native presenter. The
 // dynamic-range/flags interpretation is documented by Kodi's public PS5 port:
 // https://github.com/VivaLaVent/kodi-ps5/blob/main/overlay/xbmc/platform/ps5/VideoOutInfo.cpp
-int native_videoout_hdr_active(int32_t handle)
+prosperolight::hdr::OutputStatus native_videoout_hdr_status(int32_t handle)
 {
     video_output_status_t status = {};
-    if (handle < 0 || sceVideoOutGetOutputStatus(handle, &status) != 0)
-        return -1;
-    return status.output_class == 2u || (status.flags & 1u) ? 1 : 0;
+    const int rc = handle < 0 ? -1 : sceVideoOutGetOutputStatus(handle, &status);
+    return {
+        handle,       rc,         status.resolution_class, status.output_class, status.refresh_rate,
+        status.flags, status.mode};
 }
 
 uint32_t native_videoout_refresh_x100(int32_t handle)

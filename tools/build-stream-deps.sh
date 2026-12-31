@@ -15,8 +15,8 @@ build_jobs=${BUILD_JOBS:-4}
     echo 'BUILD_JOBS must be positive' >&2
     exit 2
 }
-fec_simd=${FEC_SIMD:-0}
-opus_simd=${OPUS_SIMD:-0}
+fec_simd=${FEC_SIMD:-1}
+opus_simd=${OPUS_SIMD:-1}
 [[ "$fec_simd" =~ ^[01]$ && "$opus_simd" =~ ^[01]$ ]] || {
     echo 'FEC_SIMD and OPUS_SIMD must be 0 or 1' >&2
     exit 2

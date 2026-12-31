@@ -10,6 +10,8 @@ report separates these results from untested resolution/bitrate combinations.
 ## Settings and profiles
 
 Video bitrate is the Settings slider; while PyroWave is selected it reaches 1000 Mbps.
+**Bitrate preset** can set it instead (`include/bitrate_preset.hpp`): see
+[PyroWave bitrate and latency](PERFORMANCE_GUIDE.md#pyrowave-bitrate-and-latency).
 The stream receives Mbps multiplied by 1000. Configuration version 8 preserves
 migrations from the earlier versions, paired host entries,
 audio, V-Sync and decoder preferences. Default chroma is 4:2:0; the PyroWave chroma
@@ -63,6 +65,28 @@ Build caches
 and source downloads stay ignored. PS5 getaddrinfo/freeaddrinfo continue using
 ProsperoLight's real libSceNet adapter rather than SDK failure stubs.
 
+## Frames with lost packets
+
+A frame that lost detail packets is still shown, with a little blur, if all its critical
+packets arrived. The receive thread delivers it after a silence, once nothing is left in
+the socket:
+
+| Case | Delivered |
+|---|---|
+| Packets missing in the middle, last packet received | After 1 ms of silence, or 0.25 ms when the frame is due |
+| Last packet missing | After 3 ms of silence, or when the frame is due, but never sooner than 1.2 ms after the last packet |
+| A critical packet missing, or the stream has error correction | When the next frame starts |
+
+Without the last packet, only the silence tells a lost packet from a late one. The host
+pauses for about 1 ms between groups of packets, so the wait must be longer than that.
+A frame is only "due" with Paced and Paced+VRR. Every new packet restarts the wait.
+The limits are Nonary's (`patches/moonlight-common-c/0011-pyrowave-lost-tail.patch`, #249).
+
+`tail_lost_frames` in the log's `PyroWave session summary` counts the frames of the second
+row. Each also logs `Delivering frame ... tail lost`. To test on a clean network, build
+with diagnostic logs and `LOSS_TEST_FRAMES=300`: one frame in 300 then loses its last
+14 packets.
+
 ## GPU and presentation
 
 The receive callback copies a frame into a queue bounded to two frames; a worker
@@ -98,10 +122,14 @@ applies the same curve through `tools/hdr-tone-mapping.s`, which
 HDR scanout shares `ps5_videoout_formats.h` with the existing HEVC presenter,
 using its 10-bit BT.2020/PQ VideoOut format with
 `VK_FORMAT_A2B10G10R10_UNORM_PACK32` (red in the low bits). SDR uses BGRA8.
-Moonlight's setHdrMode
-and LiGetHdrMetadata callbacks remain active; HDR host/display mismatch reports
-an error. Physical output HDR status is checked after the initial settling
-windows, using the native presenter's 48-byte VideoOut status ABI.
+Moonlight's `setHdrMode` and `LiGetHdrMetadata` callbacks remain active.
+Host HDR validation still applies. For HDR10, the shared presenter samples
+VideoOut on real frames at most once a second. A failed or ambiguous query
+leaves the display state unknown. After three seconds of stable output timing,
+two consecutive SDR readings trigger one attempt per session to reapply the
+existing PQ attributes to the active buffers. Playback and monitoring continue
+even if the request fails. This does not tone-map HDR into SDR or force an HDMI
+mode change.
 The platform continues using its HDR calibration/output semantics as HEVC does;
 no separate dynamic-metadata output implementation is introduced.
 
@@ -155,14 +183,30 @@ line records it. The requested bitrate is left as it is: Vibepollo already fits 
 headers, audio and parity within it (an 800 Mbps request sent about 610 Mbps of video
 at 4K120 in [#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)).
 
+### Network test
+
+**PCs → Test network** uses Vibepollo's UDP probe (`/pyrowave-udp-probe`, described in
+its `docs/pyrowave-protocol.md`). `src/gamestream/network_probe.c` runs one probe,
+`include/network_test.hpp` judges it and picks the next bitrate, and
+`moonlight_backend_test_network()` joins the two.
+
+- **Support.** A paired `/serverinfo` must answer 1 for `PyroWaveUdpProbeVersion`,
+  `PyroWaveUdpHandshakeVersion` and `PyroWaveUdpProbeBurstVersion`. Vibepollo 2.0.1 is
+  the first stable release that does; it sends them only when it can encode PyroWave.
+- **Receiving.** The probe uses a UDP socket with the video stream's receive buffer
+  policy. The PS5 opens the path first, so a stateful firewall lets the packets back.
+- **A pass** needs at most 0.1% loss over the two seconds and 1% in any 100 ms, a median
+  delay that grows by at most 2 ms from the first to the last quarter, and a PC that sent
+  everything in time. Evenly spread packets must also have 99% within 4 ms of the
+  quickest one. A result just over a limit is measured once more.
+- **Search.** At most eight evenly spread probes, starting from the PC's PyroWave
+  bitrate, up to 95% of the slower link. Then 95% of the best is sent in bursts, one per
+  frame, at the rate Vibepollo paces a stream; it must pass twice in a row, and goes down
+  by a fifth when it fails. 14 probes at most.
+
 ### Vibepollo items not adopted yet
 
-Vibepollo's `docs/pyrowave-protocol.md` also describes a UDP bandwidth probe
-(`/pyrowave-udp-probe`, 2 s probes judged on loss and transit variation) that a
-client can use to find the highest bitrate its network sustains, and partial-frame
-delivery callbacks. The probe needs a client-side UDP receiver and an HTTPS request
-during pairing and is left for later; the record framing, critical-FEC metadata and
-reassembly-deadline callback it builds on are already implemented.
+Vibepollo's `docs/pyrowave-protocol.md` also describes partial-frame delivery callbacks.
 
 ## Linux build prerequisites
 

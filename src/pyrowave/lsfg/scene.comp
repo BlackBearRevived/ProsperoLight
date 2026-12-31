@@ -1,0 +1,159 @@
+#version 450
+// ProsperoLight - Scene changes and local alignment for the LSFG midpoint.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+layout(local_size_x=16, local_size_y=16) in;
+layout(set=0,binding=0) uniform sampler2D middle;
+layout(set=0,binding=1) uniform sampler2D previous;
+layout(set=0,binding=2) uniform sampler2D current;
+layout(set=0,binding=4,std430) writeonly buffer Choice {
+    uint flags;
+    uint shifts[];
+} choice;
+
+// One small, stratified reduction for the whole picture. A fast pan can
+// change most pixels. Require a large global colour jump or strong loss
+// of local contrast relative to BOTH source pictures.
+shared vec4 change[256];
+shared vec4 detail[256];
+
+float luma(vec3 c) { return dot(c,vec3(0.213,0.715,0.072)); }
+float peak(vec3 c) { return max(c.x,max(c.y,c.z)); }
+float edges(sampler2D plane, vec3 center, ivec2 p) {
+    float x=luma(center-texelFetch(plane,p+ivec2(7,5),0).rgb);
+    float y=luma(center-texelFetch(plane,p+ivec2(-6,9),0).rgb);
+    return 0.5*(abs(x)+abs(y));
+}
+// A fast, jointly verified integer translation can recover detail lost
+// in a soft flow estimate. Prefer small offsets for equal scores. Zero
+// means no correction, so the default remains the LSFG result.
+shared uint cost[256];
+void findShift(uint tile) {
+    uint i=gl_LocalInvocationIndex;
+    ivec2 extent=textureSize(current,0);
+    uint cols=uint(extent.x+63)/64u;
+    ivec2 origin=min(ivec2(tile%cols,tile/cols)*64, extent-64);
+    ivec2 d=ivec2(gl_LocalInvocationID.xy)-8;
+    const ivec2 points[16]=ivec2[16](
+        ivec2(13,11),ivec2(26,13),ivec2(41,17),ivec2(52,10),
+        ivec2(18,27),ivec2(22,22),ivec2(35,26),ivec2(47,30),
+        ivec2(10,41),ivec2(29,34),ivec2(39,38),ivec2(49,39),
+        ivec2(16,47),ivec2(25,52),ivec2(32,48),ivec2(53,54));
+    float error=0.0;
+    for (int j=0; j<16; ++j) {
+        // Rank even translations using 2x2 box samples. The half-pixel
+        // phase keeps high frequencies from biasing odd translations.
+        vec2 p=vec2(origin+points[j])+1.0;
+        vec3 u=textureLod(previous,(p-vec2(d))/vec2(extent),0.0).rgb;
+        vec3 v=textureLod(current,(p+vec2(d))/vec2(extent),0.0).rgb;
+        error+=min(abs(luma(u-v)),0.25);
+    }
+    uint rank=uint(round(error*255.0))*32768u+uint(d.x*d.x+d.y*d.y)*256u+i;
+    cost[i]=any(equal(d,ivec2(-8))) ? 0xffffffffu : rank;
+    for(uint stride=128u; stride>0u; stride>>=1u) {
+        barrier();
+        if(i<stride)
+            cost[i]=min(cost[i],cost[i+stride]);
+    }
+    barrier();
+    uint code=cost[0]&255u;
+    ivec2 coarse=(ivec2(code&15u,code>>4)-8)*2;
+    // Refine by one source pixel. A displacement of an odd number of
+    // pixels has a half-pixel midpoint, including during deceleration.
+    // Rank on integer samples, so filtering cannot hide disagreement.
+    barrier();
+    if(i<9u) {
+        ivec2 motion=coarse+ivec2(i%3u,i/3u)-1;
+        ivec2 low=motion>>1;
+        ivec2 high=motion-low;
+        float score=0.0;
+        for (int j=0; j<16; ++j) {
+            ivec2 p=origin+points[j];
+            vec3 u=texelFetch(previous,p-low,0).rgb;
+            vec3 v=texelFetch(current,p+high,0).rgb;
+            score+=min(abs(luma(u-v)),0.25);
+        }
+        uint dist=uint(motion.x*motion.x+motion.y*motion.y);
+        cost[i]=uint(round(score*255.0))*8192u+dist*16u+i;
+    }
+    barrier();
+    if(i==0u) {
+        uint winner=cost[0];
+        for(int j=1;j<9;++j)
+            winner=min(winner,cost[j]);
+        cost[0]=winner&15u;
+    }
+    barrier();
+    uint best=cost[0];
+    ivec2 motion=coarse+ivec2(best%3u,best/3u)-1;
+    code=uint((motion.x+16)+(motion.y+16)*32);
+    if (code==528u) {
+        if (i==0u)
+            choice.shifts[tile]=0u;
+        return;
+    }
+    ivec2 low=motion>>1;
+    ivec2 high=motion-low;
+
+    // Recheck the winner densely on independent positions. Reject noisy
+    // areas, moving boundaries, and regions without strong motion evidence.
+    ivec2 p=origin+8+3*ivec2(gl_LocalInvocationID.xy)+ivec2((i*17u)%3u,((i*71u)>>3)%3u);
+    vec3 a=texelFetch(previous,p,0).rgb;
+    vec3 b=texelFetch(current,p,0).rgb;
+    vec3 u=texelFetch(previous,p-low,0).rgb;
+    vec3 v=texelFetch(current,p+high,0).rgb;
+    // Chroma was subsampled before decode. Validate source-pixel
+    // displacements on luminance, then check colour at the actual pixel.
+    float baseline=abs(luma(a-b));
+    float residual=abs(luma(u-v));
+    change[i]=vec4(baseline,residual,float(baseline>10.0/255.0),float(residual<8.5/255.0));
+    for(uint stride=128u; stride>0u; stride>>=1u) {
+        barrier();
+        if(i<stride)
+            change[i]+=change[i+stride];
+    }
+    if(i==0u) {
+        vec4 score=change[0];
+        // Fade out marginal evidence gradually to avoid popping when a
+        // feature crosses a tile boundary. Fully qualify uniform pans.
+        float weight=min(smoothstep(2.0,3.5,score.x/max(score.y,0.001)),
+                         min(smoothstep(12.0,40.0,score.z),smoothstep(176.0,224.0,score.w)));
+        uint strength=uint(round(weight*255.0));
+        choice.shifts[tile]=strength>0u ? code|(strength<<10) : 0u;
+    }
+}
+
+void main() {
+    if(gl_WorkGroupID.x>0u) {
+        findShift(gl_WorkGroupID.x-1u);
+        return;
+    }
+    uint i=gl_LocalInvocationIndex;
+    vec2 jitter=fract(vec2(i)*vec2(0.754877666,0.569840296));
+    vec2 cell=vec2(gl_LocalInvocationID.xy)+0.25+0.5*jitter;
+    ivec2 p=ivec2(cell*vec2(textureSize(current,0))/16.0);
+    vec3 a=texelFetch(previous,p,0).rgb;
+    vec3 b=texelFetch(current,p,0).rgb;
+    vec3 x=texelFetch(middle,p,0).rgb;
+    vec3 d=b-a;
+    change[i]=vec4(d,dot(abs(d),vec3(1.0/3.0)));
+    detail[i]=vec4(edges(previous,a,p),edges(current,b,p),edges(middle,x,p),
+                   float(peak(abs(d))>32.0/255.0));
+    for(uint stride=128u; stride>0u; stride>>=1u) {
+        barrier();
+        if(i<stride) {
+            change[i]+=change[i+stride];
+            detail[i]+=detail[i+stride];
+        }
+    }
+    if(i==0u) {
+        vec4 diff=change[0]/256.0;
+        vec4 contrast=detail[0]/256.0;
+        float sharp=min(contrast.x,contrast.y);
+        bool jump=diff.w>0.37 && peak(abs(diff.xyz))>0.26 && contrast.w>0.72;
+        bool wash=diff.w>0.16 && contrast.w>0.52 && sharp>0.08 && contrast.z<sharp*0.87;
+        // Bit zero bypasses generation. Bit one only permits removal
+        // of a single code-value rounding difference on quiet pictures.
+        choice.flags=uint(jump || wash) | (uint(diff.w==0.0)<<1);
+    }
+}

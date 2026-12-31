@@ -75,7 +75,14 @@ extern "C" int sceKernelUsleep(uint32_t) {return 0;}
 extern "C" int prosperolight_logs_enabled() {return 0;}
 extern "C" void prosperolight_log_append(const char*,const char*) {}
 extern "C" void prosperolight_debug_line(const char*,const char* fmt,...) {char text[512];va_list ap;va_start(ap,fmt);vsnprintf(text,sizeof(text),fmt,ap);va_end(ap);trace.emplace_back(text);}
-int native_videoout_hdr_active(int32_t) {return 0;}
+static unsigned submissions;
+prosperolight::hdr::OutputStatus native_videoout_hdr_status(int32_t h) {return {h,0,2,1,13};}
+extern "C" int sceVideoOutSubmitChangeBufferAttribute2(int32_t h,int32_t set,const void*,int32_t,void*) {
+    assert(h==next_handle && set==0);++submissions;return -22;
+}
+extern "C" int wsi_ps5_reassert_hdr(int h,decltype(&sceVideoOutSubmitChangeBufferAttribute2) submit) {
+    return submit(h,0,nullptr,0,nullptr);
+}
 uint32_t native_videoout_refresh_x100(int32_t h) {assert(h>=0);return refresh;}
 [[noreturn]] void fail(const char*) {std::abort();}
 int main(int,char **argv) {
@@ -141,11 +148,15 @@ int main(int,char **argv) {
     const int before=configure_calls;
     const int menu=__wrap_sceVideoOutOpen(0,0,0,nullptr);
     assert(configure_calls==before+1 && refresh==5994 && !ps5_vrr_output_active());
+    assert(ps5_reassert_hdr(menu)==-1 && submissions==0);
     assert(__wrap_sceVideoOutClose(menu)==0);
     ps5_launcher_output_policy(false);
     h=__wrap_sceVideoOutOpen(0,0,0,nullptr);
     assert(__wrap_sceVideoOutConfigureOutput(h,15,nullptr,nullptr,nullptr)==0 && refresh==11988);
     unpeg={0};assert(__wrap_sceVideoOutVrrUnpegFromFixedRate(h)==0 && ps5_vrr_output_active());
+    assert(ps5_hdr_output_status().signal()==prosperolight::hdr::Signal::Sdr);
+    assert(ps5_reassert_hdr(menu)==-1 && submissions==0);
+    assert(ps5_reassert_hdr(h)==-22 && submissions==1);
     bool saw_hfr=false,saw_menu=false;
     for(const auto& row:trace) {saw_hfr|=row.find("configure-15")!=std::string::npos;saw_menu|=row.find("owner=launcher")!=std::string::npos;}
     assert(saw_hfr && saw_menu);

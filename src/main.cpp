@@ -22,6 +22,10 @@
 #include "native_agc_present.hpp"
 #include "native_modules.hpp"
 #include "stream_reconnect.hpp"
+#include "presentation_preferences.hpp"
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+#include "pyrowave_probe.hpp"
+#endif
 
 #include <chrono>
 #include <cstddef>
@@ -547,9 +551,18 @@ int main(int argc, char **argv)
             static_cast<unsigned long long>(metrics.tally.frames),
             static_cast<unsigned long long>(metrics.tally.lost_frames),
             metrics.tally.sustained_kbps, metrics.tally.slices, bitrate_offer.single_slice ? 1 : 0);
-        const bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
-                                  selection.hdr_enabled != 0 ||
-                                  prosperolight::game_settings::stream_pacing(options) == 2u;
+        bool mode_changed = selection.stream_fps > MOONLIGHT_STREAM_FPS_60 ||
+                            selection.hdr_enabled != 0 ||
+                            prosperolight::game_settings::stream_pacing(options) == 2u;
+#if PROSPEROLIGHT_PYROWAVE_PROBE
+        namespace probe = prosperolight::pyrowave::probe;
+        if (
+#if !PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            selection.video_codec == MOONLIGHT_VIDEO_CODEC_PYROWAVE &&
+#endif
+            probe::high_refresh(probe::selected))
+            mode_changed = true;
+#endif
         awaiting_display_handoff = mode_changed;
         const unsigned settle_ms = mode_changed ? PROSPEROLIGHT_HFR_SETTLE_MS : 100;
         std::snprintf(line, sizeof(line),

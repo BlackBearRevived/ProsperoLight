@@ -211,16 +211,11 @@ jobs:
 
       # The app folder is zipped below and also packed into a PS5 package by ps5-pkgkit.
       - name: Build the release folder
-        run: |
-          # Validated streaming releases retain the measured build settings.
-          case "$CONTENT_VERSION" in
-            01.000.062|01.000.070|01.000.080|01.000.090|01.000.095|01.000.100|01.000.110|1.000.200|1.000.250|1.000.280|1.000.300|1.000.320|1.000.350|1.000.380|1.000.400|1.000.420|1.000.440)
-              make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
-              ;;
-            *)
-              make app
-              ;;
-          esac
+        run: make app
+
+      # Every run, so a pull request that changes a setting fails before the release does.
+      - name: Check the release performance settings
+        run: python3 tools/check-release-settings.py
 
       - name: Report compiler cache statistics
         if: always()

@@ -93,6 +93,7 @@ void Model::Shutdown()
 {
     // An update check still waiting on the network is left to finish on its own.
     update_task_.reset();
+    CancelNetworkTest();
     if (worker_active_)
     {
         (void)pthread_join(worker_, nullptr);
@@ -133,7 +134,7 @@ Busy Model::busy() const
         return Busy::waking;
     JobKind kind = worker_active_ ? job_.kind : JobKind::none;
     if (kind != JobKind::discover && kind != JobKind::refresh && kind != JobKind::unpair &&
-        kind != JobKind::stop && kind != JobKind::check)
+        kind != JobKind::stop && kind != JobKind::check && kind != JobKind::network)
         kind = requests_.empty() ? JobKind::none : requests_.front().kind;
     switch (kind)
     {
@@ -146,6 +147,7 @@ Busy Model::busy() const
     case JobKind::stop:
         return Busy::stopping;
     case JobKind::check:
+    case JobKind::network:
         return Busy::testing;
     default:
         return Busy::none;
@@ -794,6 +796,80 @@ void Model::CheckConnection()
     requests_.push_back(job);
 }
 
+bool Model::can_test_network() const
+{
+    return !session_only_ && !pairing() && selected_host() && sleep_state_ == SleepState::none &&
+           backend_valid_ && backend_.online && backend_.paired && !testing_network() &&
+           (backend_.host_capabilities & MOONLIGHT_BACKEND_HOST_NETWORK_TEST) != 0;
+}
+
+void Model::TestNetwork()
+{
+    if (!can_test_network())
+        return;
+    const moonlight_config_host_t *host = selected_host();
+    const auto preferences = prosperolight::host_preferences(host);
+    Job job;
+    job.kind = JobKind::network;
+    Copy(job.host, sizeof(job.host), host->address);
+    job.port = moonlight_config_host_port(host);
+    const unsigned own = preferences.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_PYROWAVE];
+    tested_ = {};
+    tested_.name = host->name[0] ? host->name : host->address;
+    tested_.host = job.host;
+    tested_.port = job.port;
+    // What a PyroWave stream uses now, whichever codec is chosen: a preset can set it.
+    moonlight_stream_options_t options = StreamOptionsWith({});
+    options.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+    const unsigned preset = moonlight::bitrate_preset::mbps(bitrate_preset(), options);
+    tested_.current_mbps = own ? own : preset ? preset : config_.bitrate_mbps;
+    job.network.start_mbps = tested_.current_mbps;
+    job.network.fps = options.stream_fps;
+    job.network.packet_size = preferences.network_mode == prosperolight::NetworkMode::Remote
+                                  ? moonlight::network_test::kRemotePacketSize
+                                  : moonlight::network_test::kLanPacketSize;
+    network_control_.cancel = false;
+    network_control_.mbps = 0;
+    network_control_.confirming = false;
+    test_ready_ = false;
+    requests_.push_back(job);
+}
+
+bool Model::testing_network() const
+{
+    if (worker_active_ && job_.kind == JobKind::network)
+        return true;
+    for (const Job &queued : requests_)
+        if (queued.kind == JobKind::network)
+            return true;
+    return false;
+}
+
+void Model::CancelNetworkTest()
+{
+    if (worker_active_ && job_.kind == JobKind::network)
+    {
+        moonlight_backend_cancel_network_test(&network_control_);
+        return;
+    }
+    const auto queued = std::remove_if(requests_.begin(), requests_.end(),
+                                       [](const Job &job) { return job.kind == JobKind::network; });
+    if (queued == requests_.end())
+        return;
+    requests_.erase(queued, requests_.end());
+    tested_.outcome = MOONLIGHT_NETWORK_CANCELLED;
+    test_ready_ = true;
+}
+
+bool Model::TakeNetworkTest(NetworkTest *test)
+{
+    if (!test_ready_)
+        return false;
+    test_ready_ = false;
+    *test = std::move(tested_);
+    return true;
+}
+
 bool Model::TakeConnectionCheck(ConnectionCheck *check)
 {
     if (!check_ready_)
@@ -1000,7 +1076,7 @@ void Model::Run(const Job &job, JobResult *result)
 {
     const auto started = std::chrono::steady_clock::now();
     // Named by number: 1 discover, 2 refresh, 3 health, 4 wake, 5 sweep, 6 unpair, 7 stop,
-    // 8 artwork, 9 update, 10 check, 11 sleep.
+    // 8 artwork, 9 update, 10 check, 11 sleep, 12 network.
     struct Report
     {
         const Job &job;
@@ -1103,6 +1179,11 @@ void Model::Run(const Job &job, JobResult *result)
             check.minimum_us, check.maximum_us);
         break;
     }
+    case JobKind::network:
+        result->network = moonlight_backend_test_network(job.host, job.port, &job.network,
+                                                         &network_control_, &result->network_mbps);
+        result->result = result->network;
+        break;
     default:
         break;
     }
@@ -1432,6 +1513,8 @@ bool Model::Remember(const char *host, std::uint16_t port,
         status.paired = state.paired != 0;
         status.sleep_request =
             state.paired && (state.host_capabilities & MOONLIGHT_BACKEND_HOST_SLEEP_KNOWN) != 0;
+        status.network_test =
+            state.paired && (state.host_capabilities & MOONLIGHT_BACKEND_HOST_NETWORK_TEST) != 0;
         status.one_time_pin = (state.host_capabilities & MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN) != 0;
         if (state.library_loaded || !state.paired)
             status.app_count = state.app_count;
@@ -1446,7 +1529,8 @@ bool Model::Remember(const char *host, std::uint16_t port,
     }
     return before.known != status.known || before.online != status.online ||
            before.paired != status.paired || before.one_time_pin != status.one_time_pin ||
-           before.sleep_request != status.sleep_request || before.app_count != status.app_count ||
+           before.sleep_request != status.sleep_request ||
+           before.network_test != status.network_test || before.app_count != status.app_count ||
            before.current_app_id != status.current_app_id ||
            std::strcmp(before.running, status.running) != 0;
 }
@@ -1718,6 +1802,11 @@ void Model::Apply(const Job &job, JobResult &result)
             checked_ = {host->name[0] ? host->name : host->address, result.check};
             check_ready_ = true;
         }
+        return;
+    case JobKind::network:
+        tested_.outcome = result.network;
+        tested_.mbps = result.network_mbps;
+        test_ready_ = true;
         return;
     case JobKind::wake:
         if (ApplyWake(job, result))

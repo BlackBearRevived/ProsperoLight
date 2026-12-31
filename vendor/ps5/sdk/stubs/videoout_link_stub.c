@@ -117,6 +117,18 @@ int32_t sceVideoOutUnregisterBuffers(int32_t handle, int32_t set_index)
     return -1;
 }
 
+int32_t sceVideoOutSubmitChangeBufferAttribute2(int32_t handle, int32_t set_index,
+                                                const void *attribute, int32_t category,
+                                                void *option)
+{
+    (void)handle;
+    (void)set_index;
+    (void)attribute;
+    (void)category;
+    (void)option;
+    return -1;
+}
+
 int32_t sceVideoOutSubmitFlip(int32_t handle, int32_t buffer_index, uint32_t flip_mode,
                               int64_t flip_arg)
 {

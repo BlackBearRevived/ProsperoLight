@@ -14,6 +14,10 @@
 #include "console_name.h"
 #include "host_commands.hpp"
 #include "host_preferences.hpp"
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+#include "pyrowave_probe.hpp"
+#include "lsfg_install.hpp"
+#endif
 #include "lan_http_report.hpp"
 #include "presentation_preferences.hpp"
 #include "speaker_preferences.hpp"
@@ -27,6 +31,7 @@
 #include "ui_sound_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
 #include "video_calibration.hpp"
+#include "upscale_preferences.hpp"
 #include "user_profiles.hpp"
 
 #include <algorithm>
@@ -690,8 +695,7 @@ void View::build()
             kResolution, i18n::tr("Stream resolution"),
             {"1280 \xC3\x97 720", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"},
             1)
-        .description =
-        i18n::tr("The picture Sunshine encodes. Set the TV output in Display & VRR.");
+        .description = i18n::tr("The picture Sunshine encodes. Set the TV output in Video.");
     form_
         .add_choice(kFrameRate, i18n::tr("Frame rate"),
                     {"30 FPS", "60 FPS", "90 FPS", "120 FPS", i18n::tr("Custom")}, 1)
@@ -710,9 +714,7 @@ void View::build()
     bitrate.unit = " Mbps";
     bitrate.description = i18n::tr("Higher is not always better: the decoder sets the limit.");
     form_.add_choice(kHdr, "HDR", {i18n::tr("Off"), i18n::tr("10-bit SDR"), i18n::tr("On")}, 0)
-        .description =
-        i18n::tr("10-bit SDR shows less banding and leaves the TV in SDR. On streams HDR10. "
-                 "Both need HEVC or PyroWave.");
+        .description = hdr_description(MOONLIGHT_HDR_OFF);
     form_.add_choice(kChroma, i18n::tr("Chroma sampling"), {"4:2:0", "4:4:4"}, 0).description =
         i18n::tr("4:4:4 is available with PyroWave; native codecs use 4:2:0.");
     form_.add_toggle(kBitrateSuggestions, i18n::tr("Bitrate suggestions"), true).description =
@@ -751,7 +753,10 @@ void View::build()
         i18n::tr("PyroWave: show each frame at once when the TV is idle.");
     form_.add_toggle(kVrrReflip, i18n::tr("VRR re-flip repeats"), false).description =
         i18n::tr("Experimental, PyroWave: repeat the shown picture without drawing it again.");
-    menu_.finish(SettingsMenu::display, i18n::tr("Display & VRR"), form_);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    form_.add_choice(kFrameGeneration, i18n::tr("Frame generation"), {i18n::tr("Off")}, 0);
+#endif
+    menu_.finish(SettingsMenu::display, i18n::tr("Video"), form_);
 
     {
         using namespace prosperolight::calibration;
@@ -798,6 +803,16 @@ void View::build()
         peak.description = i18n::tr("Auto uses the PS5's HDR calibration. Set a value by hand if "
                                     "highlights still look wrong.");
     }
+#if PROSPEROLIGHT_UPSCALE
+    form_.add_choice(
+        kUpscale, i18n::tr("Upscaling"),
+        {i18n::tr("Off"), i18n::tr("Bilinear"), "AMD FSR 1", i18n::tr("Adaptive luma")}, 0);
+    form_.add_slider(kSharpness, i18n::tr("Sharpness"), 50.f, 0.f, 100.f, 5.f);
+    form_.add_toggle(kDeband, i18n::tr("Debanding"), false).description =
+        i18n::tr("Smooths bands in gradients.");
+    form_.add_toggle(kSplitPreview, i18n::tr("Split preview"), false).description =
+        i18n::tr("Bilinear on the left, selected filter on the right.");
+#endif
     menu_.finish(SettingsMenu::picture, i18n::tr("Picture calibration"), form_);
 
     form_
@@ -1128,6 +1143,7 @@ void View::build()
     bitrate_dialog_.style.body_lines = 8; // the bitrates and why decoding was slow
     check_dialog_.style.width = 800.0f;
     sleep_dialog_.style.width = 800.0f;
+    network_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -1215,6 +1231,7 @@ void View::restyle()
     bitrate_dialog_.style.theme = t;
     check_dialog_.style.theme = t;
     sleep_dialog_.style.theme = t;
+    network_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1386,18 +1403,25 @@ void View::sync_host_panel()
                                       ? i18n::tr("Use one-time PIN")
                                       : i18n::tr("Pair");
     host_actions_.item(1).disabled = !status.online || sleeping;
-    // "Sleep" comes last, only for a PC whose host has the request.
+    // "Test network" and "Sleep" come last, only for a PC whose host has the request.
+    const bool network_shown = !sleeping && status.online && status.network_test;
     const bool sleep_shown = sleeping || (status.online && status.sleep_request);
-    if (sleep_shown != (host_actions_.count() > kSleepAction))
+    if (sleep_shown != (sleep_action_ >= 0) || network_shown != (network_action_ >= 0))
     {
         std::vector<ui::GroupItem> actions(host_actions_.items().begin(),
-                                           host_actions_.items().begin() + kSleepAction);
+                                           host_actions_.items().begin() + kCommonActions);
+        network_action_ = network_shown ? static_cast<int>(actions.size()) : -1;
+        if (network_shown)
+            actions.push_back({i18n::tr("Test network")});
+        sleep_action_ = sleep_shown ? static_cast<int>(actions.size()) : -1;
         if (sleep_shown)
             actions.push_back({i18n::tr("Sleep")});
         host_actions_.set_items(std::move(actions));
     }
+    if (network_shown)
+        host_actions_.item(network_action_).disabled = !model_.can_test_network();
     if (sleep_shown)
-        host_actions_.item(kSleepAction).disabled = !model_.can_sleep_selected();
+        host_actions_.item(sleep_action_).disabled = !model_.can_sleep_selected();
     layout_actions();
     shown_host_ = static_cast<int>(index);
 }
@@ -1534,6 +1558,7 @@ void View::sync_settings_from_config()
     form_.set_choice(kChroma, config.chroma_sampling == MOONLIGHT_CHROMA_444 ? 1 : 0);
     form_.row(kChroma)->disabled = config.video_codec != MOONLIGHT_VIDEO_CODEC_PYROWAVE;
     form_.set_choice(kHdr, hdr_choice_index(config.hdr_enabled));
+    form_.row(kHdr)->description = hdr_description(config.hdr_enabled);
     const unsigned codec = model_.stream_codec();
     const unsigned host_bitrate = host_settings.bitrate_mbps[codec];
     const float bitrate_max =
@@ -1571,6 +1596,121 @@ void View::sync_settings_from_config()
         form_.row(kHostAutoBitrate)->description +=
             std::string(" ") + i18n::tr("Once lowered, a stream above 500 Mbps stays at 500 or "
                                         "less until the next stream.");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    namespace fg = prosperolight::pyrowave::probe;
+    auto &generation = *form_.row(kFrameGeneration);
+    bool upscale = false;
+#if PROSPEROLIGHT_UPSCALE
+    upscale = config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+#endif
+    const bool compatible =
+        config.stream_resolution == MOONLIGHT_STREAM_RESOLUTION_1080P &&
+        (upscale || config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_AUTO ||
+         config.output_resolution == MOONLIGHT_OUTPUT_RESOLUTION_1080P) &&
+        config.chroma_sampling == MOONLIGHT_CHROMA_420 &&
+        fg::eligible(config.stream_fps, moonlight::presentation_mode(), config.vsync_enabled);
+#if PROSPEROLIGHT_LSFG
+    const bool available = prosperolight::postdecode::lsfg::installed();
+#else
+    const bool available = false;
+#endif
+    const auto saved = host_settings.frame_generation;
+    const unsigned effective = !available && (saved == 3 || saved == 4) ? 1 : saved;
+    std::vector<std::string> modes;
+    int index = 0;
+    menu_.frame_enabled.fill(false);
+    const auto count = std::size(frame_choices) - (available ? 0 : 2);
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto id = frame_choices[i].preference;
+        if (upscale && id != 0 && id != 1 && id != 3 && id != 4)
+            continue;
+        if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(id))
+            continue;
+        menu_.frame_enabled[i] = true;
+        menu_.frame_indices[modes.size()] = i;
+        if (frame_choices[i].preference == effective)
+            index = static_cast<int>(modes.size());
+        modes.emplace_back(i18n::tr(frame_choices[i].label));
+    }
+    if (generation.choice.options() != modes)
+        generation.choice.set_options(std::move(modes));
+    // Keep the per-PC preference intact while the global profile cannot use it.
+    generation.disabled = !host || !compatible;
+    form_.set_choice(kFrameGeneration, generation.disabled ? 0 : index);
+    const std::string requires_text = std::string(i18n::tr("Requires")) + " ";
+#if PROSPEROLIGHT_UPSCALE
+    {
+        namespace scaling = prosperolight::upscaling;
+        const auto saved_filter = scaling::load();
+        const bool hdr = config.hdr_enabled == MOONLIGHT_HDR_ON;
+        const bool ready = upscale && host && compatible && !host_settings.match_ps5_display;
+        auto &method = *form_.row(kUpscale);
+        method.disabled = !ready;
+        method.description =
+            !host ? i18n::tr("Select a PC first")
+            : host_settings.match_ps5_display
+                ? std::string(i18n::tr("Match PS5 display")) + " · " + i18n::tr("Off")
+            : !ready ? requires_text + "1080p60 4:2:0 → 4K · " + i18n::tr("Paced") + " · V-Sync"
+                     : std::string(index ? "1080p60 → 4K120" : "1080p60 → 4K60") +
+                           (hdr ? " · HDR10" : " · SDR");
+        const bool eight_bit = config.hdr_enabled == MOONLIGHT_HDR_OFF;
+        const bool ls1 = eight_bit && prosperolight::postdecode::lsfg::ls1_installed();
+        std::vector<std::string> filters{i18n::tr("Off"), i18n::tr("Bilinear")};
+        if (!hdr)
+        {
+            filters.emplace_back("AMD FSR 1");
+            filters.emplace_back(i18n::tr("Adaptive luma"));
+        }
+        if (ls1)
+        {
+            filters.emplace_back(i18n::tr("LS1 Quality"));
+            filters.emplace_back(i18n::tr("LS1 Performance"));
+        }
+        else if (ready && !hdr)
+        {
+            method.description +=
+                "\nLS1 · " + requires_text + (eight_bit ? "Lossless.dll + LS1.bin" : "8-bit SDR");
+        }
+        if (method.choice.options() != filters)
+            method.choice.set_options(std::move(filters));
+        const auto choice = saved_filter.ls1() && !ls1
+                                ? 1u
+                                : scaling::index(saved_filter.effective(!eight_bit, hdr).filter);
+        form_.set_choice(kUpscale, choice);
+        form_.row(kSharpness)->step = saved_filter.ls1() && ls1 ? 25.f : 5.f;
+        form_.set_slider(kSharpness, float(saved_filter.ls1() && ls1
+                                               ? saved_filter.effective(false, false).sharpness
+                                               : saved_filter.sharpness));
+        form_.set_toggle(kDeband, saved_filter.deband);
+        form_.set_toggle(kSplitPreview, saved_filter.preview);
+        for (auto id : {kSharpness, kDeband, kSplitPreview})
+            form_.row(id)->disabled = method.disabled || choice <= 1;
+    }
+#endif
+    if (!host)
+        generation.description = i18n::tr("Select a PC first");
+    else if (!compatible)
+        generation.description = requires_text + "1080p60 4:2:0 · " + i18n::tr("TV output") +
+#if PROSPEROLIGHT_UPSCALE
+                                 " 1080p / 4K · " + i18n::tr("Paced")
+#else
+                                 " 1080p · " + i18n::tr("Paced")
+#endif
+                                 + " · V-Sync";
+    else if (config.hdr_enabled != MOONLIGHT_HDR_OFF && needs_eight_bit(saved))
+        generation.description = framegen_depth_notice();
+    else if (!available)
+#if PROSPEROLIGHT_LSFG
+        generation.description = "LSFG · " + requires_text + "Lossless.dll 3.2.2.0\n" +
+                                 prosperolight::postdecode::lsfg::directory + "/";
+#else
+        generation.description = std::string("LSFG · ") + i18n::tr("Unavailable in this build");
+#endif
+    else
+        generation.description =
+            std::string("LSFG · ") + i18n::tr("Extra delay") + " ~8.3 ms (120 Hz)";
+#endif
     form_.set_choice(kPacing, static_cast<int>(moonlight::presentation_mode()));
     form_.set_choice(kVrrTiming, static_cast<int>(moonlight::vrr_profile()));
     form_.row(kVrrTiming)->disabled = moonlight::presentation_mode() != 2;
@@ -1700,6 +1840,12 @@ void View::apply_setting(int id)
         config.stream_fps =
             static_cast<unsigned>(std::clamp(form_.slider_value(kCustomFps), 30.0f, 120.0f));
         break;
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    case kFrameGeneration:
+        if (!menu_.matches(model_.selected_host()))
+            return;
+        [[fallthrough]];
+#endif
     case kMuteHost:
     case kOptimizeHost:
     case kHostQuit:
@@ -1724,7 +1870,10 @@ void View::apply_setting(int id)
         if (!host)
             return;
         auto preferences = prosperolight::host_preferences(host, !model_.session_only());
-        if (id == kHostReset)
+        if (id == kFrameGeneration)
+            preferences.frame_generation =
+                frame_choices[menu_.frame_indices[form_.choice_index(id)]].preference;
+        else if (id == kHostReset)
             preferences = prosperolight::HostPreferences{};
         else if (id == kMuteHost)
             preferences.mute_host = form_.toggle_value(id);
@@ -1927,6 +2076,23 @@ void View::apply_setting(int id)
         sync_settings_from_config();
         return;
     }
+#if PROSPEROLIGHT_UPSCALE
+    case kUpscale:
+    case kSharpness:
+    case kDeband:
+    case kSplitPreview:
+    {
+        namespace scaling = prosperolight::upscaling;
+        const auto choice = form_.choice_index(kUpscale);
+        if (!scaling::save({scaling::choices[choice],
+                            unsigned(std::lround(form_.slider_value(kSharpness))),
+                            form_.toggle_value(kDeband), form_.toggle_value(kSplitPreview)}))
+            toasts_.push(ui::StatusKind::danger, i18n::tr("Could not save client settings"),
+                         i18n::tr("Try again."));
+        sync_settings_from_config();
+        return;
+    }
+#endif
     case kBrightness:
     case kContrast:
     case kSaturation:
@@ -2303,7 +2469,10 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
     ConnectionCheck checked;
-    if (quiet() && bitrate_offer_.pending())
+    NetworkTest tested;
+    if ((quiet() || network_dialog_.is_open()) && model_.TakeNetworkTest(&tested))
+        open_network_result(tested, feedback);
+    else if (quiet() && bitrate_offer_.pending())
         open_bitrate_offer(feedback);
     else if (quiet() && model_.TakeConnectionCheck(&checked))
         open_connection_check(checked, feedback);
@@ -2503,6 +2672,17 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         check_dialog_.handle(input, feedback);
     }
+    else if (network_dialog_.is_open())
+    {
+        ui::DialogContent now = network_progress();
+        if (now.body != network_dialog_.content().body)
+            network_dialog_.set_content(std::move(now));
+        network_dialog_.handle(input, feedback);
+        if (!network_dialog_.is_open())
+            model_.CancelNetworkTest();
+        else if (!model_.testing_network())
+            network_dialog_.dismiss(); // the request was dropped: nothing will answer
+    }
     else if (sleep_dialog_.is_open())
     {
         const moonlight_config_host_t *host = model_.selected_host();
@@ -2644,6 +2824,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     bitrate_dialog_.update(dt);
     check_dialog_.update(dt);
     sleep_dialog_.update(dt);
+    network_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -2672,7 +2853,8 @@ bool View::quiet() const
     return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
            age_ > 0.8f && !text_open() && !unpair_dialog_.is_open() && !switch_dialog_.is_open() &&
            !reset_dialog_.is_open() && !copy_from_.is_open() && !bitrate_dialog_.is_open() &&
-           !check_dialog_.is_open() && !sleep_dialog_.is_open() && !app_menu_.is_open();
+           !check_dialog_.is_open() && !sleep_dialog_.is_open() && !network_dialog_.is_open() &&
+           !app_menu_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -2773,6 +2955,83 @@ void View::open_connection_check(const ConnectionCheck &check, ui::Feedback &fee
         content.body += std::string("\n") + i18n::tr("Requests answered") + ": " +
                         std::to_string(result.answers) + " / " + std::to_string(result.requests);
     content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    check_dialog_.open(std::move(content), feedback);
+}
+
+ui::DialogContent View::network_progress() const
+{
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::info;
+    content.title = i18n::tr("Testing the network");
+    char trying[128];
+    std::snprintf(trying, sizeof(trying),
+                  model_.network_test_confirming() ? i18n::tr("Confirming %u Mbps")
+                                                   : i18n::tr("Trying %u Mbps"),
+                  model_.network_test_mbps());
+    content.body = std::string(model_.network_test_mbps() ? trying : i18n::tr("Checking")) + "\n" +
+                   i18n::tr("This takes about 30 seconds and changes nothing.");
+    content.buttons = {{i18n::tr("Cancel"), ui::ButtonKind::primary}};
+    return content;
+}
+
+void View::open_network_result(const NetworkTest &test, ui::Feedback &feedback)
+{
+    network_dialog_.dismiss();
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::warning;
+    content.title = i18n::tr("The network test did not finish");
+    content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    switch (test.outcome)
+    {
+    case MOONLIGHT_NETWORK_DONE:
+    {
+        char text[256];
+        std::snprintf(text, sizeof(text), i18n::tr("%u Mbps is reliable on this network"),
+                      test.mbps);
+        content.icon = ui::StatusKind::success;
+        content.title = text;
+        std::snprintf(text, sizeof(text), i18n::tr("Current: %u Mbps"), test.current_mbps);
+        content.body = test.name + " \xC2\xB7 " + short_codec_name(MOONLIGHT_VIDEO_CODEC_PYROWAVE) +
+                       "\n" + text;
+        if (test.mbps > moonlight::smooth_bitrate_limit(MOONLIGHT_VIDEO_CODEC_PYROWAVE, 0, 0))
+            content.body +=
+                std::string("\n") + i18n::tr("The PS5 may not decode this much smoothly at 4K.");
+        if (test.mbps == test.current_mbps)
+            break;
+        bitrate_offer_ = {};
+        bitrate_offer_.host = test.host;
+        bitrate_offer_.port = test.port;
+        bitrate_offer_.suggestion.codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        bitrate_offer_.suggestion.current_mbps = test.current_mbps;
+        bitrate_offer_.suggestion.suggested_mbps = test.mbps;
+        content.buttons = {{i18n::tr("Not now")},
+                           {i18n::tr("Use for this PC"), ui::ButtonKind::primary}};
+        bitrate_dialog_.open(std::move(content), feedback);
+        return;
+    }
+    case MOONLIGHT_NETWORK_UNRELIABLE:
+        content.title = i18n::tr("No reliable bitrate was found");
+        content.body = i18n::tr("Packets were lost or late at every bitrate. Use a wired "
+                                "connection and try again.");
+        break;
+    case MOONLIGHT_NETWORK_CANCELLED:
+        toasts_.push(ui::StatusKind::info, i18n::tr("Network test cancelled"),
+                     i18n::tr("Nothing was changed."));
+        return;
+    case MOONLIGHT_NETWORK_BLOCKED:
+        content.body = i18n::tr("The PC answers, but its test packets do not arrive. A firewall or "
+                                "router may block UDP.");
+        break;
+    case MOONLIGHT_NETWORK_BUSY:
+        content.body = i18n::tr("The PC is streaming or being tested. Try again when it is free.");
+        break;
+    case MOONLIGHT_NETWORK_UNSUPPORTED:
+        content.body = i18n::tr("This PC does not offer the network test.");
+        break;
+    default:
+        content.body = i18n::tr("The PC stopped answering. Check its connection and try again.");
+        break;
+    }
     check_dialog_.open(std::move(content), feedback);
 }
 
@@ -2930,7 +3189,13 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             {
                 model_.CheckConnection();
             }
-            else if (host_actions_.focus() == kSleepAction)
+            else if (host_actions_.focus() == network_action_)
+            {
+                model_.TestNetwork();
+                if (model_.testing_network())
+                    network_dialog_.open(network_progress(), feedback);
+            }
+            else if (host_actions_.focus() == sleep_action_)
             {
                 ask_sleep(feedback);
             }
@@ -3304,6 +3569,15 @@ void View::begin_stream(ui::Feedback &feedback)
     {
         const auto host_settings =
             prosperolight::host_preferences(model_.selected_host(), !model_.session_only());
+        const unsigned codec =
+            moonlight::streamed_codec(stream.video_codec, stream.hdr_enabled != 0);
+        const unsigned pc_mbps =
+            codec < host_settings.bitrate_mbps.size() ? host_settings.bitrate_mbps[codec] : 0;
+        prosperolight_debug_line("launch",
+                                 "bitrate_mbps global=%u pc=%u game_override=%u effective=%u",
+                                 model_.config().bitrate_mbps, pc_mbps,
+                                 unsigned((stream.game.own & MOONLIGHT_GAME_OWN_BITRATE) != 0),
+                                 stream.bitrate_kbps / 1000u);
         prosperolight_debug_line(
             "launch",
             "pc=\"%s\" server=%s app=\"%s\" id=%d running=%d | %s %u FPS codec=%s hdr=%u chroma=%u "
@@ -3401,6 +3675,7 @@ void View::draw(Frame &frame) const
     bitrate_dialog_.draw(above);
     check_dialog_.draw(above);
     sleep_dialog_.draw(above);
+    network_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
@@ -3453,7 +3728,14 @@ void View::draw_header(ui::Canvas &canvas, ui::Painter &paint) const
     tabs_.draw(canvas);
     ui::draw_button(list, canvas.fonts, keys, ui::Button::r1, last.x + last.w + gap, 88.0f, turn);
 
+    // The localized 10-bit SDR label can otherwise overlap the R1 hint.
+    const float chip_right = profile_.bounds().x + profile_.bounds().w;
+    const float hint_right = last.x + last.w + gap + ui::button_width(ui::Button::r1, turn);
+    const float room = chip_right - hint_right - 12.0f;
+    const float scale = std::min(1.0f, room / profile_.width(paint));
+    list.push_transform(scale, chip_right, profile_.bounds().cy(), 0.0f, 0.0f);
     profile_.draw(canvas);
+    list.pop_transform();
     if (!user_name_.empty())
     {
         const float x = kRight - 196.0f;
@@ -3472,7 +3754,7 @@ bool View::can_hold_to_exit() const
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
            !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
            !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open() &&
-           !sleep_dialog_.is_open();
+           !sleep_dialog_.is_open() && !network_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const
@@ -3835,6 +4117,10 @@ void View::draw_games(ui::Canvas &canvas, ui::Painter &paint) const
                   resolution_name(stream.stream_resolution), stream.stream_fps, codec_name(stream),
                   stream.bitrate_kbps / 1000u);
     paint.body(text, kMargin + 26.0f + word + 30.0f, 325.0f, 24.0f, quiet);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (!framegen_notice_.empty())
+        paint.bounded_label(framegen_notice_, kMargin, 357.0f, 22.0f, t.warning, kRight - kMargin);
+#endif
     start_.draw(canvas);
     stop_.draw(canvas);
 
@@ -3866,7 +4152,8 @@ void View::draw_settings(ui::Canvas &canvas, ui::Painter &paint) const
     profile_panel_.draw(canvas, kProfilePanel);
     const Rect inside = profile_inside();
     if (menu_.tile == SettingsMenu::picture && form_.focus_id() != kToneMapping &&
-        form_.focus_id() != kPeakBrightness)
+        form_.focus_id() != kPeakBrightness &&
+        (form_.focus_id() < kUpscale || form_.focus_id() > kSplitPreview))
         draw_calibration_pattern(list, paint, t, inside, calibration_from(form_));
     else if (menu_.tile == SettingsMenu::stream)
     {
@@ -3934,6 +4221,11 @@ void View::draw_game_page(ui::Canvas &canvas, ui::Painter &paint) const
     fact(i18n::tr("Chroma sampling"),
          stream.chroma_sampling == MOONLIGHT_CHROMA_444 ? "4:4:4" : "4:2:0");
     fact(i18n::tr("Bitrate"), std::to_string(stream.bitrate_kbps / 1000u) + " Mbps");
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    if (!framegen_notice_.empty())
+        ui::paragraph(list, canvas.fonts.regular, framegen_notice_.c_str(), inside.x,
+                      inside.y + 310.0f, 23.0f, inside.w, 32.0f, t.warning, 3);
+#endif
 
     list.line(inside.x, inside.y + 414.0f, right, inside.y + 414.0f, 1.0f,
               t.text_muted.with_alpha(0.36f));

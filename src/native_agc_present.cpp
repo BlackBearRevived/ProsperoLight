@@ -42,7 +42,7 @@ static_assert(PROSPEROLIGHT_GPU_TIMESTAMPS == 0 || PROSPEROLIGHT_GPU_TIMESTAMPS 
 #define PROSPEROLIGHT_PRESENT_OVERLAP 1
 #endif
 #ifndef PROSPEROLIGHT_FLIP_POLL_US
-#define PROSPEROLIGHT_FLIP_POLL_US 500
+#define PROSPEROLIGHT_FLIP_POLL_US 200
 #endif
 static_assert(PROSPEROLIGHT_FLIP_POLL_US >= 100 && PROSPEROLIGHT_FLIP_POLL_US <= 2000,
               "Flip polling experiment must stay between 100 and 2000 microseconds");

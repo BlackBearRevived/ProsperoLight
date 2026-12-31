@@ -29,16 +29,23 @@ UPDATE_DEV_OFFER ?= 0
 UPDATE_AUTO_ACCEPT ?= 0
 VIDEO_OUTPUT_SELF_TEST_FPS ?= 0
 STOP_ACTIVE_APP_SELF_TEST ?= 0
-# Tested one-flip overlap is on; dependency and audio experiments remain off.
+TEST_LAB ?= 0
+# Test Lab builds keep the settings their earlier measurements were made with.
+ifeq ($(TEST_LAB),1)
 FEC_SIMD ?= 0
 OPUS_SIMD ?= 0
+FLIP_POLL_US ?= 500
+endif
+# Release settings, used by every other build. tools/check-release-settings.py holds
+# the expected values and fails CI when a build has others: change both together.
+FEC_SIMD ?= 1
+OPUS_SIMD ?= 1
+FLIP_POLL_US ?= 200
+PERFORMANCE_DETAIL ?= 1
 AUDIO_MAX_BACKLOG_MS ?= 0
 PRESENT_OVERLAP ?= 1
-FLIP_POLL_US ?= 500
-PERFORMANCE_DETAIL ?= 0
 # Developer-only PR0 argv receipt; never enabled in ordinary releases.
 LAUNCH_PROOF ?= 0
-TEST_LAB ?= 0
 # Waveform policies: 0 baseline, 1 Balanced (production), 2 low latency (experimental).
 HAPTICS_PROFILE ?= 1
 HAPTICS_PRIME_FRAMES ?=
@@ -461,7 +468,7 @@ test-performance-guards: test-video-lifecycle | source-deps
 		-Ithird_party/moonlight-common-c/src \
 		tests/test_performance_summary.cpp src/stream_network.cpp $(PANEL_FONT_TEST) $(HOST_TEST_LDFLAGS) \
 		-o build/tests/performance_summary
-	@build/tests/performance_summary | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["schema"]==3 and r["present_overlap"]==1 and r["presented"]==95 and r["refresh_x100"]==11988 and r["client_refresh_x100"]==11988; t=r["timings_us"]; assert t["decode"]["count"]==100 and t["decode"]["mean"]==3000; assert t["receive_to_enqueue"]["mean"]==3000 and r["reassembly_invalid_samples"]==1; assert len(t)==20; assert r["performance_detail"]==1 and r["stream_bytes"]==123456 and r["flip_queries"]==7 and r["flip_sleeps"]==3; assert t["agc_prepare"]["mean"]==150 and t["agc_cache_flush"]["mean"]==50 and t["agc_submit"]["mean"]==250 and t["flush"]["mean"]==1250 and t["completion_wait"]["mean"]==500 and t["ready_to_present"]["mean"]==100; assert r["decoded"]==99 and r["not_displayed"]==4 and r["network_frame_gaps"]==2 and r["decoder_frame_gaps"]==30; assert r["decoder_mode"]=="adaptive" and r["decoder_pipeline_depth"]==3 and r["decoder_drain"]==1 and r["drain_calls"]==40 and r["decoder_cores"]==5 and r["decoder_cpu_affinity"]==1023; assert r["placement_applied"]==11 and r["placement_failed"]==1 and r["receive_placement_verified"]==1024; assert r["vsync_requested"]==1 and r["vsync_active"]==1 and r["flip_events_active"]==1 and r["flip_event_wakeups"]==2; assert r["controllers_peak"]==3 and r["controller_arrivals"]==2 and r["controller_removals"]==1 and r["controller_open_errors"]==4 and r["controller_send_errors"]==5 and r["user_scan_errors"]==6; print("Performance JSON / partial-write failure checks PASS")'
+	@build/tests/performance_summary | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["schema"]==3 and r["present_overlap"]==1 and r["presented"]==95 and r["refresh_x100"]==11988 and r["client_refresh_x100"]==11988; t=r["timings_us"]; assert t["decode"]["count"]==100 and t["decode"]["mean"]==3000; assert t["receive_to_enqueue"]["mean"]==3000 and r["reassembly_invalid_samples"]==1; assert len(t)==20; assert r["fec_simd"]==1 and r["opus_simd"]==1 and r["flip_poll_us"]==200 and "input_poll_us" in r and "requested_slices_per_frame" in r; assert r["performance_detail"]==1 and r["stream_bytes"]==123456 and r["flip_queries"]==7 and r["flip_sleeps"]==3; assert t["agc_prepare"]["mean"]==150 and t["agc_cache_flush"]["mean"]==50 and t["agc_submit"]["mean"]==250 and t["flush"]["mean"]==1250 and t["completion_wait"]["mean"]==500 and t["ready_to_present"]["mean"]==100; assert r["decoded"]==99 and r["not_displayed"]==4 and r["network_frame_gaps"]==2 and r["decoder_frame_gaps"]==30; assert r["decoder_mode"]=="adaptive" and r["decoder_pipeline_depth"]==3 and r["decoder_drain"]==1 and r["drain_calls"]==40 and r["decoder_cores"]==5 and r["decoder_cpu_affinity"]==1023; assert r["placement_applied"]==11 and r["placement_failed"]==1 and r["receive_placement_verified"]==1024; assert r["vsync_requested"]==1 and r["vsync_active"]==1 and r["flip_events_active"]==1 and r["flip_event_wakeups"]==2; assert r["controllers_peak"]==3 and r["controller_arrivals"]==2 and r["controller_removals"]==1 and r["controller_open_errors"]==4 and r["controller_send_errors"]==5 and r["user_scan_errors"]==6; print("Performance JSON / partial-write failure checks PASS")'
 
 # Everything in deps.json; tools/deps.py and docs/DEPENDENCIES.md explain the rest.
 deps:

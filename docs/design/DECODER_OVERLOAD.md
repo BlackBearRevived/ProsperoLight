@@ -42,8 +42,7 @@ one. This has not been checked on captured streams.
 
 ## Testing on a console
 
-Build with `PERFORMANCE_DETAIL=1` and the release build's other options, and turn on
-diagnostic logs. Use H.264 and HEVC at 60 and 120 FPS.
+Build with the default options, plus those below, and turn on diagnostic logs. Use H.264 and HEVC at 60 and 120 FPS.
 
 1. `DECODER_STALL_TEST=1` for two minutes: a short hitch at most every 20 s, normal
    latency after it. The message appears once, at the fourth burst or earlier: 20 s

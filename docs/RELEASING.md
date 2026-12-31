@@ -1,6 +1,6 @@
 # Releasing a new version
 
-A release is one pull request that changes four files, then a tag. The tag's CI
+A release is one pull request that changes three files, then a tag. The tag's CI
 run builds, attests and publishes everything; nothing is uploaded by hand.
 
 Versions are `N.NNN.NNN` (for example `1.000.300`): no leading zero, no `v`
@@ -16,10 +16,9 @@ Branch `release/<version>` from an up-to-date `main` and edit:
 | `sce_sys/param.json` | `"contentVersion": "<version>"`. The launcher, the package and the update check all read the version from here; no other file holds it. |
 | `CHANGELOG.md` | Rename `## Unreleased` to `## <version>`, exactly. The release job copies that section into the GitHub release notes and fails if the heading is missing. Give it the sections earlier releases have: `### Upgrading from <previous version>` first (what carries over, anything the user must do), the change sections, then `### Installation`. |
 | `README.md` | The "Upgrading from …" line under the screenshot: link the new release notes (`releases/tag/<version>`) and name its main changes. |
-| `.github/workflows/tooling.yml` | In "Build the release folder", add the version to the `case` list of validated releases, so it is built with the measured streaming settings (`FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8`) like every stable release. A version left out is built with plain `make app`. |
 
 Only for a pre-release: also add the version to the `case` in "Publish GitHub
-release", which marks it `--prerelease --latest=false`.
+release" of `.github/workflows/tooling.yml`, which marks it `--prerelease --latest=false`.
 
 Title the pull request `Prepare stable release <version>` (or
 `Prepare release <version>`).
@@ -29,10 +28,16 @@ Title the pull request `Prepare stable release <version>` (or
 ```sh
 make lint
 make test
-make app FEC_SIMD=1 OPUS_SIMD=1 PERFORMANCE_DETAIL=1 FLIP_POLL_US=200 INPUT_POLL_US=2000 VIDEO_SLICES_PER_FRAME=8
+make app
+python3 tools/check-release-settings.py
 # The release notes, as the release job extracts them; must print the section.
 awk -v version="<version>" '$0 == "## " version { found=1; next } found && /^## / { exit } found { print } END { if (!found) exit 2 }' CHANGELOG.md
 ```
+
+Every build uses the release performance settings, the defaults in the `Makefile`
+([build variables](PERFORMANCE_ROUND_4.md#build-variables)).
+`tools/check-release-settings.py` fails when a finished build has others; CI runs it
+on every build. To change a setting for all releases, change it in both files.
 
 `dist/PPSA99002/sce_sys/param.json` must report the new version, and the pull
 request's CI build must pass.
@@ -61,5 +66,5 @@ catalog lists it; that listing is maintained outside this repository.
 - No source file holds the version; do not add one.
 - Dependency pins (`deps.json`) change in their own pull requests
   (docs/DEPENDENCIES.md), not in the release pull request.
-- Earlier changelog sections and earlier versions in the `case` lists stay as
+- Earlier changelog sections and earlier versions in the `case` list stay as
   they are.

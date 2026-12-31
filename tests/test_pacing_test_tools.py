@@ -25,6 +25,30 @@ class PacingTestTools(unittest.TestCase):
         trace[1]['modify'] = '3'
         self.assertNotEqual(key, collector.completion_key([trace, live]))
 
+    def test_pyrowave_latency_reads_traces_from_before_and_after_early_decode(self):
+        spec = importlib.util.spec_from_file_location(
+            'latency', ROOT / 'tools/pacing-test/pyrowave_latency.py')
+        latency = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(latency)
+        header = '# count=1,omitted=0\nframe,source,observed_us,target_us,action\n'
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            decisions = folder / 'pyrowave-decisions-mode0.csv'
+            (folder / 'pyrowave-output-mode0.csv').write_text(
+                '# mode=0,fps=120,count=1,omitted=0\n'
+                'frame,pts_us,ready_us,submit_us,observed_us,flip_count\n7,1,2000,2000,3500,1\n')
+            # The old Unpaced "gpu-ready" was only the submission; frame 6's arrival has
+            # already left the ring.
+            decisions.write_text(header + '6,1,900,0,gpu-ready\n7,1,1000,0,arrival\n'
+                                 '7,1,1900,1100,acquired\n7,1,2000,550,gpu-ready\n')
+            self.assertEqual(latency.latencies(folder, 0), ([2.5], [0.8]))
+            decisions.write_text(header + '7,1,1000,0,arrival\n7,1,1200,1100,decode-submit\n'
+                                 '7,1,1900,1200,acquired\n7,1,2200,550,gpu-ready\n')
+            self.assertEqual(latency.latencies(folder, 0), ([1.2], [0.7]))
+        values = list(range(1, 101))
+        self.assertEqual([latency.percentile(values, p) for p in (.5, .95, .99)], [50, 95, 99])
+        self.assertEqual(latency.percentile([4.0], .99), 4.0)
+
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for host scene execution')
     def test_scene_schedule_and_static_freeze(self):
         html = (ROOT / 'tools/pacing-test/index.html').read_text()

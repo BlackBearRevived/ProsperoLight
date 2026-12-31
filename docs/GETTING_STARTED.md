@@ -35,7 +35,9 @@ llvm-config-18 --version
 
 App and streaming dependency builds select LLVM 18 together; a newer LLVM
 installed alongside it is not selected automatically. Each build writes
-`build/build-provenance.json` with compiler, input and executable hashes.
+`build/build-provenance.json` with compiler, input and executable hashes, and the
+settings it was compiled with. The default settings are those of a release
+([build variables](PERFORMANCE_ROUND_4.md#build-variables)).
 
 From the repository root, run the read-only host check:
 

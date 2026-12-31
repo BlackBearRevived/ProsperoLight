@@ -76,9 +76,8 @@ make performance-candidates
 
 The candidate builder creates a timestamped directory under `results/`, with a
 complete `PPSA99002/` folder, `options.txt`, file-level `SHA256SUMS`, and a build log
-for each variant. It ends by rebuilding the release defaults and checking that
-its `eboot.bin` matches `04-presentation-overlap`. No version/tag/release is
-changed. The explicitly named `00-baseline` continues to disable overlap for A/B
+for each variant. It ends by rebuilding with the release settings, which
+`tools/check-release-settings.py` verifies. No version/tag/release is changed. The explicitly named `00-baseline` continues to disable overlap for A/B
 comparisons; it is no longer the ordinary build default.
 
 | Hardware comparison order | Folder | Changed build options |
@@ -91,9 +90,10 @@ comparisons; it is no longer the ordinary build default.
 | 5 | `05-flip-poll-200us` | `FLIP_POLL_US=200` |
 | Last, only after individual passes | `06-combined` | FEC + Opus + catch-up + overlap; 500 µs polling |
 
-Release defaults are `PRESENT_OVERLAP=1` and `FLIP_POLL_US=500`; FEC SIMD, Opus
-SIMD, audio catch-up, LAN telemetry and streaming self-tests remain off.
-Dependency-option changes
+At the time of this round the defaults were `PRESENT_OVERLAP=1` and
+`FLIP_POLL_US=500`, with FEC SIMD and Opus SIMD off. The defaults are now the release
+settings ([build variables](PERFORMANCE_ROUND_4.md#build-variables)). Audio catch-up,
+LAN telemetry and streaming self-tests remain off. Dependency-option changes
 invalidate the active streaming archives before packaging; a subsequent ordinary
 `make app` restores the default dependency options. Do not enable all experiments
 in the public workflow based on host results alone.

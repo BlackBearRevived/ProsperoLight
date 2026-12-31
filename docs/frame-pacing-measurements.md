@@ -217,6 +217,10 @@ expected interval (`period / factor`).
 `pyrowave-decisions-modeN.csv` records arrival, dequeue, capacity/age loss,
 target, submit and repeat arbitration. Its `source` is raw 90 kHz RTP for
 arrival/dequeue/drop events and unwrapped microseconds for target/submit.
+`decode-submit`, `acquired` and `gpu-ready` follow a picture from its decode to the
+finished render; their target column holds the start of the decode, the start of the
+wait for a display image and the GPU's busy time. Unpaced looks for finished pictures
+every 0.1 ms while it is idle, so its `gpu-ready` can be that much late.
 Native decisions use source microseconds. Rings export after teardown and
 replace the prior backend/mode capture; Off skips allocation/export. No per-event
 disk write occurs in receive/presentation loops.

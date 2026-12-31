@@ -177,10 +177,11 @@ class View
     // The question about the bitrate or the answer of a connection check, while it is open.
     std::string dialog_title() const
     {
-        return bitrate_dialog_.is_open() ? bitrate_dialog_.content().title
-               : check_dialog_.is_open() ? check_dialog_.content().title
-               : sleep_dialog_.is_open() ? sleep_dialog_.content().title
-                                         : std::string();
+        return bitrate_dialog_.is_open()   ? bitrate_dialog_.content().title
+               : check_dialog_.is_open()   ? check_dialog_.content().title
+               : sleep_dialog_.is_open()   ? sleep_dialog_.content().title
+               : network_dialog_.is_open() ? network_dialog_.content().title
+                                           : std::string();
     }
     int screen() const
     {
@@ -238,6 +239,9 @@ class View
     bool quiet() const;
     void open_bitrate_offer(hui::ui::Feedback &feedback);
     void open_connection_check(const ConnectionCheck &check, hui::ui::Feedback &feedback);
+    // The network test: its progress, which only Cancel closes, and what it found.
+    hui::ui::DialogContent network_progress() const;
+    void open_network_result(const NetworkTest &test, hui::ui::Feedback &feedback);
     void update_games(const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void set_games_zone(int zone, hui::ui::Feedback &feedback);
     bool all_hidden() const;
@@ -318,7 +322,9 @@ class View
     hui::ui::DetailList host_details_;
     hui::ui::PushButton open_games_;
     hui::ui::ButtonGroup host_actions_;
-    static constexpr int kSleepAction = 4; // after the actions every PC has
+    static constexpr int kCommonActions = 4; // the actions every PC has; then, where offered:
+    int network_action_ = -1;
+    int sleep_action_ = -1;
     hui::ui::HoldButton remove_;
     hui::ui::EmptyState empty_;
     hui::ui::Spinner searching_;
@@ -339,6 +345,9 @@ class View
     std::vector<int> tuned_;      // those with settings of their own, by id
     // What the selected app streams with: its own values over the PC's and the global ones.
     moonlight_stream_options_t selected_stream_{};
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    std::string framegen_notice_;
+#endif
     // Game settings, over the Games page
     bool game_page_ = false;
     std::string game_page_name_;
@@ -386,6 +395,7 @@ class View
     hui::ui::Dialog bitrate_dialog_;
     hui::ui::Dialog check_dialog_;
     hui::ui::Dialog sleep_dialog_;
+    hui::ui::Dialog network_dialog_;
     // The PC and running app the sleep question is about.
     std::string sleep_host_;
     std::uint16_t sleep_port_ = 0;

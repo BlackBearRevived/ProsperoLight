@@ -132,8 +132,10 @@ inline unsigned smooth_bitrate_limit(unsigned codec, unsigned resolution, unsign
     return resolution == MOONLIGHT_STREAM_RESOLUTION_2160P && fps > 60 ? 0 : 80;
 }
 
+// `preset`: a bitrate preset set the bitrate. More of it would undo that choice.
 inline BitrateSuggestion suggest_bitrate(const moonlight_stream_tally_t &t,
-                                         const moonlight_stream_options_t &options)
+                                         const moonlight_stream_options_t &options,
+                                         bool preset = false)
 {
     constexpr unsigned kStep = 10; // the slider's step, and its lowest value
     constexpr unsigned kMinimumSeconds = 60;
@@ -190,8 +192,9 @@ inline BitrateSuggestion suggest_bitrate(const moonlight_stream_tally_t &t,
         return out;
     }
     const unsigned higher = std::min(rounded(std::max(current * 5u / 4u, current + kStep)), limit);
-    out.reason = higher > current ? BitrateReason::Headroom : BitrateReason::AtLimit;
-    if (higher > current)
+    const bool raise = !preset && higher > current;
+    out.reason = raise ? BitrateReason::Headroom : BitrateReason::AtLimit;
+    if (raise)
         out.suggested_mbps = higher;
     return out;
 }

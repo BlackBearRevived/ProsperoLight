@@ -46,6 +46,18 @@ int main(int, char **argv)
  assert(final_of({},global(H264,1),{11,22,33}).bitrate_kbps==22000); // HDR is sent as HEVC
  assert(final_of({},global(H264,MOONLIGHT_HDR_SDR10),{11,22,33}).bitrate_kbps==22000); // so is 10-bit SDR
 
+ // HDR10 keeps the requested bitrate, including when switching from PyroWave to HEVC.
+ {
+  Options g=global(PYRO,MOONLIGHT_HDR_ON);
+  g.bitrate_kbps=200000;
+  Settings s; s.codec=HEVC;
+  assert(final_of(s,g).bitrate_kbps==200000);
+  assert(final_of(s,g,{0,80,200}).bitrate_kbps==80000);
+  assert(final_of({},g,{0,80,200}).bitrate_kbps==200000);
+  s.bitrate_mbps=200;
+  assert(final_of(s,g,{0,80,200}).bitrate_kbps==200000);
+ }
+
  // ---- the order: game, PC, global ----
  {
   Settings s; s.resolution=MOONLIGHT_STREAM_RESOLUTION_1080P; s.fps=120;
@@ -59,6 +71,19 @@ int main(int, char **argv)
   s={}; s.pacing=0; s.mouse_mode=1; s.gyro_mode=2; o=final_of(s,global());
   assert(o.game.own==(MOONLIGHT_GAME_OWN_PACING|MOONLIGHT_GAME_OWN_MOUSE_MODE|MOONLIGHT_GAME_OWN_GYRO));
   assert(o.game.pacing==0 && o.game.mouse_mode==1 && o.game.gyro_mode==2);
+ }
+
+ // ---- a PyroWave preset: after the game's and the PC's own bitrate, for the final settings ----
+ {
+  using namespace moonlight::bitrate_preset;
+  const auto with=[](const Settings &own, Options o, Bitrates pc={}) { resolve(own,pc,o,LowLatency); return o.bitrate_kbps; };
+  Settings s;
+  assert(with(s,global(PYRO))==170000 && with(s,global(HEVC))==50000);
+  assert(with(s,global(PYRO),{0,80,300})==300000 && with(s,global(PYRO),{0,80,0})==170000);
+  s.fps=120; s.hdr=1; assert(with(s,global(PYRO))==400000);
+  s={}; s.codec=PYRO; assert(with(s,global(HEVC))==170000);
+  s.codec=HEVC; assert(with(s,global(PYRO))==50000);
+  s={}; s.bitrate_mbps=30; assert(with(s,global(PYRO),{0,80,300})==30000);
  }
 
  // ---- every combination of own and global values gives a stream that exists ----

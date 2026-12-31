@@ -17,6 +17,7 @@
 #include "presentation_preferences.hpp"
 #include "host_quit_preferences.hpp"
 #include "stream_profile.hpp"
+#include "stream_selection.hpp"
 #include "lan_http_report.hpp"
 #include "connecting_plate.hpp"
 #include "i18n.hpp"
@@ -29,6 +30,8 @@
 #include "mic_preferences.hpp"
 #include "battery_preferences.hpp"
 #include "hdr_tone_mapping.hpp"
+#include "upscale_preferences.hpp"
+#include "lsfg_install.hpp"
 #include "video_calibration.hpp"
 #include "ui_sound_preferences.hpp"
 #include "launcher/forwarded_start.hpp"
@@ -61,6 +64,24 @@
 #include <set>
 #include <unistd.h>
 #include <vector>
+
+// Exercise both private-file states without reading or packaging a Steam file.
+static bool private_models;
+extern "C" int __real_stat(const char *, struct stat *);
+extern "C" int __wrap_stat(const char *name, struct stat *info)
+{
+    namespace location = prosperolight::postdecode::lsfg;
+    if (private_models &&
+        (!std::strcmp(name, location::dll) || !std::strcmp(name, location::ls1_cache)))
+    {
+        *info = {};
+        info->st_mode = S_IFREG;
+        info->st_size =
+            !std::strcmp(name, location::dll) ? location::file_bytes : location::ls1_bytes;
+        return 0;
+    }
+    return __real_stat(name, info);
+}
 
 namespace
 {
@@ -1709,12 +1730,46 @@ int main(int argc, char **argv)
             moonlight_config_t layout{};
             expect(moonlight_config_load(&layout) && layout.host_count, "layout has a PC");
             layout.stream_fps = 60;
+#if PROSPEROLIGHT_UPSCALE
+            {
+                auto video = layout;
+                auto &pc = video.hosts[video.selected_host];
+                auto saved = prosperolight::host_preferences(&pc);
+                auto hold = saved;
+                hold.frame_generation = 1;
+                hold.match_ps5_display = false;
+                video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+                video.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+                video.hdr_enabled = MOONLIGHT_HDR_OFF;
+                video.chroma_sampling = MOONLIGHT_CHROMA_420;
+                video.vsync_enabled = 1;
+                expect(prosperolight::host_preferences_save(pc, hold) &&
+                           moonlight::save_presentation_mode(1) && prosperolight::hdr::save({}) &&
+                           prosperolight::upscaling::save({UpscaleProfile::Luma, 100, true, true}),
+                       "layout upscaling profile");
+                session(("layout-upscale-" + locale).c_str(),
+                        {settings, right, right, enter, down, down, down, down, down, down,
+                         picture("row-filter"), down, picture("row-sharpness"), down,
+                         picture("row-deband"), down, picture("row-preview"), leave, leave},
+                        "", &video);
+                expect(prosperolight::host_preferences_save(pc, saved) &&
+                           prosperolight::upscaling::save({}),
+                       "restore layout profile");
+            }
+#endif
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            layout.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+            layout.hdr_enabled = MOONLIGHT_HDR_ON;
+#endif
             auto layout_preferences = prosperolight::client_preferences();
             layout_preferences.custom_fps = true;
             expect(prosperolight::client_preferences_save(layout_preferences),
                    "layout Custom selection");
             expect(moonlight::save_presentation_mode(2), "layout Paced+VRR selection");
             auto host = prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+            host.frame_generation = 7; // Also audit the blocked-mode notice on Games.
+#endif
             host.extensions = true;
             host.match_ps5_display = false;
             host.commands = true;
@@ -1740,7 +1795,7 @@ int main(int argc, char **argv)
             };
             visit(8); // Stream, with custom FPS
             script.push_back(right);
-            visit(10); // Display, with VRR
+            visit(11); // Video, with VRR and frame generation
             script.push_back(right);
             visit(5, true); // Picture
             script.push_back(down);
@@ -1766,6 +1821,22 @@ int main(int argc, char **argv)
                                          picture("languages"), leave, down, picture("row-detail"),
                                          enter, picture("console-name"), leave, leave});
             session(("layout-" + locale).c_str(), script, "", &layout);
+            {
+                // The rows only PyroWave has, with every preset.
+                moonlight_config_t pyrowave = layout;
+                pyrowave.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+                pyrowave.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_2160P;
+                std::vector<Step> rows{settings, enter, down, down, down, down};
+                rows.push_back(picture("preset-0"));
+                for (const char *name : {"preset-1", "preset-2", "preset-3"})
+                    rows.insert(rows.end(), {right, picture(name)});
+                rows.insert(rows.end(), {down, picture("locked"), up, right});
+                session(("layout-pyrowave-" + locale).c_str(), rows, "", &pyrowave);
+                expect(prosperolight::client_preferences().bitrate_preset ==
+                           moonlight::bitrate_preset::Custom,
+                       "the layout check returns to Custom");
+                expect(moonlight_config_save(&layout), "layout settings again");
+            }
             const auto audited =
                 prosperolight::host_preferences(&layout.hosts[layout.selected_host]);
             expect(audited.commands && audited.extensions && audited.match_ps5_display,
@@ -2097,6 +2168,126 @@ int main(int argc, char **argv)
         check("offline", "The PC is not answering");
         fake::set_pc_online(0, true);
         expect(fake::world()[0].current_app == running, "a connection check leaves the app alone");
+    }
+
+    // ---- the network test: it saves nothing by itself, and one PC's PyroWave bitrate at most ----
+    {
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        const moonlight_config_host_t host = saved.hosts[0], other = saved.hosts[1];
+        const auto bitrates = [](const moonlight_config_host_t &pc)
+        { return prosperolight::host_preferences(&pc).bitrate_mbps; };
+        const auto before = bitrates(host), others = bitrates(other);
+        // From the PC in the list to "Test network", which comes after Check connection.
+        const auto test = [&](const char *name, std::vector<Step> rest)
+        {
+            std::vector<Step> script{{90, 0}};
+            for (int i = 0; i < 6; ++i)
+                script.push_back({20, 0, Direction::right});
+            script.push_back({20, confirm});
+            script.insert(script.end(), rest.begin(), rest.end());
+            session(name, script, "");
+        };
+        const auto titled = [](const char *title)
+        {
+            return [title](launcher::Model &, launcher::View &view)
+            { expect(view.dialog_title() == title, title); };
+        };
+        const auto answer = [&](const char *name, const char *title)
+        { return Step{40, 0, Direction::none, name, 0, nullptr, titled(title)}; };
+        const auto stage = [](const char *name)
+        {
+            return Step{30, 0, Direction::none, name, 0, nullptr,
+                        [](launcher::Model &, launcher::View &view)
+                        {
+                            expect(view.dialog_title() == "Testing the network",
+                                   "the network test shows its progress");
+                            fake::advance_network_test();
+                        }};
+        };
+        const Step trying = stage("trying"), confirming = stage("confirming");
+        const Step closed{30, 0, Direction::none, nullptr, 0, nullptr, titled("")};
+
+        fake::Pc &pc = fake::world()[0];
+        pc.network_test = false;
+        session("network-test-not-offered",
+                {{90, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      expect(model.backend().online && !model.can_test_network(),
+                             "a PC without the probe has no network test");
+                      model.TestNetwork();
+                      expect(!model.testing_network(), "and is never asked for one");
+                  }}},
+                "");
+        expect(fake::network_tests() == 0, "no test was run on it");
+
+        pc.network_test = true;
+        pc.network_mbps = 630;
+        test("network-test", {trying, confirming, answer("result", "630 Mbps is reliable on this network"),
+                              {30, back}, closed});
+        expect(bitrates(host) == before, "Circle keeps the bitrate");
+        test("network-test", {trying, confirming, answer(nullptr, "630 Mbps is reliable on this network"),
+                              {12, 0, Direction::left}, {12, confirm}, closed});
+        expect(bitrates(host) == before, "Not now keeps the bitrate");
+        test("network-test", {trying, confirming, answer(nullptr, "630 Mbps is reliable on this network"),
+                              {12, 0, Direction::right}, {12, confirm}, closed});
+        auto expected = before;
+        expected[MOONLIGHT_VIDEO_CODEC_PYROWAVE] = 630;
+        expect(bitrates(host) == expected && bitrates(other) == others,
+               "Use for this PC saves its PyroWave bitrate and nothing else");
+        test("network-test-same", {trying, confirming, answer("same", "630 Mbps is reliable on this network"),
+                                   {12, confirm}, closed});
+        expect(bitrates(host) == expected, "the bitrate in use is not asked about");
+
+        // Cancelled on screen, and by leaving the launcher: nothing waits for the test.
+        test("network-test-cancel",
+             {Step{30, 0, Direction::none, nullptr, 0, nullptr, titled("Testing the network")}, {12, confirm}, {60, 0, Direction::none, "cancelled", 0, nullptr,
+                       [](launcher::Model &model, launcher::View &view)
+                       {
+                           expect(view.dialog_title().empty() && !model.testing_network(),
+                                  "Cancel ends the network test");
+                       }}});
+        test("network-test-leave", {Step{30, 0, Direction::none, nullptr, 0, nullptr, titled("Testing the network")}});
+
+        const auto explains = [&](const char *name, moonlight_network_outcome_t outcome,
+                                  const char *title)
+        {
+            pc.network_answer = outcome;
+            test("network-test", {trying, confirming, answer(name, title), {12, confirm}, closed});
+        };
+        explains("unreliable", MOONLIGHT_NETWORK_UNRELIABLE, "No reliable bitrate was found");
+        explains("no-answer", MOONLIGHT_NETWORK_NO_ANSWER, "The network test did not finish");
+        explains("blocked", MOONLIGHT_NETWORK_BLOCKED, "The network test did not finish");
+        explains("busy", MOONLIGHT_NETWORK_BUSY, "The network test did not finish");
+        explains("unsupported", MOONLIGHT_NETWORK_UNSUPPORTED, "The network test did not finish");
+        expect(bitrates(host) == expected, "a failed test keeps the bitrate");
+        pc.network_answer = MOONLIGHT_NETWORK_DONE;
+        auto preferences = prosperolight::host_preferences(&host);
+
+        // Without a bitrate of the PC's own, a preset's is the one in use.
+        preferences.bitrate_mbps = {};
+        (void)prosperolight::host_preferences_save(host, preferences);
+        const auto client_before = prosperolight::client_preferences();
+        auto client = client_before;
+        client.bitrate_preset = moonlight::bitrate_preset::Balanced;
+        expect(prosperolight::client_preferences_save(client), "a preset for the network test");
+        moonlight_stream_options_t options = moonlight::saved_stream_options(saved);
+        options.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        pc.network_mbps = moonlight::bitrate_preset::mbps(client.bitrate_preset, options);
+        expect(pc.network_mbps != saved.bitrate_mbps, "the preset differs from the saved bitrate");
+        char reliable[64];
+        std::snprintf(reliable, sizeof(reliable), "%u Mbps is reliable on this network",
+                      pc.network_mbps);
+        test("network-test-preset", {trying, confirming, answer("result", reliable),
+                                     {12, 0, Direction::right}, {12, confirm}, closed});
+        expect(bitrates(host) == preferences.bitrate_mbps,
+               "a preset's own bitrate is not offered as a new one");
+        (void)prosperolight::client_preferences_save(client_before);
+
+        pc.network_test = false;
+        preferences.bitrate_mbps = before;
+        (void)prosperolight::host_preferences_save(host, preferences);
     }
 
     // ---- the bitrate a stream suggests: only "Use for this PC" changes anything ----
@@ -2936,6 +3127,84 @@ int main(int argc, char **argv)
     expect(custom_saved.stream_fps == 120 && !prosperolight::client_preferences().custom_fps,
            "Choosing a preset leaves Custom and hides its slider");
 
+    // ---- a PyroWave preset sets the bitrate and gives the saved one back ----
+    {
+        moonlight_config_t restored{};
+        (void)moonlight_config_load(&restored);
+        moonlight_config_t pyrowave = restored;
+        pyrowave.video_codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        pyrowave.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_2160P;
+        pyrowave.stream_fps = MOONLIGHT_STREAM_FPS_120;
+        pyrowave.hdr_enabled = 1;
+        pyrowave.chroma_sampling = MOONLIGHT_CHROMA_420;
+        pyrowave.bitrate_mbps = 720;
+        const auto host = pyrowave.hosts[pyrowave.selected_host];
+        const auto host_before = prosperolight::host_preferences(&host);
+        auto host_plain = host_before;
+        host_plain.bitrate_mbps = {};
+        expect(prosperolight::host_preferences_save(host, host_plain), "no bitrate for this PC");
+        const auto streams_at = [](unsigned mbps)
+        {
+            Step step{5, 0};
+            step.check = [mbps](launcher::Model &model, launcher::View &)
+            {
+                moonlight_stream_options_t options{};
+                std::string error;
+                expect(model.ResolveStreamOptions(options, error) &&
+                           options.bitrate_kbps == mbps * 1000u &&
+                           model.stream_bitrate_mbps() == mbps,
+                       "the stream and the launcher use the preset's bitrate");
+                expect(model.config().bitrate_mbps == 720, "a preset keeps the saved bitrate");
+            };
+            return step;
+        };
+        session("bitrate-preset",
+                {settings,
+                 enter,
+                 down,
+                 down,
+                 down,
+                 streams_at(720),
+                 picture("custom"),
+                 right,
+                 streams_at(400),
+                 picture("low-latency"),
+                 down,
+                 left,
+                 streams_at(400), // the slider is locked
+                 picture("locked"),
+                 up,
+                 right,
+                 streams_at(600),
+                 right,
+                 streams_at(800),
+                 picture("best-quality"),
+                 up,
+                 left,
+                 streams_at(720),
+                 picture("hevc"),
+                 right,
+                 streams_at(800)},
+                "", &pyrowave);
+        expect(prosperolight::client_preferences().bitrate_preset ==
+                   moonlight::bitrate_preset::BestQuality,
+               "the preset is saved");
+        host_plain.bitrate_mbps[MOONLIGHT_VIDEO_CODEC_PYROWAVE] = 300;
+        expect(prosperolight::host_preferences_save(host, host_plain), "a bitrate for this PC");
+        session("bitrate-preset-pc",
+                {settings, enter, down, down, down, streams_at(300), picture("own-bitrate"), right,
+                 streams_at(300)},
+                "", &pyrowave);
+        expect(prosperolight::client_preferences().bitrate_preset ==
+                   moonlight::bitrate_preset::Custom,
+               "Custom is saved");
+        expect(prosperolight::host_preferences(&host).bitrate_mbps == host_plain.bitrate_mbps,
+               "presets leave the PC's bitrates alone");
+        expect(prosperolight::host_preferences_save(host, host_before) &&
+                   moonlight_config_save(&restored),
+               "settings from before the presets");
+    }
+
     // ---- Settings: the frame-rate presets and the bitrate slider, beside the new rows ----
     (void)prosperolight::host_quit_set_enabled(false);
     moonlight_config_t initial_settings{};
@@ -3475,6 +3744,103 @@ int main(int argc, char **argv)
         (void)moonlight_config_save(&saved);
         prosperolight::keyboard::last_used = false;
     }
+
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    // A real player choice, even with logs disabled and no private file.
+    {
+        moonlight_config_t video{};
+        expect(moonlight_config_load(&video) && video.host_count, "video settings have a PC");
+        auto &pc = video.hosts[video.selected_host];
+        auto saved = prosperolight::host_preferences(&pc);
+        const unsigned pacing = moonlight::presentation_mode();
+        video.stream_resolution = MOONLIGHT_STREAM_RESOLUTION_1080P;
+        video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_AUTO;
+        video.stream_fps = 60;
+        video.vsync_enabled = 1;
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        video.chroma_sampling = MOONLIGHT_CHROMA_420;
+        expect(moonlight::save_presentation_mode(1), "fixed pacing for frame generation");
+        session("framegen",
+                {settings, right, enter, down, down, down, down, picture("off"), right,
+                 picture("hold"), right, picture("redraw"), right, picture("shadow"), right,
+                 picture("predict"), right, leave, leave},
+                "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 0,
+               "Without the DLL, stepping past Predict skips both LSFG modes and wraps to Off");
+        session("framegen-shadow",
+                {settings, right, enter, down, down, down, down, left, left, leave, leave}, "",
+                &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 7,
+               "Video saves Shadow without logging or the DLL");
+        video.video_codec = MOONLIGHT_VIDEO_CODEC_HEVC;
+        for (const auto hdr : {MOONLIGHT_HDR_ON, MOONLIGHT_HDR_SDR10})
+        {
+            video.hdr_enabled = hdr;
+            session(
+                hdr == MOONLIGHT_HDR_ON ? "framegen-hdr" : "framegen-sdr10",
+                {settings, right, enter, down, down, down, down, picture("filtered"), leave, leave},
+                "", &video);
+            expect(prosperolight::host_preferences(&pc).frame_generation == 7,
+                   "Filtering Shadow preserves the saved mode");
+        }
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        session("framegen-sdr",
+                {settings, right, enter, down, down, down, down, picture("restored"), right, leave,
+                 leave},
+                "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 2,
+               "Restoring SDR re-enables the saved Shadow choice and stepping to Predict");
+        video.hdr_enabled = MOONLIGHT_HDR_ON;
+        session("framegen-hdr-hold",
+                {settings, right, enter, down, down, down, down, right, leave, leave}, "", &video);
+        expect(prosperolight::host_preferences(&pc).frame_generation == 1,
+               "HDR keeps 120 Hz Hold selectable");
+#if PROSPEROLIGHT_UPSCALE
+        namespace filters = prosperolight::upscaling;
+        auto tone = prosperolight::hdr::load();
+        expect(prosperolight::hdr::save({}) && filters::save({}), "reset filter fixture");
+        video.output_resolution = MOONLIGHT_OUTPUT_RESOLUTION_2160P;
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        auto standalone = prosperolight::host_preferences(&pc);
+        standalone.frame_generation = 0;
+        expect(prosperolight::host_preferences_save(pc, standalone), "disable frame generation");
+        session("upscale", {settings, right, right,          enter, down,
+                            down,     down,  down,           down,  down,
+                            right,    right, picture("fsr"), down,  right,
+                            down,     enter, down,           enter, picture("preview"),
+                            leave,    leave},
+                "", &video);
+        const UpscaleProfile selected{UpscaleProfile::Fsr, 55, true, true};
+        expect(filters::load() == selected, "save FSR, sharpness, debanding and preview");
+        expect(!prosperolight::host_preferences(&pc).frame_generation,
+               "standalone upscaling keeps frame generation off");
+        video.hdr_enabled = MOONLIGHT_HDR_ON;
+        session("upscale-hdr",
+                {settings, right, right, enter, down, down, down, down, down, down,
+                 picture("bilinear"), leave, leave},
+                "", &video);
+        expect(filters::load() == selected, "HDR preserves the SDR filter");
+        video.hdr_enabled = MOONLIGHT_HDR_OFF;
+        private_models = true;
+        session("upscale-ls1",
+                {settings, right, right, enter, down, down, down, down, down, down, right, right,
+                 picture("quality"), right, picture("performance"), down, right, leave, leave},
+                "", &video);
+        const UpscaleProfile ls1{UpscaleProfile::Ls1Performance, 75, true, true};
+        expect(filters::load() == ls1, "both LS1 choices use 25-point sharpness steps");
+        private_models = false;
+        session("upscale-no-cache",
+                {settings, right, right, enter, down, down, down, down, down, down,
+                 picture("fallback"), leave, leave},
+                "", &video);
+        expect(filters::load() == ls1, "absent private data preserves LS1 choice");
+        expect(prosperolight::hdr::save(tone) && filters::save({}), "restore picture fixture");
+#endif
+        expect(prosperolight::host_preferences_save(pc, saved) &&
+                   moonlight::save_presentation_mode(pacing),
+               "restore video preferences");
+    }
+#endif
 
     // ---- About: one step back from the first tab ----
     session("about", {{30, previous}, {60, 0, Direction::none, "page"}, {10, back}, {30, 0}}, "");

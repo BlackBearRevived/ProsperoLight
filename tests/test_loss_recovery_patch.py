@@ -177,6 +177,7 @@ int main(void) {
     assert(!isDiscardedByLossTest(&packet.rtp, sizeof(RTP_PACKET)));
     return 0;
 }
+int NegotiatedVideoFormat = VIDEO_FORMAT_H265;
 """
 
 

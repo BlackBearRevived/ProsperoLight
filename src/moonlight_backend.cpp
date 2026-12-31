@@ -21,6 +21,8 @@
 #include "gamestream/gs_errors.h"
 #include "gamestream/gs_http.h"
 #include "gamestream/mini_xml.h"
+#include "gamestream/network_probe.h"
+#include "lan_http_report.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -34,6 +36,8 @@
 #define MOONLIGHT_ARTWORK_SLOTS 6
 
 static_assert(MOONLIGHT_BACKEND_HOST_ONE_TIME_PIN == GS_HOST_ONE_TIME_PIN);
+static_assert(MOONLIGHT_BACKEND_HOST_NETWORK_TEST == GS_HOST_NETWORK_TEST);
+static_assert(moonlight::network_test::kMissing == GS_PROBE_MISSING);
 
 typedef struct artwork_slot
 {
@@ -457,6 +461,110 @@ int moonlight_backend_stop_app(const char *host, uint16_t http_port,
 {
     return run_paired_action(host, http_port, snapshot, gs_quit_app,
                              "Pair this client before stopping an app");
+}
+
+// The probes of one network test, on a PC that was just asked who it is.
+static moonlight_network_outcome_t probe_network(gs_server_t *server,
+                                                 const moonlight_network_options_t *options,
+                                                 moonlight::network_test::Control *control,
+                                                 unsigned *mbps)
+{
+    using namespace moonlight::network_test;
+    Search search(options->start_mbps, highest_mbps(server->host_link_mbps));
+    std::vector<uint32_t> arrivals;
+    bool arrived = false, waited = false;
+
+    while (search.mbps())
+    {
+        const unsigned trying = search.mbps();
+        control->mbps = trying;
+        control->confirming = search.bursts();
+        Shape shape;
+        shape.kbps = trying * 1000u;
+        shape.packet_size = options->packet_size;
+        shape.fps = search.bursts() ? std::clamp(options->fps, 10u, 500u) : 0u;
+        shape.pace_kbps = search.bursts() ? pace_kbps(trying, server->host_link_mbps) : 0u;
+        shape.ipv6 = http_last_ipv6()[0] != 0;
+        arrivals.resize(shape.packets());
+        const gs_probe_request_t request{shape.kbps, shape.packet_size, shape.fps, shape.pace_kbps};
+        gs_probe_reply_t reply{};
+        const gs_probe_outcome_t outcome =
+            control->cancel ? GS_PROBE_CANCELLED
+                            : gs_network_probe(server, &request, arrivals.data(),
+                                               static_cast<uint32_t>(arrivals.size()), &reply);
+        if (control->cancel || outcome == GS_PROBE_CANCELLED)
+            return MOONLIGHT_NETWORK_CANCELLED;
+        if (outcome == GS_PROBE_BUSY && !waited)
+        {
+            // A test cancelled a moment ago: the PC sends its two seconds to the end.
+            waited = true;
+            for (unsigned i = 0; i < 50 && !control->cancel; ++i)
+                usleep(50000);
+            continue;
+        }
+        if (outcome == GS_PROBE_BUSY)
+            return MOONLIGHT_NETWORK_BUSY;
+        if (outcome == GS_PROBE_REFUSED)
+            return MOONLIGHT_NETWORK_UNSUPPORTED;
+        if (outcome == GS_PROBE_NO_ANSWER)
+            return MOONLIGHT_NETWORK_NO_ANSWER;
+        if (outcome == GS_PROBE_BLOCKED && !arrived)
+            return MOONLIGHT_NETWORK_BLOCKED;
+        // Once packets have arrived, a probe without any was too much for the network.
+        arrived = true;
+        const Score result = score(shape, arrivals);
+        const Verdict verdict = outcome == GS_PROBE_DONE
+                                    ? judge(shape, result, reply.sent, reply.elapsed_ms)
+                                    : Verdict::Fail;
+        prosperolight_debug_line(
+            "network-test",
+            "mbps=%u fps=%u pace_kbps=%u sent=%u/%u in %.1f ms received=%u loss=%.3f%% "
+            "window=%.2f%% late_ms=%.2f growth_ms=%.2f verdict=%u",
+            trying, shape.fps, shape.pace_kbps, reply.sent, shape.packets(), reply.elapsed_ms,
+            result.received, result.loss_percent, result.worst_window_percent, result.late_ms,
+            result.growth_ms, static_cast<unsigned>(verdict));
+        search.report(verdict);
+    }
+    *mbps = search.result();
+    return *mbps ? MOONLIGHT_NETWORK_DONE : MOONLIGHT_NETWORK_UNRELIABLE;
+}
+
+moonlight_network_outcome_t
+moonlight_backend_test_network(const char *host, uint16_t http_port,
+                               const moonlight_network_options_t *options,
+                               moonlight::network_test::Control *control, unsigned *mbps)
+{
+    client_identity_t identity;
+    gs_server_t server;
+    moonlight_network_outcome_t outcome = MOONLIGHT_NETWORK_NO_ANSWER;
+
+    *mbps = 0;
+    if (!host || !host[0])
+        return outcome;
+    memset(&identity, 0, sizeof(identity));
+    memset(&server, 0, sizeof(server));
+    if (session_identity_init(&identity, MOONLIGHT_IDENTITY_DIRECTORY) == GS_OK)
+    {
+        http_init(&identity, 0);
+        http_set_timeout_ms(4000);
+        const int found = gs_init(&server, &identity, host, http_port);
+        // http_init() forgets an interruption: the flag still says that it was cancelled.
+        if (control->cancel)
+            outcome = MOONLIGHT_NETWORK_CANCELLED;
+        else if (found == GS_OK)
+            outcome = server.paired && (server.host_capabilities & GS_HOST_NETWORK_TEST)
+                          ? probe_network(&server, options, control, mbps)
+                          : MOONLIGHT_NETWORK_UNSUPPORTED;
+        http_set_timeout_ms(0);
+    }
+    identity_free(&identity);
+    return outcome;
+}
+
+void moonlight_backend_cancel_network_test(moonlight::network_test::Control *control)
+{
+    control->cancel = true;
+    http_interrupt();
 }
 
 host_sleep_result_t moonlight_backend_sleep(const char *host, uint16_t http_port,

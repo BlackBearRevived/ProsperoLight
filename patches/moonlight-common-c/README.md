@@ -45,6 +45,12 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   (`VideoPacketRing.c`), and assembled on a second thread, `VideoAssemble`. A frame's
   receive time is now when its first packet left the socket.
   `LiGetVideoReceiveStats` reports the ring's use. See docs/PYROWAVE.md and #248.
+- `0011-pyrowave-lost-tail.patch`: a PyroWave frame whose last packets are lost is
+  delivered after 3 ms of silence, or when it is due but at least 1.2 ms after the last
+  packet, instead of when the next frame starts. From Nonary's revision
+  `9348def91b5bbe9f21ba5af4aa11fcadc85b5875`, without its pace announcement;
+  `RTP_VIDEO_STATS.frameCountTailLost` and the PyroWave case of `LiSetVideoLossTest` are
+  ProsperoLight's own. See docs/PYROWAVE.md and #249.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

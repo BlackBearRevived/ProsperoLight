@@ -17,6 +17,7 @@
 #include "presentation_preferences.hpp"
 #include "host_quit_preferences.hpp"
 #include "stream_profile.hpp"
+#include "stream_selection.hpp"
 #include "lan_http_report.hpp"
 #include "connecting_plate.hpp"
 #include "i18n.hpp"

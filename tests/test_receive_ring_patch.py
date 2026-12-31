@@ -14,7 +14,20 @@ COMMON = ROOT / 'third_party/moonlight-common-c'
 # The real receive and assembly threads on a real socket. Only the frame queue
 # behind them is replaced: it checks every packet and can be held up.
 STREAM = r"""
+#include "Limelight-internal.h"
+#include "VideoPacketRing.h"
+
+// The numbers of the packets put into the ring, in the order the socket returned
+// them. The system may reorder packets even on loopback; the ring must not.
+static uint16_t socket_order[65536];
+static uint16_t last_read;
+static int read_socket(SOCKET s, char* buffer, int size, bool select, struct sockaddr* address, SOCKADDR_LEN* length);
+static void push_packet(int length, uint64_t receive_time);
+#define recvUdpSocket read_socket
+#define VprPush push_packet
 #include "VideoStream.c"
+#undef recvUdpSocket
+#undef VprPush
 #include <arpa/inet.h>
 #undef NDEBUG // Limelight-internal.h defines it
 #include <assert.h>
@@ -35,10 +48,24 @@ static atomic_uint expired, terminated;
 static atomic_bool hold, held;
 static _Atomic uint64_t deadline;
 static atomic_uint required; // Sent before the deadline was set
-static atomic_bool gaps;     // Packets may be missing
-static uint16_t expected;
+static unsigned pushed, popped;
 static PRTP_PACKET owned[64];
 static unsigned owned_count;
+
+static int read_socket(SOCKET s, char* buffer, int size, bool select, struct sockaddr* address, SOCKADDR_LEN* length) {
+    int result = recvUdpSocket(s, buffer, size, select, address, length);
+    if (result > 0) {
+        bool encrypted = EncryptionFeaturesEnabled & SS_ENC_VIDEO;
+        unsigned char* rtp = (unsigned char*)buffer + (encrypted ? sizeof(ENC_VIDEO_HEADER) : 0);
+        last_read = rtp[2] << 8 | rtp[3];
+        if (encrypted) last_read = ~last_read;
+    }
+    return result;
+}
+static void push_packet(int length, uint64_t receive_time) {
+    socket_order[pushed++ % 65536] = last_read; // Published to the other thread by the push
+    VprPush(length, receive_time);
+}
 
 void notifyVideoDatagramReceived(unsigned int bytes) { (void)bytes; atomic_fetch_add(&received, 1); }
 void initializeVideoDepacketizer(int size) { (void)size; }
@@ -46,7 +73,7 @@ void stopVideoDepacketizer(void) {}
 void destroyVideoDepacketizer(void) {}
 bool LiWaitForNextVideoFrame(VIDEO_FRAME_HANDLE* handle, PDECODE_UNIT* unit) { (void)handle; (void)unit; return false; }
 void LiCompleteVideoFrame(VIDEO_FRAME_HANDLE handle, int status) { (void)handle; (void)status; }
-void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue) { memset(queue, 0, sizeof(*queue)); expected = 0; owned_count = 0; }
+void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue) { memset(queue, 0, sizeof(*queue)); pushed = popped = 0; owned_count = 0; }
 void RtpvCleanupQueue(PRTP_VIDEO_QUEUE queue) {
     (void)queue;
     while (owned_count) VprFreePacket(owned[--owned_count]);
@@ -74,8 +101,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         while (hold) PltSleepMs(1);
         held = false;
     }
-    assert(gaps || packet->sequenceNumber == expected);
-    expected = packet->sequenceNumber + 1;
+    assert(packet->sequenceNumber == socket_order[popped++ % 65536]);
     for (int i = sizeof(*packet); i < length; ++i)
         assert(((unsigned char*)packet)[i] == (unsigned char)(packet->sequenceNumber + i));
     // Frames keep their packets for a while, and give them back in one go
@@ -112,7 +138,7 @@ static unsigned sent;
 
 static void start(bool encrypted) {
     received = assembled = expired = terminated = 0;
-    hold = held = gaps = false;
+    hold = held = false;
     deadline = 0;
     sequence = 0;
     sent = 0;
@@ -212,7 +238,7 @@ int main(void) {
 
     // A stall longer than the ring: the excess is counted, and the stream recovers
     start(false);
-    hold = gaps = true;
+    hold = true;
     for (int i = 0; i < 9000; ++i) send_packet();
     wait_for(&received, sent);
     LI_VIDEO_RECEIVE_STATS full = stats();

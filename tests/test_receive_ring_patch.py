@@ -135,13 +135,14 @@ static int sender;
 static struct sockaddr_in target;
 static uint16_t sequence;
 static unsigned sent;
+static unsigned lost; // Dropped by the ring in the stall that is too long for it
 
 static void start(bool encrypted) {
     received = assembled = expired = terminated = 0;
     hold = held = false;
     deadline = 0;
     sequence = 0;
-    sent = 0;
+    sent = lost = 0;
     EncryptionFeaturesEnabled = encrypted ? SS_ENC_VIDEO : 0;
     initializeVideoStream();
     assert(startVideoStream(NULL, 0) == 0);
@@ -159,10 +160,19 @@ static void stop(void) {
     assert(!LiGetVideoReceiveStats(&stats));
 }
 
-static void wait_for(atomic_uint* counter, unsigned value) {
+static void wait_for(atomic_uint* counter, unsigned threshold) {
     uint64_t begin = PltGetMillis();
-    while (atomic_load(counter) < value) {
-        assert(PltGetMillis() - begin < 20000);
+    while (atomic_load(counter) < threshold) {
+        if (PltGetMillis() - begin >= 20000) {
+            LI_VIDEO_RECEIVE_STATS value = {0};
+            LiGetVideoReceiveStats(&value);
+            fprintf(stderr, "Timed out waiting for %s=%u: sent=%u received=%u assembled=%u expired=%u "
+                    "ring_packets=%llu overflow=%llu high_water=%u\n",
+                    counter == &received ? "received" : counter == &assembled ? "assembled" : "expired",
+                    threshold, sent, atomic_load(&received), atomic_load(&assembled), atomic_load(&expired),
+                    (unsigned long long)value.packets, (unsigned long long)value.overflowPackets, value.highWater);
+            abort();
+        }
         sched_yield();
     }
 }
@@ -178,6 +188,8 @@ static void send_packet(void) {
     // Bounded by what the receive thread has taken, not by what was assembled. A
     // busy test machine then slows the test down instead of losing packets.
     if (sent >= 32) wait_for(&received, sent - 32);
+    // Nor may slow assembly fill the ring, except where the test holds it up.
+    if (!hold && sent - lost >= 4096) wait_for(&assembled, sent - lost - 4096);
     length += (int)(data - packet);
     assert(sendto(sender, packet, length, 0, (struct sockaddr*)&target, sizeof(target)) == length);
     ++sent;
@@ -234,6 +246,7 @@ int main(void) {
     }
     wait_for(&assembled, sent);
     wait_for(&expired, 1);
+    assert(stats().overflowPackets == 0);
     stop();
 
     // A stall longer than the ring: the excess is counted, and the stream recovers
@@ -243,10 +256,11 @@ int main(void) {
     wait_for(&received, sent);
     LI_VIDEO_RECEIVE_STATS full = stats();
     assert(full.overflowPackets == 9000 - 8192 && full.packets == 8192 && full.highWater == 8191);
+    lost = (unsigned)full.overflowPackets;
     hold = false;
     wait_for(&assembled, 8192);
     for (int i = 0; i < 20000; ++i) send_packet();
-    wait_for(&assembled, sent - (unsigned)full.overflowPackets);
+    wait_for(&assembled, sent - lost);
     assert(stats().overflowPackets == full.overflowPackets);
     stop();
 

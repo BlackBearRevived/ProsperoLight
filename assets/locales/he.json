@@ -677,5 +677,21 @@
   "Real": "מקוריות",
   "Generated": "שנוצרו",
   "LS1 Quality": "LS1 איכות",
-  "LS1 Performance": "LS1 ביצועים"
+  "LS1 Performance": "LS1 ביצועים",
+  "Test network": "בדיקת רשת",
+  "Testing the network": "הרשת נבדקת",
+  "Trying %u Mbps": "ניסיון %u Mbps",
+  "Confirming %u Mbps": "אימות %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "זה אורך כ-30 שניות ולא משנה דבר.",
+  "The network test did not finish": "בדיקת הרשת לא הסתיימה",
+  "%u Mbps is reliable on this network": "%u Mbps אמין ברשת הזו",
+  "The PS5 may not decode this much smoothly at 4K.": "ייתכן שה-PS5 לא יפענח זאת בצורה חלקה ב-4K.",
+  "No reliable bitrate was found": "לא נמצא קצב סיביות אמין",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "חבילות אבדו או התעכבו בכל קצב סיביות. השתמשו בחיבור קווי ונסו שוב.",
+  "Network test cancelled": "בדיקת הרשת בוטלה",
+  "Nothing was changed.": "דבר לא השתנה.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "המחשב עונה, אך חבילות הבדיקה שלו לא מגיעות. ייתכן שחומת אש או נתב חוסמים UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "המחשב משדר או נמצא בבדיקה. נסו שוב כשיתפנה.",
+  "This PC does not offer the network test.": "המחשב הזה אינו מציע בדיקת רשת.",
+  "The PC stopped answering. Check its connection and try again.": "המחשב הפסיק לענות. בדקו את החיבור שלו ונסו שוב."
 }

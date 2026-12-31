@@ -677,5 +677,21 @@
   "Real": "Tikri",
   "Generated": "Sugeneruoti",
   "LS1 Quality": "LS1 Kokybė",
-  "LS1 Performance": "LS1 Našumas"
+  "LS1 Performance": "LS1 Našumas",
+  "Test network": "Tikrinti tinklą",
+  "Testing the network": "Tikrinamas tinklas",
+  "Trying %u Mbps": "Bandoma %u Mbps",
+  "Confirming %u Mbps": "Patvirtinama %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Tai trunka apie 30 sekundžių ir nieko nekeičia.",
+  "The network test did not finish": "Tinklo patikra nebaigta",
+  "%u Mbps is reliable on this network": "%u Mbps šiame tinkle yra patikima",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 gali sklandžiai nedekoduoti tiek duomenų 4K raiška.",
+  "No reliable bitrate was found": "Patikimos bitų spartos nerasta",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Esant bet kuriai bitų spartai paketai dingo arba vėlavo. Naudokite laidinį ryšį ir bandykite dar kartą.",
+  "Network test cancelled": "Tinklo patikra atšaukta",
+  "Nothing was changed.": "Niekas nepakeista.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Kompiuteris atsako, bet jo bandomieji paketai neateina. UDP gali blokuoti užkarda arba maršrutizatorius.",
+  "The PC is streaming or being tested. Try again when it is free.": "Kompiuteris transliuoja arba yra tikrinamas. Bandykite, kai jis bus laisvas.",
+  "This PC does not offer the network test.": "Šis kompiuteris nesiūlo tinklo patikros.",
+  "The PC stopped answering. Check its connection and try again.": "Kompiuteris nustojo atsakyti. Patikrinkite jo ryšį ir bandykite dar kartą."
 }

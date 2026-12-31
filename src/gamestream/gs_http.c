@@ -51,6 +51,8 @@ static _Atomic int http_active_socket = -1;
 static _Atomic int http_interrupted;
 static char http_connect_error[160];
 static char http_ipv6[IPV6_TEXT_SIZE];
+static struct sockaddr_storage http_peer;
+static socklen_t http_peer_length;
 
 static void set_connect_error(const char *stage, int error)
 {
@@ -90,6 +92,18 @@ void http_interrupt(void)
 const char *http_last_ipv6(void)
 {
     return http_ipv6;
+}
+
+bool http_last_peer(struct sockaddr_storage *address, socklen_t *length)
+{
+    *address = http_peer;
+    *length = http_peer_length;
+    return http_peer_length != 0;
+}
+
+bool http_is_interrupted(void)
+{
+    return atomic_load_explicit(&http_interrupted, memory_order_relaxed) != 0;
 }
 
 void http_clear_interrupt(void)
@@ -202,6 +216,10 @@ static int open_tcp_socket(const char *host, unsigned short port)
     else
     {
         atomic_store_explicit(&http_active_socket, socket_id, memory_order_release);
+        http_peer_length = result.address->ai_addrlen <= sizeof(http_peer)
+                               ? (socklen_t)result.address->ai_addrlen
+                               : 0;
+        memcpy(&http_peer, result.address->ai_addr, http_peer_length);
         if (result.address->ai_family == AF_INET6)
             ipv6_format(
                 (const uint8_t *)&((const struct sockaddr_in6 *)result.address->ai_addr)->sin6_addr,
@@ -423,12 +441,14 @@ int http_probe(const char *host, unsigned short port)
 }
 
 /* One request. Without a `body` a GET, which fails unless the answer is 200; with one, which
- * may be empty, a POST: `post_status` is as for http_post_empty(). Without a `response` the
- * exchange ends at the answer's status, and what follows is not read. */
+ * may be empty, a POST. `any_status` is as for http_post_empty(), and takes a GET's other
+ * answers too. Without a `response` the exchange ends at the answer's status, and what follows
+ * is not read. `watch` may be null. */
 static int http_exchange(const char *host, unsigned short port, int use_tls, const char *peer_pem,
-                         const char *path, const char *body, size_t body_length, int *post_status,
-                         http_response_t *response)
+                         const char *path, const char *body, size_t body_length, int *any_status,
+                         http_header_watch_t *watch, http_response_t *response)
 {
+    char watched[64] = "";
     http_connection_t connection;
     char request[HTTP_REQUEST_CAPACITY];
     char line[1024];
@@ -442,8 +462,8 @@ static int http_exchange(const char *host, unsigned short port, int use_tls, con
         response->body = NULL;
         response->length = 0;
     }
-    if (post_status)
-        *post_status = -1;
+    if (any_status)
+        *any_status = -1;
     LOGI("%s %s://%s%s%s:%u path_bytes=%zu body_bytes=%zu", body ? "POST" : "GET",
          use_tls ? "https" : "http", ipv6_open(host), host, ipv6_close(host), port, strlen(path),
          body_length);
@@ -477,8 +497,8 @@ static int http_exchange(const char *host, unsigned short port, int use_tls, con
         result = GS_INVALID;
         goto done;
     }
-    if (post_status)
-        *post_status = 0;
+    if (any_status)
+        *any_status = 0;
     if (connection_write_all(&connection, (const unsigned char *)request, (size_t)result) != 0 ||
         (body_length &&
          connection_write_all(&connection, (const unsigned char *)body, body_length) != 0))
@@ -520,11 +540,23 @@ static int http_exchange(const char *host, unsigned short port, int use_tls, con
             content_length = strtol(line + 15, NULL, 10);
         else if (!strncasecmp(line, "Transfer-Encoding:", 18) && strstr(line, "chunked"))
             chunked = 1;
+        else if (watch && !strncasecmp(line, watch->name, strlen(watch->name)))
+        {
+            const char *value = line + strlen(watch->name);
+            value += strspn(value, " \t");
+            snprintf(watched, sizeof(watched), "%.*s", (int)strcspn(value, "\r\n"), value);
+        }
+    }
+    if (watched[0] && status == 200)
+    {
+        watch->seen = true;
+        watch->found(watch->context, watched);
     }
     if (!response)
     {
         LOGI("HTTP %d", status);
-        *post_status = status;
+        if (any_status)
+            *any_status = status;
         result = GS_OK;
         goto done;
     }
@@ -623,8 +655,8 @@ static int http_exchange(const char *host, unsigned short port, int use_tls, con
         }
     }
     response->body[response->length] = '\0';
-    if (post_status)
-        *post_status = status;
+    if (any_status)
+        *any_status = status;
     else if (status != 200)
     {
         gs_error = "Sunshine returned an HTTP error";
@@ -651,17 +683,23 @@ done:
 int http_get(const char *host, unsigned short port, int use_tls, const char *peer_pem,
              const char *path, http_response_t *response)
 {
-    return http_exchange(host, port, use_tls, peer_pem, path, NULL, 0, NULL, response);
+    return http_exchange(host, port, use_tls, peer_pem, path, NULL, 0, NULL, NULL, response);
+}
+
+int http_get_watched(const char *host, unsigned short port, const char *peer_pem, const char *path,
+                     http_header_watch_t *watch, int *status, http_response_t *response)
+{
+    return http_exchange(host, port, 1, peer_pem, path, NULL, 0, status, watch, response);
 }
 
 int http_post(const char *host, unsigned short port, const char *peer_pem, const char *path,
               const char *body, size_t body_length, int *status)
 {
-    return http_exchange(host, port, 1, peer_pem, path, body, body_length, status, NULL);
+    return http_exchange(host, port, 1, peer_pem, path, body, body_length, status, NULL, NULL);
 }
 
 int http_post_empty(const char *host, unsigned short port, int use_tls, const char *peer_pem,
                     const char *path, int *status, http_response_t *response)
 {
-    return http_exchange(host, port, use_tls, peer_pem, path, "", 0, status, response);
+    return http_exchange(host, port, use_tls, peer_pem, path, "", 0, status, NULL, response);
 }

@@ -677,5 +677,21 @@
   "Real": "Echt",
   "Generated": "Gegenereerd",
   "LS1 Quality": "LS1 Kwaliteit",
-  "LS1 Performance": "LS1 Prestaties"
+  "LS1 Performance": "LS1 Prestaties",
+  "Test network": "Netwerk testen",
+  "Testing the network": "Netwerk wordt getest",
+  "Trying %u Mbps": "%u Mbps proberen",
+  "Confirming %u Mbps": "%u Mbps bevestigen",
+  "This takes about 30 seconds and changes nothing.": "Dit duurt ongeveer 30 seconden en verandert niets.",
+  "The network test did not finish": "De netwerktest is niet voltooid",
+  "%u Mbps is reliable on this network": "%u Mbps is betrouwbaar op dit netwerk",
+  "The PS5 may not decode this much smoothly at 4K.": "De PS5 decodeert zoveel mogelijk niet vloeiend in 4K.",
+  "No reliable bitrate was found": "Geen betrouwbare bitrate gevonden",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Bij elke bitrate gingen pakketten verloren of kwamen ze te laat. Gebruik een bekabelde verbinding en probeer het opnieuw.",
+  "Network test cancelled": "Netwerktest geannuleerd",
+  "Nothing was changed.": "Er is niets veranderd.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "De pc antwoordt, maar de testpakketten komen niet aan. Mogelijk blokkeert een firewall of router UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "De pc streamt of wordt getest. Probeer het opnieuw als hij vrij is.",
+  "This PC does not offer the network test.": "Deze pc biedt de netwerktest niet aan.",
+  "The PC stopped answering. Check its connection and try again.": "De pc antwoordt niet meer. Controleer de verbinding en probeer het opnieuw."
 }

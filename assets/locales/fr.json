@@ -677,5 +677,21 @@
   "Real": "Réelles",
   "Generated": "Générées",
   "LS1 Quality": "LS1 Qualité",
-  "LS1 Performance": "LS1 Performance"
+  "LS1 Performance": "LS1 Performance",
+  "Test network": "Tester le réseau",
+  "Testing the network": "Test du réseau",
+  "Trying %u Mbps": "Essai à %u Mbps",
+  "Confirming %u Mbps": "Confirmation à %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Cela prend environ 30 secondes et ne change rien.",
+  "The network test did not finish": "Le test réseau ne s'est pas terminé",
+  "%u Mbps is reliable on this network": "%u Mbps est fiable sur ce réseau",
+  "The PS5 may not decode this much smoothly at 4K.": "La PS5 peut ne pas décoder autant de données de façon fluide en 4K.",
+  "No reliable bitrate was found": "Aucun débit fiable trouvé",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Des paquets ont été perdus ou retardés à chaque débit. Utilisez une connexion filaire et réessayez.",
+  "Network test cancelled": "Test réseau annulé",
+  "Nothing was changed.": "Rien n'a été changé.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Le PC répond, mais ses paquets de test n'arrivent pas. Un pare-feu ou un routeur bloque peut-être l'UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "Le PC diffuse ou est en cours de test. Réessayez quand il sera libre.",
+  "This PC does not offer the network test.": "Ce PC ne propose pas le test réseau.",
+  "The PC stopped answering. Check its connection and try again.": "Le PC ne répond plus. Vérifiez sa connexion et réessayez."
 }

@@ -36,6 +36,7 @@ struct HostStatus
     bool paired = false;
     bool one_time_pin = false;  // the PC can create a PIN to be typed here
     bool sleep_request = false; // its host can be asked to put the PC to sleep
+    bool network_test = false;  // its host can send test packets
     unsigned app_count = 0;
     int current_app_id = 0;
     char running[64] = {}; // name of the app Sunshine is running, when it is in the list
@@ -82,7 +83,7 @@ enum class Busy
     unpairing,
     stopping,
     waking,
-    testing, // the connection check
+    testing, // the connection check or the network test
 };
 
 // What a connection check of one PC found.
@@ -90,6 +91,17 @@ struct ConnectionCheck
 {
     std::string name;
     moonlight_connection_check_t result{};
+};
+
+// What a network test of one PC found. Nothing has been changed yet.
+struct NetworkTest
+{
+    std::string name;
+    std::string host;
+    std::uint16_t port = 0;
+    moonlight_network_outcome_t outcome = MOONLIGHT_NETWORK_CANCELLED;
+    unsigned mbps = 0;         // the highest reliable bitrate, with MOONLIGHT_NETWORK_DONE
+    unsigned current_mbps = 0; // what PyroWave uses for this PC now
 };
 
 // The wake request is queued/running, then the launcher watches for recovery.
@@ -357,6 +369,25 @@ class Model
     // The answer, once.
     bool TakeConnectionCheck(ConnectionCheck *check);
 
+    // The selected PC is online and paired, its host can send test packets, and nothing
+    // else is being asked of it.
+    bool can_test_network() const;
+    // Looks for the highest PyroWave bitrate the network carries; it changes nothing.
+    void TestNetwork();
+    bool testing_network() const;
+    // The bitrate being tried (0: none yet), and whether it is being confirmed.
+    unsigned network_test_mbps() const
+    {
+        return network_control_.mbps;
+    }
+    bool network_test_confirming() const
+    {
+        return network_control_.confirming;
+    }
+    void CancelNetworkTest();
+    // What the test found, once, also when it was cancelled.
+    bool TakeNetworkTest(NetworkTest *test);
+
     // ---- box art ----
     void set_artwork_decoder(ArtworkDecoder decoder)
     {
@@ -408,9 +439,10 @@ class Model
         unpair,
         stop,
         artwork,
-        update, // is there a newer version: once, when idle
-        check,  // the connection check of the selected PC
-        sleep,  // the selected PC, once
+        update,  // is there a newer version: once, when idle
+        check,   // the connection check of the selected PC
+        sleep,   // the selected PC, once
+        network, // the network test of the selected PC
     };
     using Picture = std::shared_ptr<const std::vector<unsigned char>>;
     struct Job
@@ -423,7 +455,8 @@ class Model
         std::uint8_t mac[MOONLIGHT_WOL_MAC_BYTES] = {};
         bool announce = false;     // tell the player when the PC does not answer
         bool catalog_only = false; // box art for the forwarder catalog: saved, not shown
-        Picture picture;           // box art already fetched: decoded, not asked for again
+        moonlight_network_options_t network{};
+        Picture picture; // box art already fetched: decoded, not asked for again
         // The other saved PCs, to recognize one that has moved to this address.
         std::vector<moonlight_config_host_t> saved;
     };
@@ -438,6 +471,8 @@ class Model
         moonlight_wol_send_result wake{};
         moonlight_connection_check_t check{};
         host_sleep_result_t sleep = HOST_SLEEP_FAILED;
+        moonlight_network_outcome_t network = MOONLIGHT_NETWORK_NO_ANSWER;
+        unsigned network_mbps = 0;
     };
     struct StatusEntry
     {
@@ -482,6 +517,9 @@ class Model
     bool KeepLibrary(prosperolight::game_library::Library changed);
     ConnectionCheck checked_;
     bool check_ready_ = false;
+    moonlight::network_test::Control network_control_;
+    NetworkTest tested_; // filled in when the test starts, but for what it finds
+    bool test_ready_ = false;
 
     moonlight_config_t config_{};
     std::string console_name_;

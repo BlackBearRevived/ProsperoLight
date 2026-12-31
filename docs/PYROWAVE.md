@@ -144,14 +144,30 @@ line records it. The requested bitrate is left as it is: Vibepollo already fits 
 headers, audio and parity within it (an 800 Mbps request sent about 610 Mbps of video
 at 4K120 in [#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)).
 
+### Network test
+
+**PCs → Test network** uses Vibepollo's UDP probe (`/pyrowave-udp-probe`, described in
+its `docs/pyrowave-protocol.md`). `src/gamestream/network_probe.c` runs one probe,
+`include/network_test.hpp` judges it and picks the next bitrate, and
+`moonlight_backend_test_network()` joins the two.
+
+- **Support.** A paired `/serverinfo` must answer 1 for `PyroWaveUdpProbeVersion`,
+  `PyroWaveUdpHandshakeVersion` and `PyroWaveUdpProbeBurstVersion`. Vibepollo 2.0.1 is
+  the first stable release that does; it sends them only when it can encode PyroWave.
+- **Receiving.** The probe uses a UDP socket with the video stream's receive buffer
+  policy. The PS5 opens the path first, so a stateful firewall lets the packets back.
+- **A pass** needs at most 0.1% loss over the two seconds and 1% in any 100 ms, a median
+  delay that grows by at most 2 ms from the first to the last quarter, and a PC that sent
+  everything in time. Evenly spread packets must also have 99% within 4 ms of the
+  quickest one. A result just over a limit is measured once more.
+- **Search.** At most eight evenly spread probes, starting from the PC's PyroWave
+  bitrate, up to 95% of the slower link. Then 95% of the best is sent in bursts, one per
+  frame, at the rate Vibepollo paces a stream; it must pass twice in a row, and goes down
+  by a fifth when it fails. 14 probes at most.
+
 ### Vibepollo items not adopted yet
 
-Vibepollo's `docs/pyrowave-protocol.md` also describes a UDP bandwidth probe
-(`/pyrowave-udp-probe`, 2 s probes judged on loss and transit variation) that a
-client can use to find the highest bitrate its network sustains, and partial-frame
-delivery callbacks. The probe needs a client-side UDP receiver and an HTTPS request
-during pairing and is left for later; the record framing, critical-FEC metadata and
-reassembly-deadline callback it builds on are already implemented.
+Vibepollo's `docs/pyrowave-protocol.md` also describes partial-frame delivery callbacks.
 
 ## Linux build prerequisites
 

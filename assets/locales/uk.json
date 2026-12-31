@@ -677,5 +677,21 @@
   "Real": "Справжні",
   "Generated": "Створені",
   "LS1 Quality": "LS1 Якість",
-  "LS1 Performance": "LS1 Швидкість"
+  "LS1 Performance": "LS1 Швидкість",
+  "Test network": "Перевірити мережу",
+  "Testing the network": "Перевірка мережі",
+  "Trying %u Mbps": "Пробуємо %u Mbps",
+  "Confirming %u Mbps": "Підтверджуємо %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Це триває близько 30 секунд і нічого не змінює.",
+  "The network test did not finish": "Перевірку мережі не завершено",
+  "%u Mbps is reliable on this network": "%u Mbps надійно працює в цій мережі",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 може не встигати плавно декодувати стільки даних у 4K.",
+  "No reliable bitrate was found": "Надійного бітрейту не знайдено",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "За будь-якого бітрейту пакети губилися або запізнювалися. Скористайтеся дротовим з'єднанням і спробуйте ще раз.",
+  "Network test cancelled": "Перевірку мережі скасовано",
+  "Nothing was changed.": "Нічого не змінено.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "ПК відповідає, але його тестові пакети не надходять. Можливо, UDP блокує брандмауер або роутер.",
+  "The PC is streaming or being tested. Try again when it is free.": "ПК веде трансляцію або перевіряється. Спробуйте, коли він звільниться.",
+  "This PC does not offer the network test.": "Цей ПК не підтримує перевірку мережі.",
+  "The PC stopped answering. Check its connection and try again.": "ПК перестав відповідати. Перевірте його з'єднання та спробуйте ще раз."
 }

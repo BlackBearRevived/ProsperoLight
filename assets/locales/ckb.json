@@ -677,5 +677,21 @@
   "Real": "ڕاستەقینە",
   "Generated": "دروستکراو",
   "LS1 Quality": "LS1 کوالێتی",
-  "LS1 Performance": "LS1 کارایی"
+  "LS1 Performance": "LS1 کارایی",
+  "Test network": "تاقیکردنەوەی تۆڕ",
+  "Testing the network": "تۆڕەکە تاقی دەکرێتەوە",
+  "Trying %u Mbps": "هەوڵدان بە %u Mbps",
+  "Confirming %u Mbps": "پشتڕاستکردنەوەی %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "نزیکەی ٣٠ چرکە دەخایەنێت و هیچ ناگۆڕێت.",
+  "The network test did not finish": "تاقیکردنەوەی تۆڕ تەواو نەبوو",
+  "%u Mbps is reliable on this network": "%u Mbps لەم تۆڕەدا جێی متمانەیە",
+  "The PS5 may not decode this much smoothly at 4K.": "لەوانەیە PS5 ئەمە بە 4K بە نەرمی دیکۆد نەکات.",
+  "No reliable bitrate was found": "هیچ بیترەیتێکی جێی متمانە نەدۆزرایەوە",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "لە هەموو بیترەیتێکدا پاکێت ون بوون یان دواکەوتن. هێڵی وایەردار بەکاربهێنە و دووبارە هەوڵ بدەرەوە.",
+  "Network test cancelled": "تاقیکردنەوەی تۆڕ هەڵوەشێنرایەوە",
+  "Nothing was changed.": "هیچ نەگۆڕدرا.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "کۆمپیوتەرەکە وەڵام دەداتەوە، بەڵام پاکێتەکانی ناگەن. لەوانەیە دیواری ئاگرین یان ڕاوتەر UDP بلۆک بکات.",
+  "The PC is streaming or being tested. Try again when it is free.": "کۆمپیوتەرەکە سەرقاڵی پەخش یان تاقیکردنەوەیە. کاتێک بەتاڵ بوو هەوڵ بدەرەوە.",
+  "This PC does not offer the network test.": "ئەم کۆمپیوتەرە تاقیکردنەوەی تۆڕی نییە.",
+  "The PC stopped answering. Check its connection and try again.": "کۆمپیوتەرەکە چیتر وەڵام ناداتەوە. پەیوەندییەکەی بپشکنە و دووبارە هەوڵ بدەرەوە."
 }

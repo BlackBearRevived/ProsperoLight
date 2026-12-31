@@ -677,5 +677,21 @@
   "Real": "実フレーム",
   "Generated": "生成フレーム",
   "LS1 Quality": "LS1 画質",
-  "LS1 Performance": "LS1 パフォーマンス"
+  "LS1 Performance": "LS1 パフォーマンス",
+  "Test network": "ネットワークをテスト",
+  "Testing the network": "ネットワークをテスト中",
+  "Trying %u Mbps": "%u Mbpsを試しています",
+  "Confirming %u Mbps": "%u Mbpsを確認しています",
+  "This takes about 30 seconds and changes nothing.": "約30秒かかります。設定は変わりません。",
+  "The network test did not finish": "ネットワークテストは完了しませんでした",
+  "%u Mbps is reliable on this network": "このネットワークでは%u Mbpsが安定しています",
+  "The PS5 may not decode this much smoothly at 4K.": "4Kでは、PS5がこの量を滑らかにデコードできない場合があります。",
+  "No reliable bitrate was found": "安定するビットレートが見つかりませんでした",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "どのビットレートでもパケットの損失か遅延がありました。有線接続でもう一度お試しください。",
+  "Network test cancelled": "ネットワークテストを中止しました",
+  "Nothing was changed.": "何も変更されていません。",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PCは応答していますが、テストパケットが届きません。ファイアウォールかルーターがUDPを遮断している可能性があります。",
+  "The PC is streaming or being tested. Try again when it is free.": "PCはストリーミング中かテスト中です。空いてからもう一度お試しください。",
+  "This PC does not offer the network test.": "このPCはネットワークテストに対応していません。",
+  "The PC stopped answering. Check its connection and try again.": "PCが応答しなくなりました。接続を確認してもう一度お試しください。"
 }

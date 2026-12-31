@@ -77,7 +77,7 @@ How it works, its build options and how to test it: [decoder overload](design/DE
 
 ## PyroWave network guidance
 
-PyroWave offers a higher bitrate control range (up to 1000 Mbps). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
+PyroWave offers a higher bitrate control range (up to 1000 Mbps). To find what your network carries, use [**PCs → Test network**](USER_GUIDE.md#test-the-network-for-pyrowave) (Vibepollo 2.0.1 or newer). Use wired Ethernet. The PS5's port is gigabit, so that is the ceiling: at 4K120, a setting of 800 Mbps sends about 610 Mbps of video, because the host reserves part of the bitrate for packet overhead and error correction.
 
 **Above about 600 Mbps, the PC's network adapter is usually what loses packets, not the PS5.** The host sends each frame as a burst. When the adapter's transmit queue is full for more than 2 ms, Vibepollo drops the rest of the frame, and the PS5 sees it as lost packets. Two Windows adapter settings made the difference in testing ([#143](https://github.com/BlackBearRevived/ProsperoLight/issues/143)):
 

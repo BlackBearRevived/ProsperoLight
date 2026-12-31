@@ -2153,6 +2153,105 @@ int main(int argc, char **argv)
         expect(fake::world()[0].current_app == running, "a connection check leaves the app alone");
     }
 
+    // ---- the network test: it saves nothing by itself, and one PC's PyroWave bitrate at most ----
+    {
+        moonlight_config_t saved;
+        (void)moonlight_config_load(&saved);
+        const moonlight_config_host_t host = saved.hosts[0], other = saved.hosts[1];
+        const auto bitrates = [](const moonlight_config_host_t &pc)
+        { return prosperolight::host_preferences(&pc).bitrate_mbps; };
+        const auto before = bitrates(host), others = bitrates(other);
+        // From the PC in the list to "Test network", which comes after Check connection.
+        const auto test = [&](const char *name, std::vector<Step> rest)
+        {
+            std::vector<Step> script{{90, 0}};
+            for (int i = 0; i < 6; ++i)
+                script.push_back({20, 0, Direction::right});
+            script.push_back({20, confirm});
+            script.insert(script.end(), rest.begin(), rest.end());
+            session(name, script, "");
+        };
+        const auto titled = [](const char *title)
+        {
+            return [title](launcher::Model &, launcher::View &view)
+            { expect(view.dialog_title() == title, title); };
+        };
+        const auto answer = [&](const char *name, const char *title)
+        { return Step{40, 0, Direction::none, name, 0, nullptr, titled(title)}; };
+        const auto stage = [](const char *name)
+        {
+            return Step{30, 0, Direction::none, name, 0, nullptr,
+                        [](launcher::Model &, launcher::View &view)
+                        {
+                            expect(view.dialog_title() == "Testing the network",
+                                   "the network test shows its progress");
+                            fake::advance_network_test();
+                        }};
+        };
+        const Step trying = stage("trying"), confirming = stage("confirming");
+        const Step closed{30, 0, Direction::none, nullptr, 0, nullptr, titled("")};
+
+        fake::Pc &pc = fake::world()[0];
+        pc.network_test = false;
+        session("network-test-not-offered",
+                {{90, 0, Direction::none, nullptr, 0, nullptr,
+                  [](launcher::Model &model, launcher::View &)
+                  {
+                      expect(model.backend().online && !model.can_test_network(),
+                             "a PC without the probe has no network test");
+                      model.TestNetwork();
+                      expect(!model.testing_network(), "and is never asked for one");
+                  }}},
+                "");
+        expect(fake::network_tests() == 0, "no test was run on it");
+
+        pc.network_test = true;
+        pc.network_mbps = 630;
+        test("network-test", {trying, confirming, answer("result", "630 Mbps is reliable on this network"),
+                              {30, back}, closed});
+        expect(bitrates(host) == before, "Circle keeps the bitrate");
+        test("network-test", {trying, confirming, answer(nullptr, "630 Mbps is reliable on this network"),
+                              {12, 0, Direction::left}, {12, confirm}, closed});
+        expect(bitrates(host) == before, "Not now keeps the bitrate");
+        test("network-test", {trying, confirming, answer(nullptr, "630 Mbps is reliable on this network"),
+                              {12, 0, Direction::right}, {12, confirm}, closed});
+        auto expected = before;
+        expected[MOONLIGHT_VIDEO_CODEC_PYROWAVE] = 630;
+        expect(bitrates(host) == expected && bitrates(other) == others,
+               "Use for this PC saves its PyroWave bitrate and nothing else");
+        test("network-test-same", {trying, confirming, answer("same", "630 Mbps is reliable on this network"),
+                                   {12, confirm}, closed});
+        expect(bitrates(host) == expected, "the bitrate in use is not asked about");
+
+        // Cancelled on screen, and by leaving the launcher: nothing waits for the test.
+        test("network-test-cancel",
+             {Step{30, 0, Direction::none, nullptr, 0, nullptr, titled("Testing the network")}, {12, confirm}, {60, 0, Direction::none, "cancelled", 0, nullptr,
+                       [](launcher::Model &model, launcher::View &view)
+                       {
+                           expect(view.dialog_title().empty() && !model.testing_network(),
+                                  "Cancel ends the network test");
+                       }}});
+        test("network-test-leave", {Step{30, 0, Direction::none, nullptr, 0, nullptr, titled("Testing the network")}});
+
+        const auto explains = [&](const char *name, moonlight_network_outcome_t outcome,
+                                  const char *title)
+        {
+            pc.network_answer = outcome;
+            test("network-test", {trying, confirming, answer(name, title), {12, confirm}, closed});
+        };
+        explains("unreliable", MOONLIGHT_NETWORK_UNRELIABLE, "No reliable bitrate was found");
+        explains("no-answer", MOONLIGHT_NETWORK_NO_ANSWER, "The network test did not finish");
+        explains("blocked", MOONLIGHT_NETWORK_BLOCKED, "The network test did not finish");
+        explains("busy", MOONLIGHT_NETWORK_BUSY, "The network test did not finish");
+        explains("unsupported", MOONLIGHT_NETWORK_UNSUPPORTED, "The network test did not finish");
+        expect(bitrates(host) == expected, "a failed test keeps the bitrate");
+        pc.network_answer = MOONLIGHT_NETWORK_DONE;
+        pc.network_test = false;
+        auto preferences = prosperolight::host_preferences(&host);
+        preferences.bitrate_mbps = before;
+        (void)prosperolight::host_preferences_save(host, preferences);
+    }
+
     // ---- the bitrate a stream suggests: only "Use for this PC" changes anything ----
     {
         moonlight_config_t saved;

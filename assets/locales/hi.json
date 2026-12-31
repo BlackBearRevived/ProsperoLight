@@ -677,5 +677,21 @@
   "Real": "वास्तविक",
   "Generated": "जनरेट किए गए",
   "LS1 Quality": "LS1 गुणवत्ता",
-  "LS1 Performance": "LS1 प्रदर्शन"
+  "LS1 Performance": "LS1 प्रदर्शन",
+  "Test network": "नेटवर्क जाँचें",
+  "Testing the network": "नेटवर्क की जाँच हो रही है",
+  "Trying %u Mbps": "%u Mbps आज़माया जा रहा है",
+  "Confirming %u Mbps": "%u Mbps की पुष्टि हो रही है",
+  "This takes about 30 seconds and changes nothing.": "इसमें लगभग 30 सेकंड लगते हैं और कुछ नहीं बदलता।",
+  "The network test did not finish": "नेटवर्क की जाँच पूरी नहीं हुई",
+  "%u Mbps is reliable on this network": "%u Mbps इस नेटवर्क पर भरोसेमंद है",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 शायद 4K में इतना डेटा सहजता से डीकोड न कर पाए।",
+  "No reliable bitrate was found": "कोई भरोसेमंद बिटरेट नहीं मिला",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "हर बिटरेट पर पैकेट खो गए या देर से आए। वायर्ड कनेक्शन इस्तेमाल करें और फिर कोशिश करें।",
+  "Network test cancelled": "नेटवर्क की जाँच रद्द हुई",
+  "Nothing was changed.": "कुछ नहीं बदला गया।",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "PC जवाब देता है, पर उसके जाँच पैकेट नहीं पहुँचते। फ़ायरवॉल या राउटर UDP रोक रहा हो सकता है।",
+  "The PC is streaming or being tested. Try again when it is free.": "PC स्ट्रीम कर रहा है या उसकी जाँच चल रही है। खाली होने पर फिर कोशिश करें।",
+  "This PC does not offer the network test.": "यह PC नेटवर्क की जाँच नहीं देता।",
+  "The PC stopped answering. Check its connection and try again.": "PC ने जवाब देना बंद कर दिया। उसका कनेक्शन जाँचें और फिर कोशिश करें।"
 }

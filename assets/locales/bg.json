@@ -677,5 +677,21 @@
   "Real": "Реални",
   "Generated": "Генерирани",
   "LS1 Quality": "LS1 Качество",
-  "LS1 Performance": "LS1 Бързина"
+  "LS1 Performance": "LS1 Бързина",
+  "Test network": "Тест на мрежата",
+  "Testing the network": "Мрежата се тества",
+  "Trying %u Mbps": "Проба с %u Mbps",
+  "Confirming %u Mbps": "Потвърждаване на %u Mbps",
+  "This takes about 30 seconds and changes nothing.": "Отнема около 30 секунди и не променя нищо.",
+  "The network test did not finish": "Тестът на мрежата не завърши",
+  "%u Mbps is reliable on this network": "%u Mbps са надеждни в тази мрежа",
+  "The PS5 may not decode this much smoothly at 4K.": "PS5 може да не декодира толкова плавно при 4K.",
+  "No reliable bitrate was found": "Не е намерен надежден битрейт",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "При всеки битрейт имаше изгубени или закъснели пакети. Използвайте кабелна връзка и опитайте отново.",
+  "Network test cancelled": "Тестът на мрежата е отменен",
+  "Nothing was changed.": "Нищо не е променено.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "Компютърът отговаря, но тестовите му пакети не пристигат. Защитна стена или рутер може да блокира UDP.",
+  "The PC is streaming or being tested. Try again when it is free.": "Компютърът предава поточно или се тества. Опитайте, когато е свободен.",
+  "This PC does not offer the network test.": "Този компютър не предлага тест на мрежата.",
+  "The PC stopped answering. Check its connection and try again.": "Компютърът спря да отговаря. Проверете връзката му и опитайте отново."
 }

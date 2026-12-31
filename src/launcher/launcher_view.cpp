@@ -1099,6 +1099,7 @@ void View::build()
     bitrate_dialog_.style.body_lines = 8; // the bitrates and why decoding was slow
     check_dialog_.style.width = 800.0f;
     sleep_dialog_.style.width = 800.0f;
+    network_dialog_.style.width = 800.0f;
     update_dialog_.style.width = 800.0f;
     update_ring_.style.thickness = 14.0f;
     update_notes_.style.panel = false;
@@ -1186,6 +1187,7 @@ void View::restyle()
     bitrate_dialog_.style.theme = t;
     check_dialog_.style.theme = t;
     sleep_dialog_.style.theme = t;
+    network_dialog_.style.theme = t;
     update_dialog_.style.theme = t;
     update_ring_.style.theme = t;
     update_notes_.style.theme = t;
@@ -1357,18 +1359,25 @@ void View::sync_host_panel()
                                       ? i18n::tr("Use one-time PIN")
                                       : i18n::tr("Pair");
     host_actions_.item(1).disabled = !status.online || sleeping;
-    // "Sleep" comes last, only for a PC whose host has the request.
+    // "Test network" and "Sleep" come last, only for a PC whose host has the request.
+    const bool network_shown = !sleeping && status.online && status.network_test;
     const bool sleep_shown = sleeping || (status.online && status.sleep_request);
-    if (sleep_shown != (host_actions_.count() > kSleepAction))
+    if (sleep_shown != (sleep_action_ >= 0) || network_shown != (network_action_ >= 0))
     {
         std::vector<ui::GroupItem> actions(host_actions_.items().begin(),
-                                           host_actions_.items().begin() + kSleepAction);
+                                           host_actions_.items().begin() + kCommonActions);
+        network_action_ = network_shown ? static_cast<int>(actions.size()) : -1;
+        if (network_shown)
+            actions.push_back({i18n::tr("Test network")});
+        sleep_action_ = sleep_shown ? static_cast<int>(actions.size()) : -1;
         if (sleep_shown)
             actions.push_back({i18n::tr("Sleep")});
         host_actions_.set_items(std::move(actions));
     }
+    if (network_shown)
+        host_actions_.item(network_action_).disabled = !model_.can_test_network();
     if (sleep_shown)
-        host_actions_.item(kSleepAction).disabled = !model_.can_sleep_selected();
+        host_actions_.item(sleep_action_).disabled = !model_.can_sleep_selected();
     layout_actions();
     shown_host_ = static_cast<int>(index);
 }
@@ -2393,7 +2402,10 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     // A newer release waits for a quiet moment: no other question is open.
     UpdateOffer offered;
     ConnectionCheck checked;
-    if (quiet() && bitrate_offer_.pending())
+    NetworkTest tested;
+    if ((quiet() || network_dialog_.is_open()) && model_.TakeNetworkTest(&tested))
+        open_network_result(tested, feedback);
+    else if (quiet() && bitrate_offer_.pending())
         open_bitrate_offer(feedback);
     else if (quiet() && model_.TakeConnectionCheck(&checked))
         open_connection_check(checked, feedback);
@@ -2593,6 +2605,17 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     {
         check_dialog_.handle(input, feedback);
     }
+    else if (network_dialog_.is_open())
+    {
+        ui::DialogContent now = network_progress();
+        if (now.body != network_dialog_.content().body)
+            network_dialog_.set_content(std::move(now));
+        network_dialog_.handle(input, feedback);
+        if (!network_dialog_.is_open())
+            model_.CancelNetworkTest();
+        else if (!model_.testing_network())
+            network_dialog_.dismiss(); // the request was dropped: nothing will answer
+    }
     else if (sleep_dialog_.is_open())
     {
         const moonlight_config_host_t *host = model_.selected_host();
@@ -2734,6 +2757,7 @@ void View::update(const InputFrame &input, float dt, ui::Feedback &feedback)
     bitrate_dialog_.update(dt);
     check_dialog_.update(dt);
     sleep_dialog_.update(dt);
+    network_dialog_.update(dt);
     update_dialog_.update(dt);
     update_ring_.update(dt);
     update_fade_.target =
@@ -2762,7 +2786,8 @@ bool View::quiet() const
     return update_ui_ == UpdateUi::hidden && !launching_ && !forwarding_ && !model_.pairing() &&
            age_ > 0.8f && !text_open() && !unpair_dialog_.is_open() && !switch_dialog_.is_open() &&
            !reset_dialog_.is_open() && !copy_from_.is_open() && !bitrate_dialog_.is_open() &&
-           !check_dialog_.is_open() && !sleep_dialog_.is_open() && !app_menu_.is_open();
+           !check_dialog_.is_open() && !sleep_dialog_.is_open() && !network_dialog_.is_open() &&
+           !app_menu_.is_open();
 }
 
 void View::open_bitrate_offer(ui::Feedback &feedback)
@@ -2863,6 +2888,83 @@ void View::open_connection_check(const ConnectionCheck &check, ui::Feedback &fee
         content.body += std::string("\n") + i18n::tr("Requests answered") + ": " +
                         std::to_string(result.answers) + " / " + std::to_string(result.requests);
     content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    check_dialog_.open(std::move(content), feedback);
+}
+
+ui::DialogContent View::network_progress() const
+{
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::info;
+    content.title = i18n::tr("Testing the network");
+    char trying[128];
+    std::snprintf(trying, sizeof(trying),
+                  model_.network_test_confirming() ? i18n::tr("Confirming %u Mbps")
+                                                   : i18n::tr("Trying %u Mbps"),
+                  model_.network_test_mbps());
+    content.body = std::string(model_.network_test_mbps() ? trying : i18n::tr("Checking")) + "\n" +
+                   i18n::tr("This takes about 30 seconds and changes nothing.");
+    content.buttons = {{i18n::tr("Cancel"), ui::ButtonKind::primary}};
+    return content;
+}
+
+void View::open_network_result(const NetworkTest &test, ui::Feedback &feedback)
+{
+    network_dialog_.dismiss();
+    ui::DialogContent content;
+    content.icon = ui::StatusKind::warning;
+    content.title = i18n::tr("The network test did not finish");
+    content.buttons = {{i18n::tr("Close"), ui::ButtonKind::primary}};
+    switch (test.outcome)
+    {
+    case MOONLIGHT_NETWORK_DONE:
+    {
+        char text[256];
+        std::snprintf(text, sizeof(text), i18n::tr("%u Mbps is reliable on this network"),
+                      test.mbps);
+        content.icon = ui::StatusKind::success;
+        content.title = text;
+        std::snprintf(text, sizeof(text), i18n::tr("Current: %u Mbps"), test.current_mbps);
+        content.body = test.name + " \xC2\xB7 " + short_codec_name(MOONLIGHT_VIDEO_CODEC_PYROWAVE) +
+                       "\n" + text;
+        if (test.mbps > moonlight::smooth_bitrate_limit(MOONLIGHT_VIDEO_CODEC_PYROWAVE, 0, 0))
+            content.body +=
+                std::string("\n") + i18n::tr("The PS5 may not decode this much smoothly at 4K.");
+        if (test.mbps == test.current_mbps)
+            break;
+        bitrate_offer_ = {};
+        bitrate_offer_.host = test.host;
+        bitrate_offer_.port = test.port;
+        bitrate_offer_.suggestion.codec = MOONLIGHT_VIDEO_CODEC_PYROWAVE;
+        bitrate_offer_.suggestion.current_mbps = test.current_mbps;
+        bitrate_offer_.suggestion.suggested_mbps = test.mbps;
+        content.buttons = {{i18n::tr("Not now")},
+                           {i18n::tr("Use for this PC"), ui::ButtonKind::primary}};
+        bitrate_dialog_.open(std::move(content), feedback);
+        return;
+    }
+    case MOONLIGHT_NETWORK_UNRELIABLE:
+        content.title = i18n::tr("No reliable bitrate was found");
+        content.body = i18n::tr("Packets were lost or late at every bitrate. Use a wired "
+                                "connection and try again.");
+        break;
+    case MOONLIGHT_NETWORK_CANCELLED:
+        toasts_.push(ui::StatusKind::info, i18n::tr("Network test cancelled"),
+                     i18n::tr("Nothing was changed."));
+        return;
+    case MOONLIGHT_NETWORK_BLOCKED:
+        content.body = i18n::tr("The PC answers, but its test packets do not arrive. A firewall or "
+                                "router may block UDP.");
+        break;
+    case MOONLIGHT_NETWORK_BUSY:
+        content.body = i18n::tr("The PC is streaming or being tested. Try again when it is free.");
+        break;
+    case MOONLIGHT_NETWORK_UNSUPPORTED:
+        content.body = i18n::tr("This PC does not offer the network test.");
+        break;
+    default:
+        content.body = i18n::tr("The PC stopped answering. Check its connection and try again.");
+        break;
+    }
     check_dialog_.open(std::move(content), feedback);
 }
 
@@ -3020,7 +3122,13 @@ void View::update_hosts(const InputFrame &input, ui::Feedback &feedback)
             {
                 model_.CheckConnection();
             }
-            else if (host_actions_.focus() == kSleepAction)
+            else if (host_actions_.focus() == network_action_)
+            {
+                model_.TestNetwork();
+                if (model_.testing_network())
+                    network_dialog_.open(network_progress(), feedback);
+            }
+            else if (host_actions_.focus() == sleep_action_)
             {
                 ask_sleep(feedback);
             }
@@ -3500,6 +3608,7 @@ void View::draw(Frame &frame) const
     bitrate_dialog_.draw(above);
     check_dialog_.draw(above);
     sleep_dialog_.draw(above);
+    network_dialog_.draw(above);
     draw_update(above);
     draw_update_notes(above);
     update_dialog_.draw(above);
@@ -3578,7 +3687,7 @@ bool View::can_hold_to_exit() const
            !host_prompt_.is_open() && !port_prompt_.is_open() && !console_name_prompt_.is_open() &&
            !one_time_pin_prompt_.is_open() && !passphrase_prompt_.is_open() &&
            !unpair_dialog_.is_open() && !bitrate_dialog_.is_open() && !check_dialog_.is_open() &&
-           !sleep_dialog_.is_open();
+           !sleep_dialog_.is_open() && !network_dialog_.is_open();
 }
 
 void View::draw_footer(ui::Canvas &canvas, ui::Painter &paint) const

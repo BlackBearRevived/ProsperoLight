@@ -677,5 +677,21 @@
   "Real": "Valódi",
   "Generated": "Generált",
   "LS1 Quality": "LS1 Minőség",
-  "LS1 Performance": "LS1 Sebesség"
+  "LS1 Performance": "LS1 Sebesség",
+  "Test network": "Hálózat tesztelése",
+  "Testing the network": "A hálózat tesztelése",
+  "Trying %u Mbps": "%u Mbps kipróbálása",
+  "Confirming %u Mbps": "%u Mbps megerősítése",
+  "This takes about 30 seconds and changes nothing.": "Körülbelül 30 másodpercig tart, és semmit sem módosít.",
+  "The network test did not finish": "A hálózati teszt nem fejeződött be",
+  "%u Mbps is reliable on this network": "A(z) %u Mbps megbízható ezen a hálózaton",
+  "The PS5 may not decode this much smoothly at 4K.": "A PS5 4K-ban ennyit talán nem dekódol folyamatosan.",
+  "No reliable bitrate was found": "Nem található megbízható bitráta",
+  "Packets were lost or late at every bitrate. Use a wired connection and try again.": "Minden bitrátánál elvesztek vagy késtek csomagok. Használj vezetékes kapcsolatot, és próbáld újra.",
+  "Network test cancelled": "Hálózati teszt megszakítva",
+  "Nothing was changed.": "Semmi sem változott.",
+  "The PC answers, but its test packets do not arrive. A firewall or router may block UDP.": "A PC válaszol, de a tesztcsomagjai nem érkeznek meg. Lehet, hogy tűzfal vagy router blokkolja az UDP-t.",
+  "The PC is streaming or being tested. Try again when it is free.": "A PC közvetít vagy tesztelés alatt áll. Próbáld újra, amikor szabad.",
+  "This PC does not offer the network test.": "Ez a PC nem kínál hálózati tesztet.",
+  "The PC stopped answering. Check its connection and try again.": "A PC már nem válaszol. Ellenőrizd a kapcsolatát, és próbáld újra."
 }

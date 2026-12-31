@@ -788,6 +788,7 @@ typedef struct native_renderer_state
     moonlight::BandwidthWindow bandwidth;
     moonlight::RateWindow packet_rate;
     uint64_t rtp_packet_count{}, rtp_fec_recovered{}, rtp_fec_failed{}, rtp_invalid{};
+    uint32_t reorder_saved{}, reorder_expired{}; // Frames that waited for late packets
     // The overlay's Loss row covers the last minute; the totals above go to the logs.
     moonlight::RecentCount recent_fec_recovered, recent_fec_failed, recent_invalid;
     moonlight::RecentCount recent_frames_lost, recent_frames_seen;
@@ -3134,6 +3135,8 @@ static int decode_access_unit(native_renderer_state_t *state, PDECODE_UNIT decod
     state->rtp_fec_recovered = rtp.packetCountFecRecovered;
     state->rtp_fec_failed = rtp.packetCountFecFailed;
     state->rtp_invalid = (uint64_t)rtp.packetCountInvalid + rtp.packetCountFecInvalid;
+    state->reorder_saved = rtp.frameCountReorderSaved;
+    state->reorder_expired = rtp.frameCountReorderExpired;
     state->recent_fec_recovered.update(network_enqueue_us, state->rtp_fec_recovered);
     state->recent_fec_failed.update(network_enqueue_us, state->rtp_fec_failed);
     state->recent_invalid.update(network_enqueue_us, state->rtp_invalid);
@@ -8845,6 +8848,7 @@ configure_stream:
                      "Moonlight live pipeline: depth=%u drain=%u drains=%u drain_faults=%u "
                      "recreations=%u refreshes=%u overflows=%u decoded=%u not_displayed=%u "
                      "network_gaps=%llu decoder_gaps=%llu fec_recovered=%llu fec_failed=%llu "
+                     "reorder_saved=%u reorder_expired=%u "
                      "invalid_packets=%llu present_errors=%u placed=%u/%u "
                      "receive=%llx decode=%d present=%d main=%d vsync=%d flip_events=%d",
                      renderer.pipeline_depth, renderer.drain_enabled ? 1u : 0u,
@@ -8855,9 +8859,9 @@ configure_stream:
                      (unsigned long long)renderer.drops.network,
                      (unsigned long long)renderer.drops.decoder,
                      (unsigned long long)renderer.rtp_fec_recovered,
-                     (unsigned long long)renderer.rtp_fec_failed,
-                     (unsigned long long)renderer.rtp_invalid, renderer.present_errors,
-                     placed.applied, placed.applied + placed.failed,
+                     (unsigned long long)renderer.rtp_fec_failed, renderer.reorder_saved,
+                     renderer.reorder_expired, (unsigned long long)renderer.rtp_invalid,
+                     renderer.present_errors, placed.applied, placed.applied + placed.failed,
                      (unsigned long long)placed.receive_verified, renderer.decode_placement_result,
                      renderer.present_placement_result, renderer.main_placement_result,
                      native_agc_vsync_active(), native_agc_flip_events_active());

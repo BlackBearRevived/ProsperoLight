@@ -10,6 +10,8 @@
 
 - **The measured delay from the PC to the screen (#254).** With a PC that sends the capture time of each frame, the detailed statistics and the report show **Capture to display** with its uncertainty, split into PC, network, decode and waiting for the display. It does not include the TV's own processing or the controller's input delay. Sunshine, Apollo, Vibepollo and Vibeshine do not send capture times yet; with them the statistics stay as they were. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#capture-to-display).
 
+- **Fewer lost H.264 and HEVC frames when packets arrive out of order (#70).** On Wi-Fi or over the internet, a packet of the next frame can overtake the last ones of the current frame, which was then dropped. Once packets have arrived out of order, ProsperoLight now waits up to 40 ms for the late ones. A connection that delivers in order, such as most wired networks, gets no extra delay. Late audio packets now also get the intended 30 ms instead of 10 ms.
+
 ## 1.000.460
 
 ### Upgrading from 1.000.440

@@ -1,0 +1,319 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 1ba7dff..005a5af 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -1076,6 +1076,8 @@ typedef struct _RTP_VIDEO_STATS {
+     uint32_t packetCountInvalid;       // corrupted packets, etc
+     uint32_t packetCountFecInvalid;    // invalid FEC packet
+     uint32_t frameCountTailLost;       // PyroWave frames delivered without their last packets, before the next frame
++    uint32_t frameCountReorderSaved;   // H.264/HEVC frames completed after packets of a later frame arrived
++    uint32_t frameCountReorderExpired; // times the wait for late packets of an H.264/HEVC frame ran out
+ } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
+ 
+ void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats);
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+index 9725dab..63c8a65 100644
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -15,6 +15,15 @@
+ // an out of order packet or incorrect prediction
+ #define SPECULATIVE_RFI_COOLDOWN_PERIOD_US 300000000
+ 
++// How long an incomplete H.264/HEVC frame may wait for late packets while packets
++// of later frames are held, and how many of those are held at most
++#define REORDER_WAIT_US 40000
++#define REORDER_MAX_PACKETS 2048
++
++// Without any packet of the expected frame, a larger jump in the frame number is
++// the stream continuing elsewhere rather than packets overtaking each other
++#define REORDER_MAX_UNSEEN_FRAMES 3
++
+ // RTP packets use a 90 KHz presentation timestamp clock
+ #define PTS_DIVISOR 90
+ 
+@@ -61,6 +70,7 @@ static void purgeListEntries(PRTPV_QUEUE_LIST list) {
+ void RtpvCleanupQueue(PRTP_VIDEO_QUEUE queue) {
+     purgeListEntries(&queue->pendingFecBlockList);
+     purgeListEntries(&queue->completedFecBlockList);
++    purgeListEntries(&queue->heldPacketList);
+     queue->pendingFrameDeadlineUs = 0;
+     queue->pendingFrameDeadlinePrecise = false;
+     queue->onTimeDeadlineQueried = false;
+@@ -1097,6 +1107,164 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
+     }
+ }
+ 
++// Reads the frame and FEC block of a packet that RtpvAddPacket() hasn't seen yet
++static bool getFrameAndBlock(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, uint32_t* frame, uint8_t* block) {
++    int dataOffset = sizeof(*packet) + ((packet->header & FLAG_EXTENSION) ? 4 : 0);
++    if (length < dataOffset + (int)sizeof(NV_VIDEO_PACKET)) {
++        return false;
++    }
++
++    PNV_VIDEO_PACKET nvPacket = (PNV_VIDEO_PACKET)(((char*)packet) + dataOffset);
++    *frame = LE32(nvPacket->frameIndex);
++    *block = queue->multiFecCapable ? (nvPacket->multiFecBlocks >> 4) & 0x3 : 0;
++    return true;
++}
++
++static bool isBeyondCurrentBlock(PRTP_VIDEO_QUEUE queue, uint32_t frame, uint8_t block) {
++    return isBefore32(queue->currentFrameNumber, frame) ||
++           (frame == queue->currentFrameNumber && block > queue->multiFecCurrentBlockNumber);
++}
++
++static bool hasPartialFrame(PRTP_VIDEO_QUEUE queue) {
++    return queue->pendingFecBlockList.count != 0 || queue->completedFecBlockList.count != 0;
++}
++
++static bool shouldHoldPacket(PRTP_VIDEO_QUEUE queue, uint32_t frame, uint8_t block) {
++    if (!isBeyondCurrentBlock(queue, frame, block)) {
++        return false;
++    }
++    if (queue->heldPacketList.count != 0) {
++        // Adding this packet now would discard the held ones
++        return true;
++    }
++    // Waiting is pointless on a link that delivers in order: what is missing there is
++    // lost, and the host should know at once
++    return queue->receivedOosData &&
++           (hasPartialFrame(queue) || frame - queue->currentFrameNumber <= REORDER_MAX_UNSEEN_FRAMES);
++}
++
++static void holdPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY newEntry,
++                       uint32_t frame, uint8_t block) {
++    // Packets mostly arrive in order, so look for the position from the end
++    PRTPV_QUEUE_ENTRY previous = queue->heldPacketList.tail;
++    while (previous != NULL) {
++        uint32_t previousFrame = 0;
++        uint8_t previousBlock = 0;
++        getFrameAndBlock(queue, previous->packet, previous->length, &previousFrame, &previousBlock);
++        if (isBefore32(previousFrame, frame) || (previousFrame == frame && previousBlock <= block)) {
++            break;
++        }
++        previous = previous->prev;
++    }
++
++    newEntry->packet = packet;
++    newEntry->length = length;
++    newEntry->prev = previous;
++    newEntry->next = previous != NULL ? previous->next : queue->heldPacketList.head;
++    if (newEntry->next != NULL) {
++        newEntry->next->prev = newEntry;
++    }
++    else {
++        queue->heldPacketList.tail = newEntry;
++    }
++    if (previous != NULL) {
++        previous->next = newEntry;
++    }
++    else {
++        queue->heldPacketList.head = newEntry;
++    }
++    queue->heldPacketList.count++;
++}
++
++uint64_t RtpvGetHeldPacketDeadlineUs(PRTP_VIDEO_QUEUE queue) {
++    if (queue->heldPacketList.head == NULL) {
++        return 0;
++    }
++
++    uint64_t waitingSinceUs = queue->heldPacketList.head->receiveTimeUs;
++    if (hasPartialFrame(queue) && queue->bufferFirstRecvTimeUs < waitingSinceUs) {
++        waitingSinceUs = queue->bufferFirstRecvTimeUs;
++    }
++    return waitingSinceUs + REORDER_WAIT_US;
++}
++
++// Adds the held packets whose turn has come. With expire set, those whose wait is over
++// are added as well, which gives up on the frame or block they were waiting for.
++static void releaseHeldPackets(PRTP_VIDEO_QUEUE queue, bool expire, uint64_t nowUs) {
++    PRTPV_QUEUE_ENTRY entry;
++
++    while ((entry = queue->heldPacketList.head) != NULL) {
++        uint32_t frame = 0;
++        uint8_t block = 0;
++        getFrameAndBlock(queue, entry->packet, entry->length, &frame, &block);
++        if (isBeyondCurrentBlock(queue, frame, block)) {
++            if (queue->heldPacketList.count <= REORDER_MAX_PACKETS &&
++                    !(expire && nowUs >= RtpvGetHeldPacketDeadlineUs(queue))) {
++                break;
++            }
++            atomic_fetch_add_explicit(&queue->stats.frameCountReorderExpired, 1, memory_order_relaxed);
++        }
++
++        removeEntryFromList(&queue->heldPacketList, entry);
++        PRTP_PACKET packet = entry->packet;
++        if (RtpvAddPacket(queue, packet, entry->length, entry) != RTPF_RET_QUEUED) {
++            VprFreePacket(packet);
++        }
++    }
++}
++
++void RtpvExpireHeldPackets(PRTP_VIDEO_QUEUE queue, uint64_t nowUs) {
++    releaseHeldPackets(queue, true, nowUs);
++}
++
++int RtpvAddUnorderedPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry) {
++    uint32_t frame;
++    uint8_t block;
++
++    // PyroWave has its own deadlines and shows incomplete frames
++    if ((NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) ||
++            !getFrameAndBlock(queue, packet, length, &frame, &block)) {
++        return RtpvAddPacket(queue, packet, length, packetEntry);
++    }
++
++    // queuePacket() only notices reordering within an FEC block. The late packets of a
++    // frame that was given up never get there, so look at all sequence numbers here.
++    if (queue->receivedAnyPacket && isBefore16(packet->sequenceNumber, queue->highestSequenceNumber)) {
++        queue->lastOosFramePresentationTimestamp = ((uint64_t)packet->timestamp * 1000) / PTS_DIVISOR;
++        if (!queue->receivedOosData) {
++            Limelog("Waiting for late video packets after reordering at frame %u\n", queue->currentFrameNumber);
++            queue->receivedOosData = true;
++        }
++    }
++    else {
++        queue->highestSequenceNumber = packet->sequenceNumber;
++        queue->receivedAnyPacket = true;
++    }
++
++    if (shouldHoldPacket(queue, frame, block)) {
++        holdPacket(queue, packet, length, packetEntry, frame, block);
++        releaseHeldPackets(queue, false, 0);
++        return RTPF_RET_QUEUED;
++    }
++
++    // A frame that completes while packets of a later one are held was saved by the wait
++    uint32_t frameBefore = queue->currentFrameNumber;
++    bool laterFrameHeld = false;
++    if (queue->heldPacketList.tail != NULL) {
++        uint32_t lastFrame = 0;
++        uint8_t lastBlock = 0;
++        getFrameAndBlock(queue, queue->heldPacketList.tail->packet, queue->heldPacketList.tail->length,
++                         &lastFrame, &lastBlock);
++        laterFrameHeld = lastFrame != frameBefore;
++    }
++    int ret = RtpvAddPacket(queue, packet, length, packetEntry);
++    if (laterFrameHeld && queue->currentFrameNumber != frameBefore) {
++        atomic_fetch_add_explicit(&queue->stats.frameCountReorderSaved, 1, memory_order_relaxed);
++    }
++    releaseHeldPackets(queue, false, 0);
++    return ret;
++}
++
+ void RtpvGetStats(PRTP_VIDEO_QUEUE queue, PRTP_VIDEO_STATS stats) {
+     if (stats == NULL) {
+         return;
+@@ -1110,5 +1278,7 @@ void RtpvGetStats(PRTP_VIDEO_QUEUE queue, PRTP_VIDEO_STATS stats) {
+     stats->packetCountInvalid = atomic_load_explicit(&queue->stats.packetCountInvalid, memory_order_relaxed);
+     stats->packetCountFecInvalid = atomic_load_explicit(&queue->stats.packetCountFecInvalid, memory_order_relaxed);
+     stats->frameCountTailLost = atomic_load_explicit(&queue->stats.frameCountTailLost, memory_order_relaxed);
++    stats->frameCountReorderSaved = atomic_load_explicit(&queue->stats.frameCountReorderSaved, memory_order_relaxed);
++    stats->frameCountReorderExpired = atomic_load_explicit(&queue->stats.frameCountReorderExpired, memory_order_relaxed);
+ }
+ 
+diff --git a/src/RtpVideoQueue.h b/src/RtpVideoQueue.h
+index 7af173c..78db66b 100644
+--- a/src/RtpVideoQueue.h
++++ b/src/RtpVideoQueue.h
+@@ -32,6 +32,8 @@ typedef struct _RTP_VIDEO_QUEUE_STATS {
+     atomic_uint packetCountInvalid;
+     atomic_uint packetCountFecInvalid;
+     atomic_uint frameCountTailLost;
++    atomic_uint frameCountReorderSaved;
++    atomic_uint frameCountReorderExpired;
+ } RTP_VIDEO_QUEUE_STATS, *PRTP_VIDEO_QUEUE_STATS;
+ 
+ typedef struct _RTP_VIDEO_QUEUE {
+@@ -70,6 +72,12 @@ typedef struct _RTP_VIDEO_QUEUE {
+     uint64_t lastOosFramePresentationTimestamp;
+     bool receivedOosData;
+ 
++    // H.264/HEVC packets of later frames or FEC blocks, waiting for late packets of
++    // the current one. Ordered by frame and block, not yet seen by RtpvAddPacket().
++    RTPV_QUEUE_LIST heldPacketList;
++    uint16_t highestSequenceNumber; // of all packets received
++    bool receivedAnyPacket;
++
+     RTP_VIDEO_QUEUE_STATS stats; // the above values are short-lived, this tracks stats for the life of the queue
+ } RTP_VIDEO_QUEUE, *PRTP_VIDEO_QUEUE;
+ 
+@@ -80,6 +88,13 @@ void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue);
+ void RtpvCleanupQueue(PRTP_VIDEO_QUEUE queue);
+ // packetEntry->receiveTimeUs must hold the time the packet was received
+ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry);
++// Like RtpvAddPacket(), but on a link that reorders packets it holds H.264/HEVC packets
++// of later frames for a moment, so that late ones can still complete the current frame.
++int RtpvAddUnorderedPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry);
++// When to stop waiting for late packets, or 0 if no packets are held
++uint64_t RtpvGetHeldPacketDeadlineUs(PRTP_VIDEO_QUEUE queue);
++// Call only after draining the receive socket, on the thread that adds packets.
++void RtpvExpireHeldPackets(PRTP_VIDEO_QUEUE queue, uint64_t nowUs);
+ uint32_t RtpvGetCurrentFrameNumber(PRTP_VIDEO_QUEUE queue);
+ uint64_t RtpvGetPendingFrameDeadlineUs(PRTP_VIDEO_QUEUE queue);
+ // True when the pending deadline comes from the client's on-time bound and so
+diff --git a/src/VideoStream.c b/src/VideoStream.c
+index e56b605..3f8d487 100644
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -189,7 +189,7 @@ static bool addReceivedPacket(char* buffer, const char* encryptedBuffer, int len
+ 
+     entry = (PRTPV_QUEUE_ENTRY)&buffer[StreamConfig.packetSize + MAX_RTP_HEADER_SIZE];
+     entry->receiveTimeUs = receiveTimeUs;
+-    return RtpvAddPacket(&rtpQueue, packet, length, entry) == RTPF_RET_QUEUED;
++    return RtpvAddUnorderedPacket(&rtpQueue, packet, length, entry) == RTPF_RET_QUEUED;
+ }
+ 
+ // The host sent packets but no frame could be assembled from them for a long time
+@@ -360,6 +360,26 @@ static void VideoAssembleThreadProc(void* context) {
+     free(encryptedBuffer);
+ }
+ 
++// H.264/HEVC: like recvUdpSocket(), but while packets are held for reordering it
++// returns 0 as soon as the socket is empty and their deadline has passed
++static int receiveBeforeHeldPacketDeadline(char* buffer, int size, bool useSelect) {
++    uint64_t deadlineUs = RtpvGetHeldPacketDeadlineUs(&rtpQueue);
++    if (deadlineUs != 0) {
++        uint64_t nowUs = PltGetMicroseconds();
++        struct pollfd pfd;
++        pfd.fd = rtpSocket;
++        pfd.events = POLLIN;
++        int err = pollSockets(&pfd, 1, nowUs >= deadlineUs ? 0 : (int)((deadlineUs - nowUs + 999) / 1000));
++        if (err == 0 || (err < 0 && LastSocketError() == EINTR)) {
++            return 0;
++        }
++        if (err < 0) {
++            return err;
++        }
++    }
++    return recvUdpSocket(rtpSocket, buffer, size, useSelect, NULL, NULL);
++}
++
+ // Receive thread proc
+ static void VideoReceiveThreadProc(void* context) {
+     int err;
+@@ -438,12 +458,8 @@ static void VideoReceiveThreadProc(void* context) {
+                                           receiveSize, timeoutMs);
+         }
+         else {
+-            err = recvUdpSocket(rtpSocket,
+-                                encrypted ? encryptedBuffer : buffer,
+-                                receiveSize,
+-                                useSelect,
+-                                NULL,
+-                                NULL);
++            err = receiveBeforeHeldPacketDeadline(encrypted ? encryptedBuffer : buffer,
++                                                  receiveSize, useSelect);
+         }
+         if (err < 0) {
+             Limelog("Video Receive: recvUdpSocket() failed: %d\n", (int)LastSocketError());
+@@ -454,6 +470,9 @@ static void VideoReceiveThreadProc(void* context) {
+             if (usePartialFrameTimeout) {
+                 RtpvExpirePendingFrame(&rtpQueue, PltGetMicroseconds());
+             }
++            else {
++                RtpvExpireHeldPackets(&rtpQueue, PltGetMicroseconds());
++            }
+             if (terminateWithoutVideo(&waitingForVideoMs)) {
+                 break;
+             }

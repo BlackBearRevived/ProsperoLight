@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "capture_latency.hpp"
 #include "moonlight_performance.hpp"
 #include "hdr_output.hpp"
 
@@ -110,6 +111,8 @@ typedef struct native_agc_metrics
     prosperolight::hdr::Signal display_signal;
     uint32_t bit_depth;  ///< 8 or 10; 0 unknown.
     uint32_t chroma_444; ///< 1 for 4:4:4 chroma, 0 for 4:2:0.
+    /// Capture on the PC to the flip; no samples when the PC or the clocks cannot tell.
+    moonlight::CaptureDelay capture;
 #if PROSPEROLIGHT_PYROWAVE_PROBE
 #if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
     uint32_t post_decode_active;

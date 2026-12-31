@@ -146,6 +146,9 @@ static void check_failed_handshake_report()
                "\"video_packet_size_proposed_bytes\":1024,") != std::string::npos);
     assert(saved_report.find("\"network_mode_effective\"") == std::string::npos);
     assert(saved_report.find("\"video_packet_size_bytes\"") == std::string::npos);
+    assert(saved_report.find("\"capture_to_display\":{\"supported\":false,\"rejected\":0,"
+                             "\"excludes\":\"TV processing and controller input\"},") !=
+           std::string::npos);
 }
 
 int main()
@@ -194,6 +197,8 @@ int main()
     state.completion_wait_timing.add(500);
     state.present_call_timing.add(450);
     state.host_timing.add(1200);
+    state.capture_latency.negotiated = true;
+    assert(state.capture_latency.add({1000000, 5000, 400, 0}, 1009000, 1012000, 1018000));
     for (unsigned i = 0; i < 100; ++i)
         state.decode_timing.add(3000);
     moonlight_stream_options_t options{};

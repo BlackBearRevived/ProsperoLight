@@ -32,6 +32,7 @@
 #include "moonlight_physical_input.hpp"
 #include "moonlight_performance.hpp"
 #include "decoder_overload.hpp"
+#include "capture_latency.hpp"
 #include "display_wait.hpp"
 #include "loss_recovery.hpp"
 #include "moonlight_pipeline.hpp"
@@ -172,6 +173,7 @@ TEST(Performance, HudFitsEveryUpscalingRowAtEverySize)
     metrics.video_codec = 1;
     metrics.rendering_fps_x100 = 5994;
     metrics.upscale = {UpscaleProfile::Ls1Performance, 100, 1, 1, 12345, 12345, 5994};
+    metrics.capture = {60, 18400, 450, 5100, 4200, 3100, 6000};
     const auto base_height = [&]
     {
         return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
@@ -439,6 +441,158 @@ TEST(Performance, HudLatencyEstimateSumsMeasuredStages)
     EXPECT_EQ(stream_overlay::hud_pipeline_estimate_us(&metrics), 2630u + 1600u + 8010u + 500u);
 }
 
+TEST(CaptureLatency, SplitsTheDelayIntoStagesThatAddUp)
+{
+    // The PC's clock is 1 s ahead: captured at 2.000 s on the console's clock.
+    const auto origin = moonlight::capture_origin(3000000, 50, -1000000, 400, 1);
+    EXPECT_EQ(origin.captured_us, 2000000u);
+    EXPECT_EQ(origin.host_us, 5000u);
+    moonlight::CaptureLatency latency;
+    EXPECT_EQ(latency.current(2020000).samples, 0u);
+    for (uint64_t i = 0; i <= 60; ++i)
+    {
+        auto frame = origin;
+        frame.captured_us += i * 16667;
+        const uint64_t at = frame.captured_us;
+        EXPECT_TRUE(latency.add(frame, at + 9000, at + 12000, at + 18000, 100));
+    }
+    const auto delay = latency.current(3020000);
+    EXPECT_EQ(delay.samples, 61u);
+    EXPECT_EQ(delay.total_us, 18000u);
+    EXPECT_EQ(delay.uncertainty_us, 500u);
+    EXPECT_EQ(delay.pc_us, 5000u);
+    EXPECT_EQ(delay.network_us, 4000u);
+    EXPECT_EQ(delay.decode_us, 3000u);
+    EXPECT_EQ(delay.wait_us, 6000u);
+    EXPECT_EQ(latency.total.count, 61u);
+    // No new measurement: the number leaves the screen.
+    EXPECT_EQ(latency.current(5100000).samples, 0u);
+}
+
+TEST(CaptureLatency, MeasuresNothingWithoutReliableClocks)
+{
+    using moonlight::capture_origin;
+    EXPECT_EQ(capture_origin(0, 50, 0, 400, 0).captured_us, 0u);        // no capture time
+    EXPECT_EQ(capture_origin(3000000, 0, 0, 400, 0).captured_us, 0u);   // no share of the PC
+    EXPECT_EQ(capture_origin(1000, 50, -2000, 400, 0).captured_us, 0u); // before the epoch
+    EXPECT_EQ(
+        capture_origin(3000000, 50, 0, moonlight::kCaptureMaxUncertaintyUs + 1, 0).captured_us, 0u);
+
+    moonlight::CaptureLatency latency;
+    EXPECT_FALSE(latency.add({}, 1, 2, 3));
+    EXPECT_EQ(latency.rejected, 0u);
+    const moonlight::CaptureOrigin origin{1000000, 5000, 400, 0};
+    EXPECT_FALSE(latency.add(origin, 999999, 1010000, 1020000));  // arrived before its capture
+    EXPECT_FALSE(latency.add(origin, 1004000, 1010000, 1020000)); // before the PC sent it
+    EXPECT_FALSE(latency.add(origin, 1009000, 1008000, 1020000));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 1009999));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 7000000));
+    EXPECT_FALSE(latency.add(origin, 1009000, 1010000, 1040000, 20000));
+    EXPECT_EQ(latency.rejected, 6u);
+    EXPECT_EQ(latency.total.count, 0u);
+    // Within the uncertainty the network took no time, and the parts still add up.
+    EXPECT_TRUE(latency.add(origin, 1004700, 1010000, 1020000));
+    EXPECT_EQ(latency.network.total_us, 0u);
+    EXPECT_EQ(latency.pc.total_us, 4700u);
+}
+
+TEST(CaptureLatency, DoesNotAverageAcrossAClockStep)
+{
+    moonlight::CaptureLatency latency;
+    const auto add = [&](uint64_t at, uint64_t generation, uint64_t network)
+    {
+        return latency.add({at, 1000, 100, generation}, at + 1000 + network, at + 2000 + network,
+                           at + 3000 + network);
+    };
+    for (uint64_t at = 1000000; at <= 2000000; at += 100000)
+        EXPECT_TRUE(add(at, 0, 1000));
+    EXPECT_EQ(latency.current(2100000).total_us, 4000u);
+    EXPECT_TRUE(add(2100000, 1, 5000));
+    EXPECT_EQ(latency.current(2110000).samples, 0u);
+    for (uint64_t at = 2200000; at <= 3100000; at += 100000)
+        EXPECT_TRUE(add(at, 1, 5000));
+    EXPECT_EQ(latency.current(3110000).total_us, 8000u);
+}
+
+TEST(CaptureLatency, PolledFlipsCarryTheTimeBetweenPolls)
+{
+    moonlight::CaptureLatency latency;
+    moonlight::CaptureFlips flips;
+    const auto submit = [&](int frame, uint64_t argument, uint64_t at)
+    {
+        moonlight::CaptureFlips::Picture picture;
+        picture.origin = {at - 12000, 4000, 300, 0};
+        picture.frame = frame;
+        picture.arrived_us = at - 6000;
+        picture.image_wait_us = 2500;
+        picture.argument = argument;
+        picture.after_us = at;
+        flips.submitted(picture);
+    };
+    EXPECT_FALSE(flips.waiting(1000000));
+    submit(1, 10, 1000000);
+    // Of the 2.5 ms waiting for a display image, 1 ms was the decode's own.
+    flips.ready(1, 999000, 1000);
+    EXPECT_TRUE(flips.waiting(1000100));
+    flips.observe(UINT64_MAX, 1003000, latency); // nothing shown yet
+    flips.observe(9, 1004000, latency);
+    EXPECT_EQ(latency.total.count, 0u);
+    flips.observe(10, 1004200, latency);
+    EXPECT_FALSE(flips.waiting(1004300));
+    ASSERT_EQ(latency.total.count, 1u);
+    EXPECT_EQ(latency.total.total_us, 16100u);
+    EXPECT_EQ(latency.uncertainty.total_us, 400u);
+    EXPECT_EQ(latency.decode.total_us, 3500u);
+    EXPECT_EQ(latency.wait.total_us, 6600u);
+
+    // A picture whose GPU work was never seen finished is not measured.
+    submit(2, 11, 2000000);
+    flips.observe(11, 2001000, latency);
+    EXPECT_EQ(latency.total.count, 1u);
+    // A flip that never comes stops the polling. Neither do unmeasured frames start it.
+    submit(3, 12, 3000000);
+    EXPECT_TRUE(flips.waiting(3049999));
+    EXPECT_FALSE(flips.waiting(3050000));
+    moonlight::CaptureFlips unsupported;
+    unsupported.submitted({});
+    EXPECT_FALSE(unsupported.waiting(0));
+    // More pictures than it holds: the oldest gives way.
+    for (int i = 0; i < 9; ++i)
+    {
+        submit(4 + i, 13 + uint64_t(i), 4000000 + uint64_t(i) * 1000);
+        flips.ready(4 + i, 4000000 + uint64_t(i) * 1000, 5000);
+    }
+    flips.observe(21, 4009000, latency);
+    EXPECT_EQ(latency.total.count, 5u);
+}
+
+TEST(CaptureLatency, HudRowAppearsOnlyWithAMeasurement)
+{
+    native_agc_metrics_t metrics{};
+    stream_overlay::HudLines lines;
+    const auto height = [&]
+    {
+        return stream_overlay::hud_card(nullptr, &metrics, 0, stream_overlay::kHudScale[0],
+                                        stream_overlay::kHudCardWidth);
+    };
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[12], "");
+    expect_hud_draws(metrics, 0);
+    const float without = height();
+
+    metrics.capture = {60, 18400, 450, 5100, 4200, 3100, 6000};
+    stream_overlay::format_hud_lines(lines, &metrics, 1920, 1080, 1920, 1080, 6000, 0);
+    EXPECT_STREQ(lines[12], "Capture 18.40 ms +-0.45 | PC 5.10 | network 4.20 | decode 3.10 | "
+                            "wait 6.00");
+    expect_hud_draws(metrics, 0);
+    expect_hud_draws(metrics, 1);
+    EXPECT_GT(height(), without);
+    EXPECT_LE(height(), float(stream_overlay::kHudMaxHeight));
+    // The text says what the number leaves out.
+    EXPECT_NE(nullptr, std::strstr(stream_overlay::kHudCaptureNote, "TV's own processing"));
+    EXPECT_NE(nullptr, std::strstr(stream_overlay::kHudCaptureNote, "input delay"));
+}
+
 TEST(Performance, CompactHudShowsBitrateHostEncodeAndTotalLatency)
 {
     native_agc_metrics_t metrics{};
@@ -531,6 +685,7 @@ TEST(Performance, HudRowsFitTheOverlayWithWorstCaseValues)
         metrics.queue_delay_max_us = metrics.reassembly_average_us = metrics.reassembly_max_us =
             metrics.render_average_us = metrics.render_max_us = metrics.present_wait_average_us =
                 metrics.present_wait_max_us = metrics.pacing_reserve_us = UINT64_MAX / 8u;
+    metrics.capture = {1, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
 
     stream_overlay::HudLines lines;
     for (uint32_t codec = 0; codec < 3u; ++codec)

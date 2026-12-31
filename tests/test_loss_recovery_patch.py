@@ -25,6 +25,7 @@ int NegotiatedVideoFormat, AppVersionQuad[4];
 STREAM_CONFIGURATION StreamConfig;
 DECODER_RENDERER_CALLBACKS VideoCallbacks;
 CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
+bool CaptureTimingEnabled;
 bool LiGetCurrentHostDisplayHdrMode(void) { return false; }
 static bool rfi;
 static int keyframe_requests, reports;

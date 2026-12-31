@@ -232,7 +232,7 @@ app's `licenses/` folder when it is built.
 - PS5 build/link integration: Mihawk-99/PS5_Vulkan, GPL-3.0-or-later.
 - PayloadSDK platform fork: Mihawk-99/PS5_PayloadSDK, GPL-3.0-or-later; its platform layer includes Doug Lea's dlmalloc (public domain).
 - PyroWave framing parser: derived from Nonary/moonlight-qt revision 5f9ce4a46d2b8fd2191f47cef043bc43f3d772d0, GPL-3.0-or-later. Original parser retained, with provenance headers; no Windows/D3D interop copied.
-- moonlight-common-c: upstream, with a minimal protocol patch (`patches/moonlight-common-c/`) derived from Nonary revisions 927eba9639f3c9b5037ab45fc0d6486e2a19b39f and 3bbe8e818b42a8a1dc3a1381149b7e818fbd33fd and the controller speaker extension of Nonary/moonlight-common-c PR #2 (merge 8101f7114987045e3098782313d4040723b5f607), GPL-3.0-or-later, preserving its LICENSE.txt. No second transport implementation.
+- moonlight-common-c: upstream, with a minimal protocol patch (`patches/moonlight-common-c/`) derived from Nonary revisions 927eba9639f3c9b5037ab45fc0d6486e2a19b39f and 3bbe8e818b42a8a1dc3a1381149b7e818fbd33fd and the controller speaker extension of Nonary/moonlight-common-c PR #2 (merge 8101f7114987045e3098782313d4040723b5f607) and the capture timing of Nonary revisions e33c4d0de65659e773dd491bbae49287780f2bda, 0577df88362d2cb756732c3968e36ed1414a6c88 and f0de13cb6e6b7ac5b81c91ad4f9107398e86a024, GPL-3.0-or-later, preserving its LICENSE.txt. No second transport implementation.
 
 The decoder/context/renderer are adapted from the preceding MIT-licensed PS5 PyroWave PoC. Source license headers are preserved. Local patches are documented in docs/PYROWAVE.md, `patches/pyrowave/` and `tools/pyrowave/patches/radv/`. Build caches and binaries are not source deliverables.
 

@@ -227,7 +227,7 @@ class ToolTests(unittest.TestCase):
         self.assertNotIn("delay: N/A", overlay)
         self.assertIn("if (!pyrowave)", overlay)
         self.assertIn("hud_line(luma, row, text_luma, lines[row]);", overlay)
-        self.assertIn("#define HUD_LINE_COUNT 12u", overlay)
+        self.assertIn("#define HUD_LINE_COUNT 13u", overlay)
         self.assertIn("!metrics->host_latency_samples", overlay)
 
     def test_selectable_frame_rate_reaches_sunshine_and_decoder(self):

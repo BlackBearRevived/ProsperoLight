@@ -51,6 +51,12 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   `9348def91b5bbe9f21ba5af4aa11fcadc85b5875`, without its pace announcement;
   `RTP_VIDEO_STATS.frameCountTailLost` and the PyroWave case of `LiSetVideoLossTest` are
   ProsperoLight's own. See docs/PYROWAVE.md and #249.
+- `0012-capture-timing.patch`: the capture time of each frame and the probes that match
+  the PC's clock to the console's (`CaptureClock.h`, control packets `0x5510` and `0x5511`,
+  `x-ss-video.captureTiming`, `DECODE_UNIT.captureStartHostUs` and
+  `LiGetCaptureClockEstimate`), only when the host offers version 1. Derived from Nonary's
+  moonlight-common-c (`e33c4d0`, `0577df8` and `f0de13c`), with a slower, constant probe rate. See
+  docs/PERFORMANCE_GUIDE.md and #254.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

@@ -345,6 +345,9 @@ class View
     std::vector<int> tuned_;      // those with settings of their own, by id
     // What the selected app streams with: its own values over the PC's and the global ones.
     moonlight_stream_options_t selected_stream_{};
+#if PROSPEROLIGHT_POST_DECODE_FRAMEGEN
+    std::string framegen_notice_;
+#endif
     // Game settings, over the Games page
     bool game_page_ = false;
     std::string game_page_name_;

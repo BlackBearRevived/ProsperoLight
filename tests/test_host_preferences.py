@@ -169,6 +169,27 @@ int main(int argc,char **argv) {
  p=prosperolight::host_preferences(&a);
  assert(p.auto_bitrate && !p.reconnect && p.idle_timeout==2 && p.idle_quit && (p.bitrate_mbps==Bitrates{40,300,0}));
  assert(!prosperolight::host_preferences(&b).auto_bitrate);
+ assert(!p.frame_generation);
+ for(unsigned mode=0;mode<=7;++mode){
+    p.frame_generation=mode;
+    assert(prosperolight::host_preferences_save(a,p));
+    const auto restored=prosperolight::host_preferences(&a);
+    assert(restored.frame_generation==(mode==5 ? 0 : mode));
+    assert(restored.auto_bitrate && restored.bitrate_mbps==p.bitrate_mbps);
+    assert(!prosperolight::host_preferences(&b).frame_generation);
+ }
+ p.frame_generation=8;
+ assert(!prosperolight::host_preferences_save(a,p));
+ // A v9 file ends after the auto-bitrate byte. Upgrades must leave generation off.
+ unsigned char v9[27]{};
+ auto current=prosperolight::host_preferences_path(a);
+ auto in=fopen(current.c_str(),"rb");assert(in);
+ assert(fread(v9,1,sizeof(v9),in)==sizeof(v9));fclose(in);
+ v9[3]=9;
+ auto out=fopen(current.c_str(),"wb");assert(out);
+ assert(fwrite(v9,1,sizeof(v9),out)==sizeof(v9));fclose(out);
+ p=prosperolight::host_preferences(&a);
+ assert(!p.frame_generation && p.auto_bitrate && p.idle_timeout==2);
  // Removing the PC's settings also removes its command options.
  const auto commands=prosperolight::host_commands_path(a);
  FILE *list=fopen(commands.c_str(),"wb");assert(list);fputs("0100|Sleep\n",list);fclose(list);

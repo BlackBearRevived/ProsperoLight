@@ -2,6 +2,8 @@
 # Copyright (C) 2026 BlackBearReloaded
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Personal Steam file, never part of a release.
+[Ll][Oo][Ss][Ss][Ll][Ee][Ss][Ss].[Dd][Ll][Ll]
 .local/
 .deps/
 # Upstream source trees placed by tools/deps.py from deps.json. Never edit them:
@@ -30,5 +32,6 @@ results/
 *.sprx
 *.prx
 *.pkg
+[Ll][Ss]1.[Bb][Ii][Nn]
 tools/test-lab/*.egg-info/
 tools/test-lab/.venv/

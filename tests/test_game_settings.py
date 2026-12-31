@@ -46,6 +46,18 @@ int main(int, char **argv)
  assert(final_of({},global(H264,1),{11,22,33}).bitrate_kbps==22000); // HDR is sent as HEVC
  assert(final_of({},global(H264,MOONLIGHT_HDR_SDR10),{11,22,33}).bitrate_kbps==22000); // so is 10-bit SDR
 
+ // HDR10 keeps the requested bitrate, including when switching from PyroWave to HEVC.
+ {
+  Options g=global(PYRO,MOONLIGHT_HDR_ON);
+  g.bitrate_kbps=200000;
+  Settings s; s.codec=HEVC;
+  assert(final_of(s,g).bitrate_kbps==200000);
+  assert(final_of(s,g,{0,80,200}).bitrate_kbps==80000);
+  assert(final_of({},g,{0,80,200}).bitrate_kbps==200000);
+  s.bitrate_mbps=200;
+  assert(final_of(s,g,{0,80,200}).bitrate_kbps==200000);
+ }
+
  // ---- the order: game, PC, global ----
  {
   Settings s; s.resolution=MOONLIGHT_STREAM_RESOLUTION_1080P; s.fps=120;

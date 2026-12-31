@@ -1,0 +1,78 @@
+// ps5-native-app-boilerplate / ProsperoLight - Causal multi-scale luma tracking.
+// Copyright (C) 2026 ProsperoLight contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+#version 450
+// The textures are two genuine pictures. Both searches operate only on
+// that pair. A returned displacement points from the prior picture to
+// the current one, expressed in quarter-resolution luma texels.
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=1) uniform sampler2D previous;
+layout(set=0,binding=3) uniform sampler2D current;
+layout(set=0,binding=8,std430) writeonly buffer Vectors { uint motion[]; };
+const ivec2 grid=ivec2(60,34);
+
+vec2 tap(int i) {
+    return (vec2(i%4, i/4) - 1.5)*3.0;
+}
+// Solve the translation of a small textured patch with a fixed reference
+// Jacobian. A poorly constrained level can pass an estimate to a finer one.
+vec2 track(sampler2D source, sampler2D other, vec2 center) {
+    vec2 delta = vec2(0);
+    for (int level=3; level>=0; --level) {
+        vec2 extent=vec2(textureSize(source,level));
+        vec2 unit=1.0/extent;
+        vec3 samples[16];
+        vec3 h=vec3(0);
+        for (int i=0; i<16; ++i) {
+            vec2 p=center + tap(i)*unit;
+            float x=textureLodOffset(source,p,level,ivec2(1,0)).r -
+                    textureLodOffset(source,p,level,ivec2(-1,0)).r;
+            float y=textureLodOffset(source,p,level,ivec2(0,1)).r -
+                    textureLodOffset(source,p,level,ivec2(0,-1)).r;
+            vec2 g=vec2(x,y)*0.5;
+            samples[i]=vec3(g,textureLod(source,p,level).r);
+            h+=g.xxy*g.xyy;
+        }
+        float det=h.x*h.z-h.y*h.y;
+        if (det<0.0000001 || det<0.0005*(h.x+h.z)) continue;
+        mat2 solve=mat2(h.z,-h.y,-h.y,h.x)/det;
+        for (int step=0; step<5; ++step) {
+            vec2 rhs=vec2(0);
+            for (int i=0; i<16; ++i) {
+                float sampleY=textureLod(other,center+delta+tap(i)*unit,level).r;
+                rhs+=samples[i].xy*(samples[i].z-sampleY);
+            }
+            vec2 change=clamp(solve*rhs,vec2(-1.5),vec2(1.5));
+            delta+=change*unit;
+            if (dot(change,change)<0.0016) break;
+        }
+    }
+    return delta;
+}
+
+void main() {
+    ivec2 id=ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id,grid))) return;
+    int cell=id.y*grid.x+id.x;
+    motion[cell]=0;
+    vec2 extent=vec2(textureSize(current,0));
+    vec2 p=(vec2(id)+0.5)/vec2(grid);
+    vec2 delta=track(current,previous,p);
+    vec2 d=delta*extent;
+    float speed=length(d);
+    vec2 past=p+delta;
+    if (!(speed>0.35 && speed<32.0) ||
+        any(lessThan(past,vec2(0))) || any(greaterThan(past,vec2(1)))) return;
+    float aligned=0.0, still=0.0;
+    for (int i=0; i<16; ++i) {
+        vec2 x=p+tap(i)/extent;
+        vec4 now=textureLod(current,x,0);
+        aligned+=abs(now.r-textureLod(previous,x+delta,0).r);
+        still+=now.b;
+    }
+    if (!(aligned<1.12 && aligned<0.9*still)) return;
+    vec2 reverse=track(previous,current,past);
+    float mismatch=length((delta+reverse)*extent);
+    if (mismatch<0.85+0.045*speed)
+        motion[cell]=packSnorm2x16(-d/32.0);
+}

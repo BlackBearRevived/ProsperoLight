@@ -35,7 +35,7 @@ while IFS= read -r -d '' source; do
     sources+=("$source")
 done < <(find "$kit/third_party" -type f -name '*.c' -print0 | sort -z)
 
-flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/include -I$kit -I$root/tools/launcher-host -I$root/third_party/ps5-homebrew-ui/third_party/stb -I$root/third_party/moonlight-common-c/src"
+flags="-DPROSPEROLIGHT_UPSCALE=1 -DPROSPEROLIGHT_POST_DECODE_FRAMEGEN=1 -DPROSPEROLIGHT_LSFG=1 -std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/include -I$kit -I$root/tools/launcher-host -I$root/third_party/ps5-homebrew-ui/third_party/stb -I$root/third_party/moonlight-common-c/src"
 {
     printf 'all: %s\n' "$build/launcher_host"
     objects=()
@@ -51,7 +51,7 @@ flags="-std=c++20 -O2 -Wall -Wextra -DGL_GLEXT_PROTOTYPES=1 -I$root/src -I$root/
                 "$flags" "$object" "$source" "$object"
         fi
     done
-    printf '%s: %s\n\t@%s %s -lEGL -lGL -lpng -lturbojpeg -lwebp -lm -lpthread -o %s\n' "$build/launcher_host" \
+    printf '%s: %s\n\t@%s %s -Wl,--wrap=stat -lEGL -lGL -lpng -lturbojpeg -lwebp -lm -lpthread -o %s\n' "$build/launcher_host" \
         "${objects[*]}" "$cxx" "${objects[*]}" "$build/launcher_host"
     # A header that moved or went away must not stop the build: its users are rebuilt.
     printf '%%.h %%.hpp:\n\t@:\n'

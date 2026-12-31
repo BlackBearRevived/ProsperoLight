@@ -44,6 +44,11 @@ struct VulkanContext
     VkPhysicalDeviceFeatures2 features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
     VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+#if PROSPEROLIGHT_LSFG
+    bool lsfg_supported{};
+    VkPhysicalDeviceRobustness2FeaturesEXT robust{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
+#endif
     VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     float priority = 1.0f;
     VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -58,7 +63,7 @@ struct VulkanContext
     VulkanContext() = default;
     VulkanContext(const VulkanContext &) = delete;
     VulkanContext &operator=(const VulkanContext &) = delete;
-    void init(bool presentation = false);
+    void init(bool presentation = false, bool import_host = false);
     void begin();
     void submit_wait();
     unsigned memory_type(uint32_t bits, VkMemoryPropertyFlags required);
@@ -79,9 +84,12 @@ struct Output
     unsigned bit_depth = 8;
     explicit Output(VulkanContext &ctx, unsigned w, unsigned h, unsigned depth = 8,
                     bool chroma444 = false);
-    void prepare(VkCommandBuffer cmd);
+    void prepare(VkCommandBuffer cmd, VkImage luma = VK_NULL_HANDLE);
     void prepare();
     ~Output();
+
+  private:
+    void release_planes();
 };
 
 // Granite exposes one thread index for the externally serialized decoder.

@@ -15,6 +15,7 @@
 //   pairing/   cert.pem and key.pem: the identity Sunshine paired with
 //   logs/      prosperolight-launcher.log, the previous launch's log, and the
 //              last stream's performance report; crash-last.txt after a crash
+//   lossless/  private Lossless.dll for the optional LSFG build
 //   cache/     the shaders the launcher compiled, so the next launch is faster
 //   forwarder/ the saved PCs, their apps and box art, for forwarder tools
 //              (include/forwarder_catalog.hpp)

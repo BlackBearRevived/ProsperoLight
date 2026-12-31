@@ -83,10 +83,14 @@ applies the same curve through `tools/hdr-tone-mapping.s`, which
 HDR scanout shares `ps5_videoout_formats.h` with the existing HEVC presenter,
 using its 10-bit BT.2020/PQ VideoOut format with
 `VK_FORMAT_A2B10G10R10_UNORM_PACK32` (red in the low bits). SDR uses BGRA8.
-Moonlight's setHdrMode
-and LiGetHdrMetadata callbacks remain active; HDR host/display mismatch reports
-an error. Physical output HDR status is checked after the initial settling
-windows, using the native presenter's 48-byte VideoOut status ABI.
+Moonlight's `setHdrMode` and `LiGetHdrMetadata` callbacks remain active.
+Host HDR validation still applies. For HDR10, the shared presenter samples
+VideoOut on real frames at most once a second. A failed or ambiguous query
+leaves the display state unknown. After three seconds of stable output timing,
+two consecutive SDR readings trigger one attempt per session to reapply the
+existing PQ attributes to the active buffers. Playback and monitoring continue
+even if the request fails. This does not tone-map HDR into SDR or force an HDMI
+mode change.
 The platform continues using its HDR calibration/output semantics as HEVC does;
 no separate dynamic-metadata output implementation is introduced.
 

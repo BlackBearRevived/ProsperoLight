@@ -6,6 +6,8 @@
 
 - **Paced+VRR remembers its timing buffer for each frame rate (#256).** With **VRR timing** on **Balanced** or **Smooth**, a game that moves between, for example, 30 FPS cutscenes and 110 FPS play gets the buffer that worked at that rate back at once, also after a short interruption, instead of learning it again. The limits stay at 8 and 16 ms, and **Low Latency** does not change.
 
+- **Measure the wait for the TV's refresh (#255).** With **Diagnostic logs** on, the log says after a fixed 60 or 120 Hz stream how long pictures waited for the refresh, and how much of that a PC that matches its capture to the TV could save. Nothing changes in the stream. See [PERFORMANCE_GUIDE.md](docs/PERFORMANCE_GUIDE.md#waiting-for-the-tvs-refresh).
+
 ## 1.000.460
 
 ### Upgrading from 1.000.440

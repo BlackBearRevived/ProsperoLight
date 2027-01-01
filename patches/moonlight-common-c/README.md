@@ -57,6 +57,15 @@ Applied in order to upstream moonlight-common-c at the commit `deps.json` pins.
   `LiGetCaptureClockEstimate`), only when the host offers version 1. Derived from Nonary's
   moonlight-common-c (`e33c4d0`, `0577df8` and `f0de13c`), with a slower, constant probe rate. See
   docs/PERFORMANCE_GUIDE.md and #254.
+- `0013-video-reorder.patch`: on a link that has delivered video packets out of order in
+  the last five minutes, H.264/HEVC packets of later frames wait up to 40 ms for the late
+  packets of an incomplete frame (`RtpvAddUnorderedPacket`). On other links a loss is
+  reported at once, as upstream does. `RTP_VIDEO_STATS.frameCountReorderSaved` and
+  `frameCountReorderExpired` count the results. Reworked from LedyBacer's reorder window
+  in ProsperoLight PR #70.
+- `0014-audio-fec-wait.patch`: on such a link, an incomplete audio FEC block waits for its
+  own length plus 10 ms (30 ms with 5 ms packets). Upstream adds milliseconds to
+  microseconds and waits only 10 ms. From LedyBacer's PR #70.
 
 These were applied by `tools/pyrowave/apply-transport.sh` and
 `tools/controllers/apply-haptics.sh` before the patches moved here; the result is the

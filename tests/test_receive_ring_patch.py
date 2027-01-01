@@ -90,7 +90,9 @@ bool RtpvExpirePendingFrame(PRTP_VIDEO_QUEUE queue, uint64_t now) {
     return true;
 }
 void RtpvGetStats(PRTP_VIDEO_QUEUE queue, PRTP_VIDEO_STATS stats) { (void)queue; (void)stats; }
-int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY entry) {
+uint64_t RtpvGetHeldPacketDeadlineUs(PRTP_VIDEO_QUEUE queue) { (void)queue; return 0; }
+void RtpvExpireHeldPackets(PRTP_VIDEO_QUEUE queue, uint64_t now) { (void)queue; (void)now; }
+int RtpvAddUnorderedPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY entry) {
     (void)queue;
     receivedFullFrame = true;
     // PltGetMicroseconds() can step back by one when its seconds roll over
